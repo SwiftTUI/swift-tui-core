@@ -59,10 +59,9 @@ struct TransactionDescentTests {
   func childWriteAfterValueGate(parent: ParentTransaction) throws {
     let log = BodyRootLog()
     let curve = Animation.linear(duration: .milliseconds(800))
-    // Keep the nested conditional type out of the probe's generic argument.
-    // Swift 6.4.3 on Windows aborts while remangling that type for debug info.
-    @ViewBuilder
-    func content(level: Double) -> some View {
+    // A builder switch creates eight nested opaque types that crash the Swift
+    // 6.4 Windows debug mangler. The parent case is constant for each probe.
+    func content(level: Double) -> AnyView {
       let row = VStack {
         BodyRootView(log: log) { value in
           Text("Leaf").opacity(value)
@@ -70,27 +69,29 @@ struct TransactionDescentTests {
       }.opacity(1 - level * 0.5)
       switch parent {
       case .animation:
-        row.animation(curve, value: level)
+        return AnyView(row.animation(curve, value: level))
       case .transaction:
-        row.transaction(value: level) {
-          $0.animation = curve
-          $0.isContinuous = true
-          $0.tracksVelocity = true
-        }
+        return AnyView(
+          row.transaction(value: level) {
+            $0.animation = curve
+            $0.isContinuous = true
+            $0.tracksVelocity = true
+          })
       case .disabled:
-        row.animation(nil, value: level)
+        return AnyView(row.animation(nil, value: level))
       case .nestedGates:
-        row.animation(curve, value: level).animation(nil, value: level)
+        return AnyView(row.animation(curve, value: level).animation(nil, value: level))
       case .outerUnconditional:
-        row.animation(curve, value: level).transaction { $0.animation = nil }
+        return AnyView(row.animation(curve, value: level).transaction { $0.animation = nil })
       case .innerUnconditional:
-        row.transaction { $0.animation = nil }.animation(curve, value: level)
+        return AnyView(row.transaction { $0.animation = nil }.animation(curve, value: level))
       case .innerMetadata:
-        row.transaction { $0.isContinuous = true }.animation(curve, value: level)
+        return AnyView(row.transaction { $0.isContinuous = true }.animation(curve, value: level))
       case .scopedContent:
-        row.animation(nil) { placeholder in
-          VStack { placeholder }
-        }.animation(curve, value: level)
+        return AnyView(
+          row.animation(nil) { placeholder in
+            VStack { placeholder }
+          }.animation(curve, value: level))
       }
     }
     let probe = try AnimatableValueProbe(named: "value-gated-child", showsSibling: false) {
