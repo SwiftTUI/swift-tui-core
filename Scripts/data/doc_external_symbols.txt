@@ -64,7 +64,6 @@ SwiftTUILauncher|*|SwiftTUI/swift-tui
 SwiftTUILauncher.installWebHost()|*|SwiftTUI/swift-tui
 SwiftTUILauncher.run(_:)|*|SwiftTUI/swift-tui
 SwiftTUIOptions|*|SwiftTUI/swift-tui
-SwiftTUITerminalCLI|*|SwiftTUI/swift-tui
 SwiftTUIWebHostCLI|*|SwiftTUI/swift-tui
 TerminalRunner|*|SwiftTUI/swift-tui
 TerminalRunner.run(_:)|*|SwiftTUI/swift-tui
