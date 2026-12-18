@@ -46,7 +46,7 @@ jobs:
 
   native-build:
     name: Build macOS tests
-    runs-on: macos-26
+    runs-on: xcode-27
     needs: changes
     if: needs.changes.outputs.changed == 'true'
     timeout-minutes: 45
@@ -62,7 +62,7 @@ jobs:
           path: |
             ~/.swiftly
             ~/Library/Developer/Toolchains
-          key: macos-26-swiftly-${{ runner.arch }}-${{ hashFiles('.swift-version') }}
+          key: xcode-27-swiftly-${{ runner.arch }}-${{ hashFiles('.swift-version') }}
 
       - name: Install swiftly and Swift toolchain
         shell: bash
@@ -142,7 +142,7 @@ jobs:
 
   native-tests:
     name: macOS ${{ matrix.lane }}
-    runs-on: macos-26
+    runs-on: xcode-27
     needs: native-build
     timeout-minutes: 40
     strategy:
@@ -167,7 +167,7 @@ jobs:
           path: |
             ~/.swiftly
             ~/Library/Developer/Toolchains
-          key: macos-26-swiftly-${{ runner.arch }}-${{ hashFiles('.swift-version') }}
+          key: xcode-27-swiftly-${{ runner.arch }}-${{ hashFiles('.swift-version') }}
 
       - name: Install swiftly and Swift toolchain
         shell: bash
@@ -292,7 +292,7 @@ jobs:
 
   public-semantics:
     name: macOS public semantic fixtures
-    runs-on: macos-26
+    runs-on: xcode-27
     needs: changes
     if: needs.changes.outputs.changed == 'true'
     # The adapter uses an uninstrumented build, so it cannot reuse the repo
@@ -312,7 +312,7 @@ jobs:
           path: |
             ~/.swiftly
             ~/Library/Developer/Toolchains
-          key: macos-26-swiftly-${{ runner.arch }}-${{ hashFiles('.swift-version') }}
+          key: xcode-27-swiftly-${{ runner.arch }}-${{ hashFiles('.swift-version') }}
 
       - name: Install swiftly and Swift toolchain
         shell: bash
