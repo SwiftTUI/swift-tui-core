@@ -62,11 +62,18 @@
       return fd
     }
 
-    @Test(
-      "an idle console stops being readable after detachment",
-      .enabled(if: unsafe GetConsoleWindow() == nil, "requires a runner without a console"))
-    func detachedConsole() throws {
-      // Only detach a console that this test successfully allocated.
+    @Test("an idle console stops being readable after detachment")
+    func detachedConsole() async {
+      // A headless runner can have a console without a window. Isolate this
+      // process-wide operation so the runner keeps its original attachment.
+      await #expect(processExitsWith: .success) {
+        try WindowsInputRecordPumpTests().exerciseDetachedConsole()
+      }
+    }
+
+    private func exerciseDetachedConsole() throws {
+      // FreeConsole also succeeds if the child started without a console.
+      try #require(FreeConsole())
       try #require(AllocConsole())
       var attached = true
       defer { if attached { _ = FreeConsole() } }
