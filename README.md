@@ -9,7 +9,7 @@ For an executable that uses `@main` with `import SwiftTUI`, start with the
 
 Use macOS 27 with Swift 6.4.3. On macOS 26 the system Swift runtime can
 fail to load the app or its tests because it lacks
-`String.isTriviallyIdentical(to:)`. The package deployment target alone
+the Swift standard library method String.isTriviallyIdentical(to:). The package deployment target alone
 does not guarantee that this alpha runs on an older system.
 
 ## Install
