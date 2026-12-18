@@ -2,5 +2,5 @@
 package enum FrameworkVersion {
   /// The newest release in `CHANGELOG.md`. A test compares the two, so a
   /// release cannot leave this behind.
-  package static let current = "0.27.0"
+  package static let current = "1.0.0-alpha.2"
 }

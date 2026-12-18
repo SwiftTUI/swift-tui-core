@@ -80,7 +80,7 @@ struct DebugBundleTests {
     let changelog = try String(
       contentsOf: URL(filePath: #filePath).deletingLastPathComponent()
         .appending(path: "../../CHANGELOG.md").standardizedFileURL, encoding: .utf8)
-    let newest = changelog.firstMatch(of: /\n## \[(\d+\.\d+\.\d+)\]/)?.output.1
+    let newest = changelog.firstMatch(of: /\n## \[(\d+\.\d+\.\d+(?:-alpha\.[1-9]\d*)?)\]/)?.output.1
     #expect(newest.map(String.init) == FrameworkVersion.current)
   }
 }

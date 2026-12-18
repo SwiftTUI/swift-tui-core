@@ -7,11 +7,11 @@ For an executable that uses `@main` with `import SwiftTUI`, start with the
 
 ## Install
 
-The first 1.0.0 alpha requires Swift 6.4. Pin this version exactly. Package boundaries
+The 1.0.0 alpha requires Swift 6.4. Pin this version exactly. Package boundaries
 and APIs can change between alphas.
 
 ```swift
-.package(url: "https://github.com/SwiftTUI/swift-tui-core.git", exact: "1.0.0-alpha.1")
+.package(url: "https://github.com/SwiftTUI/swift-tui-core.git", exact: "1.0.0-alpha.2")
 ```
 
 Add the appropriate product to the target.
@@ -32,7 +32,7 @@ Add the appropriate product to the target.
 | `SwiftTUITestSupport` | Drive rendering and virtual time in tests |
 
 `SwiftTUITerminalHost` connects the launcher to terminal sessions. Its Launch SPI
-is for the matching launcher version. Use the launcher products for application startup.
+is for the launcher 1.0.0-alpha.1. Use the launcher products for application startup.
 The runtime depends on Swift Collections 1.7.5. The library graph has no dependency on
 Swift Argument Parser.
 
