@@ -10,7 +10,7 @@
 # `<Dependent>.build` directories and `Modules/<Dependent>.*` products of the
 # modules that depend on <module>, in every configuration and triple, in the
 # root package and in the sibling packages that build against it
-# (`Tools/TermUIPerf`, `Platforms/*`).
+# under `Platforms/*`.
 #
 # Usage: Scripts/purge_downstream_build_products.sh <module> [--dry-run]
 #   <module>    a target name from Package.swift, e.g. SwiftTUIGraph

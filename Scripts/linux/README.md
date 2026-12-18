@@ -143,7 +143,7 @@ When you run `./Scripts/linux.sh test`, the script:
    container stays alive between commands.
 6. Runs `sh ./Scripts/test_gate.sh --skip-bun-install` through `docker exec`.
    Sets `DISABLE_EXPLICIT_PLATFORMS=1`, so `Package.swift` skips the macOS and
-   iOS platform pins. Uses the same public-API and TermUIPerf skip environment
+   iOS platform pins. Uses the same public-API skip environment
    as the GitHub Linux repository gate.
 
 If a Linux failure is a compile error, use `./Scripts/linux.sh root-build-tests`.
@@ -156,8 +156,8 @@ repo gate on native amd64 and arm64 runners, so architecture coverage does not
 depend on x86 emulation.
 
 Use `./Scripts/linux.sh full` when you intentionally want the slower local
-superset that also runs the public API baseline and TermUIPerf tests covered by
-separate CI workflows.
+superset that also runs the public API baseline covered by a separate CI
+workflow. TermUIPerf lives in the launcher repository.
 
 **Bind mounts vs named volumes** is the key distinction:
 

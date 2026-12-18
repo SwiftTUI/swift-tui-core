@@ -54,9 +54,8 @@ env:
   # refuses to start if the watchdog could not fire inside it — keep in step.
   SWIFTTUI_TEST_STEP_WATCHDOG_DEADLINE_SECONDS: "1800"
   SWIFTTUI_HANG_DIAGNOSTICS: "1"
-  # Covered by the path-filtered Public API Baseline and TermUIPerf workflows.
+  # Covered by the path-filtered Public API Baseline workflow.
   SWIFTTUI_SKIP_PUBLIC_API_BASELINE: "1"
-  SWIFTTUI_SKIP_TERMUIPERF: "1"
 
 jobs:
   policy:
@@ -619,7 +618,7 @@ jobs:
           cat > "$expected_file" <<'EOT'
           policy|Policy lane|Linux|amd64|ubuntu-24.04|SWIFTTUI_SKIP_PUBLIC_API_BASELINE=1 sh ./Scripts/test_gate.sh --lane policy --skip-bun-install
           native-build-amd64|Native test build|Linux|amd64|ubuntu-24.04 (swift-tui-linux image)|Scripts/build_ci_test_bundle.sh
-          unsharded|Unsharded lane|Linux|amd64|ubuntu-24.04 (swift-tui-linux image)|SWIFTTUI_SKIP_PUBLIC_API_BASELINE=1 SWIFTTUI_SKIP_TERMUIPERF=1 sh ./Scripts/test_gate.sh --lane unsharded
+          unsharded|Unsharded lane|Linux|amd64|ubuntu-24.04 (swift-tui-linux image)|SWIFTTUI_SKIP_PUBLIC_API_BASELINE=1 sh ./Scripts/test_gate.sh --lane unsharded
           runtime-A|Runtime shard A|Linux|amd64|ubuntu-24.04 (swift-tui-linux image)|sh ./Scripts/test_gate.sh --lane runtime:A
           runtime-B|Runtime shard B|Linux|amd64|ubuntu-24.04 (swift-tui-linux image)|sh ./Scripts/test_gate.sh --lane runtime:B
           runtime-C|Runtime shard C|Linux|amd64|ubuntu-24.04 (swift-tui-linux image)|sh ./Scripts/test_gate.sh --lane runtime:C
@@ -627,7 +626,7 @@ jobs:
           if [ "$RUN_ARM64" = "true" ]; then
             cat >> "$expected_file" <<'EOT'
           native-build-arm64|Native test build|Linux|arm64|ubuntu-24.04-arm (swift-tui-linux image)|Scripts/build_ci_test_bundle.sh
-          unsharded-arm64|Unsharded lane|Linux|arm64|ubuntu-24.04-arm (swift-tui-linux image)|SWIFTTUI_SKIP_PUBLIC_API_BASELINE=1 SWIFTTUI_SKIP_TERMUIPERF=1 sh ./Scripts/test_gate.sh --lane unsharded
+          unsharded-arm64|Unsharded lane|Linux|arm64|ubuntu-24.04-arm (swift-tui-linux image)|SWIFTTUI_SKIP_PUBLIC_API_BASELINE=1 sh ./Scripts/test_gate.sh --lane unsharded
           runtime-A-arm64|Runtime shard A|Linux|arm64|ubuntu-24.04-arm (swift-tui-linux image)|sh ./Scripts/test_gate.sh --lane runtime:A
           runtime-B-arm64|Runtime shard B|Linux|arm64|ubuntu-24.04-arm (swift-tui-linux image)|sh ./Scripts/test_gate.sh --lane runtime:B
           runtime-C-arm64|Runtime shard C|Linux|arm64|ubuntu-24.04-arm (swift-tui-linux image)|sh ./Scripts/test_gate.sh --lane runtime:C
