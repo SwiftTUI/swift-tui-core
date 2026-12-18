@@ -52,6 +52,7 @@ for (const name of ["run-tests-linux", "macos-gate"]) {
     test("retains the complete unsharded and runtime test surface", () => {
       if (name === "macos-gate") {
         for (const job of [build, jobs["native-tests"], jobs["public-semantics"]]) {
+          expect(job["runs-on"]).toBe("macos-26");
           const setup = job.steps.find((s: any) => s.name === "Install swiftly and Swift toolchain");
           // --use rewrites the tracked version file, invalidating the receipt.
           expect(setup.run).toContain('swiftly install --assume-yes "$swift_version"');

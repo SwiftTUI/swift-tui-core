@@ -16,7 +16,9 @@ set -eu
 consumer=$5
 printf '%s\\n' "$consumer" >> "$IMPORT_TEST_CALLS"
 test ! -e "$consumer/.build/seen"
-mkdir -p "$consumer/.build"
+mkdir -p "$consumer/.build/debug"
+printf '%s\\n' '#!/bin/sh' 'echo launched > "$0.launched"' > "$consumer/.build/debug/Consumer"
+chmod +x "$consumer/.build/debug/Consumer"
 touch "$consumer/.build/seen"
 echo '${JSON.stringify({ pins: pins.map(identity => ({ identity })) })}' > "$consumer/Package.resolved"
 exit "$IMPORT_TEST_EXIT"
@@ -67,6 +69,8 @@ test("a resolved CLI dependency fails even if the consumer builds", () => {
   try {
     const result = f.run();
     expect(result.exitCode).not.toBe(0);
+    const path = readFileSync(f.calls, "utf8").trim();
+    expect(existsSync(join(path, ".build/debug/Consumer.launched"))).toBe(true);
     expect(result.stderr.toString()).toContain("Unexpected launcher, parser or async algorithms dependency");
   } finally {
     rmSync(f.root, { recursive: true, force: true });

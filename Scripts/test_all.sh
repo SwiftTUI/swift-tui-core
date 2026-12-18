@@ -909,6 +909,14 @@ if lane_needs_swift && [ "$root_test_bundle_built" = 0 ]; then
 fi
 
 if lane_runs_unsharded; then
+  if [ "$host_os" = Darwin ]; then
+    run_step \
+      "Check back-deployed string identity and optimized comparisons" \
+      "$repo_root" \
+      "bash Scripts/check_string_identity.sh .build/debug" \
+      bash Scripts/check_string_identity.sh .build/debug
+  fi
+
   # An incremental build can leave a module's trace older than its sources, so
   # a violation in the existing traces is confirmed with a clean build of the
   # audited layers before the step fails (see the script's header).

@@ -46,7 +46,7 @@ jobs:
 
   native-build:
     name: Build macOS tests
-    runs-on: xcode-27
+    runs-on: macos-26
     needs: changes
     if: needs.changes.outputs.changed == 'true'
     timeout-minutes: 45
@@ -56,13 +56,18 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
+      - name: Verify macOS 26 runtime
+        run: |
+          sw_vers
+          test "$(sw_vers -productVersion | cut -d. -f1)" = 26
+
       - name: Cache pinned Swift toolchain
         uses: actions/cache@v6
         with:
           path: |
             ~/.swiftly
             ~/Library/Developer/Toolchains
-          key: xcode-27-swiftly-${{ runner.arch }}-${{ hashFiles('.swift-version') }}
+          key: macos-26-swiftly-${{ runner.arch }}-${{ hashFiles('.swift-version') }}
 
       - name: Install swiftly and Swift toolchain
         shell: bash
@@ -142,7 +147,7 @@ jobs:
 
   native-tests:
     name: macOS ${{ matrix.lane }}
-    runs-on: xcode-27
+    runs-on: macos-26
     needs: native-build
     timeout-minutes: 40
     strategy:
@@ -161,13 +166,18 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
+      - name: Verify macOS 26 runtime
+        run: |
+          sw_vers
+          test "$(sw_vers -productVersion | cut -d. -f1)" = 26
+
       - name: Cache pinned Swift toolchain
         uses: actions/cache@v6
         with:
           path: |
             ~/.swiftly
             ~/Library/Developer/Toolchains
-          key: xcode-27-swiftly-${{ runner.arch }}-${{ hashFiles('.swift-version') }}
+          key: macos-26-swiftly-${{ runner.arch }}-${{ hashFiles('.swift-version') }}
 
       - name: Install swiftly and Swift toolchain
         shell: bash
@@ -292,7 +302,7 @@ jobs:
 
   public-semantics:
     name: macOS public semantic fixtures
-    runs-on: xcode-27
+    runs-on: macos-26
     needs: changes
     if: needs.changes.outputs.changed == 'true'
     # The adapter uses an uninstrumented build, so it cannot reuse the repo
@@ -306,13 +316,18 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
+      - name: Verify macOS 26 runtime
+        run: |
+          sw_vers
+          test "$(sw_vers -productVersion | cut -d. -f1)" = 26
+
       - name: Cache pinned Swift toolchain
         uses: actions/cache@v6
         with:
           path: |
             ~/.swiftly
             ~/Library/Developer/Toolchains
-          key: xcode-27-swiftly-${{ runner.arch }}-${{ hashFiles('.swift-version') }}
+          key: macos-26-swiftly-${{ runner.arch }}-${{ hashFiles('.swift-version') }}
 
       - name: Install swiftly and Swift toolchain
         shell: bash

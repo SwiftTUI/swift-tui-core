@@ -170,7 +170,7 @@ package struct TextInputSource: Sendable {
   /// smallest changed span in the original graphemes without retaining either
   /// full snapshot in history. UTF-8 comparison preserves normalization edits.
   func change(to other: Self) -> TextSourceChange? {
-    if text.isTriviallyIdentical(to: other.text) { return nil }
+    if text.hasIdenticalStorage(to: other.text) { return nil }
     let original = text.utf8
     let updated = other.text.utf8
     let difference = updated.count - original.count

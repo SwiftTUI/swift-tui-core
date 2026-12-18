@@ -48,6 +48,9 @@ let package = Package(
   # Separate scratch directories prevent unrelated products from making an
   # accidental import succeed. Never inherit the producer's package identity.
   swiftly run swift build --package-path "${consumer}" --jobs "${SWIFTTUI_PUBLIC_API_SWIFT_JOBS:-4}"
+  # A successful link does not prove the system Swift runtime can load the binary.
+  echo "[check_public_import_consumers] Running ${product}-only consumer"
+  "${consumer}/.build/debug/Consumer"
   # SwiftPM can resolve an unused dependency without compiling its module.
   bun -e '
     const lock = await Bun.file(process.argv[1]).json();

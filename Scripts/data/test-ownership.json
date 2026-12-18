@@ -1922,6 +1922,10 @@
       "category": "runtime-integration",
       "reason": "Exercises the composed renderer, run loop, host, or a runtime-backed fixture."
     },
+    "Tests/SwiftTUIRuntimeTests/StringIdentityRegressionTests.swift": {
+      "category": "target-contract",
+      "reason": "Exact editing bytes, sparse text changes and relative wire identity paths."
+    },
     "Tests/SwiftTUIRuntimeTests/HostWireBudgetTests.swift": {
       "category": "runtime-integration",
       "reason": "Exercises the composed renderer, run loop, host, or a runtime-backed fixture."

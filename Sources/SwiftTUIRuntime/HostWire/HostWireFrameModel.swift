@@ -170,7 +170,7 @@ package struct HostWireFrameModel {
     /// trip byte for byte. An accessibility parent can also be a non-ancestor.
     func suffix(relativeTo earlier: Identity) -> String? {
       func sameBytes(_ a: IdentityComponent, _ b: IdentityComponent) -> Bool {
-        a.rawValue.isTriviallyIdentical(to: b.rawValue)
+        a.rawValue.hasIdenticalStorage(to: b.rawValue)
           || a.rawValue.utf8.elementsEqual(b.rawValue.utf8)
       }
       let prefix = earlier.typedComponents

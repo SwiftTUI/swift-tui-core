@@ -1,13 +1,3 @@
-extension String {
-  /// A binding can return a copy sharing the editor's storage. Swift's
-  /// ordinary equality also accepts canonically equivalent spellings, but
-  /// those can have different UTF-8 and UTF-16 offsets in this source.
-  package func hasSameEditingBytes(as other: String) -> Bool {
-    isTriviallyIdentical(to: other)
-      || (utf8.count == other.utf8.count && utf8.elementsEqual(other.utf8))
-  }
-}
-
 /// An editor-owned cache. Two proposed widths are common while ScrollView
 /// decides whether to reserve a vertical track. The transform is applied to
 /// a value copy, so a wheel event cannot invalidate any row geometry.

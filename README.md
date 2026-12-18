@@ -7,10 +7,10 @@ For an executable that uses `@main` with `import SwiftTUI`, start with the
 
 **macOS compatibility for this alpha**
 
-Use macOS 27 with Swift 6.4.3. On macOS 26 the system Swift runtime can
-fail to load the app or its tests because it lacks
-the Swift standard library method String.isTriviallyIdentical(to:). The package deployment target alone
-does not guarantee that this alpha runs on an older system.
+For the published 1.0.0-alpha.2, use macOS 27 with Swift 6.4.3. Its
+string identity check requires a Swift runtime symbol missing on macOS 26.
+The main branch uses a comparison compiled into the client and runs the
+macOS gate on macOS 26. This change does not affect the published tag.
 
 ## Install
 
