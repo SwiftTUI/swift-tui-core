@@ -1,0 +1,4 @@
+{
+  "products": [{ "name": "SwiftTUIViews", "targets": ["SwiftTUIViews"], "type": { "library": ["automatic"] } }],
+  "targets": [{ "name": "SwiftTUIViews", "type": "library", "path": ".", "sources": [] }]
+}

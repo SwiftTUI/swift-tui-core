@@ -1,0 +1,132 @@
+{
+  "fixtures" : [
+    {
+      "bodySHA256" : "a61faeb2a050abe3034d29d8538295ef005472a06312434514ea2b2104602edc",
+      "file" : "conformance-baseline-loss.jsonl",
+      "kind" : "record",
+      "mutationClass" : "baseline-loss",
+      "requiresStage" : "s1",
+      "runners" : [
+        "swift-reference",
+        "web-canvas"
+      ],
+      "scenario" : "baseline-loss-refuses-stale-delta"
+    },
+    {
+      "bodySHA256" : "ad9ccecd33d9e843dedaa43e89941cb10da93692a2b3e2f8f45b7ade8424d365",
+      "file" : "conformance-control.jsonl",
+      "kind" : "record",
+      "mutationClass" : "control",
+      "requiresStage" : "s1",
+      "runners" : [
+        "swift-reference",
+        "web-canvas"
+      ],
+      "scenario" : "control-steady-delta"
+    },
+    {
+      "bodySHA256" : "d45745cd9a0451420c370bb70ee2f64ebe69fc727b772e88f5ea5e3b37ad7839",
+      "file" : "conformance-epoch-reanchor.jsonl",
+      "kind" : "record",
+      "mutationClass" : "epoch-reanchor",
+      "requiresStage" : "s1",
+      "runners" : [
+        "swift-reference",
+        "web-canvas"
+      ],
+      "scenario" : "epoch-reanchor-and-style-budget-full"
+    },
+    {
+      "bodySHA256" : "2ac429dee47cebc2806b4a33be770913cbe81e09dad7478d3673cc94dcaa8c9c",
+      "file" : "conformance-image-decode-failure.jsonl",
+      "kind" : "web-painter",
+      "mutationClass" : "image-decode-failure",
+      "requiresStage" : "s2",
+      "runners" : [
+        "web-canvas"
+      ],
+      "scenario" : "canvas-decode-failure-retries-deterministically"
+    },
+    {
+      "bodySHA256" : "60161b16a5d683aa90997cd11241a5fd6d43ff50bd6e9516d2bf6bd3e63a60a7",
+      "file" : "conformance-image-forget-record.jsonl",
+      "kind" : "record",
+      "mutationClass" : "image-forget",
+      "requiresStage" : "s2",
+      "runners" : [
+        "swift-reference"
+      ],
+      "scenario" : "image-forget-requests-and-reapplies"
+    },
+    {
+      "bodySHA256" : "60161b16a5d683aa90997cd11241a5fd6d43ff50bd6e9516d2bf6bd3e63a60a7",
+      "file" : "conformance-image-forget-web-painter.jsonl",
+      "kind" : "web-painter",
+      "mutationClass" : "image-forget",
+      "requiresStage" : "s2",
+      "runners" : [
+        "web-canvas"
+      ],
+      "scenario" : "web-painter-image-forget-requests-and-reapplies"
+    },
+    {
+      "bodySHA256" : "538b2a001e666102c8097495a3d9cb2dbf143f23685d912ca2e897558ca37f42",
+      "file" : "conformance-non-json-number.jsonl",
+      "kind" : "record",
+      "mutationClass" : "non-json-number",
+      "requiresStage" : "s1",
+      "runners" : [
+        "swift-reference",
+        "web-canvas"
+      ],
+      "scenario" : "non-json-style-number-refused-before-clean-keyframe"
+    },
+    {
+      "bodySHA256" : "3df02e388cd6e5ddf14b691206435ea3cc606002475391b3ecd02bc6d49e6271",
+      "file" : "conformance-omitted-trailing-row.jsonl",
+      "kind" : "record",
+      "mutationClass" : "control",
+      "requiresStage" : "s1",
+      "runners" : [
+        "swift-reference",
+        "web-canvas"
+      ],
+      "scenario" : "delta-populates-and-clears-omitted-trailing-row"
+    },
+    {
+      "bodySHA256" : "7a81dbf420e6424dd14cef9a409ee3c1a0316a1c4ac26e2c1a18b2649b260a7c",
+      "file" : "conformance-style-append.jsonl",
+      "kind" : "record",
+      "mutationClass" : "style-append",
+      "requiresStage" : "s3d",
+      "runners" : [
+        "swift-reference",
+        "web-canvas"
+      ],
+      "scenario" : "style-append-splices-onto-the-retained-table"
+    },
+    {
+      "bodySHA256" : "77886ef259e73059f69adf15a2c0fb83c27daac20357f2883184ed73a065c5c7",
+      "file" : "conformance-unknown-token.jsonl",
+      "kind" : "record",
+      "mutationClass" : "unknown-token",
+      "requiresStage" : "s1",
+      "runners" : [
+        "web-canvas"
+      ],
+      "scenario" : "unknown-token-degrades-per-record"
+    },
+    {
+      "bodySHA256" : "8f053b38cdb11b0cc6b3108f667638259ca38497d6a92dbe82f1a4d837bc6c9e",
+      "file" : "conformance-websocket-detached-backlog.jsonl",
+      "kind" : "websocket-channel",
+      "mutationClass" : "websocket-detached-backlog",
+      "requiresStage" : "s3b",
+      "runners" : [
+        "swift-websocket-channel"
+      ],
+      "scenario" : "websocket-detached-backlog-reconnects-by-token"
+    }
+  ],
+  "formatVersion" : 1
+}

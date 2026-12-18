@@ -1,0 +1,10 @@
+{
+  "products": [
+    { "name": "SwiftTUIViews", "targets": ["SwiftTUIViews"], "type": { "library": ["automatic"] } },
+    { "name": "MissingProduct", "targets": ["MissingProduct"], "type": { "library": ["automatic"] } }
+  ],
+  "targets": [
+    { "name": "SwiftTUIViews", "type": "library", "path": ".", "sources": [] },
+    { "name": "MissingProduct", "type": "library", "path": ".", "sources": [] }
+  ]
+}

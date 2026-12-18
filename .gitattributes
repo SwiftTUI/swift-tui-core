@@ -1,0 +1,11 @@
+# Windows checkouts must smudge to LF (Windows plan, Stage 6 item 3): tests
+# byte-compare rendered output against committed fixtures and parse repo
+# files by line, so a core.autocrlf=true checkout breaks them with stray
+# carriage returns. `text=auto` keeps binary detection; eol=lf pins the
+# working-tree line ending on every platform.
+* text=auto eol=lf
+
+# The rename ledger grows by one row for each rename, and branches that rename
+# different things each add rows at the end. A union merge keeps both sides'
+# rows. `renamed_terms.py validate` rejects a name that two rows retire.
+Scripts/data/renamed_terms.tsv merge=union
