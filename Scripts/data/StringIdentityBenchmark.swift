@@ -111,6 +111,9 @@ private func measure(
   // Compare against the same machine's scan. Leave ample headroom for CI noise.
   if name == "shared" {
     precondition(medians[0] * 2 < medians[1], "Lost identity shortcut at \(size) bytes")
+    if let native = methods.firstIndex(where: { $0.0 == "native" }) {
+      precondition(medians[0] < 2 * medians[native], "Slower than native identity at \(size) bytes")
+    }
   }
 }
 

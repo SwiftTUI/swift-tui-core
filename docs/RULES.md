@@ -310,6 +310,22 @@ argument has a test that passes the bad value and reads the issue.
 
 ## Tests
 
+### String identity works on macOS 26
+
+**Rule.** A shared string takes the fast path in the editor and accessibility
+wire encoder. A miss still compares the exact UTF-8 bytes.
+
+**Reason.** Swift 6.4.3 can emit a strong import of the macOS 27 String
+identity method. On macOS 26 that prevents the executable from loading.
+Removing the shortcut makes unchanged long documents expensive to compare.
+
+**Gate.** On macOS, `Scripts/check_string_identity.sh` inspects the linked
+test executables and benchmarks the optimized production helper. Shared
+strings must take less than half the time of a byte scan. On macOS 27 the
+helper must also match the native results and stay within twice its time.
+`StringIdentityRegressionTests` compares the real editor and wire paths on
+shared and rebuilt strings. These checks use medians on the same machine.
+
 ### A test waits for a signal, not for time
 
 **Rule.** A test does not sleep and does not wait with a timeout where a signal
