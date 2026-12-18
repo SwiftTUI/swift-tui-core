@@ -7,10 +7,10 @@ For an executable that uses `@main` with `import SwiftTUI`, start with the
 
 **macOS compatibility for this alpha**
 
-For the published 1.0.0-alpha.2, use macOS 27 with Swift 6.4.3. Its
-string identity check requires a Swift runtime symbol missing on macOS 26.
-The main branch uses a comparison compiled into the client and runs the
-macOS gate on macOS 26. This change does not affect the published tag.
+Use Swift 6.4.3 on macOS 26 or 27. Starting with 1.0.0-alpha.3, string
+identity checks compile into the client. This keeps the fast path for
+shared text without requiring the macOS 27 Swift runtime. Apps built
+with an earlier core alpha need to update their dependencies and rebuild.
 
 ## Install
 
@@ -18,7 +18,7 @@ The 1.0.0 alpha requires Swift 6.4. Pin this version exactly. Package boundaries
 and APIs can change between alphas.
 
 ```swift
-.package(url: "https://github.com/SwiftTUI/swift-tui-core.git", exact: "1.0.0-alpha.2")
+.package(url: "https://github.com/SwiftTUI/swift-tui-core.git", exact: "1.0.0-alpha.3")
 ```
 
 Add the appropriate product to the target.

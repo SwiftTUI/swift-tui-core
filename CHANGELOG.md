@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+## [1.0.0-alpha.3] - 2026-12-18
+
+Apps and test bundles now load on macOS 26 with Swift 6.4.3. String
+identity checks preserve the fast path for shared editor text and
+accessibility paths without importing the macOS 27 runtime symbol.
+The macOS gate verifies the linked binaries and benchmarks these paths.
+No public API or SPI changed.
+
 ## [1.0.0-alpha.2] - 2026-12-18
 
 Debug bundle headers now report the installed core alpha. The release check
