@@ -59,8 +59,10 @@ struct TransactionDescentTests {
   func childWriteAfterValueGate(parent: ParentTransaction) throws {
     let log = BodyRootLog()
     let curve = Animation.linear(duration: .milliseconds(800))
-    let probe = try AnimatableValueProbe(named: "value-gated-child", showsSibling: false) {
-      level, _ in
+    // Keep the nested conditional type out of the probe's generic argument.
+    // Swift 6.4.3 on Windows aborts while remangling that type for debug info.
+    @ViewBuilder
+    func content(level: Double) -> some View {
       let row = VStack {
         BodyRootView(log: log) { value in
           Text("Leaf").opacity(value)
@@ -90,6 +92,9 @@ struct TransactionDescentTests {
           VStack { placeholder }
         }.animation(curve, value: level)
       }
+    }
+    let probe = try AnimatableValueProbe(named: "value-gated-child", showsSibling: false) {
+      level, _ in content(level: level)
     }
     defer { probe.shutdown() }
     let graph = probe.harness.runLoop.renderer.viewGraph
