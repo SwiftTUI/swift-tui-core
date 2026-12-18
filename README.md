@@ -39,7 +39,8 @@ Add the appropriate product to the target.
 | `SwiftTUITestSupport` | Drive rendering and virtual time in tests |
 
 `SwiftTUITerminalHost` connects the launcher to terminal sessions. Its Launch SPI
-is for the launcher 1.0.0-alpha.1. Use the launcher products for application startup.
+is for the launcher. For application startup on macOS 26, pin the launcher to
+`1.0.0-alpha.2`. It resolves this core version automatically.
 The runtime depends on Swift Collections 1.7.5. The library graph has no dependency on
 Swift Argument Parser.
 
