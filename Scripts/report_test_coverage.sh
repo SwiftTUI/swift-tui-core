@@ -206,18 +206,16 @@ codecov_dir=$bin_path/codecov
 # out of that launch, each in its own process.
 run_launch unsharded-parallel \
   --skip '^SwiftTUIRuntimeTests\.' \
-  --skip '^EntryPointLaunchTests\.' \
-  --skip '^SwiftTUICLITests\.' \
+  --skip '^SwiftTUITerminalHostTests\.' \
   --skip '^SwiftTUIPTYPrimitivesTests\.' \
   --skip '^SwiftTUIWebHostTests\.' \
   --skip '^SwiftTUIVendorUnixSignalsTests\.'
-run_launch cli --filter SwiftTUICLITests \
-  --skip SwiftTUICLITests.AdversarialSetEAttachLifetimeTests
-run_launch cli-attach-lifetime --filter SwiftTUICLITests.AdversarialSetEAttachLifetimeTests
+run_launch cli --filter SwiftTUITerminalHostTests \
+  --skip SwiftTUITerminalHostTests.AdversarialSetEAttachLifetimeTests
+run_launch cli-attach-lifetime --filter SwiftTUITerminalHostTests.AdversarialSetEAttachLifetimeTests
 run_launch pty --filter SwiftTUIPTYPrimitivesTests
 run_launch webhost --filter SwiftTUIWebHostTests
 run_launch unix-signals --filter SwiftTUIVendorUnixSignalsTests
-run_launch entry-point-launch --filter EntryPointLaunchTests
 
 # The SwiftTUIRuntimeTests suites every runtime shard skips, each alone and
 # serialized.

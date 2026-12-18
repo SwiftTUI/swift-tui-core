@@ -72,7 +72,7 @@ Repo-aware:
   test              Run the Linux repo gate used by CI
   root-test         Run raw \`swiftly run swift test\` for root-package diagnosis
   root-build-tests  Run raw \`swiftly run swift build --build-tests\`
-  cli-test          Run focused SwiftTUICLI tests from the root package
+  cli-test          Run focused SwiftTUITerminalHost tests from the root package
   cli-build-tests   Build root package tests without running them
   examples          Print where the extracted Linux example workflow lives
   web               Print where the extracted browser workflow lives
@@ -460,7 +460,7 @@ cmd_cli_test() {
   run_shell_script "
     ./Scripts/run_selected_tests.sh swiftly run swift test \
       --scratch-path $(printf '%q' "$LINUX_SWIFT_SCRATCH_DIR/swifttuicli") \
-      --filter SwiftTUICLITests
+      --filter SwiftTUITerminalHostTests
   "
 }
 

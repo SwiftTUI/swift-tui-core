@@ -188,12 +188,10 @@ Scripts/test_gate.sh, which call this script with the same arguments. They are:
   - public-API baseline freshness check
   - focused root SwiftPM framework tests, with high-contention async runtime
     suites isolated from the broad SwiftTUI runtime step
-  - focused SwiftTUIArguments tests
-  - focused SwiftTUICLI tests
+  - focused SwiftTUITerminalHost tests
   - focused PTY primitive tests
   - focused SwiftTUIWASI / SwiftTUIWASIHostWireBridge tests
   - focused SwiftTUIWebHost tests
-  - Tools/TermUIPerf tests
 
 The script also checks required environment dependencies up front:
   - Swift 6.4.x via `swiftly`
@@ -246,8 +244,7 @@ SWIFTTUI_TEST_TIMEOUT_KILL_GRACE_SECONDS seconds, then sends SIGKILL before
 printing the captured log and failing the gate.
 
 Set SWIFTTUI_SKIP_PUBLIC_API_BASELINE=1 when the public API baseline is covered by
-the separate CI workflow. Set SWIFTTUI_SKIP_TERMUIPERF=1 when Tools/TermUIPerf is
-covered by its path-filtered or scheduled workflow.
+the separate CI workflow.
 EOF
 }
 
@@ -427,8 +424,7 @@ run_swift() {
   #     timing-dependent interleaving is reproducible/bisectable rather than
   #     racing across parallel workers.
   if [ "$#" -gt 0 ] && [ "$1" = "test" ]; then
-    # Only the root package was built by this gate. TermUIPerf owns a separate
-    # package and must still build. Avoid a 6-13s no-op planning pass before
+    # Only the root package was built by this gate. Avoid a 6-13s no-op planning pass before
     # each of the root's isolated launches.
     case " $* " in
     *" --package-path "*) ;;
@@ -538,9 +534,7 @@ runtime_shard_command_text() {
 }
 
 # The unsharded lane's single parallel launch of every test target except the
-# serialized SwiftTUIRuntimeTests lane (its shards run in the runtime jobs) and
-# EntryPointLaunchTests (which needs the fixture executables built first and
-# keeps its own launch below). swift-testing matches the regexes against the
+# serialized SwiftTUIRuntimeTests lane (its shards run in the runtime jobs). swift-testing matches the regexes against the
 # fully qualified name `Module.Suite/test()`, so the anchored module prefix
 # cannot bleed into SwiftTUIWASITests or SwiftTUIWebHostTests.
 # The socket, PTY, signal, and process-launching targets stay out of the merged
@@ -554,7 +548,6 @@ runtime_shard_command_text() {
 run_non_runtime_test_targets() {
   run_swift test \
     --skip '^SwiftTUIRuntimeTests\.' \
-    --skip '^EntryPointLaunchTests\.' \
     --skip '^SwiftTUITerminalHostTests\.' \
     --skip '^SwiftTUIPTYPrimitivesTests\.' \
     --skip '^SwiftTUIWebHostTests\.' \
@@ -974,11 +967,11 @@ if [ "$lane" = all ]; then
 elif [ "$lane" = unsharded ]; then
   run_function_step \
     "Run non-runtime test targets" \
-    "$(swift_command_text test --skip '^SwiftTUIRuntimeTests\.' --skip '^EntryPointLaunchTests\.' --skip '^SwiftTUITerminalHostTests\.' --skip '^SwiftTUIPTYPrimitivesTests\.' --skip '^SwiftTUIWebHostTests\.' --skip '^SwiftTUIVendorUnixSignalsTests\.')" \
+    "$(swift_command_text test --skip '^SwiftTUIRuntimeTests\.' --skip '^SwiftTUITerminalHostTests\.' --skip '^SwiftTUIPTYPrimitivesTests\.' --skip '^SwiftTUIWebHostTests\.' --skip '^SwiftTUIVendorUnixSignalsTests\.')" \
     run_non_runtime_test_targets
 
   run_function_step \
-    "Run SwiftTUICLI tests" \
+    "Run SwiftTUITerminalHost tests" \
     "$(swift_command_text test --filter SwiftTUITerminalHostTests --skip SwiftTUITerminalHostTests.AdversarialSetEAttachLifetimeTests)" \
     run_swift test --filter SwiftTUITerminalHostTests --skip SwiftTUITerminalHostTests.AdversarialSetEAttachLifetimeTests
 
@@ -986,7 +979,7 @@ elif [ "$lane" = unsharded ]; then
   # socket/directory descriptors before and after each server, scan and request cycle,
   # so a sibling suite opening sockets in the parallel lane reads as a leak.
   run_function_step \
-    "Run SwiftTUICLI attach lifetime tests" \
+    "Run SwiftTUITerminalHost attach lifetime tests" \
     "$(swift_command_text test --filter SwiftTUITerminalHostTests.AdversarialSetEAttachLifetimeTests)" \
     run_swift test --filter SwiftTUITerminalHostTests.AdversarialSetEAttachLifetimeTests
 
@@ -1164,7 +1157,7 @@ if [ "$lane" = all ]; then
     run_swift test --filter SwiftTUIAnimatedImageTests
 
   run_function_step \
-    "Run SwiftTUICLI tests" \
+    "Run SwiftTUITerminalHost tests" \
     "$(swift_command_text test --filter SwiftTUITerminalHostTests --skip SwiftTUITerminalHostTests.AdversarialSetEAttachLifetimeTests)" \
     run_swift test --filter SwiftTUITerminalHostTests --skip SwiftTUITerminalHostTests.AdversarialSetEAttachLifetimeTests
 
@@ -1172,7 +1165,7 @@ if [ "$lane" = all ]; then
   # socket/directory descriptors before and after each server, scan and request cycle,
   # so a sibling suite opening sockets in the parallel lane reads as a leak.
   run_function_step \
-    "Run SwiftTUICLI attach lifetime tests" \
+    "Run SwiftTUITerminalHost attach lifetime tests" \
     "$(swift_command_text test --filter SwiftTUITerminalHostTests.AdversarialSetEAttachLifetimeTests)" \
     run_swift test --filter SwiftTUITerminalHostTests.AdversarialSetEAttachLifetimeTests
 

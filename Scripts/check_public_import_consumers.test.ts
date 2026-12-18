@@ -67,7 +67,7 @@ test("a resolved CLI dependency fails even if the consumer builds", () => {
   try {
     const result = f.run();
     expect(result.exitCode).not.toBe(0);
-    expect(result.stderr.toString()).toContain("Unexpected swift-async-algorithms dependency");
+    expect(result.stderr.toString()).toContain("Unexpected launcher, parser or async algorithms dependency");
   } finally {
     rmSync(f.root, { recursive: true, force: true });
   }

@@ -131,7 +131,7 @@ test("CLI detects product and re-export drift even when the public symbol census
   expect(run().exitCode).toBe(0);
   expect(run(true).exitCode).toBe(0);
   const baseline = await Bun.file(join(root, "docs/PUBLIC_API_BASELINE.md")).text();
-  expect(baseline).toContain("`SwiftTUITerminalCLI` is not shipped as a library product");
+  expect(baseline).not.toContain("SwiftTUITerminalCLI");
   const map = await Bun.file(join(root, "docs/PUBLIC_MODULE_MAP.md")).text();
   expect(map).toContain("| `Authoring` | `SwiftTUIViews` |");
   expect(map).toContain("| [`SwiftTUICore`](PUBLIC_API_BASELINE.md#swifttuicore) | None (non-product support target) | 1 | 1 |");
