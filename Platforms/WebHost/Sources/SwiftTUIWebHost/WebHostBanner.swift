@@ -1,4 +1,13 @@
-import Foundation
+#if os(Linux)
+  import FoundationEssentials
+  #if canImport(Glibc)
+    import Glibc
+  #elseif canImport(Musl)
+    import Musl
+  #endif
+#else
+  import Foundation
+#endif
 
 package protocol WebHostBannerWriting: Sendable {
   func write(_ message: String)

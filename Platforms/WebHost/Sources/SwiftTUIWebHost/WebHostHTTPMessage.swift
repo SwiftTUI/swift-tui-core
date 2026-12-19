@@ -1,4 +1,15 @@
-import Foundation
+// HTTP field names and tokens use ASCII case folding and optional SP / HTAB.
+private func matchesASCII(_ bytes: some Collection<UInt8>, _ token: String) -> Bool {
+  func fold(_ byte: UInt8) -> UInt8 { (65...90).contains(byte) ? byte + 32 : byte }
+  return bytes.elementsEqual(token.utf8) { fold($0) == fold($1) }
+}
+
+func trimmingHTTPWhitespace(_ bytes: Substring.UTF8View) -> Substring.UTF8View {
+  var result = bytes
+  while result.first == 32 || result.first == 9 { result = result.dropFirst() }
+  while result.last == 32 || result.last == 9 { result = result.dropLast() }
+  return result
+}
 
 /// A parsed HTTP/1.1 request head: the request line plus headers, without any
 /// body. The loopback server answers `GET`s and WebSocket upgrades only, and
@@ -20,17 +31,18 @@ struct WebHostHTTPRequestHead: Equatable, Sendable {
   func headerValue(
     _ name: String
   ) -> String? {
-    headers.first { $0.name.caseInsensitiveCompare(name) == .orderedSame }?.value
+    headers.first { matchesASCII($0.name.utf8, name) }?.value
   }
 
   func headerValues(_ name: String) -> [String] {
-    headers.filter { $0.name.caseInsensitiveCompare(name) == .orderedSame }.map(\.value)
+    headers.filter { matchesASCII($0.name.utf8, name) }.map(\.value)
   }
 
   func containsHeaderToken(_ name: String, token: String) -> Bool {
-    headerValues(name).flatMap { $0.split(separator: ",") }.contains {
-      $0.trimmingCharacters(in: CharacterSet(charactersIn: " \t"))
-        .caseInsensitiveCompare(token) == .orderedSame
+    headerValues(name).contains { value in
+      value.utf8.split(separator: 44).contains {
+        matchesASCII(trimmingHTTPWhitespace($0), token)
+      }
     }
   }
 
@@ -66,7 +78,28 @@ struct WebHostHTTPRequestHead: Equatable, Sendable {
     else { throw .malformedRequest }
 
     func decoded(_ bytes: ArraySlice<UInt8>) -> String? {
-      String(bytes: bytes, encoding: .utf8)?.removingPercentEncoding
+      func hex(_ byte: UInt8) -> UInt8? {
+        switch byte {
+        case 48...57: byte - 48
+        case 65...70: byte - 55
+        case 97...102: byte - 87
+        default: nil
+        }
+      }
+      guard let raw = String(validating: bytes, as: UTF8.self) else { return nil }
+      guard bytes.contains(37) else { return raw }
+      var output: [UInt8] = []
+      var input = bytes.makeIterator()
+      while let byte = input.next() {
+        if byte == 37 {
+          guard let high = input.next().flatMap(hex), let low = input.next().flatMap(hex)
+          else { return nil }
+          output.append(high * 16 + low)
+        } else {
+          output.append(byte)
+        }
+      }
+      return String(validating: output, as: UTF8.self)
     }
     let target = parts[1].split(separator: 63, maxSplits: 1, omittingEmptySubsequences: false)
     guard let path = decoded(target[0]) else { throw .malformedRequest }
@@ -93,10 +126,9 @@ struct WebHostHTTPRequestHead: Equatable, Sendable {
       while value.last == 32 || value.last == 9 { value = value.dropLast() }
       // Field values may contain opaque obs-text octets; protocol-specific
       // consumers still validate their own ASCII/base64 grammar.
-      guard
-        let field = String(bytes: value, encoding: .utf8)
-          ?? String(bytes: value, encoding: .isoLatin1)
-      else { throw .malformedHeader }
+      let field =
+        String(validating: value, as: UTF8.self)
+        ?? String(String.UnicodeScalarView(value.map { Unicode.Scalar($0) }))
       headers.append((String(decoding: name, as: UTF8.self), field))
     }
     let result = WebHostHTTPRequestHead(

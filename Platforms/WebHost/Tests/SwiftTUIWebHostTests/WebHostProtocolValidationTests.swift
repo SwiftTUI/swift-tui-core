@@ -4,6 +4,24 @@ import Testing
 @testable import SwiftTUIWebHost
 
 @Suite struct WebHostProtocolValidationTests {
+  @Test func tokensAndPercentDecoding() throws {
+    var wire = Array("GET /%E9%9B%AA?x=%26%3d+ HTTP/1.1\r\nhOSt: localhost\r\n".utf8)
+    wire += Array("Connection: x, \tUpGraDe\t , other\r\nX-Opaque: ".utf8)
+    wire += [255, 13, 10, 13, 10]
+    let head = try WebHostHTTPRequestHead.parse(headBytes: wire)
+    #expect(head.path == "/雪")
+    #expect(head.query == ["x": "&=+"])
+    #expect(head.headerValue("x-oPAQUE") == "ÿ")
+    #expect(head.containsHeaderToken("CONNECTION", token: "upgrade"))
+    #expect(!head.containsHeaderToken("connection", token: "grade"))
+    for suffix in ["%", "%a", "%xx", "%ff", "?a=%C0%AF"] {
+      let bytes = Array("GET /\(suffix) HTTP/1.1\r\nHost: a\r\n\r\n".utf8)
+      #expect(throws: WebHostRejection.malformedRequest) {
+        try WebHostHTTPRequestHead.parse(headBytes: bytes)
+      }
+    }
+  }
+
   @Test func httpDelimitersAreOctetsBesideCombiningScalars() throws {
     let text = "GET /?key=\u{0301}value HTTP/1.1\r\nHost: localhost\r\nX-Value:\u{0301}text\r\n\r\n"
     let head = try WebHostHTTPRequestHead.parse(headBytes: Array(text.utf8))

@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+## [1.0.0-alpha.4] - 2026-12-19
+
+On Linux the terminal host, PTY diagnostics, profiling and WebHost now use
+FoundationEssentials. SwiftPM embeds the default browser assets in Linux
+executables. Custom browser directories still load from disk. Apple and
+Windows builds continue to use a resource bundle. No public API or SPI changed.
+
 ## [1.0.0-alpha.3] - 2026-12-18
 
 Apps and test bundles now load on macOS 26 with Swift 6.4.3. String

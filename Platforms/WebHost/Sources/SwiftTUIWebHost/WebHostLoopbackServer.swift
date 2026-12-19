@@ -1,8 +1,62 @@
 import Dispatch
-import Foundation
 package import SwiftTUIPrimitives
 import SwiftTUIRuntime
 import Synchronization
+
+#if os(Linux)
+  import FoundationEssentials
+  #if canImport(Glibc)
+    import Glibc
+  #elseif canImport(Musl)
+    import Musl
+  #endif
+#else
+  import Foundation
+#endif
+
+/// Blocking socket work must not occupy the Swift concurrency executor.
+enum WebHostWorker {
+  typealias Start = (@escaping @Sendable () -> Void) -> Int32
+
+  #if os(Linux)
+    private final class Context: Sendable {
+      let body: @Sendable () -> Void
+      init(_ body: @escaping @Sendable () -> Void) { self.body = body }
+    }
+  #endif
+
+  static func start(_ body: @escaping @Sendable () -> Void) -> Int32 {
+    #if os(Linux)
+      let context = unsafe Unmanaged.passRetained(Context(body)).toOpaque()
+      var thread = pthread_t()
+      let result = unsafe pthread_create(
+        &thread, nil,
+        { pointer in
+          guard let pointer = unsafe pointer else { return nil }
+          let worker = unsafe Unmanaged<Context>.fromOpaque(pointer).takeRetainedValue()
+          worker.body()
+          return nil
+        }, context)
+      if result == 0 {
+        pthread_detach(thread)
+      } else {
+        unsafe Unmanaged<Context>.fromOpaque(context).release()
+      }
+      return result
+    #else
+      Thread.detachNewThread(body)
+      return 0
+    #endif
+  }
+
+  static func backoff() {
+    #if os(Linux)
+      _ = usleep(100_000)
+    #else
+      Thread.sleep(forTimeInterval: 0.1)
+    #endif
+  }
+}
 
 /// The in-tree loopback HTTP + WebSocket host behind `WebHostRunner`.
 ///
@@ -95,7 +149,7 @@ package struct WebHostLoopbackServer: WebHostServer {
       routes: routes,
       channels: channels
     )
-    coordinator.startAccepting()
+    try coordinator.startAccepting()
 
     return WebHostServerSession(
       baseURL: sessionURL(scheme: "http", bind: configuration.bind, port: port, path: "/"),
@@ -172,9 +226,11 @@ final class WebHostConnectionCoordinator: Sendable {
     self.channels = channels
   }
 
-  func startAccepting() {
-    Thread.detachNewThread { [self] in
-      acceptLoop()
+  func startAccepting(start: WebHostWorker.Start = WebHostWorker.start) throws {
+    let status = start { [self] in acceptLoop() }
+    guard status == 0 else {
+      finishAccepting()
+      throw WebHostServerError.listenerSetupFailed(code: status)
     }
   }
 
@@ -223,7 +279,7 @@ final class WebHostConnectionCoordinator: Sendable {
           issues.reportFailedAccept(errno: WebHostSocket.lastError)
           // Resource exhaustion can leave the listener readable while accept fails.
           // Yield this dedicated thread before retrying or observing a concurrent stop.
-          Thread.sleep(forTimeInterval: 0.1)
+          WebHostWorker.backoff()
           continue
         }
         WebHostSocket.configureNoSignalPipe(connectionFD)
@@ -233,6 +289,10 @@ final class WebHostConnectionCoordinator: Sendable {
       break
     }
 
+    finishAccepting()
+  }
+
+  private func finishAccepting() {
     WebHostSocket.close(listenerFD)
     let waiters = state.withLock { state in
       state.acceptThreadExited = true
@@ -335,13 +395,16 @@ final class WebHostLoopbackConnection: Sendable {
     self.onClose = onClose
   }
 
-  func start() {
-    Thread.detachNewThread { [self] in
-      readLoop()
-    }
-    Thread.detachNewThread { [self] in
-      writeLoop()
-    }
+  func start(startWorker: WebHostWorker.Start = WebHostWorker.start) {
+    // Start the writer first. It sleeps until a reader enqueues a response
+    // or termination wakes it. Only acknowledge workers that never started.
+    let writer = startWorker { [self] in writeLoop() }
+    let reader = writer == 0 ? startWorker { [self] in readLoop() } : writer
+    guard reader != 0 else { return }
+    issues.reportFailedAccept(errno: reader)
+    terminate()
+    if writer != 0 { writerExit() }
+    readerExit()
   }
 
   /// Safe from any thread, idempotent: wakes both IO threads by shutting the
@@ -350,19 +413,18 @@ final class WebHostLoopbackConnection: Sendable {
   func terminate() {
     var abandoned: [OutboundRecord] = []
     let shouldShutdown = state.withLock { state in
-      guard !state.terminated else {
+      guard !state.terminated, !state.closed else {
         return false
       }
       state.terminated = true
+      // Do not let the last exiting worker close and recycle fd before shutdown.
+      WebHostSocket.shutdownBoth(fd)
       abandoned = state.outbox
       state.outbox.removeAll()
       for record in abandoned { state.budget.release(record.bytes.count) }
       return true
     }
-    if shouldShutdown {
-      WebHostSocket.shutdownBoth(fd)
-      outboxSignal.signal()
-    }
+    if shouldShutdown { outboxSignal.signal() }
     for record in abandoned { record.completion?(false) }
   }
 
@@ -830,9 +892,9 @@ struct WebHostRouteTable: Sendable {
 
   private func hasAssetCookie(_ head: WebHostHTTPRequestHead, token: WebHostToken) -> Bool {
     guard head.query["token"] == nil, let cookie = head.headerValue("Cookie") else { return false }
-    return cookie.split(separator: ";").contains { field in
-      let parts = field.split(separator: "=", maxSplits: 1).map {
-        $0.trimmingCharacters(in: .whitespaces)
+    return cookie.utf8.split(separator: 59).contains { field in
+      let parts = field.split(separator: 61, maxSplits: 1, omittingEmptySubsequences: false).map {
+        String(decoding: trimmingHTTPWhitespace($0), as: UTF8.self)
       }
       return parts.count == 2 && parts[0] == assetCookieName
         && constantTimeEquals(parts[1], token.rawValue)

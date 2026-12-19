@@ -16,6 +16,91 @@
 
   @Suite(.serialized, .timeLimit(.minutes(1)))
   struct AdversarialSetATerminalProcessBoundaryTests {
+    @Test("environment validation checks bytes before opening the PTY")
+    func environmentBytes() async throws {
+      for environment in [
+        ["": "v"], ["=\u{301}": "v"], ["a=b": "c"], ["k\0": "v"], ["k": "v\0"],
+      ] {
+        let child = ChildProcessPty(
+          executable: "/usr/bin/env", environment: environment,
+          initialSize: .init(width: 80, height: 24))
+        await #expect(throws: PTYError.spawnFailed(errno: EINVAL)) { try await child.start() }
+        #expect(await child.pid == 0)
+      }
+      let inherited = try await runChild(executable: "/usr/bin/env", arguments: [])
+      #expect(inherited.text.contains("PATH="))
+    }
+
+    #if os(Linux)
+      @Test("an interrupted or short trace write resumes at the next byte, a hard error stops")
+      func interruptedWrites() {
+        var attempts: [Int] = []
+        let success = PTYReadTrace.writeAll(count: 5) { offset, remaining in
+          attempts.append(offset)
+          if attempts.count == 1 {
+            errno = EINTR
+            return -1
+          }
+          return min(2, remaining)
+        }
+        #expect(success)
+        #expect(attempts == [0, 0, 2, 4])
+        let full = PTYReadTrace.writeAll(count: 8) { _, _ in
+          errno = ENOSPC
+          return -1
+        }
+        #expect(!full)
+        #expect(!PTYReadTrace.writeAll(count: 1) { _, _ in 0 })
+      }
+
+      @Test("traces are private, serialized and not inherited across exec")
+      func privateTraces() async throws {
+        let files = FileManager.default
+        let root = files.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        #expect(PTYReadTrace(directory: root.path) == nil)
+        try files.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? files.removeItem(at: root) }
+        let traces = try (0..<2).map { _ in try #require(PTYReadTrace(directory: root.path)) }
+        await withTaskGroup(of: Void.self) { group in
+          for writer in 0..<4 {
+            group.addTask {
+              for time in 0..<20 {
+                traces[writer % 2].record("read", time: UInt64(time), slave: "s\(writer)", bytes: 7)
+              }
+            }
+          }
+        }
+        let paths = try files.contentsOfDirectory(atPath: root.path)
+        #expect(paths.count == 2)
+        for path in paths {
+          let url = root.appendingPathComponent(path)
+          let attributes = try files.attributesOfItem(atPath: url.path)
+          #expect(attributes[.posixPermissions] as? Int == 0o600)
+          let lines = try String(contentsOf: url, encoding: .utf8).split(separator: "\n")
+          #expect(
+            lines.first == "time_ns\tevent\tslave\tbytes\tqueued_bytes\toldest_ns\tresidence_ns")
+          #expect(lines.count == 41)
+          var next: [Substring: Int] = [:]
+          for line in lines.dropFirst() {
+            let fields = line.split(separator: "\t")
+            try #require(fields.count == 7)
+            #expect(fields[1] == "read")
+            #expect(fields[3...] == ["7", "0", "0", "0"])
+            let sequence = try #require(Int(fields[0]))
+            #expect(sequence == next[fields[2], default: 0])
+            next[fields[2], default: 0] += 1
+          }
+          #expect(next.values.sorted() == [20, 20])
+        }
+        let child = try await runChild(arguments: [
+          "-c", "for f in /proc/self/fd/*; do readlink \"$f\"; done",
+        ])
+        withExtendedLifetime(traces) {
+          #expect(!child.text.contains(root.path))
+        }
+      }
+    #endif
+
     @Test func setA1091OutOfRangePTYDimensionsFailSafelyInsteadOfTrapping() async {
       // Hypothesis: unchecked UInt16 conversion traps before a throwing PTY resize can reject an external terminal size.
       do {

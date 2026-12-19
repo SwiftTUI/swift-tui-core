@@ -1,5 +1,10 @@
-import Foundation
 @_spi(Launch) import SwiftTUIRuntime
+
+#if os(Linux)
+  import FoundationEssentials
+#else
+  import Foundation
+#endif
 
 // Secondary (attachable) scenes render into a PTY, which only exists where
 // the POSIX-only attach subsystem is linked (its dependency edge is

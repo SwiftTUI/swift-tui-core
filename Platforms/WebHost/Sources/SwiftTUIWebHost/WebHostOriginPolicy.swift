@@ -1,4 +1,8 @@
-import Foundation
+#if os(Linux)
+  import FoundationEssentials
+#else
+  import Foundation
+#endif
 
 package struct WebHostOriginPolicy: Equatable, Sendable {
   package var allowedHosts: Set<String>

@@ -1,5 +1,10 @@
-import Foundation
 @_spi(Launch) public import SwiftTUIRuntime
+
+#if os(Linux)
+  import FoundationEssentials
+#else
+  import Foundation
+#endif
 
 // The attach subsystem (PTY + Unix sockets) is POSIX-only; its dependency
 // edge is platform-conditional, and these gates mirror that allowlist as a

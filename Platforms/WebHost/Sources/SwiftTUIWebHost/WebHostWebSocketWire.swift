@@ -1,4 +1,8 @@
-import Foundation
+#if os(Linux)
+  import FoundationEssentials
+#else
+  import Foundation
+#endif
 
 /// RFC 6455 wire-level pieces: the handshake accept key, the frame codec, and
 /// the fragment assembler. Everything here is pure — bytes in, values out —

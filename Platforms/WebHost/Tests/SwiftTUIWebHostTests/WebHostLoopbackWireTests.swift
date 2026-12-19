@@ -190,6 +190,49 @@ struct WebHostWebSocketWireTests {
 /// behaviors the retired server backend provided and the previous suite
 /// could not see.
 struct WebHostLoopbackServerProtocolTests {
+  @Test("listener startup failure closes the socket and a subsequent stop completes")
+  func failedListener() async throws {
+    let fd = WebHostSocket.createTCPSocket()
+    try #require(WebHostSocket.isValid(fd))
+    let address = "127.0.0.1"
+    try #require(WebHostSocket.bindAndListen(fd, bind: address, port: 0).success)
+    let port = try #require(WebHostSocket.boundPort(fd))
+    let routes = WebHostRouteTable(
+      bind: address, token: WebHostToken(), scenes: [], port: port, maxMessageBytes: 1024)
+    let coordinator = WebHostConnectionCoordinator(listenerFD: fd, routes: routes, channels: [:])
+    #expect(throws: WebHostServerError.listenerSetupFailed(code: 11)) {
+      try coordinator.startAccepting { _ in 11 }
+    }
+    await coordinator.stop()
+    let next = WebHostSocket.createTCPSocket()
+    try #require(WebHostSocket.isValid(next))
+    defer { WebHostSocket.close(next) }
+    #expect(WebHostSocket.bindAndListen(next, bind: address, port: UInt16(port)).success)
+  }
+
+  @Test("a worker startup failure closes the accepted descriptor", arguments: [1, 2])
+  func failedConnection(failure: Int) async throws {
+    let fd = WebHostSocket.createTCPSocket()
+    try #require(WebHostSocket.isValid(fd))
+    let routes = WebHostRouteTable(
+      bind: "127.0.0.1", token: WebHostToken(), scenes: [], port: 0, maxMessageBytes: 1024)
+    let (stream, continuation) = AsyncStream.makeStream(of: Bool.self)
+    let connection = WebHostLoopbackConnection(
+      fd: fd, routes: routes, channels: [:], onUpgrade: { _ in },
+      onClose: { _ in
+        continuation.yield(true)
+        continuation.finish()
+      })
+    var count = 0
+    connection.start { work in
+      count += 1
+      return count == failure ? 11 : WebHostWorker.start(work)
+    }
+    var iterator = stream.makeAsyncIterator()
+    #expect(await iterator.next() == true)
+    #expect(count == failure)
+  }
+
   @Test("the largest legal wire record survives WebSocket framing")
   func maximumOutboundRecord() async throws {
     try await withServer { session in

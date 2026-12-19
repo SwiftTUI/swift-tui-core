@@ -28,7 +28,7 @@ target_block() {
     /^\]/ { list = "" }
     /^    \.target\(/ { collecting = 1; block = $0; wanted = 0; next }
     collecting { block = block "\n" $0 }
-    collecting && $0 ~ "name: \"" target_name "\",$" { wanted = 1 }
+    collecting && $0 ~ "^      name: \"" target_name "\",$" { wanted = 1 }
     wanted && /^      dependencies: *[A-Za-z_]/ {
       named = $0
       sub(/^      dependencies: */, "", named)
@@ -101,9 +101,16 @@ case "$webhost_target_block" in
 esac
 
 case "$webhost_target_block" in
-  *'Resources/browser'*) ;;
-  *) fail 'The SwiftTUIWebHost target should own the browser resources.' ;;
+  *'SwiftTUIWebHostEmbedded'*'SwiftTUIWebHostBundle'*) ;;
+  *) fail 'Only the WebHost target should select the browser asset accessors.' ;;
 esac
+for owner in SwiftTUIWebHostEmbedded SwiftTUIWebHostBundle
+do
+  case "$(target_block "$owner")" in
+    *'Platforms/WebHost/Sources/SwiftTUIWebHost/Resources'*'("browser")'*) ;;
+    *) fail "Missing WebHost browser resources in $owner." ;;
+  esac
+done
 
 if find Sources Platforms/CLI -path '*Resources/browser*' -print | grep .
 then

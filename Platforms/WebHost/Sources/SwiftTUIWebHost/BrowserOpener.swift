@@ -1,4 +1,9 @@
-package import Foundation
+#if os(Linux)
+  package import FoundationEssentials
+  import SwiftTUIRuntime
+#else
+  package import Foundation
+#endif
 
 #if os(Windows)
   import WinSDK
@@ -17,7 +22,10 @@ package struct SystemBrowserOpener: BrowserOpening {
     #if os(macOS)
       try launchBrowserCommand("/usr/bin/open", arguments: [url.absoluteString])
     #elseif os(Linux)
-      try launchBrowserCommand("/usr/bin/xdg-open", arguments: [url.absoluteString])
+      let command = "/usr/bin/xdg-open"
+      try spawnDetachedProcess(
+        command: command, arguments: [command, url.absoluteString],
+        searchPath: false, inheritStandardStreams: true)
     #elseif os(Windows)
       let address = Array(url.absoluteString.utf16) + [0]
       let result = address.withUnsafeBufferPointer { buffer in
@@ -47,7 +55,7 @@ package enum BrowserOpenerError: Error, Equatable, Sendable, CustomStringConvert
   }
 }
 
-#if os(macOS) || os(Linux)
+#if os(macOS)
   private func launchBrowserCommand(
     _ executablePath: String,
     arguments: [String]

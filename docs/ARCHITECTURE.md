@@ -190,6 +190,8 @@ flowchart TD
     SwiftTUIWASIHostWireBridge --> SwiftTUIRuntime
     SwiftTUIWASI --> SwiftTUIWASIHostWireBridge
     SwiftTUIWebHost --> SwiftTUIWASIHostWireBridge
+    SwiftTUIWebHost -->|Linux| SwiftTUIWebHostEmbedded
+    SwiftTUIWebHost -->|macOS, Catalyst, iOS, Windows| SwiftTUIWebHostBundle
     SwiftTUIWebHostCLI --> SwiftTUIWebHost
     SwiftTUIWebHostCLI --> SwiftTUITerminalCLI
     SwiftTUIWebHostCLI --> SwiftTUIArguments

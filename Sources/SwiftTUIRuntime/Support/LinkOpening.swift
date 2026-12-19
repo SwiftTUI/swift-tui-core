@@ -138,11 +138,12 @@ package func openLinkInSystem(
 #if os(macOS) || os(Linux)
   /// Starts a program without waiting for it. `onExit` gets the process and the
   /// status of `waitpid` once the program ended.
-  func spawnDetachedProcess(
+  package func spawnDetachedProcess(
     command: String,
     arguments: [String],
     searchPath: Bool,
-    onExit: (@Sendable (pid_t, Int32) -> Void)? = nil
+    inheritStandardStreams: Bool = false,
+    onExit: (@Sendable (Int32, Int32) -> Void)? = nil
   ) throws(LinkOpeningFailure) {
     #if canImport(Darwin)
       var fileActions: posix_spawn_file_actions_t? = nil
@@ -154,9 +155,9 @@ package func openLinkInSystem(
       throw LinkOpeningFailure(.openerNotStarted, detail: "errno \(initialization)")
     }
     defer { _ = unsafe posix_spawn_file_actions_destroy(&fileActions) }
-    // The helper must neither consume terminal input nor interleave output
-    // with the renderer. Open in the child so the parent owns no extra fd.
-    for descriptor in [STDIN_FILENO, STDOUT_FILENO, STDERR_FILENO] {
+    // Link helpers must not disturb the renderer. The explicit WebHost opener
+    // preserves its historical Process behavior and inherits the standard streams.
+    for descriptor in [STDIN_FILENO, STDOUT_FILENO, STDERR_FILENO] where !inheritStandardStreams {
       let result = "/dev/null".withCString { path in
         unsafe posix_spawn_file_actions_addopen(
           &fileActions, descriptor, path, descriptor == STDIN_FILENO ? O_RDONLY : O_WRONLY, 0)
@@ -183,6 +184,9 @@ package func openLinkInSystem(
       }
     }
 
+    guard unsafe cArguments.dropLast().allSatisfy({ unsafe $0 != nil }) else {
+      throw LinkOpeningFailure(.openerNotStarted, detail: "errno \(ENOMEM)")
+    }
     let environment = unsafe environ
     let spawnResult: Int32 = cArguments.withUnsafeMutableBufferPointer { buffer in
       guard let baseAddress = buffer.baseAddress else {

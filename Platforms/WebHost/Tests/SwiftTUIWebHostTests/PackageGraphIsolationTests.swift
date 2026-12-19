@@ -1,4 +1,5 @@
 import Foundation
+import SwiftTUIWebHost
 import Testing
 
 struct PackageGraphIsolationTests {
@@ -47,7 +48,18 @@ struct PackageGraphIsolationTests {
     // loopback HTTP + WebSocket host is in-tree, and no external networking
     // dependency may return.
     #expect(!rootManifest.contains("Flying" + "Fox"))
-    #expect(rootManifest.contains(".copy(\"Resources/browser\")"))
+    let host = try #require(targetBlock(named: "SwiftTUIWebHost", in: rootManifest))
+    #expect(host.contains("SwiftTUIWebHostEmbedded"))
+    #expect(host.contains("SwiftTUIWebHostBundle"))
+    let source = repoRoot().appendingPathComponent(
+      "Platforms/WebHost/Sources/SwiftTUIWebHost/Resources/browser")
+    let shipped = WebHostBrowserBundle.bundled
+    let expected = try FileManager.default.contentsOfDirectory(atPath: source.path).sorted()
+    #expect(try shipped.assetPaths() == expected)
+    for path in expected {
+      let asset = try shipped.resource(for: "/" + path)
+      #expect(try asset.data == Data(contentsOf: source.appendingPathComponent(path)))
+    }
   }
 
   #if !os(Windows)

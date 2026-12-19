@@ -68,6 +68,14 @@ class ProvenanceTests(unittest.TestCase):
         # An isolated public framework clone can verify resources without a sibling.
         provenance.verify(self.bundle, framework=self.framework)
 
+    def test_embedded_names_are_deterministic_and_unambiguous(self):
+        source = provenance.embedded_source(self.bundle)
+        self.assertIn('"bundle.js": PackageResources.bundle_js,', source)
+        self.assertIn('"bundle-provenance.json": PackageResources.bundle_provenance_json,', source)
+        (self.bundle / 'bundle-js').write_text('collision')
+        with self.assertRaisesRegex(ValueError, 'colliding resource identifier'):
+            provenance.embedded_source(self.bundle)
+
     def test_resource_tamper_membership_and_builder_changes_fail(self):
         for path in [self.bundle / 'bundle.js', self.framework / provenance.BUILDERS[0]]:
             before = path.read_bytes()

@@ -1,5 +1,10 @@
-import Foundation
 @_spi(Launch) import SwiftTUIRuntime
+
+#if os(Linux)
+  import FoundationEssentials
+#else
+  import Foundation
+#endif
 
 /// Attaches transport to existing scene owners; never constructs app state.
 @_spi(Launch) public enum WebHostCompanion {

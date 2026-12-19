@@ -18,7 +18,7 @@ The 1.0.0 alpha requires Swift 6.4. Pin this version exactly. Package boundaries
 and APIs can change between alphas.
 
 ```swift
-.package(url: "https://github.com/SwiftTUI/swift-tui-core.git", exact: "1.0.0-alpha.3")
+.package(url: "https://github.com/SwiftTUI/swift-tui-core.git", exact: "1.0.0-alpha.4")
 ```
 
 Add the appropriate product to the target.

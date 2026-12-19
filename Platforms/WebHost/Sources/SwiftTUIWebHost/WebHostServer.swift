@@ -1,5 +1,10 @@
-package import Foundation
 package import SwiftTUIPrimitives
+
+#if os(Linux)
+  package import FoundationEssentials
+#else
+  package import Foundation
+#endif
 
 package struct WebHostSceneDescriptor: Equatable, Sendable {
   package var id: WindowIdentifier

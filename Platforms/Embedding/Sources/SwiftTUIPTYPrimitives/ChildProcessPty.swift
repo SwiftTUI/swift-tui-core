@@ -1,6 +1,10 @@
 // PTY process spawning is POSIX-only; the C shim dependency is conditional.
 #if !os(Windows)
-  import Foundation
+  #if os(Linux)
+    import FoundationEssentials
+  #else
+    import Foundation
+  #endif
   public import SwiftTUICore
   import SwiftTUIPTYCPrimitives
 
@@ -61,7 +65,9 @@
       defer { unsafe argv.deallocate() }
 
       let childEnvironment = environment ?? ProcessInfo.processInfo.environment
-      guard childEnvironment.keys.allSatisfy({ !$0.isEmpty && !$0.contains("=") }) else {
+      guard
+        childEnvironment.keys.allSatisfy({ !$0.isEmpty && !$0.utf8.contains(UInt8(ascii: "=")) })
+      else {
         throw .spawnFailed(errno: EINVAL)
       }
       var envp = try unsafe CStringVector(Self.environmentStrings(from: childEnvironment))

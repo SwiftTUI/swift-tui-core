@@ -1,7 +1,11 @@
 @_spi(Launch) import SwiftTUIRuntime
 
 #if !canImport(WASILibc)
-  import Foundation
+  #if os(Linux)
+    import FoundationEssentials
+  #else
+    import Foundation
+  #endif
 #endif
 
 #if canImport(Darwin)

@@ -2,12 +2,49 @@ import Foundation
 import Testing
 
 @testable import SwiftTUICore
-@testable import SwiftTUIProfiling
+@_spi(Launch) @testable import SwiftTUIProfiling
 @_spi(Launch) @testable import SwiftTUIRuntime
 
 @MainActor
 @Suite
 struct ProfileActivationTests {
+  #if os(Linux)
+    @Test("relative and symlinked sinks share one sidecar and protect authored files")
+    func aliasedSinks() throws {
+      let files = FileManager.default
+      let name = "profile-\(UUID().uuidString)"
+      let root = URL(fileURLWithPath: name, isDirectory: true)
+      try files.createDirectory(at: root, withIntermediateDirectories: true)
+      defer { try? files.removeItem(at: root) }
+      let alias = root.appendingPathComponent("alias")
+      try files.createSymbolicLink(at: alias, withDestinationURL: root)
+      let previousFrame = ProfilingRegistry.shared.frameSink
+      let previousOutput = ProfilingRegistry.shared.outputWriteSink
+      defer {
+        ProfilingRegistry.shared.frameSink = previousFrame
+        ProfilingRegistry.shared.outputWriteSink = previousOutput
+      }
+      let activation = ProfileActivation()
+      activation.activateIfNeeded(
+        config: ProfileConfig(
+          signals: [.frames],
+          sinks: [
+            .tsv(path: "\(name)/frames.tsv"), .tsv(path: alias.path + "/other.tsv"),
+            .jsonl(path: alias.path + "/presents.tsv"),
+          ]))
+      let writer = try #require(ProfilingRegistry.shared.outputWriteSink)
+      let time = MonotonicInstant(offset: .seconds(1))
+      writer.record(
+        TerminalOutputWriteSample(
+          frame: 7, submittedAt: time, writtenAt: time, bytes: 42, outcome: .written))
+      activation.finish()
+      let sidecar = root.appendingPathComponent("presents.tsv.presents.tsv")
+      let data = try String(contentsOf: sidecar, encoding: .utf8)
+      #expect(data.split(separator: "\n").count == 2)
+      #expect(data.hasPrefix(TerminalOutputWriteTSVSink.headerFields.joined(separator: "\t")))
+    }
+  #endif
+
   @Test("Activating the frames signal installs a registry frame sink")
   func framesInstallsBridge() {
     ProfilingRegistry.shared.frameSink = nil

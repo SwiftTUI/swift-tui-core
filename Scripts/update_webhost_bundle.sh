@@ -113,6 +113,7 @@ fi
 rm -rf "$resource_dir"
 mkdir -p "$resource_dir"
 cp -R "$build_dir"/. "$resource_dir"/
+python3 "$repo_root/Scripts/webhost_bundle_provenance.py" embed
 
 printf '[update_webhost_bundle] copied %s to %s (swift-tui-web %s)\n' \
   "$build_dir" "$resource_dir" "$initial_revision"

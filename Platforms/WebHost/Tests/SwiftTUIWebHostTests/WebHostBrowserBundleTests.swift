@@ -4,6 +4,34 @@ import Testing
 @testable import SwiftTUIWebHost
 
 struct WebHostBrowserBundleTests {
+  #if os(Linux)
+    @Test("only visible regular files with exact relative paths are served")
+    func customDirectory() throws {
+      let files = FileManager.default
+      let root = files.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+      let base = root.appendingPathComponent("assets")
+      let nested = base.appendingPathComponent("Nested")
+      try files.createDirectory(at: nested, withIntermediateDirectories: true)
+      defer { try? files.removeItem(at: root) }
+      let bundle = WebHostBrowserBundle(directory: base.path)
+      try Data([42]).write(to: nested.appendingPathComponent("A.js"))
+      try Data([43]).write(to: nested.appendingPathComponent(".hidden"))
+      try Data([44]).write(to: root.appendingPathComponent("outside"))
+      try files.createSymbolicLink(
+        at: base.appendingPathComponent("escape"), withDestinationURL: root)
+      try files.createSymbolicLink(
+        at: base.appendingPathComponent("other"),
+        withDestinationURL: root.appendingPathComponent("outside"))
+      #expect(try bundle.assetPaths() == ["Nested/A.js"])
+      #expect(try bundle.resource(for: "/Nested/A.js").data == Data([42]))
+      for path in [
+        "Nested/a.js", "Nested/.hidden", "escape/outside", "other", "../outside", "Nested",
+      ] {
+        #expect(throws: WebHostBrowserBundleError.self) { try bundle.resource(for: path) }
+      }
+    }
+  #endif
+
   @Test("browser bundle contains index and JavaScript assets")
   func browserBundleContainsIndexAndJavaScriptAssets() throws {
     let paths = try WebHostBrowserBundle.bundled.assetPaths()

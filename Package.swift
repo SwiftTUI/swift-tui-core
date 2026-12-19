@@ -277,16 +277,35 @@ let package = Package(
       dependencies: [
         "SwiftTUIRuntime",
         "SwiftTUIWASIHostWireBridge",
+        .target(name: "SwiftTUIWebHostEmbedded", condition: .when(platforms: [.linux])),
+        .target(
+          name: "SwiftTUIWebHostBundle",
+          condition: .when(platforms: [.macOS, .macCatalyst, .iOS, .windows])),
       ],
       path: "Platforms/WebHost/Sources/SwiftTUIWebHost",
-      resources: [
-        .copy("Resources/browser")
-      ],
+      exclude: ["Resources"],
       swiftSettings: swiftSettings(),
       linkerSettings: [
         .linkedLibrary("Ws2_32", .when(platforms: [.windows])),
         .linkedLibrary("Shell32", .when(platforms: [.windows])),
       ]
+    ),
+    // Both targets own the same source assets. The destination selects exactly one accessor.
+    .target(
+      name: "SwiftTUIWebHostEmbedded",
+      path: "Platforms/WebHost/Sources/SwiftTUIWebHost/Resources",
+      exclude: ["BrowserBundle.swift"],
+      sources: ["EmbeddedBrowser.swift"],
+      resources: [.embedInCode("browser")],
+      swiftSettings: swiftSettings()
+    ),
+    .target(
+      name: "SwiftTUIWebHostBundle",
+      path: "Platforms/WebHost/Sources/SwiftTUIWebHost/Resources",
+      exclude: ["EmbeddedBrowser.swift"],
+      sources: ["BrowserBundle.swift"],
+      resources: [.copy("browser")],
+      swiftSettings: swiftSettings()
     ),
     .target(
       name: "SwiftTUITestSupport",

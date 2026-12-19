@@ -53,7 +53,7 @@ implementation/vendor targets are named below; they have no symbol count here.
 | [`SwiftTUITestSupport`](PUBLIC_API_BASELINE.md#swifttuitestsupport) | `SwiftTUITestSupport` | 0 | 0 |
 | [`SwiftTUITerminalHost`](PUBLIC_API_BASELINE.md#swifttuiterminalhost) | `SwiftTUITerminalHost` | 3 | 10 |
 
-Explicitly unscanned: `CEntryPointImageLocator`, `SwiftTUITerminalCrashSupport`, `SwiftTUIVendorFiglet`, `SwiftTUIVendorFigletEmbeddedFonts`, `SwiftTUIVendorGIF`, `SwiftTUIVendorJPEG`, `SwiftTUIVendorPNG`, `SwiftTUIVendorUnixSignals`, `SwiftTUIWASIHostWireBridge`.
+Explicitly unscanned: `CEntryPointImageLocator`, `SwiftTUITerminalCrashSupport`, `SwiftTUIVendorFiglet`, `SwiftTUIVendorFigletEmbeddedFonts`, `SwiftTUIVendorGIF`, `SwiftTUIVendorJPEG`, `SwiftTUIVendorPNG`, `SwiftTUIVendorUnixSignals`, `SwiftTUIWASIHostWireBridge`, `SwiftTUIWebHostBundle`, `SwiftTUIWebHostEmbedded`.
 
 ## Re-export edges
 

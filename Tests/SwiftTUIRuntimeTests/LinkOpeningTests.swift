@@ -14,6 +14,38 @@
   #endif
 
   struct LinkOpeningTests {
+    #if os(Linux)
+      @Test("browser helpers inherit streams and receive one literal URL argument")
+      func browserHelper() async throws {
+        let command = "/bin/sh"
+        let url = "http://127.0.0.1:1234/?token=a%20b&name=$HOME"
+        let (exits, continuation) = AsyncStream<Int32>.makeStream()
+        let watchdog = DispatchWorkItem { continuation.finish() }
+        DispatchQueue.global().asyncAfter(deadline: .now() + 10, execute: watchdog)
+        defer { watchdog.cancel() }
+        let script = """
+          test "$#" -eq 2 && test "$1" = '\(url)' || exit 1
+          for fd in 0 1 2; do
+            test "/proc/self/fd/$fd" -ef "/proc/$2/fd/$fd" || exit 2
+          done
+          """
+        try spawnDetachedProcess(
+          command: command, arguments: [command, "-c", script, command, url, String(getpid())],
+          searchPath: false, inheritStandardStreams: true,
+          onExit: { _, status in
+            continuation.yield(status)
+            continuation.finish()
+          })
+        var iterator = exits.makeAsyncIterator()
+        #expect(await iterator.next() == 0)
+        #expect(throws: LinkOpeningFailure.self) {
+          try spawnDetachedProcess(
+            command: "/missing-swifttui-browser", arguments: [command, url], searchPath: false,
+            inheritStandardStreams: true)
+        }
+      }
+    #endif
+
     @Test(
       "detached link helpers have null standard input, output and error", arguments: [false, true])
     func detachesStandardDescriptors(searchPath: Bool) async throws {

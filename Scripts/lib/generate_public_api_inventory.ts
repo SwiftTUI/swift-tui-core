@@ -165,6 +165,9 @@ export const KNOWN_UNSCANNED_MODULES = [
   "SwiftTUIVendorPNG",
   // Vendored signal handling is an implementation detail of terminal hosts.
   "SwiftTUIVendorUnixSignals",
+  // Destination-specific resource accessors contain only package-level browser assets.
+  "SwiftTUIWebHostBundle",
+  "SwiftTUIWebHostEmbedded",
   // WASI host bridge implementation; consumers use the SwiftTUIWASI product.
   "SwiftTUIWASIHostWireBridge",
 ] as const;
