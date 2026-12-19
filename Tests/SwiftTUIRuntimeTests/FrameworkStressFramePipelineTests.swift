@@ -1827,3 +1827,29 @@ extension FrameworkStressFramePipelineTests {
     )
   }
 }
+
+extension FrameworkStressFramePipelineTests {
+  @Test("commit and discard release the completed candidate", arguments: [true, false])
+  func releasesCompletedCandidate(commit: Bool) async {
+    let renderer = DefaultRenderer()
+    weak var released: CompletedFrameCandidate?
+    func resolve() async {
+      let draft = renderer.prepareFrameHeadForCancellationTesting(Text("frame"))
+      let tail = await renderer.frameTailCoordinator.renderFrameTailDraft(draft)
+      let candidate = renderer.makeCompletedFrameCandidate(
+        draft: draft, tailOutput: tail, newestDesiredGeneration: draft.renderGeneration,
+        completedFramePolicy: .orderedCommitOnly)
+      released = candidate
+      if commit {
+        _ = renderer.commitCompletedFrameCandidate(candidate)
+      } else {
+        renderer.discardCompletedFrameCandidate(candidate, reconciliation: .emptyVisualOnly)
+      }
+    }
+    await resolve()
+    // Keep the renderer and the next frame live across the lifetime check.
+    #expect(released == nil)
+    let next = renderer.render(Text("next"))
+    #expect(next.rasterSurface.lines.joined().contains("next"))
+  }
+}
