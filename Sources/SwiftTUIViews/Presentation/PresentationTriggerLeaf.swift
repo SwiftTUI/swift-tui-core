@@ -104,8 +104,8 @@ func resolvePresentationModifier<Base: View>(
 }
 
 /// Shared trigger-leaf path for optional identifiable presentation sources.
-/// The optional read and current-item re-read both happen inside the trigger
-/// leaf so item changes never attribute work to the disjoint background.
+/// The trigger reads the selection for the declaration. A mounted item sheet
+/// also reads its payload in the overlay. Neither read belongs to the background.
 @MainActor
 func resolveItemPresentationModifier<
   Base: View,

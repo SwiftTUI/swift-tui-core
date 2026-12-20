@@ -830,14 +830,21 @@ The presentation portal normally composes its overlays during resolve.
 A `GeometryReader` can introduce or remove a sheet later, when layout supplies
 its size. The run loop compares the presentation sources and selected item
 IDs before and after layout. For an item bound to a whole state slot, it also
-checks whether that slot received a write. This lets an open sheet refresh its
-content when the item keeps its ID. A binding to one member of a larger value
-cannot prove which member changed from a write to the parent alone.
+checks whether that slot received a write. A write to a parent slot cannot
+tell which member changed, and a custom binding may have no slot identity.
 
-A change triggers one portal pass before focus adoption. Unchanged declarations
-need no extra pass. If the new overlay introduces another presentation during
-layout and no pass remains, the run loop schedules a frame for it. The user
-doesn't need to send another input.
+An open item sheet or full-screen cover reads the binding when its mounted
+surface builds the content. The getter and builder use the presenter's state
+owner and environment. The graph records the surface as the reader, so it can
+display a new payload for the same ID on the first pass, even before layout
+refreshes the declaration. If the binding is empty or selects a different ID,
+the outgoing surface keeps the item from its own declaration until teardown.
+
+When layout changes a declaration, the run loop gives the portal one more
+pass before focus adoption. Unchanged declarations need no extra pass. If
+the new overlay introduces another presentation during layout and no pass
+remains, the run loop schedules a frame for it. The user doesn't need to send
+another input.
 
 When a region can take focus, the first frame normally takes two render
 passes. Focus regions come from the placed tree

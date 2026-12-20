@@ -234,6 +234,7 @@ package struct BuiltinItemSheetPresentationModifier<
     in context: ResolveContext
   ) -> ResolveWork<[ResolvedNode]> {
     let itemBinding = item
+    let sourceEnvironment = context.environmentValues
     let dismissInvalidator = context.invalidationProxy?.invalidator
     let onDismiss = presentationDismissObserver(
       onDismiss,
@@ -246,9 +247,10 @@ package struct BuiltinItemSheetPresentationModifier<
       in: context
     ) { background, triggerIdentity, currentItem in
       let backgroundIdentity = background.identity
+      let selectedID = currentItem.id
       let portalEntryID = presentationAttachment(
         for: background,
-        token: .item(spec.token, AnyID(currentItem.id))
+        token: .item(spec.token, AnyID(selectedID))
       )
       let presentationItem = PromptPresentationItem(
         id: portalEntryID,
@@ -257,8 +259,17 @@ package struct BuiltinItemSheetPresentationModifier<
         surface: surface,
         actionPayloads: [],
         messagePayloads: [],
-        contentPayloads: withStateOwnerScope(sheetContentStateOwnerScope) {
-          portalDeclaredBuilderChildren(from: sheetContent(currentItem))
+        itemContent: { [sheetContent, sheetContentStateOwnerScope] in
+          // Layout can refresh the declaration after the portal has composed.
+          // Restore the author's scope, leaving the mounted surface as the
+          // graph reader. An outgoing attachment keeps its own selection.
+          withStateOwnerScope(sheetContentStateOwnerScope) {
+            EnvironmentValuesStorage.binding(sourceEnvironment) {
+              let live = itemBinding.wrappedValue
+              let selected = live.flatMap { $0.id == selectedID ? $0 : nil } ?? currentItem
+              return portalDeclaredBuilderChildren(from: sheetContent(selected))
+            }
+          }
         },
         dismiss: { [itemBinding, dismissStateOwnerScope, dismissInvalidator, triggerIdentity] in
           withStateOwnerScope(dismissStateOwnerScope) {

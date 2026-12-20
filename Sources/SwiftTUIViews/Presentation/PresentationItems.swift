@@ -77,7 +77,16 @@ package struct PromptPresentationItem: PortalPresentationItem {
   package var surface: PortalSurfacePresentation
   package var actionPayloads: [PortalAttachmentPayload]
   package var messagePayloads: [PortalAttachmentPayload]
-  package var contentPayloads: [PortalAttachmentPayload]
+  private let declaredContent: [PortalAttachmentPayload]
+  private let itemContent: (@MainActor @Sendable () -> [PortalAttachmentPayload])?
+
+  /// The mounted surface reads its item while evaluating its body. Registry
+  /// reconciliation and dismissal queries must not run the content builder.
+  @MainActor
+  package var contentPayloads: [PortalAttachmentPayload] {
+    itemContent?() ?? declaredContent
+  }
+
   package var dismiss: @MainActor @Sendable () -> Void
   package var onDismiss: (@MainActor @Sendable () -> Void)?
   /// The dismissal an alert's or confirmation dialog's action row applies
@@ -102,7 +111,8 @@ package struct PromptPresentationItem: PortalPresentationItem {
     surface: PreparedPortalSurface,
     actionPayloads: [PortalAttachmentPayload],
     messagePayloads: [PortalAttachmentPayload],
-    contentPayloads: [PortalAttachmentPayload],
+    contentPayloads: [PortalAttachmentPayload] = [],
+    itemContent: (@MainActor @Sendable () -> [PortalAttachmentPayload])? = nil,
     dismiss: @escaping @MainActor @Sendable () -> Void,
     onDismiss: (@MainActor @Sendable () -> Void)? = nil,
     actionDismissal: PromptActionDismissal? = nil
@@ -115,7 +125,8 @@ package struct PromptPresentationItem: PortalPresentationItem {
       actionPayloads.contains { $0.hasDeclaredContent })
     self.actionPayloads = actionPayloads
     self.messagePayloads = messagePayloads
-    self.contentPayloads = contentPayloads
+    self.declaredContent = contentPayloads
+    self.itemContent = itemContent
     self.dismiss = dismiss
     self.onDismiss = onDismiss
     self.actionDismissal = actionDismissal
