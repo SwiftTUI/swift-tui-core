@@ -371,7 +371,7 @@ func installViewEvaluator<V: View>(
   // bound the new entity to this wrapper node — the nested resolves
   // re-entered this node cross-identity, folding the control onto its own
   // `.frame` wrapper (a parent/child cycle: the DEBUG stamp-coherence
-  // oracle on a `Panel`-hosted `TextEditor`'s focus frame, a livelock on
+  // oracle on a scope-hosted `TextEditor`'s focus frame, a livelock on
   // the next paste without it; org task T173). Scope only: a route bound
   // at THIS position is the parent level's claim on this child (a
   // `ForEach` iteration's element entity), consumed by that level's own

@@ -23,7 +23,7 @@ struct AdversarialSetBPresentationTests {
   ) throws -> StressRuntimeHarness<V> {
     try StressRuntimeHarness(
       rootIdentity: testIdentity("SetBPresentation", name),
-      size: .init(width: width, height: height), content: content)
+      size: .init(width: width, height: height), keyCommands: fixtureCommands, content: content)
   }
 
   // A prompt that was queued behind an older prompt and surfaces after a
@@ -295,10 +295,12 @@ private struct SetBQueuedUnderSheetFixture: View {
       Text("B body")
     }
     .sheet("Sheet S", isPresented: $s) {
-      Panel(id: "sheet") {
-        Text("S body").focusable()
-      }
-      .keyCommand("Close A", key: .character("d"), modifiers: .ctrl) { a = false }
+      Text("S body").focusable()
+        .focusedSceneValue(
+          \.fixtureCommands,
+          [
+            KeyCommand("Close A", key: .character("d"), modifiers: .ctrl) { a = false }
+          ])
     }
   }
 }

@@ -47,7 +47,7 @@ extension EnvironmentValues {
 
 @propertyWrapper
 @MainActor
-/// Reads a value exported by the currently focused subtree.
+/// Reads the nearest focused publisher, falling back to the active scene’s value.
 public struct FocusedValue<Value: Sendable> {
   private let keyPath: KeyPath<FocusedValues, Value?>
   private var capture: CapturedFocusedValuesRoute?
@@ -67,7 +67,7 @@ public struct FocusedValue<Value: Sendable> {
 
 @propertyWrapper
 @MainActor
-/// Reads and writes a binding exported by the currently focused subtree.
+/// Reads and writes a binding from the focused subtree or the active scene.
 public struct FocusedBinding<Value: Sendable> {
   private let keyPath: KeyPath<FocusedValues, Binding<Value>?>
   private var capture: CapturedFocusedValuesRoute?
@@ -106,7 +106,18 @@ private func focusedValuesForAccess(_ capture: CapturedFocusedValuesRoute?) -> F
   if ViewNodeContext.current != nil, HandlerInvocationScope.current == nil {
     return currentStateOwnerScope()?.focusedValues ?? capture?.snapshot ?? FocusedValues()
   }
-  return capture?.current ?? currentStateOwnerScope()?.focusedValues ?? FocusedValues()
+  return capture?.current ?? LiveFocusedValuesRegistry.overrideFocusedValues
+    ?? currentStateOwnerScope()?.focusedValues ?? FocusedValues()
+}
+
+/// A scene command set is evaluated outside the view graph. Supply its
+/// uncaptured property wrappers with the same values as the inline builder.
+@MainActor
+package func withSceneCommandFocusedValues<Result>(
+  _ values: FocusedValues,
+  _ body: () -> Result
+) -> Result {
+  LiveFocusedValuesRegistry.withFocusedValuesOverride(values, body)
 }
 
 extension FocusedValue: CaptureBindableDynamicProperty {
@@ -146,18 +157,21 @@ extension View {
     )
   }
 
+  /// Publishes a default for the active scene, even without keyboard focus.
+  /// The first scene publisher in tree order wins. A local focused value for
+  /// the same key takes precedence while focus remains in its subtree.
   public func focusedSceneValue<Value: Sendable>(
     _ keyPath: WritableKeyPath<FocusedValues, Value?>,
     _ value: Value
   ) -> some View {
-    focusedValue(keyPath, value)
+    modifier(FocusedValueWritingModifier(keyPath: keyPath, value: value, isSceneValue: true))
   }
 
   public func focusedSceneValue<Value: Sendable>(
     _ keyPath: WritableKeyPath<FocusedValues, Value?>,
     _ value: Value?
   ) -> some View {
-    focusedValue(keyPath, value)
+    modifier(FocusedValueWritingModifier(keyPath: keyPath, value: value, isSceneValue: true))
   }
 }
 
@@ -176,6 +190,7 @@ extension Binding: MainActorFocusedValueEquatable where Value: Equatable {
 public struct FocusedValueWritingModifier<Value: Sendable>: IterativePrimitiveViewModifier {
   var keyPath: WritableKeyPath<FocusedValues, Value?>
   var value: Value?
+  var isSceneValue = false
 
   package func makeResolveWork<Base: View>(
     content: ModifierResolveInputs<Base>,
@@ -189,8 +204,9 @@ public struct FocusedValueWritingModifier<Value: Sendable>: IterativePrimitiveVi
         focusedValues[keyPath: keyPath] = value
         context.draftFocusedValuesRegistry?.register(
           identity: node.identity,
-          descendantIdentities: Set(node.collectIdentities()),
-          values: focusedValues
+          descendantIdentities: isSceneValue ? nil : Set(node.collectIdentities()),
+          values: focusedValues,
+          isSceneValue: isSceneValue
         )
       }
 

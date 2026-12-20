@@ -585,9 +585,12 @@ extension RunLoop {
     changes.focusStateChanged = liveFocusBindingRegistry.sync(
       actualFocusedIdentity: focusTracker.currentFocusIdentity
     )
+    let virtual = virtualEditorForFocusedValues(in: snapshot)
+    focusedValuesIdentity = virtual?.identity ?? focusTracker.currentFocusIdentity
     let resolvedFocusedValues = liveFocusedValuesRegistry.focusedValues(
-      for: focusTracker.currentFocusIdentity,
-      in: renderedArtifacts.resolvedTree
+      for: focusedValuesIdentity, in: renderedArtifacts.resolvedTree,
+      activeModalRoot: snapshot.activeModalScopePath?.last,
+      ownerIdentity: virtual?.ownerIdentity ?? focusTracker.currentFocusOwnerIdentity
     )
     // Equality decides invalidation; the current publication always replaces
     // its closures, including equal values re-created by a live publisher.
@@ -603,6 +606,20 @@ extension RunLoop {
     // The frame's scroll registrations are current now — retire any fling
     // whose route re-registered a different authored binding this frame.
     reconcileScrollMomentumBindings()
+  }
+
+  /// A second input can arrive after Tab but before the next presentation.
+  /// Use the last committed publishers with the newly selected route then.
+  package func effectiveFocusedValues(virtual: FocusRegion? = nil) -> FocusedValues {
+    let identity =
+      virtual?.identity ?? pendingKeyFocus?.identity ?? focusTracker.currentFocusIdentity
+    guard identity != focusedValuesIdentity,
+      let root = renderer.viewGraph.committedRootSnapshotIfAvailable()
+    else { return currentFocusedValues }
+    return liveFocusedValuesRegistry.focusedValues(
+      for: identity, in: root, activeModalRoot: routingSemanticSnapshot.activeModalScopePath?.last,
+      ownerIdentity: virtual?.ownerIdentity ?? pendingKeyFocus?.ownerIdentity
+        ?? focusTracker.currentFocusOwnerIdentity)
   }
 
   // MARK: - Convergence

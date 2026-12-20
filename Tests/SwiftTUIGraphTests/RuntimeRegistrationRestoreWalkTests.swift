@@ -22,22 +22,17 @@ struct RuntimeRegistrationRestoreWalkTests {
   func deepResolvedChainRestoresLeafRegistrations() {
     let graph = ViewGraph()
     let leafIdentity = testIdentity("Leaf")
-    let binding = KeyBinding(key: .character("s"), modifiers: .ctrl)
     let counter = DispatchCounter()
 
     graph.beginFrame()
     let leafNode = graph.beginEvaluation(identity: leafIdentity, invalidator: nil)
-    leafNode.recordCommandRegistration(
-      CommandRegistrySnapshot(
-        keyCommandsByScope: [
-          leafIdentity: [
-            binding: RegisteredKeyCommand(
-              binding: binding,
-              description: "Save",
-              isEnabled: true,
-              action: { counter.increment() }
-            )
-          ]
+    leafNode.recordDropDestinationRegistration(
+      DropDestinationRegistrySnapshot(
+        handlersByScope: [
+          leafIdentity: { _, _ in
+            counter.increment()
+            return true
+          }
         ]
       )
     )
@@ -58,37 +53,32 @@ struct RuntimeRegistrationRestoreWalkTests {
       )
     }
 
-    let commandRegistry = CommandRegistry()
-    let registrations = RuntimeRegistrationSet(commandRegistry: commandRegistry)
+    let dropDestinationRegistry = DropDestinationRegistry()
+    let registrations = RuntimeRegistrationSet(dropDestinationRegistry: dropDestinationRegistry)
     graph.restoreRuntimeRegistrations(
       for: resolved,
       into: registrations
     )
 
-    #expect(commandRegistry.dispatch(key: binding, along: [leafIdentity]))
+    #expect(dropDestinationRegistry.dispatch(paths: [DroppedPath("/test")], along: [leafIdentity]))
     #expect(counter.count == 1)
   }
 
   @Test("a deep live-node chain rebuilds leaf registrations without stack growth")
   func deepLiveNodeChainRebuildsLeafRegistrations() {
     let graph = ViewGraph()
-    let binding = KeyBinding(key: .character("r"), modifiers: .ctrl)
     let counter = DispatchCounter()
 
     graph.beginFrame()
     let leafIdentity = testIdentity("chain0")
     let leafNode = graph.beginEvaluation(identity: leafIdentity, invalidator: nil)
-    leafNode.recordCommandRegistration(
-      CommandRegistrySnapshot(
-        keyCommandsByScope: [
-          leafIdentity: [
-            binding: RegisteredKeyCommand(
-              binding: binding,
-              description: "Run",
-              isEnabled: true,
-              action: { counter.increment() }
-            )
-          ]
+    leafNode.recordDropDestinationRegistration(
+      DropDestinationRegistrySnapshot(
+        handlersByScope: [
+          leafIdentity: { _, _ in
+            counter.increment()
+            return true
+          }
         ]
       )
     )
@@ -123,11 +113,11 @@ struct RuntimeRegistrationRestoreWalkTests {
       rootNode = node
     }
 
-    let commandRegistry = CommandRegistry()
-    let registrations = RuntimeRegistrationSet(commandRegistry: commandRegistry)
+    let dropDestinationRegistry = DropDestinationRegistry()
+    let registrations = RuntimeRegistrationSet(dropDestinationRegistry: dropDestinationRegistry)
     rootNode.rebuildRuntimeRegistrations(into: registrations)
 
-    #expect(commandRegistry.dispatch(key: binding, along: [leafIdentity]))
+    #expect(dropDestinationRegistry.dispatch(paths: [DroppedPath("/test")], along: [leafIdentity]))
     #expect(counter.count == 1)
   }
 }

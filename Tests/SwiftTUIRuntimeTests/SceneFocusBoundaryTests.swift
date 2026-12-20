@@ -6,7 +6,7 @@ import Testing
 
 @MainActor
 @Suite
-struct SceneActionScopeTests {
+struct SceneFocusBoundaryTests {
   @Test("WindowGroup's scene root marks focusScopeBoundary on its resolved node")
   func sceneRootMarksFocusScopeBoundary() {
     // WindowHostView is the internal wrapper that becomes the root

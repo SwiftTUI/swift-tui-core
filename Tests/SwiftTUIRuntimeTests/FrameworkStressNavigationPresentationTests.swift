@@ -1815,11 +1815,11 @@ private struct StressNP025Destination: View {
     )
   }
 }
-private enum T248PanelRoute: Hashable, Sendable {
+private enum T248Route: Hashable, Sendable {
   case detail(Int)
 }
 
-extension T248PanelRoute {
+extension T248Route {
   fileprivate var detailValue: Int {
     switch self {
     case .detail(let value): value
@@ -1828,20 +1828,20 @@ extension T248PanelRoute {
 }
 
 extension FrameworkStressNavigationPresentationTests {
-  @Test("T248: Escape from a sibling Panel preserves the other stack's path")
-  func escapeFromSiblingPanelPreservesOtherStackPath() throws {
+  @Test("T248: Escape from a sibling focus scope preserves the other stack's path")
+  func escapeFromSiblingFocusScopePreservesOtherStackPath() throws {
     let harness = try StressRuntimeHarness(
-      rootIdentity: testIdentity("T248Panel", "Root"),
+      rootIdentity: testIdentity("T248FocusScope", "Root"),
       size: .init(width: 60, height: 8)
     ) {
-      T248PanelPanelFixture()
+      T248SiblingFocusFixture()
     }
     defer { harness.shutdown() }
 
     #expect(harness.frame.contains("right int 2"))
-    #expect(harness.frame.contains("Panel Target"))
+    #expect(harness.frame.contains("Sibling Target"))
 
-    _ = try harness.focusText("Panel Target")
+    _ = try harness.focusText("Sibling Target")
     let frame = try harness.pressKey(KeyPress(.escape))
 
     #expect(frame.contains("right int 2"), "got:\n\(frame)")
@@ -1868,17 +1868,15 @@ extension FrameworkStressNavigationPresentationTests {
 }
 
 @MainActor
-private struct T248PanelPanelFixture: View {
-  @State private var rightPath: [T248PanelRoute] = [.detail(1), .detail(2)]
+private struct T248SiblingFocusFixture: View {
+  @State private var rightPath: [T248Route] = [.detail(1), .detail(2)]
 
   var body: some View {
     HStack(alignment: .top, spacing: 2) {
-      Panel(id: "panel") {
-        Button("Panel Target") {}
-      }
+      Button("Sibling Target") {}.focusScope()
       NavigationStack(path: $rightPath) {
         Text("right stack root")
-          .navigationDestination(for: T248PanelRoute.self) { route in
+          .navigationDestination(for: T248Route.self) { route in
             Text("right int \(route.detailValue)")
           }
       }
@@ -1888,20 +1886,20 @@ private struct T248PanelPanelFixture: View {
 
 @MainActor
 private struct T248SiblingSiblingStackFixture: View {
-  @State private var leftPath: [T248PanelRoute] = []
-  @State private var rightPath: [T248PanelRoute] = [.detail(1), .detail(2)]
+  @State private var leftPath: [T248Route] = []
+  @State private var rightPath: [T248Route] = [.detail(1), .detail(2)]
 
   var body: some View {
     HStack(alignment: .top, spacing: 2) {
       NavigationStack(path: $leftPath) {
         Button("Left Root Target") { leftPath.append(.detail(1)) }
-          .navigationDestination(for: T248PanelRoute.self) { route in
+          .navigationDestination(for: T248Route.self) { route in
             Text("left int \(route.detailValue)")
           }
       }
       NavigationStack(path: $rightPath) {
         Text("right stack root")
-          .navigationDestination(for: T248PanelRoute.self) { route in
+          .navigationDestination(for: T248Route.self) { route in
             Text("right int \(route.detailValue)")
           }
       }

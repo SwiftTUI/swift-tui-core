@@ -74,7 +74,7 @@ struct AdversarialSetBNavigationTests {
   @Test func setB393RootNavigationTitleDoesNotLeakOntoAnUntitledDestination() {
     func lines(_ name: String, titled: Bool) -> String {
       DefaultRenderer().render(
-        setBTitledStack(titled: titled).toolbar().toolbarStyle(DefaultTopToolbarStyle()),
+        ToolbarView { setBTitledStack(titled: titled) }.toolbarStyle(DefaultTopToolbarStyle()),
         context: .init(identity: testIdentity("SetBNavigation", name)),
         proposal: .init(width: 40, height: 8)
       ).rasterSurface.lines.joined(separator: "\n")
@@ -93,7 +93,7 @@ struct AdversarialSetBNavigationTests {
   // strip above a pushed destination shows the destination's items only.
   @Test func setB394RootToolbarItemsLeaveTheStripWhileADestinationIsPushed() {
     let frame = DefaultRenderer().render(
-      setBToolbarItemStack().toolbar().toolbarStyle(DefaultTopToolbarStyle()),
+      ToolbarView { setBToolbarItemStack() }.toolbarStyle(DefaultTopToolbarStyle()),
       context: .init(identity: testIdentity("SetBNavigation", "ToolbarLeak")),
       proposal: .init(width: 40, height: 8)
     ).rasterSurface.lines.joined(separator: "\n")
@@ -279,7 +279,7 @@ private struct SetBOptionalTitle: View {
 }
 
 @MainActor
-private func setBTitledStack(titled: Bool) -> some View & ActionScope {
+private func setBTitledStack(titled: Bool) -> some View {
   NavigationStack(path: .constant([1])) {
     Text("root").navigationTitle("RootTitle")
       .navigationDestination(for: Int.self) { n in
@@ -289,7 +289,7 @@ private func setBTitledStack(titled: Bool) -> some View & ActionScope {
 }
 
 @MainActor
-private func setBToolbarItemStack() -> some View & ActionScope {
+private func setBToolbarItemStack() -> some View {
   NavigationStack(path: .constant([1])) {
     Text("root")
       .toolbarItem(.init(title: "RootItem") {})

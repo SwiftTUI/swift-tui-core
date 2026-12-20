@@ -12,7 +12,6 @@ package struct SoundnessViolationCounts: Sendable, Equatable {
   package var memoUnsoundSkip = 0
   package var handlerResolutionAction = 0
   package var handlerResolutionKey = 0
-  package var handlerResolutionCommand = 0
   package var handlerResolutionDrop = 0
   package var handlerResolutionGesture = 0
   package var actionDispatchMiss = 0
@@ -39,7 +38,6 @@ package struct SoundnessViolationCounts: Sendable, Equatable {
     counts.memoUnsoundSkip = snapshot.memoUnsoundSkipCount
     counts.handlerResolutionAction = snapshot.actionResolutionViolationCount
     counts.handlerResolutionKey = snapshot.keyHandlerResolutionViolationCount
-    counts.handlerResolutionCommand = snapshot.commandScopeResolutionViolationCount
     counts.handlerResolutionDrop = snapshot.dropScopeResolutionViolationCount
     counts.handlerResolutionGesture = snapshot.gestureRouteResolutionViolationCount
     counts.actionDispatchMiss = snapshot.actionDispatchMissCount
@@ -122,13 +120,6 @@ extension RunLoop {
       total: snapshot.keyHandlerResolutionViolationCount,
       snapshot: snapshot,
       lastSeen: &counts.handlerResolutionKey,
-      issues: &issues
-    )
-    reportSoundnessViolationGrowth(
-      kind: .handlerResolutionCommand,
-      total: snapshot.commandScopeResolutionViolationCount,
-      snapshot: snapshot,
-      lastSeen: &counts.handlerResolutionCommand,
       issues: &issues
     )
     reportSoundnessViolationGrowth(

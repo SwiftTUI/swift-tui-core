@@ -255,7 +255,7 @@ package enum HostWireSchema {
       .init("browserEditing", wire: .key("editingInputV2")),
       .init("accessibilityFocusRequest", wire: .key("accessibilityFocusRequest")),
       .init("accessibilityWarnings", wire: .notSerialized("runtime diagnostics")),
-      .init("activeCommandScopePath", wire: .notSerialized("local command dispatch scope")),
+      .init("dropDestinations", wire: .notSerialized("local file drop routing")),
     ],
     "InteractionRegion": [
       .init("identity", wire: .notSerialized("hit region IDs stay local")),

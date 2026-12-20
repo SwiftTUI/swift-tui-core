@@ -90,14 +90,14 @@ struct ScrollViewViewportSizingTests {
   @Test("STUI-489: recordings composition fills between toolbar and bottom inset")
   func recordingsComposition() throws {
     let snapshot = render(
-      Panel(id: "Root") {
+      ToolbarView {
         NavigationStack {
           ScrollView { ViewportRows(count: 2, lazy: true, spacer: true) }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .safeAreaInset(edge: .bottom) { Text("Search / REC") }
             .navigationTitle("Recordings")
-        }.toolbar().toolbarStyle(.defaultTop)
-      }
+        }
+      }.toolbarStyle(.defaultTop)
     )
     let route = try #require(snapshot.semanticSnapshot.scrollRoutes.first)
     #expect(route.viewportRect.origin.y == 1)

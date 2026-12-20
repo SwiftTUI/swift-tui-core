@@ -104,7 +104,7 @@ private struct ToolbarItemCountChurnFixture: View {
       Text("Count \(count)")
       Button("Toggle Extras") { showsExtras.toggle() }
       Button("Bump Count") { count += 1 }
-      Panel(id: "tools") {
+      ToolbarView {
         if showsExtras {
           Text("Tools body")
             .toolbarItem(.init(title: "Alpha \(count)", action: {}))
@@ -115,7 +115,7 @@ private struct ToolbarItemCountChurnFixture: View {
             .toolbarItem(.init(title: "Alpha \(count)", action: {}))
         }
       }
-      .toolbar().toolbarStyle(DefaultBottomToolbarStyle())
+      .toolbarStyle(DefaultBottomToolbarStyle())
     }
     .frame(width: 72, height: 20, alignment: .topLeading)
   }
@@ -131,7 +131,7 @@ private struct ToolbarChromeChurnFixture: View {
       Button("Bump Count") { count += 1 }
       Button("Swap Tab") { showsToolbarTab.toggle() }
       if showsToolbarTab {
-        Panel(id: "tools") {
+        ToolbarView {
           Text("Tools body")
             .toolbarItem(.init(title: "Item \(count)", action: {}))
             .toolbarItem(
@@ -142,7 +142,7 @@ private struct ToolbarChromeChurnFixture: View {
               )
             )
         }
-        .toolbar().toolbarStyle(DefaultBottomToolbarStyle())
+        .toolbarStyle(DefaultBottomToolbarStyle())
       } else {
         Text("Other body")
       }

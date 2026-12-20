@@ -3,13 +3,24 @@ private struct SemanticCollection {
   var interactionRegions: [InteractionRegion] = []
   var focusRegions: [FocusRegion] = []
   var accessibilityActionRegions: [AccessibilityActionRegion] = []
-  /// Scope chains of the command/chrome-hosting regions (Role A: `Panel`,
-  /// `NavigationStack`, …) visible this frame. A host is a focus *scope* but
-  /// never a focus *target* — it does not participate in top-level focus, so it
-  /// emits no focus region at all (nothing to prune). Each path includes the
-  /// host's own scope identity (a host is a `focusScopeBoundary`). After the
-  /// walk these resolve to `SemanticSnapshot.activeCommandScopePath`.
-  var commandHostScopePaths: [[Identity]] = []
+  var dropDestinations = DropDestinationRoutes()
+  /// The depth of the next exit identifies the destination even when two
+  /// different nodes resolve to the same authored ID.
+  var dropAncestors: [(depth: Int, identity: Identity)] = []
+
+  mutating func recordDropPaths(from focusStart: Int, virtualStart: Int) {
+    guard !dropAncestors.isEmpty,
+      focusStart < focusRegions.count || virtualStart < accessibilityActionRegions.count
+    else { return }
+    let path = dropAncestors.map(\.identity)
+    for region in focusRegions[focusStart...] {
+      dropDestinations.pathsByFocus[region.identity] = path
+    }
+    for region in accessibilityActionRegions[virtualStart...] {
+      dropDestinations.pathsByFocus[region.identity] = path
+    }
+  }
+
   var scrollRoutes: [ScrollRoute] = []
   var programmaticScrollRoutes: [ScrollRoute] = []
   var navigationRoutes: [NavigationRoute] = []
@@ -95,18 +106,20 @@ package struct SemanticExtractor: Sendable {
       }
     )
     applyFocusOrderAnchors(to: &collection)
-    let activeCommandScopePath = resolveActiveCommandScopePath(
-      from: collection.commandHostScopePaths)
 
     let scrollTargets = scrollTargets(from: placed)
     let activeAccessibilityModal = collection.activeAccessibilityModal
+    let modalScopeIdentities = activeAccessibilityModal.map { active in
+      Set(collection.modalNodes.filter { $0.scope == active }.map(\.identity))
+    }
+    if let modalScopeIdentities {
+      collection.dropDestinations.restrictToModal(modalScopeIdentities)
+    }
     let accessibilityExtraction = accessibilityNodesAndVisualLabelRoutes(
       from: placed, textInputViewports: collection.textInputViewports,
       focusRegions: collection.focusRegions
         + collection.accessibilityActionRegions.map(\.route),
-      modalScopeIdentities: activeAccessibilityModal.map { active in
-        Set(collection.modalNodes.filter { $0.scope == active }.map(\.identity))
-      }
+      modalScopeIdentities: modalScopeIdentities
     )
     let accessibilityWarnings =
       extractsAccessibilityWarnings
@@ -124,9 +137,9 @@ package struct SemanticExtractor: Sendable {
       selectionRoutes: collection.selectionRoutes,
       namedCoordinateSpaces: collection.namedCoordinateSpaces,
       accessibilityNodes: accessibilityExtraction.nodes,
-      accessibilityWarnings: accessibilityWarnings,
-      activeCommandScopePath: activeCommandScopePath
+      accessibilityWarnings: accessibilityWarnings
     )
+    snapshot.dropDestinations = collection.dropDestinations
     snapshot.activeModalScopePath = activeAccessibilityModal
     snapshot.mountedModalScopePaths = Set(collection.modalNodes.map(\.scope))
     snapshot.accessibilityActionRegions = collection.accessibilityActionRegions
@@ -148,7 +161,9 @@ package struct SemanticExtractor: Sendable {
   ) {
     let interactionStart = collection.interactionRegions.count
     let focusStart = collection.focusRegions.count
+    let virtualStart = collection.accessibilityActionRegions.count
     defer {
+      collection.recordDropPaths(from: focusStart, virtualStart: virtualStart)
       let owner =
         collection.focusRegions[focusStart...].first { $0.identity == node.identity }?.identity
         ?? collection.focusAncestors.last.flatMap { $0 }
@@ -200,16 +215,9 @@ package struct SemanticExtractor: Sendable {
       collection.namedCoordinateSpaces[space] = node.bounds
     }
 
-    // A command/chrome host (Role A) is a focus scope but not a focus
-    // target — it does not participate in top-level focus, so it never
-    // reaches the focus-region emission below. Record its scope chain
-    // separately for the active/visible context. Its descendants stay
-    // reachable unless it also seals (a `.sealed` Panel), which the walk's
-    // `sealingParentOnChain` already enforces.
-    if node.semanticMetadata.isCommandHost, availability.interactionsEnabled,
-      !context.sealingParentOnChain
-    {
-      collection.commandHostScopePaths.append(context.scopePath)
+    if node.semanticMetadata.isDropDestination && availability.interactionsEnabled {
+      appendDropDestination(
+        for: node, context: context, availability: availability, into: &collection)
     }
 
     appendFocusRegion(for: node, context: context, availability: availability, into: &collection)
@@ -453,7 +461,15 @@ package struct SemanticExtractor: Sendable {
     nextHitTestOrder: inout Int,
     into collection: inout SemanticCollection
   ) {
-    defer { _ = collection.focusAncestors.popLast() }
+    let focusStart = collection.focusRegions.count
+    let virtualStart = collection.accessibilityActionRegions.count
+    defer {
+      collection.recordDropPaths(from: focusStart, virtualStart: virtualStart)
+      _ = collection.focusAncestors.popLast()
+      while collection.dropAncestors.last?.depth == collection.focusAncestors.count {
+        _ = collection.dropAncestors.popLast()
+      }
+    }
     let interactionStart = collection.interactionRegions.count
     defer {
       constrainInteractions(
@@ -524,28 +540,31 @@ package struct SemanticExtractor: Sendable {
     return extract(from: placed)
   }
 
-  /// Resolves the active/visible-context scope chain from the command hosts
-  /// visible this frame. SwiftUI-faithful (the "M2" rule): with no focus, a key
-  /// command activates by visible context only when that context is
-  /// unambiguous.
-  ///
-  /// Returns the deepest host's scope chain **iff** every visible host lies on
-  /// that single nested chain (each is an ancestor — a prefix — of the deepest),
-  /// so the hosts are totally ordered by nesting. If two hosts diverge (a split
-  /// or multi-pane layout with no shared deepest descendant), the active context
-  /// is ambiguous and resolves to empty: a key command then fires nothing, and
-  /// the app is expected to set focus to disambiguate. A single host — or a
-  /// straight nested stack of them — always resolves. Each path already includes
-  /// its host's own scope identity, so dispatch walks the full host chain
-  /// shallowest-first.
-  private func resolveActiveCommandScopePath(
-    from hostScopePaths: [[Identity]]
-  ) -> [Identity] {
-    guard let deepest = hostScopePaths.max(by: { $0.count < $1.count }) else {
-      return []
+  private func appendDropDestination(
+    for node: PlacedNode, context: VisitContext, availability: NodeAvailability,
+    into collection: inout SemanticCollection
+  ) {
+    let bounds = semanticBounds(for: node)
+    let clip = combinedClipRect(inherited: context.clipRect, next: context.textInputClipRect)
+    guard let visible = combinedClipRect(inherited: bounds, next: clip), !visible.isEmpty
+    else { return }
+
+    let owners = node.layoutMetadata.dropDestinationOwners ?? [node.identity]
+    for owner in owners {
+      collection.dropAncestors.append((collection.focusAncestors.count, owner))
+      if owner != node.identity, let scope = context.modalFocusScopePath {
+        collection.modalNodes.append((owner, scope))
+      }
     }
-    let allOnSingleChain = hostScopePaths.allSatisfy { deepest.starts(with: $0) }
-    return allOnSingleChain ? deepest : []
+    var shapes = context.pointerClipPaths
+    if let path = transformedExplicitInteractionPath(for: node) { shapes.append(path) }
+    let hitClip = combinedClipRect(
+      inherited: context.pointerClipRect, next: transformedExplicitInteractionRect(for: node))
+    let hitBounds = combinedClipRect(inherited: visible, next: hitClip) ?? visible
+    collection.dropDestinations.targets.append(
+      .init(
+        path: collection.dropAncestors.map(\.identity), bounds: hitBounds, contentShapes: shapes,
+        allowsHitTesting: availability.allowsPointerHitTesting))
   }
 }
 

@@ -461,8 +461,8 @@ struct AdversarialSetAGestureCompositionTests {
     let log = SetAGestureLog()
     let paths: [DroppedPath] = [.init("/tmp/first file"), .init("/tmp/second")]
     let h = try make("725") {
-      Panel(id: "set-a-drop-outer") {
-        Panel(id: "set-a-drop-inner") { Text("Drop pad").focusable() }
+      Group {
+        Text("Drop pad").focusable()
           .dropDestination { delivered, context in
             log.events.append("inner")
             log.dropPaths.append(delivered)

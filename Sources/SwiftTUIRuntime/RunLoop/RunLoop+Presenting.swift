@@ -17,6 +17,25 @@ extension RunLoop {
     damage: HostDamage?,
     geometry: HostGeometryStamp? = nil
   ) throws -> HostOutputMetrics {
+    // Resolve only for a converged frame. A failed presentation must leave
+    // the previous targets live, just as a cancelled or suspended frame does.
+    let commands =
+      sceneKeyCommandBuilders.isEmpty
+      ? ResolvedSceneKeyCommands()
+      : ResolvedSceneKeyCommands(
+        builders: sceneKeyCommandBuilders, values: currentFocusedValues,
+        focusedIdentity: focusedValuesIdentity, rootIdentity: rootIdentity)
+    let metrics = try presentFrameContents(
+      artifacts, damage: damage, geometry: geometry, commands: commands)
+    sceneKeyCommands = commands
+    reportRuntimeIssues(commands.issues)
+    return metrics
+  }
+
+  private func presentFrameContents(
+    _ artifacts: FrameArtifacts, damage: HostDamage?, geometry: HostGeometryStamp?,
+    commands: ResolvedSceneKeyCommands
+  ) throws -> HostOutputMetrics {
     if runtimeConfiguration.output == .json {
       return try presentJSONFrame(
         artifacts,
@@ -25,7 +44,7 @@ extension RunLoop {
     }
 
     func present() throws -> HostOutputMetrics {
-      try presentSurfaceFrame(artifacts, damage: damage, geometry: geometry)
+      try presentSurfaceFrame(artifacts, damage: damage, geometry: geometry, commands: commands)
     }
     guard runtimeConfiguration.output == .tui,
       let terminal = host as? any TerminalCursorFocusHost
@@ -51,7 +70,8 @@ extension RunLoop {
   }
 
   private func presentSurfaceFrame(
-    _ artifacts: FrameArtifacts, damage: HostDamage?, geometry: HostGeometryStamp?
+    _ artifacts: FrameArtifacts, damage: HostDamage?, geometry: HostGeometryStamp?,
+    commands: ResolvedSceneKeyCommands
   ) throws -> HostOutputMetrics {
     if let semanticFrameHost =
       host as? any SemanticFrameHost
@@ -61,7 +81,8 @@ extension RunLoop {
       var frame = SemanticFrame(
         sequence: sequence,
         raster: artifacts.rasterSurface,
-        semantics: semanticSnapshotWithScrollOffsets(artifacts.semanticSnapshot),
+        semantics: semanticSnapshotWithScrollOffsets(
+          artifacts.semanticSnapshot, commands: commands),
         focusedIdentity: focusTracker.currentFocusIdentity,
         rasterDamage: damage,
         preferredLayoutSize: preferredHostLayoutSize(for: artifacts)
@@ -87,11 +108,11 @@ extension RunLoop {
   /// only when a `SemanticFrame` is presented; the stored/committed
   /// snapshot is left untouched so frame-reuse equality is unaffected.
   private func semanticSnapshotWithScrollOffsets(
-    _ snapshot: SemanticSnapshot
+    _ snapshot: SemanticSnapshot, commands: ResolvedSceneKeyCommands
   ) -> SemanticSnapshot {
     var enriched = snapshot
     enriched.accessibilityActionResponse = latestAccessibilityActionResponse
-    enriched.browserEditing = browserEditingSnapshot(for: snapshot)
+    enriched.browserEditing = browserEditingSnapshot(for: snapshot, commands: commands)
     if host is any TerminalReaderResponseReceiving {
       for node in snapshot.accessibilityNodes {
         guard let identity = node.actionIdentity,

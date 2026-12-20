@@ -182,7 +182,7 @@ struct AdversarialSetBIdentityTests {
   ) throws -> StressRuntimeHarness<V> {
     try StressRuntimeHarness(
       rootIdentity: testIdentity("SetBIdentity", name), size: .init(width: 64, height: 14),
-      content: content)
+      keyCommands: fixtureCommands, content: content)
   }
 }
 
@@ -428,19 +428,23 @@ private struct SetBDoubleToggle: View {
   @State private var show = true
 
   var body: some View {
-    Panel(id: "setb-double-toggle") {
+    Group {
       if show {
         SetBCounter(label: "K")
       } else {
         Text("gone")
       }
     }
-    .keyCommand("twice", key: .character("t"), modifiers: .ctrl) {
-      show.toggle()
-      show.toggle()
-    }
-    .keyCommand("once", key: .character("o"), modifiers: .ctrl) {
-      show.toggle()
-    }
+    .focusedSceneValue(
+      \.fixtureCommands,
+      [
+        KeyCommand("twice", key: .character("t"), modifiers: .ctrl) {
+          show.toggle()
+          show.toggle()
+        },
+        KeyCommand("once", key: .character("o"), modifiers: .ctrl) {
+          show.toggle()
+        },
+      ])
   }
 }

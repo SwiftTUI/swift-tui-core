@@ -148,6 +148,22 @@ public import SwiftTUIRuntime
     try renderFirstFrame()
   }
 
+  /// Renders a scene with the same conditional command builder used by
+  /// `Scene.keyCommands`. Install it before evaluating the first frame.
+  @_disfavoredOverload
+  @_spi(Testing) public init(
+    size: CellSize,
+    expecting expectedIssues: Set<RuntimeIssue.Code> = [],
+    @KeyCommandsBuilder keyCommands: @escaping @MainActor (FocusedValues) -> KeyCommandSet,
+    @ViewBuilder content: @escaping () -> Content
+  ) throws {
+    issueCollector = RuntimeIssueCollector(expecting: expectedIssues)
+    (runLoop, scheduler, surface, clock, announcements, rootIdentity) =
+      try Self.makeRuntime(size: size, configuration: .default, content: content)
+    runLoop.sceneKeyCommandBuilders = [keyCommands]
+    try renderFirstFrame()
+  }
+
   /// Builds `content` with the specified motion mode and renders the first frame.
   ///
   /// The surface, virtual clock, and errors match

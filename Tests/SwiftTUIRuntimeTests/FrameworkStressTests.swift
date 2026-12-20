@@ -1058,13 +1058,15 @@ struct FrameworkStressTests {
     // a binding into a prior owner whose identity has been torn down.
     let harness = try StressRuntimeHarness(
       rootIdentity: testIdentity("FocusedBindingChurnStressRoot"),
-      size: .init(width: 82, height: 10)
+      size: .init(width: 82, height: 10), keyCommands: fixtureCommands
     ) {
       FocusedBindingChurnStressFixture()
     }
     defer { harness.shutdown() }
 
-    #expect(harness.focusedValueRegistrationCount == 2)
+    // Two binding owners and the scene action that edits the focused binding.
+    let expectedPublishers = 3
+    #expect(harness.focusedValueRegistrationCount == expectedPublishers)
 
     var expectedFocusedValue = 0
     var maxFocusedValueRegistrations = harness.focusedValueRegistrationCount
@@ -1092,28 +1094,27 @@ struct FrameworkStressTests {
       )
       maxFocusRegions = max(maxFocusRegions, harness.focusRegionCount)
 
-      #expect(harness.focusedValueRegistrationCount == 2)
+      #expect(harness.focusedValueRegistrationCount == expectedPublishers)
       #expect(harness.focusRegionCount == 3)
     }
 
-    #expect(maxFocusedValueRegistrations == 2)
+    #expect(maxFocusedValueRegistrations == expectedPublishers)
     #expect(maxFocusRegions == 3)
   }
 
-  @Test("key commands stay scoped and bounded under inner panel identity churn")
-  func keyCommandsStayScopedAndBoundedUnderInnerPanelIdentityChurn() throws {
-    // Hypothesis: action-scope command registrations should remove stale inner
-    // panel scopes while preserving shallowest-wins dispatch through the live
-    // focus path.
+  @Test("a duplicate shortcut retains its first declaration as the inner publisher changes")
+  func firstSceneCommandWinsUnderPublisherChurn() throws {
+    // Rebuilding the inner publisher must not add a binding or change the
+    // order in which the scene declares commands.
     let harness = try StressRuntimeHarness(
       rootIdentity: testIdentity("KeyCommandScopeChurnStressRoot"),
-      size: .init(width: 72, height: 10)
+      size: .init(width: 72, height: 10), keyCommands: fixtureCommands
     ) {
       KeyCommandScopeChurnStressFixture()
     }
     defer { harness.shutdown() }
 
-    #expect(harness.keyCommandRegistrationCount == 2)
+    #expect(harness.keyCommandRegistrationCount == 1)
 
     var expectedOuterTotal = 0
     var maxKeyCommands = harness.keyCommandRegistrationCount
@@ -1133,19 +1134,18 @@ struct FrameworkStressTests {
       maxKeyCommands = max(maxKeyCommands, harness.keyCommandRegistrationCount)
       maxFocusRegions = max(maxFocusRegions, harness.focusRegionCount)
 
-      #expect(harness.keyCommandRegistrationCount == 2)
+      #expect(harness.keyCommandRegistrationCount == 1)
       #expect(harness.focusRegionCount == 2)
     }
 
-    #expect(maxKeyCommands == 2)
+    #expect(maxKeyCommands == 1)
     #expect(maxFocusRegions == 2)
   }
 
-  @Test("drop destinations stay scoped and bounded under inner panel identity churn")
-  func dropDestinationsStayScopedAndBoundedUnderInnerPanelIdentityChurn() throws {
-    // Hypothesis: action-scope drop destinations should prune stale inner panel
-    // scopes while leafmost-first dispatch continues to favor the focused live
-    // inner scope.
+  @Test("drop destinations stay bounded as the inner view changes identity")
+  func dropDestinationsStayBoundedUnderInnerViewIdentityChurn() throws {
+    // A replaced destination must leave no stale handler. Dispatch starts
+    // with the current inner destination on the focus path.
     let harness = try StressRuntimeHarness(
       rootIdentity: testIdentity("DropDestinationScopeChurnStressRoot"),
       size: .init(width: 72, height: 10)
@@ -1260,14 +1260,14 @@ private struct ListRouteLeakCensusFixture: View {
 
   var body: some View {
     if showingDetail {
-      Panel(id: "detail") {
+      Group {
         VStack(alignment: .leading, spacing: 0) {
           Text("detail")
           Button("Back") { showingDetail = false }
         }
       }
     } else {
-      Panel(id: "list") {
+      Group {
         List(selection: $selection, onActivate: { _ in showingDetail = true }) {
           Text("Open").tag(0)
         }
@@ -1968,7 +1968,7 @@ enum FrameworkStressDiscoveryCase: String, CaseIterable, CustomStringConvertible
   func run() throws {
     let harness = try StressRuntimeHarness(
       rootIdentity: testIdentity("FrameworkStressDiscovery", rawValue, "root"),
-      size: .init(width: 90, height: 12)
+      size: .init(width: 90, height: 12), keyCommands: fixtureCommands
     ) {
       FrameworkStressDiscoveryFixture(discoveryCase: self)
     }
@@ -2444,17 +2444,21 @@ private struct FrameworkStressDiscoveryOwner: View {
         )
 
     case .keyCommandScopeRebinds:
-      Panel(id: FrameworkStressDiscoveryFixture.scopeIdentity) {
+      Group {
         Text("Key Command Focus \(generation)")
           .id(FrameworkStressDiscoveryFixture.focusIdentity)
           .focusable()
       }
-      .keyCommand("Discovery Save", key: .character("s"), modifiers: .ctrl) {
-        total += generation + 1
-      }
+      .focusedSceneValue(
+        \.fixtureCommands,
+        [
+          KeyCommand("Discovery Save", key: .character("s"), modifiers: .ctrl) {
+            total += generation + 1
+          }
+        ])
 
     case .dropDestinationScopeRebinds:
-      Panel(id: FrameworkStressDiscoveryFixture.scopeIdentity) {
+      Group {
         Text("Drop Destination Focus \(generation)")
           .id(FrameworkStressDiscoveryFixture.focusIdentity)
           .focusable()
@@ -2527,7 +2531,7 @@ enum FrameworkStressExpansionCase: String, CaseIterable, CustomStringConvertible
   func run() throws {
     let harness = try StressRuntimeHarness(
       rootIdentity: testIdentity("FrameworkStressExpansion", rawValue, "root"),
-      size: .init(width: 100, height: 14)
+      size: .init(width: 100, height: 14), keyCommands: fixtureCommands
     ) {
       FrameworkStressExpansionFixture(expansionCase: self)
     }
@@ -3198,10 +3202,10 @@ private struct FrameworkStressExpansionOwner: View {
       )
 
     case .panelButtonActionRebinds:
-      Panel(id: FrameworkStressExpansionFixture.scopeIdentity) {
+      Group {
         Button("Panel Button") { total += generation + 1 }
           .id(FrameworkStressExpansionFixture.controlIdentity)
-      }
+      }.focusScope(containment: .open)
 
     case .conditionalButtonActionRebinds:
       if generation.isMultiple(of: 2) {
@@ -3232,10 +3236,10 @@ private struct FrameworkStressExpansionOwner: View {
       )
 
     case .panelToggleRebinds:
-      Panel(id: FrameworkStressExpansionFixture.scopeIdentity) {
+      Group {
         Toggle("Panel Toggle", isOn: $flag)
           .id(FrameworkStressExpansionFixture.controlIdentity)
-      }
+      }.focusScope(containment: .open)
 
     case .disabledAncestorToggleSkipsAction:
       VStack(alignment: .leading, spacing: 0) {
@@ -3269,11 +3273,11 @@ private struct FrameworkStressExpansionOwner: View {
       )
 
     case .panelTextFieldKeyRebinds:
-      Panel(id: FrameworkStressExpansionFixture.scopeIdentity) {
+      Group {
         TextField("Panel TextField", text: $textValue)
           .id(FrameworkStressExpansionFixture.controlIdentity)
           .textFieldStyle(.plain)
-      }
+      }.focusScope(containment: .open)
 
     case .disabledAncestorTextFieldSkipsHandlers:
       VStack(alignment: .leading, spacing: 0) {
@@ -3375,13 +3379,13 @@ private struct FrameworkStressExpansionOwner: View {
       .focusScope(namespace)
 
     case .nestedFocusScopeRegionRebinds:
-      Panel(id: FrameworkStressExpansionFixture.scopeIdentity) {
-        Panel(id: FrameworkStressExpansionFixture.nestedScopeIdentity) {
+      Group {
+        Group {
           Text("Nested Focus Expansion Target")
             .id(FrameworkStressExpansionFixture.focusIdentity)
             .focusable()
-        }
-      }
+        }.focusScope(containment: .open)
+      }.focusScope(containment: .open)
 
     case .keyPressTextRebinds:
       Text("Key Press Expansion Target")
@@ -3512,30 +3516,42 @@ private struct FrameworkStressExpansionOwner: View {
       .disabled(true)
 
     case .keyCommandPanelRebinds:
-      Panel(id: FrameworkStressExpansionFixture.scopeIdentity) {
+      Group {
         Text("Key Command Expansion Target")
           .id(FrameworkStressExpansionFixture.focusIdentity)
           .focusable()
       }
-      .keyCommand("Expansion Save", key: .character("s"), modifiers: .ctrl) {
-        total += generation + 1
-      }
+      .focusedSceneValue(
+        \.fixtureCommands,
+        [
+          KeyCommand("Expansion Save", key: .character("s"), modifiers: .ctrl) {
+            total += generation + 1
+          }
+        ])
 
     case .nestedKeyCommandInnerRebinds:
-      Panel(id: FrameworkStressExpansionFixture.scopeIdentity) {
-        Panel(id: FrameworkStressExpansionFixture.nestedScopeIdentity) {
+      Group {
+        Group {
           Text("Nested Key Command Expansion Target")
             .id(FrameworkStressExpansionFixture.focusIdentity)
             .focusable()
         }
-        .keyCommand("Expansion Inner", key: .character("i"), modifiers: .ctrl) {
-          total += generation + 1
-        }
+        .focusedSceneValue(
+          \.secondaryFixtureCommands,
+          [
+            KeyCommand("Expansion Inner", key: .character("i"), modifiers: .ctrl) {
+              total += generation + 1
+            }
+          ])
       }
-      .keyCommand("Expansion Outer", key: .character("o"), modifiers: .ctrl) {}
+      .focusedSceneValue(
+        \.fixtureCommands,
+        [
+          KeyCommand("Expansion Outer", key: .character("o"), modifiers: .ctrl) {}
+        ])
 
     case .dropDestinationPanelRebinds:
-      Panel(id: FrameworkStressExpansionFixture.scopeIdentity) {
+      Group {
         Text("Drop Expansion Target")
           .id(FrameworkStressExpansionFixture.focusIdentity)
           .focusable()
@@ -3546,8 +3562,8 @@ private struct FrameworkStressExpansionOwner: View {
       }
 
     case .nestedDropDestinationInnerRebinds:
-      Panel(id: FrameworkStressExpansionFixture.scopeIdentity) {
-        Panel(id: FrameworkStressExpansionFixture.nestedScopeIdentity) {
+      Group {
+        Group {
           Text("Nested Drop Expansion Target")
             .id(FrameworkStressExpansionFixture.focusIdentity)
             .focusable()
@@ -3560,8 +3576,8 @@ private struct FrameworkStressExpansionOwner: View {
       .dropDestination { _ in true }
 
     case .dropDestinationFalseBubblesRebinds:
-      Panel(id: FrameworkStressExpansionFixture.scopeIdentity) {
-        Panel(id: FrameworkStressExpansionFixture.nestedScopeIdentity) {
+      Group {
+        Group {
           Text("Bubbling Drop Expansion Target")
             .id(FrameworkStressExpansionFixture.focusIdentity)
             .focusable()
@@ -3653,7 +3669,7 @@ enum FrameworkStressAdditionalCase: String, CaseIterable, CustomStringConvertibl
   func run() throws {
     let harness = try StressRuntimeHarness(
       rootIdentity: testIdentity("FrameworkStressAdditional", rawValue, "root"),
-      size: .init(width: 110, height: 16)
+      size: .init(width: 110, height: 16), keyCommands: fixtureCommands
     ) {
       FrameworkStressAdditionalFixture(additionalCase: self)
     }
@@ -4094,12 +4110,12 @@ private struct FrameworkStressAdditionalOwner: View {
       )
 
     case .nestedPanelButtonRebinds:
-      Panel(id: FrameworkStressAdditionalFixture.scopeIdentity) {
-        Panel(id: FrameworkStressAdditionalFixture.nestedScopeIdentity) {
+      Group {
+        Group {
           Button("Nested Panel Button") { total += generation + 1 }
             .id(FrameworkStressAdditionalFixture.controlIdentity)
-        }
-      }
+        }.focusScope(containment: .open)
+      }.focusScope(containment: .open)
 
     case .conditionalAnyViewToggleRebinds:
       if generation.isMultiple(of: 2) {
@@ -4115,27 +4131,27 @@ private struct FrameworkStressAdditionalOwner: View {
       }
 
     case .nestedPanelTextFieldKeyRebinds:
-      Panel(id: FrameworkStressAdditionalFixture.scopeIdentity) {
+      Group {
         TextField("Nested Panel TextField", text: $textValue)
           .id(FrameworkStressAdditionalFixture.controlIdentity)
           .textFieldStyle(.plain)
-      }
+      }.focusScope(containment: .open)
 
     case .nestedAnyViewSecureFieldPasteRebinds:
       AnyView(
-        Panel(id: FrameworkStressAdditionalFixture.scopeIdentity) {
+        Group {
           SecureField("Nested AnyView SecureField", text: $textValue)
             .id(FrameworkStressAdditionalFixture.controlIdentity)
             .textFieldStyle(.plain)
-        }
+        }.focusScope(containment: .open)
       )
 
     case .panelTextEditorPasteRebinds:
-      Panel(id: FrameworkStressAdditionalFixture.scopeIdentity) {
+      Group {
         TextEditor(text: $textValue)
           .id(FrameworkStressAdditionalFixture.controlIdentity)
           .frame(width: 30, height: 3, alignment: .leading)
-      }
+      }.focusScope(containment: .open)
 
     case .forEachStepperKeyRebinds:
       ForEach(0..<1, id: \.self) { _ in
@@ -4163,17 +4179,17 @@ private struct FrameworkStressAdditionalOwner: View {
       }
 
     case .nestedFocusScopeDefaultRebinds:
-      Panel(id: FrameworkStressAdditionalFixture.scopeIdentity) {
+      Group {
         Text("Additional Default Focus")
           .id(FrameworkStressAdditionalFixture.focusIdentity)
           .focusable()
           .focused($focusedField, equals: .target)
           .prefersDefaultFocus(in: namespace)
-      }
-      .focusScope(namespace)
+      }.focusScope(containment: .open)
+        .focusScope(namespace)
 
     case .focusedValueInsidePanelRebinds:
-      Panel(id: FrameworkStressAdditionalFixture.scopeIdentity) {
+      Group {
         Text("Additional Focused Value")
           .id(FrameworkStressAdditionalFixture.focusIdentity)
           .focusable()
@@ -4181,10 +4197,10 @@ private struct FrameworkStressAdditionalOwner: View {
             \.frameworkStressAdditionalValue,
             "additional focused \(generation)"
           )
-      }
+      }.focusScope(containment: .open)
 
     case .keyPressNestedPanelRebinds:
-      Panel(id: FrameworkStressAdditionalFixture.scopeIdentity) {
+      Group {
         Text("Nested Panel Key Press")
           .id(FrameworkStressAdditionalFixture.focusIdentity)
           .focusable()
@@ -4192,10 +4208,10 @@ private struct FrameworkStressAdditionalOwner: View {
             total += generation + 1
             return .handled
           }
-      }
+      }.focusScope(containment: .open)
 
     case .disabledKeyPressNestedNoLeak:
-      Panel(id: FrameworkStressAdditionalFixture.scopeIdentity) {
+      Group {
         Text("Disabled Nested Key Press")
           .id(FrameworkStressAdditionalFixture.focusIdentity)
           .focusable()
@@ -4203,25 +4219,33 @@ private struct FrameworkStressAdditionalOwner: View {
             total += generation + 1
             return .handled
           }
-      }
-      .disabled(true)
+      }.focusScope(containment: .open)
+        .disabled(true)
 
     case .nestedKeyCommandInnerRebindsAgain:
-      Panel(id: FrameworkStressAdditionalFixture.scopeIdentity) {
-        Panel(id: FrameworkStressAdditionalFixture.nestedScopeIdentity) {
+      Group {
+        Group {
           Text("Additional Command Focus")
             .id(FrameworkStressAdditionalFixture.focusIdentity)
             .focusable()
         }
-        .keyCommand("Additional Inner", key: .character("i"), modifiers: .ctrl) {
-          total += generation + 1
-        }
+        .focusedSceneValue(
+          \.secondaryFixtureCommands,
+          [
+            KeyCommand("Additional Inner", key: .character("i"), modifiers: .ctrl) {
+              total += generation + 1
+            }
+          ])
       }
-      .keyCommand("Additional Outer", key: .character("o"), modifiers: .ctrl) {}
+      .focusedSceneValue(
+        \.fixtureCommands,
+        [
+          KeyCommand("Additional Outer", key: .character("o"), modifiers: .ctrl) {}
+        ])
 
     case .nestedDropFalseBubblesToOuter:
-      Panel(id: FrameworkStressAdditionalFixture.scopeIdentity) {
-        Panel(id: FrameworkStressAdditionalFixture.nestedScopeIdentity) {
+      Group {
+        Group {
           Text("Additional Drop Focus")
             .id(FrameworkStressAdditionalFixture.focusIdentity)
             .focusable()
@@ -4234,12 +4258,12 @@ private struct FrameworkStressAdditionalOwner: View {
       }
 
     case .tapGestureInsidePanelRebinds:
-      Panel(id: FrameworkStressAdditionalFixture.scopeIdentity) {
+      Group {
         Text("Panel Tap")
           .id(FrameworkStressAdditionalFixture.controlIdentity)
           .frame(width: 24, height: 1, alignment: .leading)
           .onTapGesture { total += generation + 1 }
-      }
+      }.focusScope(containment: .open)
 
     case .dragGestureNestedAnyViewRebinds:
       AnyView(
@@ -4253,12 +4277,12 @@ private struct FrameworkStressAdditionalOwner: View {
       )
 
     case .hoverNestedPanelBounded:
-      Panel(id: FrameworkStressAdditionalFixture.scopeIdentity) {
+      Group {
         Text("Nested Panel Hover")
           .id(FrameworkStressAdditionalFixture.controlIdentity)
           .frame(width: 26, height: 1, alignment: .leading)
           .onPointerHover { _ in }
-      }
+      }.focusScope(containment: .open)
 
     case .hoverTapNestedAnyViewBounded:
       AnyView(
@@ -4270,7 +4294,7 @@ private struct FrameworkStressAdditionalOwner: View {
       )
 
     case .verticalScrollNestedPanelRebinds:
-      Panel(id: FrameworkStressAdditionalFixture.scopeIdentity) {
+      Group {
         ScrollView(.vertical) {
           VStack(alignment: .leading, spacing: 0) {
             ForEach(0..<10, id: \.self) { row in
@@ -4280,10 +4304,10 @@ private struct FrameworkStressAdditionalOwner: View {
         }
         .id(FrameworkStressAdditionalFixture.controlIdentity)
         .frame(width: 34, height: 4, alignment: .topLeading)
-      }
+      }.focusScope(containment: .open)
 
     case .disabledNestedScrollViewSkipsHandlers:
-      Panel(id: FrameworkStressAdditionalFixture.scopeIdentity) {
+      Group {
         ScrollView(.vertical) {
           VStack(alignment: .leading, spacing: 0) {
             ForEach(0..<10, id: \.self) { row in
@@ -4293,11 +4317,11 @@ private struct FrameworkStressAdditionalOwner: View {
         }
         .id(FrameworkStressAdditionalFixture.controlIdentity)
         .frame(width: 34, height: 4, alignment: .topLeading)
-      }
-      .disabled(true)
+      }.focusScope(containment: .open)
+        .disabled(true)
 
     case .preferenceObserverNestedPanelRebinds:
-      Panel(id: FrameworkStressAdditionalFixture.scopeIdentity) {
+      Group {
         VStack(alignment: .leading, spacing: 0) {
           Button("Additional Preference Signal") { intValue = generation + 1 }
             .id(testIdentity("FrameworkStressAdditional", "preferenceSignal"))
@@ -4308,10 +4332,10 @@ private struct FrameworkStressAdditionalOwner: View {
               total += value
             }
         }
-      }
+      }.focusScope(containment: .open)
 
     case .onChangeNestedPanelRebinds:
-      Panel(id: FrameworkStressAdditionalFixture.scopeIdentity) {
+      Group {
         VStack(alignment: .leading, spacing: 0) {
           Button("Additional Change Signal") { intValue = generation + 1 }
             .id(testIdentity("FrameworkStressAdditional", "changeSignal"))
@@ -4321,18 +4345,18 @@ private struct FrameworkStressAdditionalOwner: View {
               total += newValue
             }
         }
-      }
+      }.focusScope(containment: .open)
 
     case .taskIDNestedPanelBounded:
-      Panel(id: FrameworkStressAdditionalFixture.scopeIdentity) {
+      Group {
         Text("Additional Task Owner")
           .task(id: FrameworkStressAdditionalTaskID(generation: generation)) {
             await suspendUntilCancelled()
           }
-      }
+      }.focusScope(containment: .open)
 
     case .sheetSourceNestedPanelPrunesOverlay:
-      Panel(id: FrameworkStressAdditionalFixture.scopeIdentity) {
+      Group {
         VStack(alignment: .leading, spacing: 0) {
           Text("sheet generation \(generation)")
           Button("Open Additional Sheet") { sheetPresented = true }
@@ -4347,7 +4371,7 @@ private struct FrameworkStressAdditionalOwner: View {
               .onDisappear {}
             }
         }
-      }
+      }.focusScope(containment: .open)
     }
   }
 }
@@ -4770,7 +4794,7 @@ private struct FocusedBindingChurnStressFixture: View {
   @FocusedBinding(\.focusedBindingChurnValue) private var focusedNumber
 
   var body: some View {
-    Panel(id: testIdentity("FocusedBindingChurn", "panel")) {
+    Group {
       VStack(alignment: .leading, spacing: 0) {
         Text(
           """
@@ -4787,11 +4811,16 @@ private struct FocusedBindingChurnStressFixture: View {
         .id(testIdentity("FocusedBindingChurn", "owner", "\(generation)"))
       }
     }
-    .keyCommand("Increment focused binding", key: .character("i"), modifiers: .ctrl) {
-      if let focusedNumber {
-        self.focusedNumber = focusedNumber + generation + 1
-      }
-    }
+    .focusedSceneValue(
+      \.fixtureCommands,
+      [
+        KeyCommand("Increment focused binding", key: .character("i"), modifiers: .ctrl) {
+          if let focusedNumber {
+            self.focusedNumber = focusedNumber + generation + 1
+          }
+        }
+      ]
+    )
     .frame(width: 82, height: 10, alignment: .topLeading)
   }
 }
@@ -4819,22 +4848,31 @@ private struct KeyCommandScopeChurnStressFixture: View {
   @State private var innerTotal = 0
 
   var body: some View {
-    Panel(id: testIdentity("KeyCommandScopeChurn", "outer")) {
+    Group {
       VStack(alignment: .leading, spacing: 0) {
         Text("command generation \(generation) outer \(outerTotal) inner \(innerTotal)")
         Button("Rebuild Command Scope") { generation += 1 }
-        Panel(id: testIdentity("KeyCommandScopeChurn", "inner", "\(generation)")) {
+        Group {
           Text("Command Focus \(generation)")
             .focusable()
         }
-        .keyCommand("Inner save", key: .character("s"), modifiers: .ctrl) {
-          innerTotal += generation + 1
-        }
+        .focusedSceneValue(
+          \.secondaryFixtureCommands,
+          [
+            KeyCommand("Inner save", key: .character("s"), modifiers: .ctrl) {
+              innerTotal += generation + 1
+            }
+          ])
       }
     }
-    .keyCommand("Outer save", key: .character("s"), modifiers: .ctrl) {
-      outerTotal += generation + 1
-    }
+    .focusedSceneValue(
+      \.fixtureCommands,
+      [
+        KeyCommand("Outer save", key: .character("s"), modifiers: .ctrl) {
+          outerTotal += generation + 1
+        }
+      ]
+    )
     .frame(width: 72, height: 10, alignment: .topLeading)
   }
 }
@@ -4845,11 +4883,11 @@ private struct DropDestinationScopeChurnStressFixture: View {
   @State private var innerTotal = 0
 
   var body: some View {
-    Panel(id: testIdentity("DropDestinationScopeChurn", "outer")) {
+    Group {
       VStack(alignment: .leading, spacing: 0) {
         Text("drop generation \(generation) outer \(outerTotal) inner \(innerTotal)")
         Button("Rebuild Drop Scope") { generation += 1 }
-        Panel(id: testIdentity("DropDestinationScopeChurn", "inner", "\(generation)")) {
+        Group {
           Text("Drop Focus \(generation)")
             .focusable()
         }

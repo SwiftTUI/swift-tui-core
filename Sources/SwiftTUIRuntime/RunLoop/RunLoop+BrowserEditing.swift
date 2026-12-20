@@ -102,6 +102,20 @@ extension RunLoop {
     return .accepted
   }
 
+  /// Focus sync runs before the presented frame acquires action lifetimes.
+  /// Validate the existing grant against a copy so a convergence pass never
+  /// issues an action token or revokes the last presented editor.
+  func virtualEditorForFocusedValues(in snapshot: SemanticSnapshot) -> FocusRegion? {
+    guard let focus = browserEditing.virtualFocus, focusTracker.currentFocusIdentity == nil,
+      pendingKeyFocus == nil, browserEditing.lease?.isCurrent == true,
+      (host as? any BrowserEditingHost)?.browserEditingConnection?.lease === browserEditing.lease
+    else { return nil }
+    var candidate = snapshot
+    var lifetimes = accessibilityTargetLifetimes
+    lifetimes.stamp(&candidate, editors: liveKeyHandlerRegistry)
+    return virtualEditorRoute(focus, in: candidate)
+  }
+
   private func virtualEditorRoute(
     _ focus: BrowserEditingState.VirtualFocus, in snapshot: SemanticSnapshot
   ) -> FocusRegion? {
@@ -118,7 +132,7 @@ extension RunLoop {
     }?.route
   }
 
-  private func currentVirtualEditor(in snapshot: SemanticSnapshot) -> FocusRegion? {
+  func currentVirtualEditor(in snapshot: SemanticSnapshot) -> FocusRegion? {
     guard let focus = browserEditing.virtualFocus else { return nil }
     guard focusTracker.currentFocusIdentity == nil, pendingKeyFocus == nil,
       let route = virtualEditorRoute(focus, in: snapshot)
@@ -143,7 +157,9 @@ extension RunLoop {
 
   /// Computed only when presenting to a peer that negotiated this extension.
   /// Candidate frames cannot issue generations or reset the acknowledgement.
-  func browserEditingSnapshot(for snapshot: SemanticSnapshot) -> BrowserEditingSnapshot? {
+  func browserEditingSnapshot(
+    for snapshot: SemanticSnapshot, commands: ResolvedSceneKeyCommands
+  ) -> BrowserEditingSnapshot? {
     guard let connection = (host as? any BrowserEditingHost)?.browserEditingConnection,
       connection.lease.isCurrent
     else {
@@ -170,7 +186,8 @@ extension RunLoop {
       return nil
     }
     var capture = browserCapture(
-      identity: identity, convention: connection.convention, snapshot: snapshot, virtual: virtual)
+      identity: identity, convention: connection.convention, snapshot: snapshot, virtual: virtual,
+      commands: commands)
     // A negotiated native field keeps unclaimed keys out of the scene's
     // keyboard route. Advertise Escape while the framework can handle it.
     let escape = KeyPress(.escape)
@@ -219,17 +236,11 @@ extension RunLoop {
 
   private func browserCapture(
     identity: Identity?, convention: TextEditingConvention, snapshot: SemanticSnapshot,
-    virtual: FocusRegion?
+    virtual: FocusRegion?, commands: ResolvedSceneKeyCommands
   ) -> Set<KeyPress> {
     var result = Set<KeyPress>()
-    let commands = liveCommandRegistry.snapshot().keyCommandsByScope
-    for scope in commandDispatchScopePath(virtual: virtual) {
-      guard let table = commands[scope] else { continue }
-      for key in table.keys {
-        // Include disabled winners. The browser must not run a conflicting
-        // native action while the registry deliberately blocks the chord.
-        result.insert(KeyPress(key.key, modifiers: key.modifiers).shortcut)
-      }
+    for key in commands.bindings.keys {
+      result.insert(KeyPress(key.key, modifiers: key.modifiers).shortcut)
     }
     if let identity {
       let path = renderer.viewGraph.keyEventHostingPath(

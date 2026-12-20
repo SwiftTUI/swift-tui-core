@@ -7,6 +7,7 @@ public import SwiftTUIViews
   @_spi(Launch) public var rootIdentity: Identity
   @_spi(Launch) public var exitKeyBindings: ExitKeyBindings
 
+  package let keyCommandBuilders: [SceneKeyCommandBuilder]
   private let makeScopedRootViewClosure: @MainActor () -> ScopedBuilder<Content>
 
   package init(
@@ -14,12 +15,14 @@ public import SwiftTUIViews
     title: String?,
     rootIdentity: Identity,
     exitKeyBindings: ExitKeyBindings = .default,
+    keyCommandBuilders: [SceneKeyCommandBuilder] = [],
     makeRootView: @escaping @MainActor () -> ScopedBuilder<Content>
   ) {
     self.identifier = identifier
     self.title = title
     self.rootIdentity = rootIdentity
     self.exitKeyBindings = exitKeyBindings
+    self.keyCommandBuilders = keyCommandBuilders
     makeScopedRootViewClosure = makeRootView
   }
 
@@ -101,8 +104,7 @@ package struct WindowHostView<Content: View>: View {
 
   // The scene's root node is a focus-scope boundary so that every
   // focus region produced underneath this window carries the
-  // window's identity on its `scopePath`. This is the invariant
-  // `ActionScope` (see `WindowGroup: ActionScope`) relies on.
+  // window's identity on its `scopePath`.
   package var body: some View {
     WindowHostLayout {
       content

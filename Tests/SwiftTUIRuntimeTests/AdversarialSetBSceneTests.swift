@@ -256,7 +256,7 @@ private struct SetBNestedApp: App {
 
 private struct SetBCounterApp: App {
   var body: some Scene {
-    WindowGroup("Counter", id: "primary") { SetBCounterView() }
+    WindowGroup("Counter", id: "primary") { SetBCounterView() }.keyCommands(fixtureCommands)
   }
 }
 
@@ -267,12 +267,14 @@ private struct SetBCounterView: View {
   @State private var count = 0
 
   var body: some View {
-    Panel(id: "counter") {
-      Text("Count \(count)").focusable(true)
-    }
-    .keyCommand("Increment", key: .character("i"), modifiers: .ctrl) {
-      count += 1
-    }
+    Text("Count \(count)").focusable(true)
+      .focusedSceneValue(
+        \.fixtureCommands,
+        [
+          KeyCommand("Increment", key: .character("i"), modifiers: .ctrl) {
+            count += 1
+          }
+        ])
   }
 }
 

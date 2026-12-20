@@ -230,28 +230,13 @@ extension RunLoop {
     // pointer twin and is superseded by keyboard input the same way.
     pendingFocusTraversal = nil
     pendingClickFocusRestore = nil
-    // Scope-based keyCommand dispatch for modifier-bearing keys (plus
-    // bare function keys, which never produce text and so are safe to
-    // dispatch unmodified — this runs before edit-focus absorption, so
-    // F-key commands fire even while a text input is focused).
-    // Walks the current focus chain shallowest-first; a matching
-    // keyCommand consumes the event (or blocks dispatch if disabled)
-    // before the configured exit bindings run — so a consumer that
-    // registers a `keyCommand` for an exit key (e.g. Ctrl+C) takes
-    // precedence over the framework-level exit for the duration that
-    // scope is on the focus chain.
+    // Scene commands (including disabled winners) precede focused editing
+    // and configured exits. Bare function keys never insert text.
     if !keyPress.modifiers.isEmpty
       || KeyBinding.allowsModifierlessCommands(for: keyPress.key)
     {
-      let binding = KeyBinding(key: keyPress.key, modifiers: keyPress.modifiers)
       let invalidationGenerationBeforeDispatch = schedulerInvalidationRequestGeneration()
-      let path = commandDispatchScopePath(virtual: virtual)
-      if liveCommandRegistry.dispatch(key: binding, along: path)
-        || keyPress.alternateShortcut.map({ alternate in
-          liveCommandRegistry.dispatch(
-            key: .init(key: alternate.key, modifiers: alternate.modifiers), along: path)
-        }) == true
-      {
+      if dispatchSceneKeyCommand(keyPress, virtual: virtual) {
         requestDispatchBackstopInvalidation(
           schedulerInvalidationGenerationBeforeDispatch: invalidationGenerationBeforeDispatch
         )
@@ -442,15 +427,8 @@ extension RunLoop {
     }
   }
 
-  /// Routes a bracketed-paste burst either to a registered drop
-  /// destination (when the payload parses into one or more
-  /// path-shaped tokens and some scope on the focus chain claims it),
-  /// a focused text-input paste handler, or the character-key pipeline.
-  ///
-  /// Leafmost-first bubbling is handled inside
-  /// ``DropDestinationRegistry.dispatch(paths:along:)``; this method
-  /// hands the registry the shallowest-first focus scope path and
-  /// only honors consumption when the registry reports `true`.
+  /// Path-shaped pastes first visit the applicable drop destinations.
+  /// A declined paste continues to the focused text handler or key pipeline.
   package func handlePaste(_ pasteEvent: PasteEvent) {
     if pasteEvent.rejected {
       guard let identity = focusTracker.currentFocusIdentity,
@@ -579,61 +557,26 @@ extension RunLoop {
     paths: [DroppedPath],
     context: DropContext
   ) -> Bool {
-    if let scopePath = spatialDropScopePath(for: context) {
+    if let point = context.pointer?.location ?? context.location {
+      // A located miss must never deliver a file to a different, focused view.
       return liveDropDestinationRegistry.dispatch(
-        paths: paths,
-        context: context,
-        along: scopePath
-      )
+        paths: paths, context: context,
+        along: routingSemanticSnapshot.dropDestinations.path(at: point))
     }
     return dispatchNonSpatialDrop(paths: paths, context: context)
   }
 
-  /// Dispatches a location-free drop along the focused scope chain first,
-  /// then — when the focus chain declines or nothing is focused — along the
-  /// active/visible command-host chain. A drop is an attention-directed
-  /// event with no spatial anchor in a terminal, so a visible bare-`Panel`
-  /// destination with no focusable content must still be reachable; this is
-  /// the drop-side twin of key commands' activation by visible context
-  /// (`commandDispatchScopePath`).
   private func dispatchNonSpatialDrop(
     paths: [DroppedPath],
     context: DropContext
   ) -> Bool {
-    let focusPath = currentFocusScopePath()
-    if liveDropDestinationRegistry.dispatch(
-      paths: paths,
-      context: context,
-      along: focusPath
-    ) {
-      return true
-    }
-    let activePath = routingSemanticSnapshot.activeCommandScopePath
-    guard activePath != focusPath else { return false }
+    let routes = routingSemanticSnapshot.dropDestinations
+    let focus =
+      currentVirtualEditor(in: presentedSemanticSnapshot)?.identity
+      ?? focusTracker.currentFocusIdentity
     return liveDropDestinationRegistry.dispatch(
-      paths: paths,
-      context: context,
-      along: activePath
-    )
-  }
-
-  package func spatialDropScopePath(
-    for context: DropContext
-  ) -> [Identity]? {
-    let point: Point?
-    if let pointer = context.pointer {
-      point = pointer.location
-    } else {
-      point = context.location
-    }
-    guard let point else {
-      return nil
-    }
-
-    return routingSemanticSnapshot.focusRegions
-      .filter { region in region.rect.contains(point) }
-      .max { lhs, rhs in lhs.scopePath.count < rhs.scopePath.count }?
-      .scopePath
+      paths: paths, context: context, along: routes.path(for: focus),
+      fallback: routes.unambiguousPath)
   }
 
   /// Browser capture and key dispatch consult the same committed dismissal
@@ -647,8 +590,7 @@ extension RunLoop {
   /// Returns the scope path for the currently focused region, or an
   /// empty array when nothing is focused. The path is ordered
   /// shallowest-first and includes the focused node's own identity
-  /// when that node is itself a scope boundary — so a focused Panel
-  /// sees its own commands as claimable.
+  /// when that node is itself a scope boundary.
   package func currentFocusScopePath() -> [Identity] {
     guard let focusedIdentity = focusTracker.currentFocusIdentity else {
       return []
@@ -656,23 +598,5 @@ extension RunLoop {
     return routingSemanticSnapshot.focusRegions
       .first(where: { $0.identity == focusedIdentity })?
       .scopePath ?? []
-  }
-
-  /// Scope path along which a key command dispatches.
-  ///
-  /// Prefers the focused region's chain — when focus exists, the focused leaf's
-  /// `scopePath` already extends through every ancestor command host (each
-  /// `Panel` is a scope boundary), so it is the complete, correct walk. When
-  /// nothing is focused, falls back to the **active/visible context**
-  /// (`activeCommandScopePath`): the deepest visible hosting region's scope
-  /// chain. This lets a command-host region (e.g. a bare `Panel` with no
-  /// focusable child) fire its commands without being a focus target —
-  /// activation by visible context, not by focusing the host.
-  package func commandDispatchScopePath(virtual: FocusRegion? = nil) -> [Identity] {
-    let focusPath = virtual?.scopePath ?? currentFocusScopePath()
-    if !focusPath.isEmpty {
-      return focusPath
-    }
-    return routingSemanticSnapshot.activeCommandScopePath
   }
 }

@@ -23,7 +23,7 @@ struct AdversarialSetBFocusTests {
   ) throws -> StressRuntimeHarness<V> {
     try StressRuntimeHarness(
       rootIdentity: testIdentity("SetBFocus", name), size: .init(width: width, height: height),
-      content: content)
+      keyCommands: fixtureCommands, content: content)
   }
 
   // A modal whose content has no focusable control still returns focus to
@@ -316,7 +316,7 @@ private struct SetBRemovedFocusFixture: View {
   @State private var text = ""
 
   var body: some View {
-    Panel(id: "removal") {
+    Group {
       VStack(alignment: .leading) {
         if show {
           TextField("Name", text: $text).focused($field, equals: .name).textFieldStyle(.plain)
@@ -326,7 +326,11 @@ private struct SetBRemovedFocusFixture: View {
         Text("field: \(field.map { "\($0)" } ?? "nil")")
       }
     }
-    .keyCommand("Remove", key: .character("r"), modifiers: .ctrl) { show = false }
+    .focusedSceneValue(
+      \.fixtureCommands,
+      [
+        KeyCommand("Remove", key: .character("r"), modifiers: .ctrl) { show = false }
+      ])
   }
 }
 
@@ -368,13 +372,17 @@ private struct SetBNoOpToggleFixture: View {
       Button("Open") { show = true }
     }
     .sheet("Sheet", isPresented: $show, onDismiss: { probe.events.append("dismissed") }) {
-      Panel(id: "sheet") {
+      Group {
         SetBCounterPane(label: "S")
       }
-      .keyCommand("Blip", key: .character("b"), modifiers: .ctrl) {
-        show = false
-        show = true
-      }
+      .focusedSceneValue(
+        \.fixtureCommands,
+        [
+          KeyCommand("Blip", key: .character("b"), modifiers: .ctrl) {
+            show = false
+            show = true
+          }
+        ])
     }
   }
 }

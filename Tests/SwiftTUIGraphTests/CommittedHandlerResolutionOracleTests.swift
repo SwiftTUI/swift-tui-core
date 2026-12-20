@@ -148,45 +148,6 @@ struct CommittedHandlerResolutionOracleTests {
     }
   }
 
-  @Test("command scope resolves live, then reset reports the command family")
-  func commandResolutionAfterReset() {
-    withRestoredProbeState {
-      let identity = testIdentity("Root", "Branch", "Command")
-      let registrations = RuntimeRegistrationSet.scratch()
-      let binding = KeyBinding(key: .character("k"), modifiers: [.ctrl])
-      registrations.commandRegistry?.registerKeyCommand(
-        at: identity,
-        binding: binding,
-        description: "test",
-        isEnabled: true
-      ) {}
-      let root = nestedRoot(
-        inventory: CommittedHandlerInventory(commandScopes: [identity])
-      )
-      let before = SoundnessCounterSnapshot.current()
-
-      inspectSampled(root, registrations: registrations)
-      #expect(
-        SoundnessCounterSnapshot.current().commandScopeResolutionViolationCount
-          == before.commandScopeResolutionViolationCount
-      )
-
-      registrations.commandRegistry?.reset()
-      inspectSampled(root, registrations: registrations)
-
-      let after = SoundnessCounterSnapshot.current()
-      #expect(
-        after.commandScopeResolutionViolationCount
-          == before.commandScopeResolutionViolationCount + 1
-      )
-      #expect(
-        after.lastViolationDetailByKind[.handlerResolutionCommand]
-          == resolutionDetail(family: .command, findings: [identity.path])
-      )
-      expectOnlyFamilyGrowth(.command, before: before, after: after)
-    }
-  }
-
   @Test("drop scope resolves live, then reset reports the drop family")
   func dropResolutionAfterReset() {
     withRestoredProbeState {
@@ -292,12 +253,11 @@ struct CommittedHandlerResolutionOracleTests {
     }
   }
 
-  @Test("all five live families leave every resolution counter clean")
+  @Test("all live families leave every resolution counter clean")
   func allFamiliesPresent() {
     withRestoredProbeState {
       let action = testIdentity("Root", "Branch", "Action")
       let key = testIdentity("Root", "Branch", "Key")
-      let command = testIdentity("Root", "Branch", "Command")
       let drop = testIdentity("Root", "Branch", "Drop")
       let gesture = testIdentity("Root", "Branch", "Gesture")
       let registrations = RuntimeRegistrationSet.scratch()
@@ -306,19 +266,12 @@ struct CommittedHandlerResolutionOracleTests {
         identity: key,
         keyPressHandler: { _ in false }
       )
-      registrations.commandRegistry?.registerKeyCommand(
-        at: command,
-        binding: KeyBinding(key: .character("k"), modifiers: [.ctrl]),
-        description: "test",
-        isEnabled: true
-      ) {}
       registrations.dropDestinationRegistry?.register(at: drop) { _, _ in false }
       registerGesture(gesture, in: registrations)
       let root = nestedRoot(
         inventory: CommittedHandlerInventory(
           actionIdentities: [action],
           keyHandlerIdentities: [key],
-          commandScopes: [command],
           dropScopes: [drop],
           gestureRouteIdentities: [gesture]
         )
@@ -331,9 +284,6 @@ struct CommittedHandlerResolutionOracleTests {
       #expect(after.actionResolutionViolationCount == before.actionResolutionViolationCount)
       #expect(
         after.keyHandlerResolutionViolationCount == before.keyHandlerResolutionViolationCount
-      )
-      #expect(
-        after.commandScopeResolutionViolationCount == before.commandScopeResolutionViolationCount
       )
       #expect(after.dropScopeResolutionViolationCount == before.dropScopeResolutionViolationCount)
       #expect(
@@ -378,14 +328,12 @@ struct CommittedHandlerResolutionOracleTests {
     withRestoredProbeState {
       let actions = (0..<6).map { testIdentity("Root", "Branch", "Action\($0)") }
       let keys = (0..<2).map { testIdentity("Root", "Branch", "Key\($0)") }
-      let commands = (0..<2).map { testIdentity("Root", "Branch", "Command\($0)") }
       let drops = (0..<2).map { testIdentity("Root", "Branch", "Drop\($0)") }
       let gestures = (0..<2).map { testIdentity("Root", "Branch", "Gesture\($0)") }
       let root = nestedRoot(
         inventory: CommittedHandlerInventory(
           actionIdentities: actions,
           keyHandlerIdentities: keys,
-          commandScopes: commands,
           dropScopes: drops,
           gestureRouteIdentities: gestures
         )
@@ -399,10 +347,6 @@ struct CommittedHandlerResolutionOracleTests {
       #expect(
         after.keyHandlerResolutionViolationCount
           == before.keyHandlerResolutionViolationCount
-      )
-      #expect(
-        after.commandScopeResolutionViolationCount
-          == before.commandScopeResolutionViolationCount
       )
       #expect(
         after.dropScopeResolutionViolationCount
@@ -583,10 +527,6 @@ struct CommittedHandlerResolutionOracleTests {
         == (family == .key ? 1 : 0)
     )
     #expect(
-      after.commandScopeResolutionViolationCount - before.commandScopeResolutionViolationCount
-        == (family == .command ? 1 : 0)
-    )
-    #expect(
       after.dropScopeResolutionViolationCount - before.dropScopeResolutionViolationCount
         == (family == .drop ? 1 : 0)
     )
@@ -620,7 +560,6 @@ private struct OracleProbeState {
   let committedHandlerResolutionViolationCount: Int
   let actionResolutionViolationCount: Int
   let keyHandlerResolutionViolationCount: Int
-  let commandScopeResolutionViolationCount: Int
   let dropScopeResolutionViolationCount: Int
   let gestureRouteResolutionViolationCount: Int
   let actionDispatchMissCount: Int
@@ -636,8 +575,6 @@ private struct OracleProbeState {
       actionResolutionViolationCount: SoundnessProbeConfiguration.actionResolutionViolationCount,
       keyHandlerResolutionViolationCount:
         SoundnessProbeConfiguration.keyHandlerResolutionViolationCount,
-      commandScopeResolutionViolationCount:
-        SoundnessProbeConfiguration.commandScopeResolutionViolationCount,
       dropScopeResolutionViolationCount:
         SoundnessProbeConfiguration.dropScopeResolutionViolationCount,
       gestureRouteResolutionViolationCount:
@@ -656,8 +593,6 @@ private struct OracleProbeState {
     SoundnessProbeConfiguration.actionResolutionViolationCount = actionResolutionViolationCount
     SoundnessProbeConfiguration.keyHandlerResolutionViolationCount =
       keyHandlerResolutionViolationCount
-    SoundnessProbeConfiguration.commandScopeResolutionViolationCount =
-      commandScopeResolutionViolationCount
     SoundnessProbeConfiguration.dropScopeResolutionViolationCount =
       dropScopeResolutionViolationCount
     SoundnessProbeConfiguration.gestureRouteResolutionViolationCount =

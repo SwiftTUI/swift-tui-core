@@ -1,8 +1,5 @@
-/// A registered file-drop handler.
-/// A return value of `true` marks the drop as consumed.
-/// A return value of `false` sends the drop to the next outer scope on the focus chain.
-/// If the final outer scope returns `false`, the overall consumption value is `false`.
-/// Then the runtime emits the paste as ordinary characters.
+/// Location and modifiers supplied by a file drop. A terminal path paste
+/// typically carries neither a point nor pointer data.
 public struct DropContext: Equatable, Sendable {
   public var location: Point?
   public var pointer: PointerLocation?
@@ -39,11 +36,8 @@ package struct DropDestinationRegistrySnapshot: Sendable {
   }
 }
 
-/// Stores file-drop destinations keyed by scope `Identity` and
-/// dispatches a single drop event leafmost-first along the current
-/// focus chain. Mirrors `CommandRegistry` in lifetime and lifecycle;
-/// the direction reversal is intentional — drop dispatch favors the
-/// innermost attention target, the inverse of broad-shortcut routing.
+/// Owns the live handler at each registered view identity. Placement supplies
+/// the matching destination routes independently of keyboard focus regions.
 @MainActor
 package final class DropDestinationRegistry: Equatable {
   private var store = IdentityKeyedRegistryStorage<DropDestinationHandler>()
@@ -57,12 +51,7 @@ package final class DropDestinationRegistry: Equatable {
     lhs === rhs
   }
 
-  /// Registers (or replaces) the drop handler at `scope`. A second
-  /// registration at the same identity is undefined at the public API
-  /// level — the `.dropDestination` modifier is only valid on
-  /// `ActionScope` conformers, so two registrations at one scope
-  /// identity imply two `.dropDestination` modifiers on the same scope,
-  /// which is a programming error; last-write-wins here.
+  /// A second registration on the same resolved node replaces the first.
   package func register(
     at scope: Identity,
     handler: @escaping DropDestinationHandler
@@ -95,26 +84,20 @@ package final class DropDestinationRegistry: Equatable {
     store[scope] != nil
   }
 
-  /// Walks `scopePath` from leaf to root, invoking the first registered
-  /// handler. If the handler returns `true`, dispatch stops. If it
-  /// returns `false`, dispatch continues outward looking for another
-  /// handler. Returns `true` if any handler consumed; `false` if every
-  /// handler (or none) declined.
-  ///
-  /// `scopePath` is provided shallowest-first by the runtime, matching
-  /// `CommandRegistry.dispatch(key:along:)`. This method reverses it
-  /// internally so callers don't need to know the registry's direction.
+  /// The outermost destination is first in each path. Visit it last and
+  /// skip shared ancestors already attempted along the focused path.
   @discardableResult
   package func dispatch(
     paths: [DroppedPath],
     context: DropContext = .init(),
-    along scopePath: [Identity]
+    along scopePath: [Identity],
+    fallback: [Identity] = []
   ) -> Bool {
     guard !paths.isEmpty else { return false }
-    for scope in scopePath.reversed() {
-      guard let handler = store[scope] else { continue }
-      if handler(paths, context) {
-        return true
+    var visited: Set<Identity> = []
+    for path in [scopePath, fallback] {
+      for identity in path.reversed() where visited.insert(identity).inserted {
+        if store[identity]?(paths, context) == true { return true }
       }
     }
     return false

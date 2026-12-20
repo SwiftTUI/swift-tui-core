@@ -148,8 +148,8 @@ struct TypedNavigationPathTests {
   func navigationTitleFeedsToolbarChrome() {
     let model = TypedNavigationPathModel(path: [.detail(1)])
     let artifacts = DefaultRenderer().render(
-      typedNavigationStack(model: model)
-        .toolbar().toolbarStyle(DefaultTopToolbarStyle()),
+      ToolbarView { typedNavigationStack(model: model) }
+        .toolbarStyle(DefaultTopToolbarStyle()),
       context: .init(identity: testIdentity("TypedPathTitle")),
       proposal: .init(width: 40, height: 8)
     )
@@ -197,7 +197,7 @@ private func typedNavigationBinding(
 @MainActor
 private func typedNavigationStack(
   model: TypedNavigationPathModel
-) -> some View & ActionScope {
+) -> some View {
   NavigationStack(path: typedNavigationBinding(model)) {
     Text("typed root")
       .navigationDestination(for: TypedNavigationRoute.self) { route in

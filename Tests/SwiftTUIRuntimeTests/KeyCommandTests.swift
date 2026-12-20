@@ -1,154 +1,55 @@
 import Testing
 
 @testable import SwiftTUICore
-@testable import SwiftTUIRuntime
+@_spi(Testing) @testable import SwiftTUIRuntime
 @testable import SwiftTUIViews
 
-@MainActor
-@Suite
-struct KeyCommandTests {
-  @Test("keyCommand registers at the Panel's scope identity in the CommandRegistry")
-  func keyCommandRegistersAtScopeIdentity() {
-    let registry = CommandRegistry()
+// Fixtures publish actions from the state owner under test. Install this builder
+// on their scene or test run loop so the same input paths run in both hosts.
+private enum FixtureCommandKey: FocusedValueKey { typealias Value = [KeyCommand] }
+private enum SecondaryFixtureCommandKey: FocusedValueKey { typealias Value = [KeyCommand] }
+private enum ThirdFixtureCommandKey: FocusedValueKey { typealias Value = [KeyCommand] }
 
-    let panel = Panel(id: "editor") { EmptyView() }
-      .keyCommand(
-        "Save",
-        key: .character("s"),
-        modifiers: .ctrl,
-        action: {}
-      )
-
-    var context = ResolveContext(identity: testIdentity("key-command-root"))
-    context.draftCommandRegistry = registry
-    let resolved = Resolver().resolve(AnyView(panel), in: context)
-
-    let panelNode = findPanelNode(in: resolved)
-    #expect(panelNode != nil)
-
-    let match = panelNode.flatMap { node in
-      registry.keyCommand(
-        at: node.identity,
-        matching: KeyBinding(key: .character("s"), modifiers: .ctrl)
-      )
-    }
-    #expect(match != nil)
-    #expect(match?.description == "Save")
-    #expect(match?.isEnabled == true)
+extension FocusedValues {
+  var fixtureCommands: [KeyCommand]? {
+    get { self[FixtureCommandKey.self] }
+    set { self[FixtureCommandKey.self] = newValue }
   }
 
-  @Test("keyCommand with empty modifiers does not register")
-  func keyCommandRejectsModifierless() {
-    let registry = CommandRegistry()
-
-    let panel = Panel(id: "editor") { EmptyView() }
-      .keyCommand(
-        "Bad",
-        key: .character("s"),
-        modifiers: [],
-        action: {}
-      )
-
-    var context = ResolveContext(identity: testIdentity("key-command-root"))
-    context.draftCommandRegistry = registry
-    let resolved = Resolver().resolve(AnyView(panel), in: context)
-
-    let panelNode = findPanelNode(in: resolved)
-    #expect(panelNode != nil)
-
-    let match = panelNode.flatMap { node in
-      registry.keyCommand(
-        at: node.identity,
-        matching: KeyBinding(key: .character("s"), modifiers: [])
-      )
-    }
-    #expect(match == nil)
+  var secondaryFixtureCommands: [KeyCommand]? {
+    get { self[SecondaryFixtureCommandKey.self] }
+    set { self[SecondaryFixtureCommandKey.self] = newValue }
   }
 
-  @Test("keyCommand with a bare function key registers (F14 stage 2 policy)")
-  func keyCommandAcceptsModifierlessFunctionKey() {
-    let registry = CommandRegistry()
-
-    let panel = Panel(id: "editor") { EmptyView() }
-      .keyCommand(
-        "Help",
-        key: .functionKey(1),
-        modifiers: [],
-        action: {}
-      )
-
-    var context = ResolveContext(identity: testIdentity("key-command-root"))
-    context.draftCommandRegistry = registry
-    let resolved = Resolver().resolve(AnyView(panel), in: context)
-
-    let panelNode = findPanelNode(in: resolved)
-    #expect(panelNode != nil)
-
-    let match = panelNode.flatMap { node in
-      registry.keyCommand(
-        at: node.identity,
-        matching: KeyBinding(key: .functionKey(1), modifiers: [])
-      )
-    }
-    #expect(match != nil)
-    #expect(match?.description == "Help")
-  }
-
-  @Test("keyCommand with isEnabled=false still registers but is marked disabled")
-  func keyCommandDisabledRegistration() {
-    let registry = CommandRegistry()
-
-    let panel = Panel(id: "editor") { EmptyView() }
-      .keyCommand(
-        "Save (disabled)",
-        key: .character("s"),
-        modifiers: .ctrl,
-        isEnabled: false,
-        action: {}
-      )
-
-    var context = ResolveContext(identity: testIdentity("key-command-root"))
-    context.draftCommandRegistry = registry
-    let resolved = Resolver().resolve(AnyView(panel), in: context)
-
-    let panelNode = findPanelNode(in: resolved)
-    let match = panelNode.flatMap { node in
-      registry.keyCommand(
-        at: node.identity,
-        matching: KeyBinding(key: .character("s"), modifiers: .ctrl)
-      )
-    }
-    #expect(match != nil)
-    #expect(match?.isEnabled == false)
+  var thirdFixtureCommands: [KeyCommand]? {
+    get { self[ThirdFixtureCommandKey.self] }
+    set { self[ThirdFixtureCommandKey.self] = newValue }
   }
 }
 
-@MainActor
-private func findPanelNode(in root: ResolvedNode) -> ResolvedNode? {
-  var stack: [ResolvedNode] = [root]
-  while let node = stack.popLast() {
-    if case .view(let name) = node.kind, name == .panel {
-      return node
-    }
-    stack.append(contentsOf: node.children)
-  }
-  return nil
+@MainActor @KeyCommandsBuilder
+func fixtureCommands(_ values: FocusedValues) -> KeyCommandSet {
+  for item in values.fixtureCommands ?? [] { item }
+  for item in values.secondaryFixtureCommands ?? [] { item }
+  for item in values.thirdFixtureCommands ?? [] { item }
 }
 
 @MainActor
 @Suite
 struct KeyCommandDispatchTests {
-  @Test("Ctrl+S on focus inside a Panel fires the Panel's keyCommand")
+  @Test("A focused editor can use its scene shortcut")
   func endToEndDispatch() throws {
     let fired = Counter()
 
     let runLoop = makeRunLoop {
-      Panel(id: "editor") {
-        Text("inside").focusable(true)
-      }
-      .keyCommand("Save", key: .character("s"), modifiers: .ctrl) {
-        fired.increment()
-      }
+      Text("inside").focusable(true)
+        .focusedSceneValue(
+          \.fixtureCommands,
+          [
+            KeyCommand("Save", key: .character("s"), modifiers: .ctrl) {
+              fired.increment()
+            }
+          ])
     }
     try renderInitial(runLoop)
 
@@ -158,17 +59,19 @@ struct KeyCommandDispatchTests {
     #expect(fired.count == 1)
   }
 
-  @Test("Bare F5 fires a modifier-less function-key keyCommand")
+  @Test("F5 fires a bare function-key command")
   func bareFunctionKeyDispatches() throws {
     let fired = Counter()
 
     let runLoop = makeRunLoop {
-      Panel(id: "editor") {
-        Text("inside").focusable(true)
-      }
-      .keyCommand("Refresh", key: .functionKey(5), modifiers: []) {
-        fired.increment()
-      }
+      Text("inside").focusable(true)
+        .focusedSceneValue(
+          \.fixtureCommands,
+          [
+            KeyCommand("Refresh", key: .functionKey(5), modifiers: []) {
+              fired.increment()
+            }
+          ])
     }
     try renderInitial(runLoop)
 
@@ -181,12 +84,14 @@ struct KeyCommandDispatchTests {
     let fired = Counter()
 
     let runLoop = makeRunLoop {
-      Panel(id: "editor") {
-        Text("inside").focusable(true)
-      }
-      .keyCommand("Bad", key: .character("s"), modifiers: []) {
-        fired.increment()
-      }
+      Text("inside").focusable(true)
+        .focusedSceneValue(
+          \.fixtureCommands,
+          [
+            KeyCommand("Bad", key: .character("s"), modifiers: []) {
+              fired.increment()
+            }
+          ])
     }
     try renderInitial(runLoop)
 
@@ -199,12 +104,14 @@ struct KeyCommandDispatchTests {
     let fired = Counter()
 
     let runLoop = makeRunLoop {
-      Panel(id: "editor") {
-        Text("inside").focusable(true)
-      }
-      .keyCommand("Save", key: .character("s"), modifiers: .ctrl) {
-        fired.increment()
-      }
+      Text("inside").focusable(true)
+        .focusedSceneValue(
+          \.fixtureCommands,
+          [
+            KeyCommand("Save", key: .character("s"), modifiers: .ctrl) {
+              fired.increment()
+            }
+          ])
     }
     try renderInitial(runLoop)
 
@@ -217,12 +124,14 @@ struct KeyCommandDispatchTests {
     let fired = Counter()
 
     let runLoop = makeRunLoop {
-      Panel(id: "app") {
-        Text("inside").focusable(true)
-      }
-      .keyCommand("Intercept", key: .character("c"), modifiers: .ctrl) {
-        fired.increment()
-      }
+      Text("inside").focusable(true)
+        .focusedSceneValue(
+          \.fixtureCommands,
+          [
+            KeyCommand("Intercept", key: .character("c"), modifiers: .ctrl) {
+              fired.increment()
+            }
+          ])
     }
     try renderInitial(runLoop)
 
@@ -231,23 +140,29 @@ struct KeyCommandDispatchTests {
     #expect(fired.count == 1)
   }
 
-  @Test("Ancestor Panel's Ctrl+S wins over descendant Panel's Ctrl+S")
-  func shallowestWins() throws {
+  @Test("The first declaration of Ctrl+S wins")
+  func firstDeclarationWins() throws {
     let ancestorFired = Counter()
     let descendantFired = Counter()
 
     let runLoop = makeRunLoop {
-      Panel(id: "outer") {
-        Panel(id: "inner") {
-          Text("leaf").focusable(true)
-        }
-        .keyCommand("Inner save", key: .character("s"), modifiers: .ctrl) {
-          descendantFired.increment()
-        }
+      Group {
+        Text("leaf").focusable(true)
+          .focusedSceneValue(
+            \.secondaryFixtureCommands,
+            [
+              KeyCommand("Inner save", key: .character("s"), modifiers: .ctrl) {
+                descendantFired.increment()
+              }
+            ])
       }
-      .keyCommand("Outer save", key: .character("s"), modifiers: .ctrl) {
-        ancestorFired.increment()
-      }
+      .focusedSceneValue(
+        \.fixtureCommands,
+        [
+          KeyCommand("Outer save", key: .character("s"), modifiers: .ctrl) {
+            ancestorFired.increment()
+          }
+        ])
     }
     try renderInitial(runLoop)
 
@@ -256,25 +171,31 @@ struct KeyCommandDispatchTests {
     #expect(descendantFired.count == 0)
   }
 
-  @Test("Disabled ancestor consumes the binding and blocks the descendant")
-  func disabledAncestorBlocksDescendant() throws {
+  @Test("A disabled winner consumes the binding")
+  func disabledFirstDeclarationBlocksLaterOnes() throws {
     let descendantFired = Counter()
 
     let runLoop = makeRunLoop {
-      Panel(id: "outer") {
-        Panel(id: "inner") {
-          Text("leaf").focusable(true)
-        }
-        .keyCommand("Inner save", key: .character("s"), modifiers: .ctrl) {
-          descendantFired.increment()
-        }
+      Group {
+        Text("leaf").focusable(true)
+          .focusedSceneValue(
+            \.secondaryFixtureCommands,
+            [
+              KeyCommand("Inner save", key: .character("s"), modifiers: .ctrl) {
+                descendantFired.increment()
+              }
+            ])
       }
-      .keyCommand(
-        "Outer save",
-        key: .character("s"),
-        modifiers: .ctrl,
-        isEnabled: false
-      ) {}
+      .focusedSceneValue(
+        \.fixtureCommands,
+        [
+          KeyCommand(
+            "Outer save",
+            key: .character("s"),
+            modifiers: .ctrl,
+            isEnabled: false
+          ) {}
+        ])
     }
     try renderInitial(runLoop)
 
@@ -302,7 +223,7 @@ struct KeyCommandDispatchTests {
     #expect(!surfaceText.contains("detail"))
   }
 
-  @Test("keyCommand fires after list activation routes into a new Panel")
+  @Test("keyCommand fires after list activation routes into a new detail")
   func keyCommandDispatchesAfterListActivationRouteChange() throws {
     let runLoop = makeRunLoop {
       KeyCommandListRouteFixture()
@@ -333,8 +254,8 @@ struct KeyCommandDispatchTests {
     #expect(!surfaceText.contains("detail"))
   }
 
-  @Test("keyCommand fires after route change to a Panel with no focusable child")
-  func keyCommandDispatchesAfterRouteChangeToBarePanel() throws {
+  @Test("keyCommand fires after route change to a detail with no focusable child")
+  func keyCommandDispatchesAfterRouteChangeToUnfocusedDetail() throws {
     let runLoop = makeRunLoop {
       KeyCommandListRouteFixture(detailHasFocusableChild: false)
     }
@@ -354,12 +275,7 @@ struct KeyCommandDispatchTests {
     var acquiredFrames = 0
     try runLoop.renderPendingFramesSync(acquiredFrames: &acquiredFrames)
     #expect(latestSurfaceText(for: runLoop).contains("detail"))
-    // Phase 2: a bare command-host Panel is no longer a focus target, so focus
-    // clears after the route change (no focusable leaf in the detail subtree).
-    // The Ctrl+B command must still fire — via the active/visible-context scope
-    // chain, not the focus chain.
-    #expect(runLoop.currentFocusScopePath().isEmpty)
-    #expect(!runLoop.routingSemanticSnapshot.activeCommandScopePath.isEmpty)
+    #expect(runLoop.focusTracker.currentFocusIdentity == nil)
 
     _ = runLoop.handle(.input(.key(.character("b"), modifiers: .ctrl)))
     acquiredFrames = 0
@@ -370,7 +286,7 @@ struct KeyCommandDispatchTests {
     #expect(!surfaceText.contains("detail"))
   }
 
-  @Test("keyCommand fires after mouse list activation routes into a new Panel")
+  @Test("keyCommand fires after mouse list activation routes into a new detail")
   func keyCommandDispatchesAfterMouseListActivationRouteChange() throws {
     let runLoop = makeRunLoop {
       KeyCommandListRouteFixture()
@@ -405,7 +321,7 @@ struct KeyCommandDispatchTests {
     #expect(!surfaceText.contains("detail"))
   }
 
-  @Test("keyCommand fires after batched mouse click routes into a new Panel")
+  @Test("keyCommand fires after batched mouse click routes into a new detail")
   func keyCommandDispatchesAfterBatchedMouseListActivationRouteChange() throws {
     let runLoop = makeRunLoop {
       KeyCommandListRouteFixture()
@@ -428,13 +344,8 @@ struct KeyCommandDispatchTests {
     var acquiredFrames = 0
     try runLoop.renderPendingFramesSync(acquiredFrames: &acquiredFrames)
     #expect(latestSurfaceText(for: runLoop).contains("detail"))
-    #expect(!runLoop.currentFocusScopePath().isEmpty)
-    let backBinding = KeyBinding(key: .character("b"), modifiers: .ctrl)
     #expect(
-      runLoop.currentFocusScopePath().contains {
-        runLoop.liveCommandRegistry.keyCommand(at: $0, matching: backBinding) != nil
-      }
-    )
+      runLoop.sceneKeyCommands.bindings[KeyBinding(key: .character("b"), modifiers: .ctrl)] != nil)
 
     _ = runLoop.handle(.input(.key(.character("b"), modifiers: .ctrl)))
     acquiredFrames = 0
@@ -469,6 +380,7 @@ private func makeRunLoop<V: View>(
     proposal: .init(width: terminalSize.width, height: terminalSize.height),
     viewBuilder: { _, _ in content() }
   )
+  runLoop.installKeyCommands(fixtureCommands)
   focusTracker.invalidator = runLoop.scheduler
   return runLoop
 }
@@ -509,20 +421,22 @@ private struct KeyCommandRouterFixture: View {
 
   var body: some View {
     if model.showingDetail {
-      Panel(id: "detail") {
+      Group {
         VStack(alignment: .leading, spacing: 0) {
           Text("detail").focusable(true)
           Text("detail stale row")
           Text("detail stale footer")
         }
       }
-      .keyCommand("Back", key: .character("b"), modifiers: .ctrl) {
-        model.showingDetail = false
-      }
+      .focusedSceneValue(
+        \.fixtureCommands,
+        [
+          KeyCommand("Back", key: .character("b"), modifiers: .ctrl) {
+            model.showingDetail = false
+          }
+        ])
     } else {
-      Panel(id: "picker") {
-        Text("picker").focusable(true)
-      }
+      Text("picker").focusable(true)
     }
   }
 }
@@ -535,18 +449,22 @@ private struct KeyCommandListRouteFixture: View {
 
   var body: some View {
     if showingDetail {
-      Panel(id: "detail") {
+      Group {
         if detailHasFocusableChild {
           Text("detail").focusable(true)
         } else {
           Text("detail")
         }
       }
-      .keyCommand("Back", key: .character("b"), modifiers: .ctrl) {
-        showingDetail = false
-      }
+      .focusedSceneValue(
+        \.fixtureCommands,
+        [
+          KeyCommand("Back", key: .character("b"), modifiers: .ctrl) {
+            showingDetail = false
+          }
+        ])
     } else {
-      Panel(id: "picker") {
+      Group {
         List(selection: $selection, onActivate: { _ in showingDetail = true }) {
           Text("Open").tag(0)
         }

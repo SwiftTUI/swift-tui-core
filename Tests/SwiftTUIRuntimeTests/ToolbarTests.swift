@@ -15,12 +15,12 @@ struct ToolbarTests {
     let harness = try StressRuntimeHarness(
       rootIdentity: testIdentity("TitleToolbar"), size: .init(width: 48, height: 10)
     ) {
-      Panel(id: "host") {
+      ToolbarView {
         NavigationStack {
           Text("Content").navigationTitle("MegaTitle")
             .toolbarItem(.init(title: "Save", position: .top, isEnabled: true, action: {}))
         }
-      }.toolbar().toolbarStyle(DefaultTopToolbarStyle())
+      }.toolbarStyle(DefaultTopToolbarStyle())
     }
     defer { harness.shutdown() }
     let row = try #require(harness.frame.split(separator: "\n").first { $0.contains("MegaTitle") })
@@ -37,12 +37,12 @@ struct ToolbarTests {
     let frame = DefaultRenderer().render(
       VStack(spacing: 0) {
         Text("Header")
-        Panel(id: "nested") {
+        ToolbarView {
           Text("Content").toolbarItem(
             .init(
               title: "Save", icon: nil, position: .bottom,
               isEnabled: true, action: {}))
-        }.toolbar().toolbarStyle(DefaultBottomToolbarStyle())
+        }.toolbarStyle(DefaultBottomToolbarStyle())
       }, proposal: .init(width: 24, height: 10))
     #expect(frame.rasterSurface.lines.last?.contains("Save") == true)
   }
@@ -103,10 +103,10 @@ struct ToolbarTests {
     #expect(items.map(\.title).contains("Item B"))
   }
 
-  @Test("Panel with toolbar absorbs toolbar items from its subtree")
+  @Test("ToolbarView absorbs toolbar items from its subtree")
   func toolbarAbsorbsItems() {
-    let panel =
-      Panel(id: "outer") {
+    let host =
+      ToolbarView {
         Text("content").toolbarItem(
           .init(
             title: "Save",
@@ -117,11 +117,11 @@ struct ToolbarTests {
           )
         )
       }
-      .toolbar().toolbarStyle(DefaultTopToolbarStyle())
+      .toolbarStyle(DefaultTopToolbarStyle())
 
     let context = ResolveContext(identity: testIdentity("toolbar-root"))
-    let resolved = Resolver().resolve(AnyView(panel), in: context)
-    // After the toolbar modifier consumes the preference, the outer
+    let resolved = Resolver().resolve(AnyView(host), in: context)
+    // After the toolbar host consumes the preference, the outer
     // preferenceValues should NOT still contain the toolbar item.
     let leakedItems = resolved.preferenceValues[ToolbarItemsPreferenceKey.self]
     #expect(leakedItems.isEmpty)
@@ -152,8 +152,8 @@ struct ToolbarTests {
 
   @Test("Hosted toolbar items do not emit runtime issues")
   func hostedToolbarItemDoesNotEmitRuntimeIssue() {
-    let panel =
-      Panel(id: "outer") {
+    let host =
+      ToolbarView {
         Text("content").toolbarItem(
           .init(
             title: "Save",
@@ -164,10 +164,10 @@ struct ToolbarTests {
           )
         )
       }
-      .toolbar().toolbarStyle(DefaultTopToolbarStyle())
+      .toolbarStyle(DefaultTopToolbarStyle())
 
     let artifacts = DefaultRenderer().render(
-      panel,
+      host,
       context: .init(identity: testIdentity("toolbar-hosted-root"))
     )
     #expect(artifacts.diagnostics.runtime.issues.isEmpty)
@@ -198,10 +198,10 @@ struct ToolbarTests {
     #expect(issue?.identity != nil)
   }
 
-  @Test("Panel toolbar absorbs toolbar items realized inside GeometryReader")
+  @Test("ToolbarView absorbs toolbar items realized inside GeometryReader")
   func toolbarAbsorbsItemsRealizedInsideGeometryReader() {
-    let panel =
-      Panel(id: "outer") {
+    let host =
+      ToolbarView {
         GeometryReader { proxy in
           Text("body \(proxy.size.width)x\(proxy.size.height)")
             .toolbarItem(
@@ -215,11 +215,11 @@ struct ToolbarTests {
             )
         }
       }
-      .toolbar().toolbarStyle(DefaultBottomToolbarStyle())
+      .toolbarStyle(DefaultBottomToolbarStyle())
       .frame(width: 30, height: 6)
 
     let artifacts = DefaultRenderer().render(
-      panel,
+      host,
       context: .init(identity: testIdentity("toolbar-late-hosted-root")),
       proposal: .init(width: 30, height: 6)
     )
@@ -244,8 +244,8 @@ struct ToolbarTests {
   func lateToolbarItemActionHandlerCommits() throws {
     let actionRegistry = ActionRegistry()
     var actionCount = 0
-    let panel =
-      Panel(id: "outer") {
+    let host =
+      ToolbarView {
         GeometryReader { proxy in
           Text("body \(proxy.size.width)x\(proxy.size.height)")
             .toolbarItem(
@@ -261,11 +261,11 @@ struct ToolbarTests {
             )
         }
       }
-      .toolbar().toolbarStyle(DefaultBottomToolbarStyle())
+      .toolbarStyle(DefaultBottomToolbarStyle())
       .frame(width: 30, height: 6)
 
     let artifacts = DefaultRenderer().render(
-      panel,
+      host,
       context: .init(
         identity: testIdentity("toolbar-late-action-root"),
         draftActionRegistry: actionRegistry,
@@ -289,9 +289,9 @@ struct ToolbarTests {
     let renderer = DefaultRenderer()
     var dispatchedMarkers: [String] = []
 
-    func panel(actionMarker: String) -> some View {
+    func host(actionMarker: String) -> some View {
       let marker = actionMarker
-      return Panel(id: "outer") {
+      return ToolbarView {
         Text("body")
           .toolbarItem(
             .init(
@@ -305,12 +305,12 @@ struct ToolbarTests {
             )
           )
       }
-      .toolbar().toolbarStyle(DefaultTopToolbarStyle())
+      .toolbarStyle(DefaultTopToolbarStyle())
       .frame(width: 20, height: 5)
     }
 
     _ = renderer.render(
-      panel(actionMarker: "first"),
+      host(actionMarker: "first"),
       context: .init(
         identity: testIdentity("toolbar-reuse-action-root"),
         draftActionRegistry: actionRegistry,
@@ -318,7 +318,7 @@ struct ToolbarTests {
       )
     )
     let second = renderer.render(
-      panel(actionMarker: "second"),
+      host(actionMarker: "second"),
       context: .init(
         identity: testIdentity("toolbar-reuse-action-root"),
         draftActionRegistry: actionRegistry,
@@ -346,7 +346,7 @@ struct ToolbarTests {
     // registers an action, so the discovered refresh identities must pair
     // positionally with the ENABLED items — a whole-items zip would
     // re-point "Third"'s registration at "Second"'s (disabled) closure.
-    func panel(generation: String) -> some View {
+    func host(generation: String) -> some View {
       func item(_ title: String, isEnabled: Bool = true) -> ToolbarItemConfig {
         .init(
           title: title,
@@ -356,18 +356,18 @@ struct ToolbarTests {
           action: { dispatchedMarkers.append("\(title)-\(generation)") }
         )
       }
-      return Panel(id: "outer") {
+      return ToolbarView {
         Text("body")
           .toolbarItem(item("First"))
           .toolbarItem(item("Second", isEnabled: false))
           .toolbarItem(item("Third"))
       }
-      .toolbar().toolbarStyle(DefaultTopToolbarStyle())
+      .toolbarStyle(DefaultTopToolbarStyle())
       .frame(width: 40, height: 5)
     }
 
     _ = renderer.render(
-      panel(generation: "g1"),
+      host(generation: "g1"),
       context: .init(
         identity: testIdentity("toolbar-reuse-enabled-root"),
         draftActionRegistry: actionRegistry,
@@ -375,7 +375,7 @@ struct ToolbarTests {
       )
     )
     let second = renderer.render(
-      panel(generation: "g2"),
+      host(generation: "g2"),
       context: .init(
         identity: testIdentity("toolbar-reuse-enabled-root"),
         draftActionRegistry: actionRegistry,
@@ -401,8 +401,8 @@ struct ToolbarTests {
     let actionRegistry = ActionRegistry()
     let renderer = DefaultRenderer()
 
-    func panel() -> some View {
-      Panel(id: "outer") {
+    func host() -> some View {
+      ToolbarView {
         Text("body")
           .toolbarItem(
             .init(
@@ -425,12 +425,12 @@ struct ToolbarTests {
             )
           )
       }
-      .toolbar().toolbarStyle(DefaultTopToolbarStyle())
+      .toolbarStyle(DefaultTopToolbarStyle())
       .frame(width: 30, height: 6)
     }
 
     let first = renderer.render(
-      panel(),
+      host(),
       context: .init(
         identity: testIdentity("toolbar-equivalence-root"),
         draftActionRegistry: actionRegistry,
@@ -440,7 +440,7 @@ struct ToolbarTests {
     let firstActionRegistrations = actionRegistrationSummary(actionRegistry)
 
     let second = renderer.render(
-      panel(),
+      host(),
       context: .init(
         identity: testIdentity("toolbar-equivalence-root"),
         draftActionRegistry: actionRegistry,
@@ -461,8 +461,8 @@ struct ToolbarTests {
 
   @Test("Unselected layout-dependent candidates do not leak toolbar items")
   func unselectedLayoutDependentCandidatesDoNotLeakToolbarItems() {
-    let panel =
-      Panel(id: "outer") {
+    let host =
+      ToolbarView {
         ViewThatFits {
           GeometryReader { proxy in
             Text("wide \(proxy.size.width)x\(proxy.size.height)")
@@ -482,10 +482,10 @@ struct ToolbarTests {
         }
         .frame(width: 3, height: 1)
       }
-      .toolbar().toolbarStyle(DefaultBottomToolbarStyle())
+      .toolbarStyle(DefaultBottomToolbarStyle())
 
     let artifacts = DefaultRenderer().render(
-      panel,
+      host,
       context: .init(identity: testIdentity("toolbar-unselected-candidate-root")),
       proposal: .init(width: 3, height: 1)
     )
@@ -548,8 +548,8 @@ struct ToolbarTests {
     "Toolbar items bubble past a non-toolbar scope and land at the next ancestor with a toolbar")
   func toolbarItemsBubblePastScopeWithoutToolbar() {
     let view =
-      Panel(id: "outer") {
-        Panel(id: "inner") {
+      ToolbarView {
+        Group {
           Text("content").toolbarItem(
             .init(
               title: "Save",
@@ -561,19 +561,19 @@ struct ToolbarTests {
           )
         }
       }
-      .toolbar().toolbarStyle(DefaultTopToolbarStyle())
+      .toolbarStyle(DefaultTopToolbarStyle())
 
     let context = ResolveContext(identity: testIdentity("toolbar-root"))
     let resolved = Resolver().resolve(AnyView(view), in: context)
     let leakedItems = resolved.preferenceValues[ToolbarItemsPreferenceKey.self]
-    // Absorbed at outer Panel because inner Panel has no toolbar.
+    // A group passes its contributions to the enclosing toolbar.
     #expect(leakedItems.isEmpty)
   }
 
-  @Test("Panel with top toolbar renders item titles in a horizontal strip above the content")
+  @Test("Top toolbar renders item titles in a horizontal strip above the content")
   func toolbarRendersAboveContent() {
-    let panel =
-      Panel(id: "outer") {
+    let host =
+      ToolbarView {
         Text("body")
           .toolbarItem(
             .init(
@@ -585,11 +585,11 @@ struct ToolbarTests {
             )
           )
       }
-      .toolbar().toolbarStyle(DefaultTopToolbarStyle())
+      .toolbarStyle(DefaultTopToolbarStyle())
       .frame(width: 20, height: 5)
 
     let artifacts = DefaultRenderer().render(
-      panel,
+      host,
       context: .init(identity: testIdentity("toolbar-render-root"))
     )
     let lines = artifacts.rasterSurface.lines
@@ -605,8 +605,8 @@ struct ToolbarTests {
 
   @Test("Top toolbar reclaims the container's top safe area")
   func topToolbarUsesTopSafeArea() {
-    let panel =
-      Panel(id: "outer") {
+    let host =
+      ToolbarView {
         Text("body")
           .toolbarItem(
             .init(
@@ -618,11 +618,11 @@ struct ToolbarTests {
             )
           )
       }
-      .toolbar().toolbarStyle(DefaultTopToolbarStyle())
+      .toolbarStyle(DefaultTopToolbarStyle())
       .frame(width: 20, height: 5)
 
     let artifacts = render(
-      panel,
+      host,
       terminalSize: .init(width: 20, height: 6),
       safeAreaInsets: .init(top: 1, leading: 0, bottom: 0, trailing: 0)
     )
@@ -646,8 +646,8 @@ struct ToolbarTests {
     // content. de259ff0 made zero-inset `.safeAreaIgnoring` intrinsic-sized
     // (correct for the public `.ignoresSafeArea()`), which silently removed
     // the chrome host's fill.
-    let panel =
-      Panel(id: "outer") {
+    let host =
+      ToolbarView {
         Text("body")
           .toolbarItem(
             .init(
@@ -659,10 +659,10 @@ struct ToolbarTests {
             )
           )
       }
-      .toolbar().toolbarStyle(DefaultBottomToolbarStyle())
+      .toolbarStyle(DefaultBottomToolbarStyle())
 
     let artifacts = DefaultRenderer().render(
-      panel,
+      host,
       context: .init(identity: testIdentity("toolbar-bottom-pin-root")),
       proposal: .init(width: 20, height: 12)
     )
@@ -676,53 +676,33 @@ struct ToolbarTests {
     )
   }
 
-  @Test(
-    "Toolbar-strip buttons inherit the Panel's scope path so commands registered at the Panel are visible from toolbar focus"
-  )
-  func toolbarStripInheritsPanelScope() {
-    let panel =
-      Panel(id: "outer") {
-        Text("body")
-          .toolbarItem(
-            .init(
-              title: "Save",
-              icon: nil,
-              position: .top,
-              isEnabled: true,
-              action: {}
-            )
-          )
-      }
-      .toolbar().toolbarStyle(DefaultTopToolbarStyle())
-
-    let context = ResolveContext(identity: testIdentity("toolbar-scope-root"))
-    let resolved = Resolver().resolve(AnyView(panel), in: context)
-
-    // Find the Panel node and confirm the toolbar strip sits inside
-    // it (not as a sibling). A toolbar whose strip is a sibling of
-    // the Panel would leave toolbar-button focus outside the scope
-    // boundary — palette/key commands registered at the Panel would
-    // then be invisible to toolbar focus.
-    guard let panelNode = findNode(in: resolved, where: { isKind($0.kind, named: "Panel") })
-    else {
-      Issue.record("Panel node not found in resolved tree")
-      return
+  @Test("Toolbar buttons and content share the enclosing focus scope without adding a boundary")
+  func toolbarDoesNotIntroduceAFocusScope() throws {
+    let host = ToolbarView {
+      Text("body").focusable()
+        .toolbarItem(.init(title: "Save", action: {}))
+      Text("second row")
     }
-    let hasButtonInsidePanel =
-      findNode(
-        in: panelNode,
-        where: { isKind($0.kind, named: "Button") }
-      ) != nil
-    #expect(
-      hasButtonInsidePanel,
-      "expected a Button (toolbar-item button) somewhere inside the Panel subtree"
-    )
+    let rendered = DefaultRenderer().render(
+      host.focusScope(), context: .init(identity: testIdentity("toolbar-scope-root")),
+      proposal: .init(width: 24, height: 6))
+    let regions = rendered.semanticSnapshot.focusRegions
+    try #require(regions.count == 2)
+    #expect(regions[0].scopePath == regions[1].scopePath)
+    #expect(regions[0].scopePath.count == 1)
+    let frame = rendered.rasterSurface.lines.joined(separator: "\n")
+    #expect(frame.contains("body"))
+    #expect(frame.contains("second row"))
+    #expect(frame.contains("Save"))
+
+    let neutral = DefaultRenderer().render(host, proposal: .init(width: 24, height: 6))
+    #expect(neutral.semanticSnapshot.focusRegions.allSatisfy { $0.scopePath.isEmpty })
   }
 
-  @Test("Panel with bottom toolbar renders item titles below the content")
+  @Test("Bottom toolbar renders item titles below the content")
   func toolbarRendersBelowContent() {
-    let panel =
-      Panel(id: "outer") {
+    let host =
+      ToolbarView {
         Text("body")
           .toolbarItem(
             .init(
@@ -734,11 +714,11 @@ struct ToolbarTests {
             )
           )
       }
-      .toolbar().toolbarStyle(DefaultBottomToolbarStyle())
+      .toolbarStyle(DefaultBottomToolbarStyle())
       .frame(width: 20, height: 5)
 
     let artifacts = DefaultRenderer().render(
-      panel,
+      host,
       context: .init(identity: testIdentity("toolbar-render-bottom-root"))
     )
     let lines = artifacts.rasterSurface.lines
@@ -754,8 +734,8 @@ struct ToolbarTests {
 
   @Test("Toolbar strip lays out multiple items as distinct siblings")
   func toolbarRendersMultipleItemsWithoutOverlap() {
-    let panel =
-      Panel(id: "outer") {
+    let host =
+      ToolbarView {
         Text("body")
           .toolbarItem(
             .init(
@@ -776,11 +756,11 @@ struct ToolbarTests {
             )
           )
       }
-      .toolbar().toolbarStyle(DefaultBottomToolbarStyle())
+      .toolbarStyle(DefaultBottomToolbarStyle())
       .frame(width: 40, height: 6)
 
     let artifacts = DefaultRenderer().render(
-      panel,
+      host,
       context: .init(identity: testIdentity("toolbar-multi-item-root"))
     )
     let lineContainingBoth = artifacts.rasterSurface.lines.first {
@@ -792,8 +772,8 @@ struct ToolbarTests {
 
   @Test("Bottom toolbar reclaims the container's bottom safe area")
   func bottomToolbarUsesBottomSafeArea() {
-    let panel =
-      Panel(id: "outer") {
+    let host =
+      ToolbarView {
         Text("body")
           .toolbarItem(
             .init(
@@ -805,11 +785,11 @@ struct ToolbarTests {
             )
           )
       }
-      .toolbar().toolbarStyle(DefaultBottomToolbarStyle())
+      .toolbarStyle(DefaultBottomToolbarStyle())
       .frame(width: 20, height: 5)
 
     let artifacts = render(
-      panel,
+      host,
       terminalSize: .init(width: 20, height: 6),
       safeAreaInsets: .init(top: 0, leading: 0, bottom: 1, trailing: 0)
     )
@@ -883,25 +863,6 @@ private final class EmptyToolbarIssueSignals: SignalReading {
 }
 
 @MainActor
-private func findNode(
-  in root: ResolvedNode,
-  where predicate: (ResolvedNode) -> Bool
-) -> ResolvedNode? {
-  var stack: [ResolvedNode] = [root]
-  while let node = stack.popLast() {
-    if predicate(node) { return node }
-    stack.append(contentsOf: node.children)
-  }
-  return nil
-}
-
-@MainActor
-private func isKind(_ kind: NodeKind, named name: String) -> Bool {
-  if case .view(let n) = kind, n.name == name { return true }
-  return false
-}
-
-@MainActor
 private func render<V: View>(
   _ view: V,
   terminalSize: CellSize,
@@ -929,10 +890,10 @@ private final class UntrackedToolbarBox { var value = 0 }
 private struct UntrackedToolbarFixture: View {
   let box: UntrackedToolbarBox
   var body: some View {
-    Panel(id: "scope") {
+    ToolbarView {
       Text("count:\(box.value)")
         .toolbarItem(.init(title: "Bump", action: { box.value += 1 }))
     }
-    .toolbar().toolbarStyle(DefaultBottomToolbarStyle())
+    .toolbarStyle(DefaultBottomToolbarStyle())
   }
 }

@@ -417,13 +417,13 @@ private struct ServedHostToastFixture: View {
     // The panel is a focus-scope boundary at the overlay stack's base: the
     // stack absorbs it (`focusScopeIdentity`) and clears the base's own
     // boundary so the scope path does not repeat the panel.
-    Panel(id: testIdentity("ServedHostToast", "panel")) {
+    Group {
       VStack(alignment: .leading, spacing: 0) {
         ServedHostToastCounter()
         Button("Show Toast") { toastPresented = true }
       }
       .toast("Toast body", isPresented: $toastPresented, duration: nil)
-    }
+    }.focusScope(containment: .open)
   }
 }
 
@@ -527,7 +527,7 @@ private struct ServedHostAddedTapFixture: View {
   }
 }
 
-/// The T173 residual's shape: a `Panel`-hosted `TextEditor` with its own exact
+/// The T173 residual's shape: a `TextEditor` with its own exact
 /// `.id`, under a `.frame` wrapper, inside an owner replaced by exact `.id`.
 private struct ServedHostPanelEditorFixture: View {
   static let controlIdentity = testIdentity("ServedHostPanelEditor", "control")
@@ -560,11 +560,11 @@ private struct ServedHostPanelEditorOwner: View {
   @Binding var text: String
 
   var body: some View {
-    Panel(id: ServedHostPanelEditorFixture.scopeIdentity) {
+    Group {
       TextEditor(text: $text)
         .id(ServedHostPanelEditorFixture.controlIdentity)
         .frame(width: 30, height: 3, alignment: .leading)
-    }
+    }.focusScope(containment: .open)
   }
 }
 

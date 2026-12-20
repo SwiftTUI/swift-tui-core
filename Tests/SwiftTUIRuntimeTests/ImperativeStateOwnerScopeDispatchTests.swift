@@ -1,14 +1,15 @@
 import Testing
 
 @testable import SwiftTUICore
-@testable import SwiftTUIRuntime
+@_spi(Testing) @testable import SwiftTUIRuntime
 @testable import SwiftTUIViews
 
 @MainActor
 @Suite
 struct ImperativeStateOwnerScopeDispatchTests {
   @Test(
-    "keyCommand mutates the graph that dispatched it when the same view instance is hosted twice")
+    "A scene command mutates the graph that dispatched it when the same view instance is hosted twice"
+  )
   func keyCommandTargetsDispatchingGraph() throws {
     let sharedView = KeyCommandScopeFixture()
     let primary = makeRunLoop(rootName: "SharedKeyCommandPrimary") { sharedView }
@@ -149,7 +150,7 @@ struct ImperativeStateOwnerScopeDispatchTests {
   // local box when the state owner scope carried the owner by ID only) and
   // 5cdfde32 fixed the async-tail request clobber behind it.
 
-  @Test("@FocusState write from a keyCommand action lands and moves focus")
+  @Test("@FocusState write from a scene command action lands and moves focus")
   func keyCommandFocusStateWriteMovesFocus() throws {
     let fixture = KeyCommandFocusWriteFixture()
     let primary = makeRunLoop(rootName: "KeyCommandFocusWrite") { fixture }
@@ -163,7 +164,7 @@ struct ImperativeStateOwnerScopeDispatchTests {
     #expect(surfaceText(primary.host).contains("focus:second"))
   }
 
-  @Test("@Environment read from a keyCommand action sees the injected value")
+  @Test("@Environment read from a scene command action sees the injected value")
   func keyCommandEnvironmentReadSeesInjectedValue() throws {
     let fixture = KeyCommandEnvironmentReadFixture()
     let primary = makeRunLoop(rootName: "KeyCommandEnvRead") { fixture }
@@ -618,12 +619,14 @@ private struct KeyCommandScopeFixture: View {
   @State private var value = "idle"
 
   var body: some View {
-    Panel(id: "scope") {
-      Text(value).focusable(true)
-    }
-    .keyCommand("Mutate", key: .character("m"), modifiers: .ctrl) {
-      value = "mutated"
-    }
+    Text(value).focusable(true)
+      .focusedSceneValue(
+        \.fixtureCommands,
+        [
+          KeyCommand("Mutate", key: .character("m"), modifiers: .ctrl) {
+            value = "mutated"
+          }
+        ])
   }
 }
 
@@ -647,7 +650,7 @@ private struct KeyCommandFocusWriteFixture: View {
   @FocusState private var focusedField: KeyCommandFocusField?
 
   var body: some View {
-    Panel(id: "focus-scope") {
+    Group {
       VStack(alignment: .leading, spacing: 1) {
         Text("focus:\(focusLabel)")
         Button("First") {}
@@ -656,9 +659,14 @@ private struct KeyCommandFocusWriteFixture: View {
           .focused($focusedField, equals: .second)
       }
     }
-    .keyCommand("FocusSecond", key: .character("m"), modifiers: .ctrl) {
-      focusedField = .second
-    }
+    .focusedSceneValue(
+      \.fixtureCommands,
+      [
+        KeyCommand("FocusSecond", key: .character("m"), modifiers: .ctrl) {
+          focusedField = .second
+        }
+      ]
+    )
     .defaultFocus($focusedField, .first)
   }
 
@@ -683,15 +691,19 @@ private struct KeyCommandEnvironmentReadContent: View {
   @State private var actionRead = "unread"
 
   var body: some View {
-    Panel(id: "env-scope") {
+    Group {
       VStack(alignment: .leading, spacing: 1) {
         Text("body:\(probe)").focusable(true)
         Text("action:\(actionRead)")
       }
     }
-    .keyCommand("ReadEnv", key: .character("e"), modifiers: .ctrl) {
-      actionRead = probe
-    }
+    .focusedSceneValue(
+      \.fixtureCommands,
+      [
+        KeyCommand("ReadEnv", key: .character("e"), modifiers: .ctrl) {
+          actionRead = probe
+        }
+      ])
   }
 }
 
@@ -789,16 +801,21 @@ private struct PreferenceChangeEnvironmentReadContent: View {
   @State private var changeRead = "unread"
 
   var body: some View {
-    Panel(id: "pref-scope") {
+    Group {
       VStack(alignment: .leading, spacing: 1) {
         Text("changes:\(changes)|change:\(changeRead)").focusable(true)
         Text("flag:\(flag)")
           .preference(key: ProbeStringPreferenceKey.self, value: flag ? "b" : "a")
       }
     }
-    .keyCommand("FlipPreference", key: .character("p"), modifiers: .ctrl) {
-      flag.toggle()
-    }
+    .focusedSceneValue(
+      \.fixtureCommands,
+      [
+        KeyCommand("FlipPreference", key: .character("p"), modifiers: .ctrl) {
+          flag.toggle()
+        }
+      ]
+    )
     .onPreferenceChange(ProbeStringPreferenceKey.self) { _ in
       changes += 1
       changeRead = probe
@@ -813,16 +830,14 @@ private struct PaletteCommandScopeFixture: View {
   @State private var value = "idle"
 
   var body: some View {
-    Panel(id: "scope") {
-      Text(value).focusable(true)
-    }
-    .paletteCommand(name: "Mutate") {
-      value = "mutated"
-    }
-    .backgroundPreferenceValue(PaletteCommandsPreferenceKey.self) { commands in
-      Self.absorbed.commands = commands
-      return EmptyView()
-    }
+    Text(value).focusable(true)
+      .paletteCommand(name: "Mutate") {
+        value = "mutated"
+      }
+      .backgroundPreferenceValue(PaletteCommandsPreferenceKey.self) { commands in
+        Self.absorbed.commands = commands
+        return EmptyView()
+      }
   }
 }
 
@@ -836,7 +851,7 @@ private struct ToolbarScopeFixture: View {
   @State private var value = "idle"
 
   var body: some View {
-    Panel(id: "scope") {
+    ToolbarView {
       Text(value)
         .toolbarItem(
           .init(
@@ -845,7 +860,7 @@ private struct ToolbarScopeFixture: View {
           )
         )
     }
-    .toolbar().toolbarStyle(DefaultBottomToolbarStyle())
+    .toolbarStyle(DefaultBottomToolbarStyle())
   }
 }
 
@@ -861,11 +876,11 @@ private struct ToolbarNilConstructionContextFixture: View {
       )
     }
 
-    Panel(id: "scope") {
+    ToolbarView {
       Text(value)
         .toolbarItem(config)
     }
-    .toolbar().toolbarStyle(DefaultBottomToolbarStyle())
+    .toolbarStyle(DefaultBottomToolbarStyle())
   }
 }
 
@@ -874,13 +889,11 @@ private struct DropDestinationScopeFixture: View {
   @State private var value = "idle"
 
   var body: some View {
-    Panel(id: "scope") {
-      Text(value).focusable(true)
-    }
-    .dropDestination { _ in
-      value = "mutated"
-      return true
-    }
+    Text(value).focusable(true)
+      .dropDestination { _ in
+        value = "mutated"
+        return true
+      }
   }
 }
 
@@ -915,7 +928,7 @@ private struct AppearLifecycleScopeFixture: View {
   @State private var status = "idle"
 
   var body: some View {
-    Panel(id: "scope") {
+    Group {
       VStack(alignment: .leading, spacing: 1) {
         Text(status).focusable(true)
         if showsChild {
@@ -925,9 +938,13 @@ private struct AppearLifecycleScopeFixture: View {
         }
       }
     }
-    .keyCommand("Toggle child", key: .character("a"), modifiers: .ctrl) {
-      showsChild.toggle()
-    }
+    .focusedSceneValue(
+      \.fixtureCommands,
+      [
+        KeyCommand("Toggle child", key: .character("a"), modifiers: .ctrl) {
+          showsChild.toggle()
+        }
+      ])
   }
 }
 
@@ -937,7 +954,7 @@ private struct DisappearLifecycleScopeFixture: View {
   @State private var status = "idle"
 
   var body: some View {
-    Panel(id: "scope") {
+    Group {
       VStack(alignment: .leading, spacing: 1) {
         Text(status).focusable(true)
         if showsChild {
@@ -947,9 +964,13 @@ private struct DisappearLifecycleScopeFixture: View {
         }
       }
     }
-    .keyCommand("Toggle child", key: .character("c"), modifiers: .ctrl) {
-      showsChild.toggle()
-    }
+    .focusedSceneValue(
+      \.fixtureCommands,
+      [
+        KeyCommand("Toggle child", key: .character("c"), modifiers: .ctrl) {
+          showsChild.toggle()
+        }
+      ])
   }
 }
 
@@ -959,15 +980,18 @@ private struct ChangeLifecycleScopeFixture: View {
   @State private var status = "idle"
 
   var body: some View {
-    Panel(id: "scope") {
-      Text("status:\(status)|count:\(count)").focusable(true)
-    }
-    .keyCommand("Increment", key: .character("c"), modifiers: .ctrl) {
-      count += 1
-    }
-    .onChange(of: count) {
-      status = "changed"
-    }
+    Text("status:\(status)|count:\(count)").focusable(true)
+      .focusedSceneValue(
+        \.fixtureCommands,
+        [
+          KeyCommand("Increment", key: .character("c"), modifiers: .ctrl) {
+            count += 1
+          }
+        ]
+      )
+      .onChange(of: count) {
+        status = "changed"
+      }
   }
 }
 
@@ -977,7 +1001,7 @@ private struct TaskLifecycleScopeFixture: View {
   @State private var status = "idle"
 
   var body: some View {
-    Panel(id: "scope") {
+    Group {
       VStack(alignment: .leading, spacing: 1) {
         Text(status).focusable(true)
         if showsChild {
@@ -988,9 +1012,13 @@ private struct TaskLifecycleScopeFixture: View {
         }
       }
     }
-    .keyCommand("Toggle child", key: .character("t"), modifiers: .ctrl) {
-      showsChild.toggle()
-    }
+    .focusedSceneValue(
+      \.fixtureCommands,
+      [
+        KeyCommand("Toggle child", key: .character("t"), modifiers: .ctrl) {
+          showsChild.toggle()
+        }
+      ])
   }
 }
 
@@ -1164,6 +1192,7 @@ private func makeRunLoop<V: View>(
     proposal: .init(width: terminalSize.width, height: terminalSize.height),
     viewBuilder: { _, _ in content() }
   )
+  runLoop.installKeyCommands(fixtureCommands)
   focusTracker.invalidator = runLoop.scheduler
   return (runLoop, host)
 }

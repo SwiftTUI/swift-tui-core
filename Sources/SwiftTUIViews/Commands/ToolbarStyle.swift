@@ -2,7 +2,7 @@ import SwiftTUICore
 
 // The toolbar style vocabulary.
 //
-// `ToolbarStyle` is the extensible style protocol an `ActionScope` toolbar is
+// `ToolbarStyle` is the extensible style protocol a `ToolbarView` is
 // configured with: it supplies the `Layout` that arranges toolbar items and
 // the `ToolbarPlacement` (top or bottom) the host composes against. The two
 // `Default*ToolbarStyle` values are the built-in conformances, surfaced
@@ -17,13 +17,13 @@ import SwiftTUICore
 /// Declares where a toolbar strip is placed relative to its scope's
 /// content.
 public enum ToolbarPlacement: Hashable, Sendable {
-  /// The strip is composed above the scope's content.
+  /// The strip is composed above the host's content.
   case top
-  /// The strip is composed below the scope's content.
+  /// The strip is composed below the host's content.
   case bottom
 }
 
-/// Style protocol for toolbars declared on ActionScopes.
+/// Arranges the items of a ``ToolbarView`` and places the strip along an edge.
 ///
 /// Implementations control the layout of toolbar items (horizontal,
 /// wrapped, top vs. bottom placement) via the framework's existing
@@ -78,7 +78,7 @@ public protocol ToolbarStyle: Sendable {
   /// subviews, so alignment, spacing, and wrapping are the style's to choose.
   var itemLayout: ItemLayout { get }
 
-  /// Whether the host composes the strip above or below the scope's content.
+  /// Whether the host composes the strip above or below the host's content.
   var placement: ToolbarPlacement { get }
 
   /// The label reported in snapshots and diagnostics.
@@ -195,9 +195,7 @@ extension ConcreteStyleBox: AnyToolbarStyleBox where S: ToolbarStyle {
 /// isolation (`AnyLayout`'s is `@MainActor`) so the environment key can
 /// hold a `static let` default.
 ///
-/// This is the value the environment carries, and the type both
-/// `toolbarStyle(_:)` overloads write, the one on `ActionScope` and the one on
-/// ``View``.
+/// Both `toolbarStyle(_:)` overloads store this type in the environment.
 public struct AnyToolbarStyle: Sendable, CustomStringConvertible, CustomDebugStringConvertible {
   private let box: any AnyToolbarStyleBox
 
@@ -215,7 +213,7 @@ public struct AnyToolbarStyle: Sendable, CustomStringConvertible, CustomDebugStr
   }
 
   /// The default toolbar style: a horizontal, center-aligned strip with one
-  /// cell between items, composed above the scope's content.
+  /// cell between items, composed above the host's content.
   public static var defaultTop: Self {
     Self(DefaultTopToolbarStyle())
   }

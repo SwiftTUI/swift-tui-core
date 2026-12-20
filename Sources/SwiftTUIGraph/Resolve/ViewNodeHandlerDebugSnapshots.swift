@@ -33,13 +33,6 @@ extension NodeHandlers {
         preferenceObservation.registrations
         .map(\.handlerID)
         .sorted(),
-      commandRegistrations: command.keyCommandsByScope
-        .flatMap { identity, commands in
-          commands.map { binding, command in
-            "\(identity.description):\(binding):\(command.description):\(command.isEnabled)"
-          }
-        }
-        .sorted(),
       dropDestinationIdentities: sortedIdentityStrings(
         dropDestination.handlersByScope.keys)
     )

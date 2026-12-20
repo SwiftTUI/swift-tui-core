@@ -315,6 +315,7 @@ import SwiftTUIViews
         WindowHostView(content: content())
       }
     )
+    runLoop.sceneKeyCommandBuilders = configuration.keyCommandBuilders
     DebugBundle.prepareIfNeeded(configuration: resources.runtimeConfiguration)
     let frameSinks = [
       resources.frameSink,

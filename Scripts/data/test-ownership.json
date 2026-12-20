@@ -166,10 +166,6 @@
       "category": "core-rendering",
       "reason": "Core phase products, extraction, layout, rasterization or commit contracts; Graph is a supported dependency."
     },
-    "Tests/SwiftTUICoreTests/ActionScopeTests.swift": {
-      "category": "core-rendering",
-      "reason": "Core phase products, extraction, layout, rasterization or commit contracts; Graph is a supported dependency."
-    },
     "Tests/SwiftTUICoreTests/AngularGradientTests.swift": {
       "category": "core-rendering",
       "reason": "Core phase products, extraction, layout, rasterization or commit contracts; Graph is a supported dependency."
@@ -185,6 +181,10 @@
     "Tests/SwiftTUICoreTests/AnimationSinkStorageTests.swift": {
       "category": "core-rendering",
       "reason": "Core phase products, extraction, layout, rasterization or commit contracts; Graph is a supported dependency."
+    },
+    "Tests/SwiftTUICoreTests/AnyIDTests.swift": {
+      "category": "core-rendering",
+      "reason": "Type-erased identity and equality used by the graph and renderer."
     },
     "Tests/SwiftTUICoreTests/BorderBlendTests.swift": {
       "category": "core-rendering",
@@ -235,10 +235,6 @@
       "reason": "Core phase products, extraction, layout, rasterization or commit contracts; Graph is a supported dependency."
     },
     "Tests/SwiftTUICoreTests/ColorScienceArgumentTests.swift": {
-      "category": "core-rendering",
-      "reason": "Core phase products, extraction, layout, rasterization or commit contracts; Graph is a supported dependency."
-    },
-    "Tests/SwiftTUICoreTests/CommandRegistryTests.swift": {
       "category": "core-rendering",
       "reason": "Core phase products, extraction, layout, rasterization or commit contracts; Graph is a supported dependency."
     },
@@ -1598,6 +1594,10 @@
       "category": "runtime-integration",
       "reason": "Exercises the composed renderer, run loop, host, or a runtime-backed fixture."
     },
+    "Tests/SwiftTUIRuntimeTests/FocusScopeContainmentTests.swift": {
+      "category": "runtime-integration",
+      "reason": "Structural identity and subtree focus eligibility in the resolved tree."
+    },
     "Tests/SwiftTUIRuntimeTests/FocusStateFlipInvalidationTests.swift": {
       "category": "runtime-integration",
       "reason": "Exercises the composed renderer, run loop, host, or a runtime-backed fixture."
@@ -1617,6 +1617,10 @@
     "Tests/SwiftTUIRuntimeTests/FocusedKeyOwnershipTests.swift": {
       "category": "runtime-integration",
       "reason": "Exercises the composed renderer, run loop, host, or a runtime-backed fixture."
+    },
+    "Tests/SwiftTUIRuntimeTests/FocusedSceneValueTests.swift": {
+      "category": "runtime-integration",
+      "reason": "Per-window values, focus precedence and committed action captures."
     },
     "Tests/SwiftTUIRuntimeTests/ForEachBindingRuntimeTests.swift": {
       "category": "runtime-integration",
@@ -1681,6 +1685,10 @@
     "Tests/SwiftTUIRuntimeTests/InvalidStyleTests.swift": {
       "category": "runtime-integration",
       "reason": "Exercises the composed renderer, run loop, host, or a runtime-backed fixture."
+    },
+    "Tests/SwiftTUIRuntimeTests/PresentationFocusBoundaryTests.swift": {
+      "category": "runtime-integration",
+      "reason": "Focus isolation across presented content and its presenter."
     },
     "Tests/SwiftTUIRuntimeTests/RasterIssueReportingTests.swift": {
       "category": "runtime-integration",
@@ -1921,6 +1929,14 @@
     "Tests/SwiftTUIRuntimeTests/HostFrameProjectionContractTests.swift": {
       "category": "runtime-integration",
       "reason": "Exercises the composed renderer, run loop, host, or a runtime-backed fixture."
+    },
+    "Tests/SwiftTUIRuntimeTests/SceneFocusBoundaryTests.swift": {
+      "category": "runtime-integration",
+      "reason": "Focus boundaries of independent window scenes."
+    },
+    "Tests/SwiftTUIRuntimeTests/SceneKeyCommandTests.swift": {
+      "category": "runtime-integration",
+      "reason": "Scene command building, dispatch, diagnostics and browser capture."
     },
     "Tests/SwiftTUIRuntimeTests/StringIdentityRegressionTests.swift": {
       "category": "target-contract",
@@ -2298,10 +2314,6 @@
       "category": "runtime-integration",
       "reason": "Exercises the composed renderer, run loop, host, or a runtime-backed fixture."
     },
-    "Tests/SwiftTUIRuntimeTests/PanelTests.swift": {
-      "category": "runtime-integration",
-      "reason": "Exercises the composed renderer, run loop, host, or a runtime-backed fixture."
-    },
     "Tests/SwiftTUIRuntimeTests/PassiveCompositionStyleTests.swift": {
       "category": "runtime-integration",
       "reason": "Exercises the composed renderer, run loop, host, or a runtime-backed fixture."
@@ -2431,10 +2443,6 @@
       "reason": "Exercises the composed renderer, run loop, host, or a runtime-backed fixture."
     },
     "Tests/SwiftTUIRuntimeTests/PreferenceSurfaceTests.swift": {
-      "category": "runtime-integration",
-      "reason": "Exercises the composed renderer, run loop, host, or a runtime-backed fixture."
-    },
-    "Tests/SwiftTUIRuntimeTests/PresentationActionScopeTests.swift": {
       "category": "runtime-integration",
       "reason": "Exercises the composed renderer, run loop, host, or a runtime-backed fixture."
     },
@@ -2639,10 +2647,6 @@
       "reason": "Exercises the composed renderer, run loop, host, or a runtime-backed fixture."
     },
     "Tests/SwiftTUIRuntimeTests/ScaleTransitionTests.swift": {
-      "category": "runtime-integration",
-      "reason": "Exercises the composed renderer, run loop, host, or a runtime-backed fixture."
-    },
-    "Tests/SwiftTUIRuntimeTests/SceneActionScopeTests.swift": {
       "category": "runtime-integration",
       "reason": "Exercises the composed renderer, run loop, host, or a runtime-backed fixture."
     },
@@ -3506,10 +3510,6 @@
       "category": "view-authoring",
       "reason": "Authored views, modifiers, styles and recognizers resolved against Core without a runtime host."
     },
-    "Tests/SwiftTUIViewsTests/KeyCommandModifierlessDiagnosticTests.swift": {
-      "category": "view-authoring",
-      "reason": "Authored views, modifiers, styles and recognizers resolved against Core without a runtime host."
-    },
     "Tests/SwiftTUIViewsTests/KeyframeTimelineTests.swift": {
       "category": "view-authoring",
       "reason": "Authored views, modifiers, styles and recognizers resolved against Core without a runtime host."
@@ -4092,7 +4092,7 @@
     },
     "Tests/SwiftTUIRuntimeTests/AdversarialSetBCommandTests.swift": {
       "category": "runtime-integration",
-      "reason": "Commands, toolbars and action scopes through the run loop."
+      "reason": "Scene commands, toolbars and drop destinations through the run loop."
     },
     "Tests/SwiftTUIRuntimeTests/AdversarialSetBConfigurationTests.swift": {
       "category": "target-contract",
@@ -4308,7 +4308,7 @@
     },
     "Tests/SwiftTUIRuntimeTests/AdversarialSetEFocusLifetimeTests.swift": {
       "category": "runtime-integration",
-      "reason": "Departure of focus and action scopes through the run loop."
+      "reason": "Departure of focus groups and their handlers through the run loop."
     },
     "Tests/SwiftTUIRuntimeTests/AdversarialSetEItemLifetimeTests.swift": {
       "category": "runtime-integration",

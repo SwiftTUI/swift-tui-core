@@ -8,7 +8,6 @@ package enum SoundnessViolationKind: String, CaseIterable, Sendable {
   case duplicateRegistration = "duplicate-registration"
   case dynamicPropertyMutationDiscarded = "dynamic-property-mutation-discarded"
   case handlerResolutionAction = "handler-resolution-action"
-  case handlerResolutionCommand = "handler-resolution-command"
   case handlerResolutionDrop = "handler-resolution-drop"
   case handlerResolutionGesture = "handler-resolution-gesture"
   case handlerResolutionKey = "handler-resolution-key"

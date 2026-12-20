@@ -27,7 +27,6 @@ extension ViewNode {
       package var lifecycleHandlerIDs: [String]
       package var taskRegistrationIdentities: [String]
       package var preferenceObservationHandlerIDs: [String]
-      package var commandRegistrations: [String]
       package var dropDestinationIdentities: [String]
     }
 

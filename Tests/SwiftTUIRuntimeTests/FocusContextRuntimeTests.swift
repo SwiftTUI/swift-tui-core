@@ -2,20 +2,13 @@
 import Testing
 
 @testable import SwiftTUICore
-@testable import SwiftTUIRuntime
+@_spi(Testing) @testable import SwiftTUIRuntime
 @testable import SwiftTUIViews
 
 @MainActor
 @Suite
 struct FocusContextRuntimeTests {
-  // Bug #3 facet 1 ("hitting Tab does not appear to do anything"): one Tab from
-  // the tab strip advances focus to the first editable field. Previously it
-  // stopped on the `Panel` wrapping the tab body — `Panel` is an `ActionScope`
-  // ("a focus region that owns commands") that was an unconditional focus target.
-  // Phase 1 of the focus-model redesign makes a hosting-region `Panel` a focus
-  // target only as a fallback (when it has no focusable descendant), so a Panel
-  // with focusable content is transparent and Tab reaches the leaf directly,
-  // matching SwiftUI. See docs/proposals/2026-06-29-001-focus-model-reassessment.md.
+  // Tab moves from the strip directly to the first editable field.
   @Test("Tab traversal in a TabView-hosted focus context reaches the first editable field")
   func focusContextTabTraversalReachesFirstEditableField() throws {
     let harness = FocusContextRuntimeHarness()
@@ -106,6 +99,7 @@ private final class FocusContextRuntimeHarness {
       proposal: .init(width: terminalSize.width, height: terminalSize.height),
       viewBuilder: { _, _ in FocusContextRuntimeRoot() }
     )
+    runLoop.installKeyCommands(fixtureCommands)
     focusTracker.invalidator = runLoop.scheduler
     self.terminal = terminal
     self.runLoop = runLoop
@@ -218,7 +212,7 @@ private struct FocusContextRuntimeTab: View {
   @FocusedBinding(\.focusContextRuntimeTitle) private var focusedTitle
 
   var body: some View {
-    Panel(id: "focus-context-runtime") {
+    Group {
       VStack(alignment: .leading, spacing: 1) {
         Text("Focused title: \(focusedTitle ?? "none")")
         TextField("First title", text: $firstTitle)
@@ -232,11 +226,15 @@ private struct FocusContextRuntimeTab: View {
       }
       .padding(1)
     }
-    .keyCommand("Mark focused reviewed", key: .character("r"), modifiers: .ctrl) {
-      if let focusedTitle {
-        self.focusedTitle = "\(focusedTitle) reviewed"
-      }
-    }
+    .focusedSceneValue(
+      \.fixtureCommands,
+      [
+        KeyCommand("Mark focused reviewed", key: .character("r"), modifiers: .ctrl) {
+          if let focusedTitle {
+            self.focusedTitle = "\(focusedTitle) reviewed"
+          }
+        }
+      ])
   }
 }
 

@@ -1,4 +1,4 @@
-public import SwiftTUICore
+import SwiftTUICore
 
 @_documentation(visibility: internal)
 public struct BuiltinPromptPresentationModifier<Actions: View, Message: View>:
@@ -341,8 +341,7 @@ package struct MenuStylePresentationModifier<MenuContent: View>: IterativePrimit
 }
 
 /// Sheet variant that absorbs `paletteCommand` contributions from the
-/// enclosing scope's subtree via `PaletteCommandsPreferenceKey` and
-/// projects the snapshot into its palette style. Mirrors `.toolbar()` absorption.
+/// subtree via `PaletteCommandsPreferenceKey` and projects them into its style.
 @_documentation(visibility: internal)
 public struct BuiltinPaletteSheetPresentationModifier: IterativePrimitiveViewModifier {
   package let title: String
@@ -418,7 +417,7 @@ public struct BuiltinPaletteSheetPresentationModifier: IterativePrimitiveViewMod
         contentPayloads: withStateOwnerScope(sheetContentStateOwnerScope) {
           portalDeclaredBuilderChildren(
             from: PaletteStyleHost(
-              style: style, title: title, commands: absorbed,
+              style: style, title: title, commands: absorbed, sourceIdentity: context.identity,
               terminalSize: terminalSize, prominence: prominence,
               styleEnvironment: styleEnvironment,
               isPresented: { [isPresented, dismissStateOwnerScope] in
@@ -441,25 +440,34 @@ public struct BuiltinPaletteSheetPresentationModifier: IterativePrimitiveViewMod
           }
         ]
       )
+    }.map { nodes in
+      nodes.map { node in
+        var node = node
+        // The declaration remains an absorption boundary while closed.
+        node.layoutMetadata = node.layoutMetadata.settingLayoutValue(
+          context.identity, for: ObjectIdentifier(PaletteSheetBoundary.self),
+          debugName: "palette-sheet", debugValue: title)
+        return node
+      }
     }
   }
 }
 
-extension ActionScope where Self: View {
+extension View {
   /// Presents a palette of the `paletteCommand(...)` contributions
-  /// absorbed from this scope's subtree.
+  /// absorbed from this view’s subtree, including when the sheet is closed.
   ///
   /// A palette is declaration plus command data: the framework renders the
   /// commands, so there is no content closure. The snapshot is recomputed
   /// each resolve, so an open palette stays in sync with subtree changes.
   ///
-  /// Mirrors `.toolbar()` ↔ `.toolbarItem(...)`.
+  /// Apply `paletteStyle(_:)` to the result to style this sheet.
   @MainActor
   public func paletteSheet<S: StringProtocol>(
     _ title: S,
     isPresented: Binding<Bool>,
     onDismiss: (@MainActor @Sendable () -> Void)? = nil
-  ) -> some View & ActionScope {
+  ) -> some View {
     modifier(
       BuiltinPaletteSheetPresentationModifier(
         title: String(title),

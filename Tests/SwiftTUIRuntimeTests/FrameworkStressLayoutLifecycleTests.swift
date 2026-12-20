@@ -542,21 +542,21 @@ private struct StressLL009Fixture: View {
   @State private var total = 0
 
   var body: some View {
-    Panel(id: "outer-toolbar") {
+    ToolbarView {
       VStack(alignment: .leading, spacing: 0) {
         Button("Move Toolbar Item") { generation += 1 }
         Text("toolbar total \(total)")
         if generation.isMultiple(of: 2) {
-          Panel(id: "inner-toolbar") {
+          ToolbarView {
             lateItemSource
           }
-          .toolbar().toolbarStyle(DefaultBottomToolbarStyle())
+          .toolbarStyle(DefaultBottomToolbarStyle())
         } else {
           lateItemSource
         }
       }
     }
-    .toolbar().toolbarStyle(DefaultTopToolbarStyle())
+    .toolbarStyle(DefaultTopToolbarStyle())
     .frame(width: 54, height: 10, alignment: .topLeading)
   }
 

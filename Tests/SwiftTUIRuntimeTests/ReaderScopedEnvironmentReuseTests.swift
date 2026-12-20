@@ -443,7 +443,7 @@ struct ReaderScopedEnvironmentReuseTests {
         VStack {
           Boundary(
             content:
-              Panel(id: "Palette") { Text("Base") }
+              Text("Base")
               .paletteSheet("Palette", isPresented: .constant(presented)))
           Text("tail")
         }.paletteStyle(ConsumerPaletteStyle(tag: tag))
@@ -1595,7 +1595,7 @@ struct ReaderScopedEnvironmentReuseTests {
       var body: some View {
         VStack(alignment: .leading, spacing: 0) {
           Boundary(
-            content: Panel(id: "toolbar-host") {
+            content: ToolbarView {
               Text("inner").toolbarItem(
                 .init(
                   title: "Act",
@@ -1606,7 +1606,6 @@ struct ReaderScopedEnvironmentReuseTests {
                 )
               )
             }
-            .toolbar()
           )
         }
         .toolbarStyle(style)

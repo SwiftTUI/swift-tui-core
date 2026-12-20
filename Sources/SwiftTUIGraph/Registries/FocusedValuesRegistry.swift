@@ -2,6 +2,7 @@ package struct FocusedValuesRegistrationSnapshot: Sendable {
   package var identity: Identity
   package var descendantIdentities: Set<Identity>
   package var values: FocusedValues
+  package var isSceneValue: Bool
   /// See ``DefaultFocusScopeRegistrationSnapshot/ownerIdentity``.
   package var ownerIdentity: Identity?
 
@@ -9,11 +10,13 @@ package struct FocusedValuesRegistrationSnapshot: Sendable {
     identity: Identity,
     descendantIdentities: Set<Identity>,
     values: FocusedValues,
+    isSceneValue: Bool = false,
     ownerIdentity: Identity? = nil
   ) {
     self.identity = identity
     self.descendantIdentities = descendantIdentities
     self.values = values.attributed(to: identity)
+    self.isSceneValue = isSceneValue
     self.ownerIdentity = ownerIdentity
   }
 }
@@ -34,7 +37,8 @@ package final class FocusedValuesRegistry: Equatable {
   package func register(
     identity: Identity,
     descendantIdentities: Set<Identity>? = nil,
-    values: FocusedValues
+    values: FocusedValues,
+    isSceneValue: Bool = false
   ) {
     guard !values.isEmpty else {
       return
@@ -43,64 +47,106 @@ package final class FocusedValuesRegistry: Equatable {
     let registration = FocusedValuesRegistrationSnapshot(
       identity: identity,
       descendantIdentities: descendantIdentities ?? [identity],
-      values: values
+      values: values,
+      isSceneValue: isSceneValue
     )
 
-    if let existingIndex = registrations.firstIndex(where: { $0.identity == identity }) {
-      registrations[existingIndex].descendantIdentities.formUnion(
-        registration.descendantIdentities
-      )
-      registrations[existingIndex].values.merge(registration.values)
-    } else {
-      registrations.append(registration)
-    }
+    merge(registration)
     ViewNodeContext.current?.recordFocusedValuesRegistration(registration)
   }
 
   package func focusedValues(
     for focusedIdentity: Identity?
   ) -> FocusedValues {
-    guard let focusedIdentity else {
-      return .init()
-    }
-
+    // Snapshot-only clients have no tree to disambiguate authoring order.
     var merged = FocusedValues()
-    let matchingRegistrations = snapshot()
-      .filter { registration in
-        registration.descendantIdentities.contains(focusedIdentity)
-          || registration.identity.isAncestor(of: focusedIdentity)
-      }
-      .sorted {
-        if $0.identity.typedComponents.count == $1.identity.typedComponents.count {
-          return $0.identity < $1.identity
-        }
-        return $0.identity.typedComponents.count < $1.identity.typedComponents.count
-      }
-
-    for registration in matchingRegistrations {
+    for registration in registrations.reversed() where registration.isSceneValue {
+      merged.merge(registration.values)
+    }
+    guard let focusedIdentity else { return merged }
+    for registration in matchingPublishers(for: focusedIdentity) {
       merged.merge(registration.values)
     }
     return merged
   }
 
+  private func matchingPublishers(for focusedIdentity: Identity)
+    -> [FocusedValuesRegistrationSnapshot]
+  {
+    registrations.filter { registration in
+      !registration.isSceneValue
+        && (registration.descendantIdentities.contains(focusedIdentity)
+          || registration.identity.isAncestor(of: focusedIdentity))
+    }.sorted {
+      if $0.identity.typedComponents.count == $1.identity.typedComponents.count {
+        return $0.identity < $1.identity
+      }
+      return $0.identity.typedComponents.count < $1.identity.typedComponents.count
+    }
+  }
+
+  /// Scene values follow committed tree order, independent of the order in
+  /// which retained and freshly resolved nodes restored their registrations.
+  /// A modal is a separate presentation. Its covered tree can remain resolved
+  /// without contributing either a scene default or a focused override.
   package func focusedValues(
     for focusedIdentity: Identity?,
-    in resolvedTree: ResolvedNode
+    in resolvedTree: ResolvedNode,
+    activeModalRoot: Identity? = nil,
+    ownerIdentity: Identity? = nil
   ) -> FocusedValues {
-    guard let focusedIdentity,
-      let path = resolvedTree.path(to: focusedIdentity)
-    else {
-      return focusedValues(for: focusedIdentity)
+    guard !registrations.isEmpty else { return .init() }
+    var scene: [Identity: FocusedValues] = [:]
+    var local: [Identity: FocusedValues] = [:]
+    for registration in registrations {
+      if registration.isSceneValue {
+        scene[registration.identity] = registration.values
+      } else {
+        local[registration.identity] = registration.values
+      }
     }
 
-    var registrationsByIdentity: [Identity: FocusedValues] = [:]
-    for registration in snapshot() {
-      registrationsByIdentity[registration.identity, default: .init()].merge(registration.values)
+    var root = resolvedTree
+    if let activeModalRoot {
+      var pending = [root]
+      while let node = pending.popLast() {
+        if (node.semanticMetadata.focusScopeIdentity ?? node.identity) == activeModalRoot {
+          root = node
+          break
+        }
+        pending.append(contentsOf: node.children.reversed())
+      }
+      guard (root.semanticMetadata.focusScopeIdentity ?? root.identity) == activeModalRoot
+      else { return .init() }
     }
+
     var merged = FocusedValues()
-    for identity in path {
-      if let values = registrationsByIdentity[identity] {
-        merged.merge(values)
+    if !scene.isEmpty {
+      var pending = [root]
+      while let node = pending.popLast() {
+        if var contribution = scene.removeValue(forKey: node.identity) {
+          // Earlier siblings supply the default for every key they declare.
+          contribution.merge(merged)
+          merged = contribution
+          if scene.isEmpty { break }
+        }
+        pending.append(contentsOf: node.children.reversed())
+      }
+    }
+    guard let focusedIdentity, !local.isEmpty else { return merged }
+    if let path = root.path(to: focusedIdentity) ?? ownerIdentity.flatMap({ root.path(to: $0) }) {
+      for identity in path {
+        if let values = local[identity] {
+          merged.merge(values)
+        }
+      }
+    } else {
+      // Synthetic targets such as rich text links may have no resolved node.
+      // Limit prefix matching to publishers still in this presentation.
+      let visible = Set(root.collectIdentities())
+      for publisher in matchingPublishers(for: focusedIdentity)
+      where visible.contains(publisher.identity) {
+        merged.merge(publisher.values)
       }
     }
     return merged
@@ -144,12 +190,18 @@ package final class FocusedValuesRegistry: Equatable {
     // the consumers merge per identity — but a stale copy would still merge
     // its values over the churned entry's.
     for entry in snapshot {
-      if let existingIndex = registrations.firstIndex(where: { $0.identity == entry.identity }) {
-        registrations[existingIndex].descendantIdentities.formUnion(entry.descendantIdentities)
-        registrations[existingIndex].values.merge(entry.values)
-      } else {
-        registrations.append(entry)
-      }
+      merge(entry)
+    }
+  }
+
+  private func merge(_ entry: FocusedValuesRegistrationSnapshot) {
+    if let existingIndex = registrations.firstIndex(where: {
+      $0.identity == entry.identity && $0.isSceneValue == entry.isSceneValue
+    }) {
+      registrations[existingIndex].descendantIdentities.formUnion(entry.descendantIdentities)
+      registrations[existingIndex].values.merge(entry.values)
+    } else {
+      registrations.append(entry)
     }
   }
 }

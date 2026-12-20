@@ -381,14 +381,6 @@ extension ViewNode {
     noteEffectRegistrationOwnership()
   }
 
-  package func recordCommandRegistration(
-    _ registration: CommandRegistrySnapshot
-  ) {
-    recordRuntimeRegistrationMutation()
-    registeredHandlers.recordCommand(registration)
-    refreshCommittedHandlerInventoryOutsideCapture()
-  }
-
   package func recordDropDestinationRegistration(
     _ registration: DropDestinationRegistrySnapshot
   ) {

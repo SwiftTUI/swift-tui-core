@@ -126,7 +126,7 @@ struct AdversarialSetASceneBoundaryTests {
     let chord = KeyPress(.functionKey(2))
     let scene = WindowGroup("Commands") {
       SceneBoundaryTerminationCommand(probe: probe)
-    }.exitOnKeys([chord])
+    }.exitOnKeys([chord]).keyCommands(fixtureCommands)
     let result = try await run(scene, number: 358, keys: [chord])
     #expect(probe.first == 1)
     #expect(probe.terminationAccepted)
@@ -141,11 +141,15 @@ struct AdversarialSetASceneBoundaryTests {
     let exit = KeyPress(.character("q"), modifiers: .ctrl)
     let scene = WindowGroup("Scope") {
       HStack {
-        Panel(id: "active") { Text("First").focusable(true) }
-        Panel(id: "inactive") { Text("Second").focusable(true) }
-          .keyCommand("Wrong owner", key: .character("q"), modifiers: .ctrl) { probe.first += 1 }
+        Text("First").focusable(true)
+        Text("Second").focusable(true)
+          .focusedValue(
+            \.fixtureCommands,
+            [
+              KeyCommand("Wrong owner", key: .character("q"), modifiers: .ctrl) { probe.first += 1 }
+            ])
       }
-    }.exitOnKeys([exit])
+    }.exitOnKeys([exit]).keyCommands(fixtureCommands)
     let result = try await run(scene, number: 359, keys: [exit])
     #expect(result.exitReason == .userExit(exit))
     #expect(probe.first == 0)
@@ -496,11 +500,16 @@ private struct SceneBoundaryTerminationCommand: View {
   let probe: SceneBoundaryProbe
   @Environment(\.requestTermination) private var requestTermination
   var body: some View {
-    Panel(id: "terminate-command") { Text("Focus").focusable(true) }
-      .keyCommand("Terminate", key: .functionKey(2), modifiers: []) {
-        probe.first += 1
-        probe.terminationAccepted = requestTermination()
-      }
+    Text("Focus").focusable(true)
+      .focusedSceneValue(
+        \.fixtureCommands,
+        [
+          KeyCommand("Terminate", key: .functionKey(2), modifiers: []) {
+            probe.first += 1
+            probe.terminationAccepted = requestTermination()
+          }
+        ]
+      )
       .onTerminationRequest { request in
         probe.terminations.append(request)
         return .allow

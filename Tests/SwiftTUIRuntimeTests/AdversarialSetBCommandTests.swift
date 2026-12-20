@@ -1,12 +1,10 @@
 @_spi(Testing) import SwiftTUITestSupport
-// Adversarial set B, pass 3: action scopes, key commands, palette, toolbar
+// Adversarial set B, pass 3: scene commands, palette, toolbar
 // and drops (291–300).
 //
-// Key dispatch runs command scopes, then the focused hosting chain, then the
+// Key dispatch runs scene commands, then the focused hosting chain, then the
 // built-in routes; palette and toolbar contributions are hoisted by
-// preference; drops are routed to destination scopes. The register fixes the
-// scope rules and the DocC guide fixes that a disabled subtree handles no
-// keys. These probes pop a destination under edit focus, intercept keys
+// preference; drops follow placed bounds or focus ancestry. These probes pop a destination under edit focus, intercept keys
 // beneath a modal, position a toolbar item, contribute commands and items
 // from disabled subtrees, parse the host form of a file URL, declare bindings
 // the parser can never produce, drop nothing, select a disabled palette row,
@@ -25,7 +23,7 @@ struct AdversarialSetBCommandTests {
   ) throws -> StressRuntimeHarness<V> {
     try StressRuntimeHarness(
       rootIdentity: testIdentity("SetBCommand", name), size: .init(width: width, height: height),
-      content: content)
+      keyCommands: fixtureCommands, content: content)
   }
 
   // Escape pops a pushed destination even while a text field inside it has
@@ -74,10 +72,10 @@ struct AdversarialSetBCommandTests {
   // under a bottom toolbar style.
   @Test func setB293ToolbarItemPositionIsHonoured() throws {
     let snapshot = DefaultRenderer().render(
-      Panel(id: "strip") {
+      ToolbarView {
         Text("body").toolbarItem(.init(title: "Up", position: .top) {})
       }
-      .toolbar().toolbarStyle(.defaultBottom).frame(width: 20, height: 5),
+      .toolbarStyle(.defaultBottom).frame(width: 20, height: 5),
       context: .init(identity: testIdentity("SetBCommand", "position")),
       proposal: .init(width: 20, height: 5))
     let lines = snapshot.rasterSurface.lines
@@ -111,8 +109,8 @@ struct AdversarialSetBCommandTests {
   @Test func setB294PaletteCommandInADisabledSubtreeDoesNotRun() throws {
     let log = SetBCommandLog()
     let h = try harness("DisabledPalette") {
-      Panel(id: "host") {
-        Panel(id: "inner") { EmptyView() }
+      Group {
+        EmptyView()
           .paletteCommand(name: "Delete") { log.events.append("Delete") }
           .disabled(true)
       }
@@ -159,13 +157,17 @@ struct AdversarialSetBCommandTests {
   @Test func setB297UndeliverableBindingsAreReported() throws {
     let log = SetBCommandLog()
     let h = try harness("Dead") {
-      Panel(id: "dead") {
-        Text("x").focusable(true)
-      }
-      .keyCommand("Upper", key: .character("A"), modifiers: .shift) { log.events.append("upper") }
-      .keyCommand("CtrlUpper", key: .character("S"), modifiers: .ctrl) {
-        log.events.append("ctrlUpper")
-      }
+      Text("x").focusable(true)
+        .focusedSceneValue(
+          \.fixtureCommands,
+          [
+            KeyCommand("Upper", key: .character("A"), modifiers: .shift) {
+              log.events.append("upper")
+            },
+            KeyCommand("CtrlUpper", key: .character("S"), modifiers: .ctrl) {
+              log.events.append("ctrlUpper")
+            },
+          ])
     }
     defer { h.shutdown() }
     var parser = KeyParser()
@@ -178,7 +180,7 @@ struct AdversarialSetBCommandTests {
     #expect(log.events.isEmpty)
     for key in control { _ = try h.pressKey(key) }
     #expect(log.events == ["ctrlUpper"])
-    let issues = h.runLoop.renderer.viewGraph.frameRuntimeIssues.map(\.code)
+    let issues = h.runLoop.sceneKeyCommands.issues.map(\.code)
     #expect(issues.contains("keyCommand.requiresEnhancedKeyboard"), "\(issues)")
     var enhanced = KeyParser(keyboardProtocol: .kitty)
     for key in enhanced.feed(Array("\u{1b}[65;2u".utf8)) {
@@ -192,13 +194,11 @@ struct AdversarialSetBCommandTests {
   @Test func setB298EmptyDropDoesNotInvokeTheDestination() throws {
     let log = SetBDropLog()
     let h = try harness("EmptyDrop") {
-      Panel(id: "drop") {
-        Text("x").focusable(true)
-      }
-      .dropDestination { paths, _ in
-        log.drops.append(paths.map(\.rawValue))
-        return true
-      }
+      Text("x").focusable(true)
+        .dropDestination { paths, _ in
+          log.drops.append(paths.map(\.rawValue))
+          return true
+        }
     }
     defer { h.shutdown() }
     _ = try h.focusText("x")
@@ -216,7 +216,7 @@ struct AdversarialSetBCommandTests {
   @Test func setB299PaletteSelectionSkipsDisabledCommands() throws {
     let log = SetBCommandLog()
     let h = try harness("DisabledRow") {
-      Panel(id: "commands") { EmptyView() }
+      EmptyView()
         .paletteCommand(name: "Alpha") { log.events.append("Alpha") }
         .paletteCommand(name: "Bravo", isEnabled: false) { log.events.append("Bravo") }
         .paletteCommand(name: "Charlie") { log.events.append("Charlie") }
@@ -334,12 +334,12 @@ private struct SetBDisabledToolbarFixture: View {
   @State private var n = 0
 
   var body: some View {
-    Panel(id: "strip") {
+    ToolbarView {
       VStack(alignment: .leading) {
         Text("count:\(n)").toolbarItem(.init(title: "Bump") { n += 1 }).disabled(true)
       }
     }
-    .toolbar().toolbarStyle(.defaultBottom)
+    .toolbarStyle(.defaultBottom)
   }
 }
 
@@ -350,7 +350,7 @@ private struct SetBToolbarEdges: View {
   @State private var showsTop = true
 
   var body: some View {
-    Panel(id: "edges") {
+    ToolbarView {
       VStack {
         if showsTop {
           Text("BodyMarker").toolbarItem(
@@ -363,7 +363,12 @@ private struct SetBToolbarEdges: View {
       }
       .toolbarItem(.init(title: "BottomItem", position: .bottom) { log.events.append("bottom") })
     }
-    .keyCommand("Toggle top", key: .character("h"), modifiers: .ctrl) { showsTop.toggle() }
-    .toolbar().toolbarStyle(bottomStyle ? .defaultBottom : .defaultTop)
+    .focusedSceneValue(
+      \.fixtureCommands,
+      [
+        KeyCommand("Toggle top", key: .character("h"), modifiers: .ctrl) { showsTop.toggle() }
+      ]
+    )
+    .toolbarStyle(bottomStyle ? .defaultBottom : .defaultTop)
   }
 }

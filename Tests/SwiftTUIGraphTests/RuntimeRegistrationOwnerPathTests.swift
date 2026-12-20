@@ -91,9 +91,6 @@ struct RuntimeRegistrationOwnerPathTests {
   @Test("task removal follows its explicit runtime owner")
   func taskOwner() { assertIdentityOwnedRemoval(.task) }
 
-  @Test("command removal follows its explicit runtime owner")
-  func commandOwner() { assertIdentityOwnedRemoval(.command) }
-
   @Test("drop-destination removal follows its explicit runtime owner")
   func dropDestinationOwner() { assertIdentityOwnedRemoval(.dropDestination) }
 

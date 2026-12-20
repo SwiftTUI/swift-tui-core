@@ -3,110 +3,45 @@ public import SwiftTUICore
 // The toolbar style vocabulary — `ToolbarStyle`, `ToolbarPlacement`, and the
 // built-in `Default*ToolbarStyle` conformances — lives in `ToolbarStyle.swift`.
 
-extension ActionScope where Self: View {
-  /// Declares that this scope has a toolbar.
-  /// This scope absorbs toolbar items that descendant views supply through `.toolbarItem(_:)`.
-  /// Explicit item positions create strips at their requested edge. Automatic
-  /// items follow the nearest `toolbarStyle(_:)` value's placement.
-  @MainActor
-  public func toolbar() -> some View & ActionScope {
-    modifier(ToolbarModifier())
-  }
-}
+/// Arranges the nearest descendants' toolbar items around their content.
+///
+/// The host is independent of keyboard focus. Apply `toolbarStyle(_:)` to
+/// this view or an ancestor to choose the strip layout and the edge for
+/// automatic items. An explicit item position takes precedence.
+///
+/// ```swift
+/// ToolbarView {
+///   Editor().toolbarItem(.init(title: "Save", action: save))
+/// }
+/// .toolbarStyle(.defaultBottom)
+/// ```
+public struct ToolbarView<Content: View>: PrimitiveView, IterativeResolvableView {
+  private let content: Content
 
-extension ActionScope where Self: View {
-  /// Sets the toolbar style for this scope's subtree while preserving the
-  /// `ActionScope` conformance, so a `toolbar()` declaration can follow.
-  ///
-  /// `environment(_:_:)` erases to `some View`, which would drop the
-  /// conformance, so this applies the same modifier directly —
-  /// `ModifiedContent` conditionally conforms to `ActionScope`.
-  ///
-  /// The style is stored in the environment for the subtree, so the nearest
-  /// modifier above a ``ToolbarModifier`` scope wins. It affects only the strip
-  /// a `toolbar()` scope composes: its item layout and whether the strip sits
-  /// above or below the content. The built-ins are
-  /// ``AnyToolbarStyle/defaultTop`` and ``AnyToolbarStyle/defaultBottom``; the
-  /// environment default is ``AnyToolbarStyle/defaultTop``, so writing it
-  /// explicitly changes nothing.
-  ///
-  /// - Parameter style: The erased style to store for the subtree.
-  /// - Returns: The scope, still an `ActionScope`, with the style in force
-  ///   below it.
-  @MainActor
-  public func toolbarStyle(
-    _ style: AnyToolbarStyle
-  ) -> some View & ActionScope {
-    modifier(
-      EnvironmentWritingModifier(
-        keyPath: \.toolbarStyle,
-        value: style
-      )
-    )
+  /// Creates a toolbar host. Multiple content views form a vertical stack.
+  public init(@ViewBuilder content: () -> Content) {
+    self.content = content()
   }
 
-  /// Sets the toolbar style for this scope's subtree from a concrete style,
-  /// preserving the `ActionScope` conformance.
-  ///
-  /// Equivalent to wrapping `style` in ``AnyToolbarStyle`` and calling the
-  /// other overload, so the same nearest-modifier-wins rule applies.
-  ///
-  /// - Parameter style: The concrete style to store for the subtree.
-  /// - Returns: The scope, still an `ActionScope`, with the style in force
-  ///   below it.
-  @MainActor
-  public func toolbarStyle<S: ToolbarStyle>(
-    _ style: S
-  ) -> some View & ActionScope {
-    toolbarStyle(AnyToolbarStyle(style))
-  }
-}
-
-/// The primitive implementation of `.toolbar()`.
-/// It reads accumulated `ToolbarItemsPreferenceKey` contributions from the resolved content node.
-/// Then it uses the nearest `toolbarStyle` value's item layout and placement to compose a
-/// toolbar strip next to the content.
-/// It clears the preference so items do not continue past this scope.
-public struct ToolbarModifier: IterativePrimitiveViewModifier, Sendable {
-  package init() {}
-
-  package func makeResolveWork<Content: View>(
-    content: ModifierResolveInputs<Content>,
-    in context: ResolveContext
-  ) -> ResolveWork<[ResolvedNode]> {
+  package func makeResolveWork(in context: ResolveContext) -> ResolveWork<[ResolvedNode]> {
     let style = context.environmentValues.toolbarStyle
-    // Resolve the wrapped ActionScope at the ToolbarHost's own
-    // identity. The scope root must remain the real graph node so
-    // retained snapshot rebuilds recurse through the current
-    // scope-root commit instead of a stale child snapshot that never
-    // learned about the toolbar strip.
-    return content.resolveWork(in: context).flatMap { completed in
-      let base = completed
-      let items = base.preferenceValues[ToolbarItemsPreferenceKey.self]
-      let hostedBase = base.withToolbarLatePreferenceHost(
-        style: style,
-        context: context
-      )
-
-      guard !items.isEmpty else {
-        // No contributions — preserve the base node unchanged, but still
-        // clear the preference so ancestor hosts do not re-absorb any
-        // stray items. (Empty in practice, but the clear is cheap and
-        // keeps the invariant uniform.)
-        var passthrough = hostedBase
-        passthrough.preferenceValues[ToolbarItemsPreferenceKey.self] = []
-        return .value([passthrough])
+    // The child keeps its own payload, layout, graph identity and state even
+    // as either strip appears and disappears. Only the host changes shape.
+    return content.resolveWork(in: context.child(component: .named("content"))).flatMap {
+      resolved in
+      var child = resolved
+      if child.kind == .view(.group), case .intrinsic = child.layoutBehavior {
+        child.layoutBehavior = VStackLayout(alignment: .leading, spacing: 0).builtinLayoutBehavior
       }
-
-      return hostedBase.reconciledToolbarHostWork(
-        items: items,
-        style: style,
-        context: context
-      ).map { [$0] }
-
+      let base = ResolvedNode(
+        identity: context.identity, kind: .view(.toolbarView), children: [child],
+        environmentSnapshot: context.environment, transactionSnapshot: context.transaction
+      ).withToolbarLatePreferenceHost(style: style, context: context)
+      let items = child.preferenceValues[ToolbarItemsPreferenceKey.self]
+      return base.reconciledToolbarHostWork(items: items, style: style, context: context)
+        .map { [$0] }
     }
   }
-
 }
 
 private enum ToolbarLatePreferenceHostKey {}
@@ -116,7 +51,6 @@ private let toolbarLatePreferenceHostMetadataKey = ObjectIdentifier(
 )
 
 private struct ToolbarLatePreferenceHostDescriptor: Sendable, Equatable {
-  let debugValue: String
   let owner: StateOwnerHandle?
   let identity: Identity
   let structuralPath: StructuralPath
@@ -162,107 +96,190 @@ package struct LatePreferenceReconciliationOutput {
 @MainActor
 package func reconcileLatePreferenceConsumers(
   in root: ResolvedNode,
+  placed: PlacedNode,
   onFrameGraph: (() -> LatePreferenceReconciliationOutput) -> LatePreferenceReconciliationOutput? =
     { $0() }
 ) -> LatePreferenceReconciliationOutput {
   let unreconciled = LatePreferenceReconciliationOutput(
     resolved: root, changed: false, requiresRelayout: false)
-  guard root.containsToolbarLatePreferenceHost else {
-    return unreconciled
-  }
-  return onFrameGraph { reconcileToolbarHosts(in: root) } ?? unreconciled
-}
-
-@MainActor
-private func reconcileToolbarHosts(
-  in root: ResolvedNode
-) -> LatePreferenceReconciliationOutput {
-  let result = reconcileToolbarHostSubtree(root)
-  return .init(
-    resolved: result.node,
-    changed: result.changed,
-    requiresRelayout: result.requiresRelayout
-  )
-}
-
-@MainActor
-private func reconcileToolbarHostSubtree(
-  _ input: ResolvedNode
-) -> (node: ResolvedNode, changed: Bool, requiresRelayout: Bool) {
-  guard input.containsToolbarLatePreferenceHost else {
-    return (input, false, false)
-  }
-
-  var node = input
-  var changed = false
-  var requiresRelayout = false
-
-  if !node.children.isEmpty {
-    var reconciledChildren: [ResolvedNode] = []
-    reconciledChildren.reserveCapacity(node.children.count)
-    for child in node.children {
-      let result = reconcileToolbarHostSubtree(child)
-      reconciledChildren.append(result.node)
-      changed = changed || result.changed
-      requiresRelayout = requiresRelayout || result.requiresRelayout
+  var hasHost = false
+  var authored: [Identity: LayoutMetadata] = [:]
+  root.walkPreorder { node, _ in
+    let metadata = node.layoutMetadata
+    guard !metadata.layoutValues.isEmpty else { return .descend }
+    if metadata.toolbarHost != nil || metadata.paletteHost != nil
+      || node.needsPaletteAbsorption
+    {
+      hasHost = true
     }
-    node.children = reconciledChildren
+    if !metadata.directToolbarItemContributions.isEmpty
+      || !metadata.prependedToolbarItemContributions.isEmpty
+      || !metadata.directPaletteCommands.isEmpty
+    {
+      authored[node.identity] = metadata
+    }
+    return .descend
   }
-
-  guard
-    let descriptor = node.layoutMetadata.layoutValue(
-      for: toolbarLatePreferenceHostMetadataKey,
-      as: ToolbarLatePreferenceHostDescriptor.self
-    )
-  else {
-    return (node, changed, requiresRelayout)
-  }
-
-  let content = node.toolbarHostContent()
-  let items =
-    node.prependedToolbarItemContributions
-    + content.children.flatMap(toolbarItemsForNearestHost(in:))
-    + node.directToolbarItemContributions
-  let reconciled = descriptor.reconcile(node, items)
-  changed = changed || reconciled != node
-  requiresRelayout = requiresRelayout || !reconciled.isEquivalentForPlacement(to: node)
-  return (reconciled, changed, requiresRelayout)
+  guard hasHost else { return unreconciled }
+  let inputs = RealizedContributions(placed: placed, authored: authored)
+  return onFrameGraph { inputs.reconcile(root) } ?? unreconciled
 }
 
-/// Reconstructs the complete preference input for the nearest toolbar host
-/// from authored contribution metadata. A retained graph snapshot rebuild can
-/// replace children without re-running an unchanged contribution modifier;
-/// its reduced `preferenceValues` cache is therefore not an authoritative
-/// source for node-local items. Nested hosts are absorption boundaries and
-/// rebuild their own item lists independently.
-private func toolbarItemsForNearestHost(
-  in node: ResolvedNode
-) -> [ToolbarItemConfig] {
-  if node.layoutMetadata.layoutValue(
-    for: toolbarLatePreferenceHostMetadataKey,
-    as: ToolbarLatePreferenceHostDescriptor.self
-  ) != nil {
-    return []
+extension LayoutMetadata {
+  fileprivate var toolbarHost: ToolbarLatePreferenceHostDescriptor? {
+    layoutValue(
+      for: toolbarLatePreferenceHostMetadataKey, as: ToolbarLatePreferenceHostDescriptor.self)
   }
 
-  return
-    node.prependedToolbarItemContributions
-    + node.children.flatMap(toolbarItemsForNearestHost(in:))
-    + node.directToolbarItemContributions
+  fileprivate var paletteHost: LatePaletteHost? {
+    layoutValue(for: ObjectIdentifier(LatePaletteHost.self), as: LatePaletteHost.self)
+  }
+
+  fileprivate var paletteBoundary: Identity? {
+    layoutValue(for: ObjectIdentifier(PaletteSheetBoundary.self), as: Identity.self)
+  }
+}
+
+/// Placement determines which alternatives and indexed rows actually exist.
+/// Prefer the current authored metadata for their actions: a layout cache can
+/// reuse placement across a change to a callback. Indexed rows live only in
+/// the placed tree. Do not enumerate their source or force offscreen rows.
+private struct RealizedContributions {
+  var tools: [Identity: [ToolbarItemConfig]] = [:]
+  var commands: [Identity: [ActivePaletteCommand]] = [:]
+  var unhosted: [ToolbarItemConfig] = []
+
+  init(placed: PlacedNode, authored: [Identity: LayoutMetadata]) {
+    enum Visit {
+      case enter(PlacedNode, toolbar: Identity?, palette: Identity?)
+      case leave(LayoutMetadata, toolbar: Identity?, palette: Identity?)
+    }
+    // Contributions on a host itself are on its *outside*. Only the host's
+    // children are absorbed. Navigation titles precede descendant items,
+    // while chained modifiers append in declaration order on the way out.
+    var stack = [Visit.enter(placed, toolbar: nil, palette: nil)]
+    while let next = stack.popLast() {
+      switch next {
+      case .enter(let node, let toolbar, let palette):
+        guard !node.isTransient else { continue }
+        let metadata = authored[node.identity] ?? node.layoutMetadata
+        append(metadata.prependedToolbarItemContributions, to: toolbar)
+        if !metadata.directToolbarItemContributions.isEmpty
+          || !metadata.directPaletteCommands.isEmpty
+        {
+          stack.append(.leave(metadata, toolbar: toolbar, palette: palette))
+        }
+        let childToolbar = node.layoutMetadata.toolbarHost?.identity ?? toolbar
+        let childPalette = node.layoutMetadata.paletteBoundary ?? palette
+        for child in node.children.reversed() {
+          stack.append(.enter(child, toolbar: childToolbar, palette: childPalette))
+        }
+      case .leave(let metadata, let toolbar, let palette):
+        append(metadata.directToolbarItemContributions, to: toolbar)
+        if let palette, !metadata.directPaletteCommands.isEmpty {
+          commands[palette, default: []].append(contentsOf: metadata.directPaletteCommands)
+        }
+      }
+    }
+  }
+
+  private mutating func append(_ items: [ToolbarItemConfig], to toolbar: Identity?) {
+    guard !items.isEmpty else { return }
+    if let toolbar {
+      tools[toolbar, default: []].append(contentsOf: items)
+    } else {
+      unhosted.append(contentsOf: items)
+    }
+  }
+
+  @MainActor
+  func reconcile(_ root: ResolvedNode) -> LatePreferenceReconciliationOutput {
+    // A host can appear anywhere in a deeply nested tree. Keep the path
+    // on the heap and copy a child array only when a host actually changes.
+    struct Frame {
+      var children: [ResolvedNode]
+      var nextIndex = 0
+      var changed = false
+      var refoldPalette = false
+    }
+    var parents: [Frame] = []
+    var frame = Frame(children: root.children)
+    var requiresRelayout = false
+    while true {
+      if frame.nextIndex < frame.children.count {
+        let index = frame.nextIndex
+        frame.nextIndex += 1
+        let child = frame.children[index]
+        if child.children.isEmpty && child.layoutMetadata.layoutValues.isEmpty { continue }
+        parents.append(frame)
+        frame = Frame(children: child.children)
+        continue
+      }
+      var parent = parents.popLast()
+      var node = parent.map { $0.children[$0.nextIndex - 1] } ?? root
+      if frame.changed {
+        // The child setter refolds preferences. Keep the node's declarations
+        // and the original consumption of unrelated preference keys.
+        var preferences = node.preferenceValues
+        node.children = frame.children
+        if frame.refoldPalette {
+          preferences[PaletteCommandsPreferenceKey.self] =
+            node.preferenceValues[PaletteCommandsPreferenceKey.self]
+            + node.layoutMetadata.directPaletteCommands
+        }
+        node.preferenceValues = preferences
+      }
+      // Layout realization refolds inherited keys from the new children,
+      // even below a closed sheet. Only the commands attached outside the
+      // sheet may reach its parent.
+      if node.needsPaletteAbsorption {
+        node.preferenceValues[PaletteCommandsPreferenceKey.self] =
+          node.layoutMetadata.directPaletteCommands
+        frame.refoldPalette = true
+        frame.changed = true
+      }
+      if let updated = reconcileHost(node) {
+        requiresRelayout = requiresRelayout || !updated.isEquivalentForPlacement(to: node)
+        frame.changed = frame.changed || updated != node
+        node = updated
+      }
+      guard var previous = parent else {
+        node.preferenceValues[ToolbarItemsPreferenceKey.self] = unhosted
+        return .init(
+          resolved: node, changed: frame.changed, requiresRelayout: requiresRelayout)
+      }
+      parent = nil
+      if frame.changed {
+        previous.children[previous.nextIndex - 1] = node
+        previous.changed = true
+        previous.refoldPalette = previous.refoldPalette || frame.refoldPalette
+      }
+      frame = previous
+    }
+  }
+
+  @MainActor
+  private func reconcileHost(_ node: ResolvedNode) -> ResolvedNode? {
+    if let host = node.layoutMetadata.toolbarHost {
+      return host.reconcile(node, tools[host.identity] ?? [])
+    }
+    if let host = node.layoutMetadata.paletteHost {
+      let current = commands[host.source] ?? []
+      if !host.contributions.commands.elementsEqual(
+        current, by: { $0.activation === $1.activation })
+      {
+        return host.refresh(current)
+      }
+    }
+    return nil
+  }
 }
 
 extension ResolvedNode {
-  fileprivate var containsToolbarLatePreferenceHost: Bool {
-    var found = false
-    walkPreorder { node, _ in
-      found =
-        node.layoutMetadata.layoutValue(
-          for: toolbarLatePreferenceHostMetadataKey,
-          as: ToolbarLatePreferenceHostDescriptor.self
-        ) != nil
-      return found ? .stop : .descend
-    }
-    return found
+  fileprivate var needsPaletteAbsorption: Bool {
+    layoutMetadata.paletteBoundary != nil
+      && !preferenceValues[PaletteCommandsPreferenceKey.self].elementsEqual(
+        layoutMetadata.directPaletteCommands, by: { $0.activation === $1.activation })
   }
 
   @MainActor
@@ -283,7 +300,6 @@ extension ResolvedNode {
     let latePreferenceHost = ViewNodeContext.current
     copy.layoutMetadata = copy.layoutMetadata.settingLayoutValue(
       ToolbarLatePreferenceHostDescriptor(
-        debugValue: debugValue,
         owner: latePreferenceHost?.stateOwnerHandle,
         identity: context.identity,
         structuralPath: context.structuralPath,
@@ -391,21 +407,20 @@ extension ResolvedNode {
 
   fileprivate func toolbarHostContent() -> (
     children: [ResolvedNode],
-    layoutBehavior: LayoutBehavior,
-    hasHostedToolbar: Bool
+    layoutBehavior: LayoutBehavior
   ) {
     guard children.count == 1, children[0].kind == .view(.toolbarScope) else {
-      return (children, layoutBehavior, false)
+      return (children, layoutBehavior)
     }
     var node = children[0]
     while node.kind == .view(.toolbarScope) || node.kind == .view(.toolbarInset) {
-      guard let child = node.children.first else { return (children, layoutBehavior, false) }
+      guard let child = node.children.first else { return (children, layoutBehavior) }
       node = child
     }
     guard node.kind == .view(.toolbarContent) else {
-      return (children, layoutBehavior, false)
+      return (children, layoutBehavior)
     }
-    return (node.children, node.layoutBehavior, true)
+    return (node.children, node.layoutBehavior)
   }
 }
 

@@ -25,7 +25,7 @@ struct RuntimeRegistrationKindTotalityTests {
 
   @Test("a membership-mirrored scratch of a full set covers every kind exactly once")
   func mirroredScratchOfFullSetCoversEveryKindExactlyOnce() {
-    // `scratch(mirroringMembershipOf:)` enumerates the fifteen members by hand,
+    // `scratch(mirroringMembershipOf:)` enumerates the members by hand,
     // so a family added to `RuntimeRegistrationSet` but forgotten there would
     // silently drop out of the publication oracle's comparison scratch — the
     // oracle would then be blind to that family's scoped-restore divergences
@@ -173,8 +173,6 @@ struct RuntimeRegistrationKindTotalityTests {
       ["task"]
     case .preferenceObservation:
       ["preferenceObservation"]
-    case .command:
-      ["command"]
     case .dropDestination:
       ["dropDestination"]
     }
@@ -185,7 +183,7 @@ struct RuntimeRegistrationKindTotalityTests {
   ) -> FrameDropBlocker {
     switch kind {
     case .action, .keyHandler, .termination, .pointerHandler, .gesture,
-      .gestureState, .command, .dropDestination:
+      .gestureState, .dropDestination:
       .handlerInstallations
     case .defaultFocus, .focusBinding:
       .focusBindingSync
@@ -208,7 +206,7 @@ struct RuntimeRegistrationKindTotalityTests {
       true
     case .action, .keyHandler, .termination, .pointerHandler, .gesture,
       .gestureState, .defaultFocus, .focusBinding, .focusedValues,
-      .scrollPosition, .command, .dropDestination:
+      .scrollPosition, .dropDestination:
       false
     }
   }

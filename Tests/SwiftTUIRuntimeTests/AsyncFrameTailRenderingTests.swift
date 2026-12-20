@@ -2454,11 +2454,13 @@ struct AsyncFrameTailRenderingTests {
     let rootIdentity = testIdentity("SyncFrameHeadDraftKeyCommandRoot")
     let recorder = AsyncFrameHeadAbortEffectRecorder()
     let renderer = DefaultRenderer()
-    let commandRegistry = CommandRegistry()
-    let initialBinding = KeyBinding(key: .character("i"), modifiers: .ctrl)
-    let draftBinding = KeyBinding(key: .character("d"), modifiers: .ctrl)
+    let registry = FocusedValuesRegistry()
+    func publishedEnabled() -> Bool? {
+      registry.snapshot().compactMap { $0.values.fixtureCommands }.flatMap { $0 }
+        .first { $0.key == .character("d") }?.isEnabled
+    }
     var context = ResolveContext(identity: rootIdentity)
-    context.draftCommandRegistry = commandRegistry
+    context.draftFocusedValuesRegistry = registry
 
     _ = renderer.render(
       AsyncFrameHeadDraftKeyCommandView(
@@ -2468,13 +2470,7 @@ struct AsyncFrameTailRenderingTests {
       context: context,
       proposal: .init(width: 24, height: 5)
     )
-    let commandScope = try #require(
-      commandRegistry.snapshot().keyCommandsByScope.first {
-        $0.value[initialBinding] != nil
-      }?.key
-    )
-    #expect(
-      commandRegistry.keyCommand(at: commandScope, matching: draftBinding)?.isEnabled == false)
+    #expect(publishedEnabled() == false)
 
     var updateContext = context
     updateContext.invalidatedIdentities = [rootIdentity]
@@ -2487,7 +2483,7 @@ struct AsyncFrameTailRenderingTests {
       proposal: .init(width: 24, height: 5)
     )
 
-    #expect(commandRegistry.keyCommand(at: commandScope, matching: draftBinding)?.isEnabled == true)
+    #expect(publishedEnabled() == true)
   }
 
   @Test("frame-head abort scaffold records normal committed effects")
@@ -2516,6 +2512,7 @@ struct AsyncFrameTailRenderingTests {
         )
       }
     )
+    runLoop.installKeyCommands(fixtureCommands)
     focusTracker.invalidator = runLoop.scheduler
 
     try await withAsyncFrameHeadAbortAnimationSinks(runLoop.renderer) {
@@ -2577,6 +2574,7 @@ struct AsyncFrameTailRenderingTests {
         )
       }
     )
+    runLoop.installKeyCommands(fixtureCommands)
 
     let runTask = Task {
       try await runLoop.run()
@@ -2630,6 +2628,7 @@ struct AsyncFrameTailRenderingTests {
         )
       }
     )
+    runLoop.installKeyCommands(fixtureCommands)
     focusTracker.invalidator = runLoop.scheduler
 
     try await withAsyncFrameHeadAbortAnimationSinks(runLoop.renderer) {
@@ -2697,6 +2696,7 @@ struct AsyncFrameTailRenderingTests {
         )
       }
     )
+    runLoop.installKeyCommands(fixtureCommands)
 
     runLoop.scheduler.requestInvalidation(of: [rootIdentity])
     var initialFrames = 0
@@ -2705,11 +2705,7 @@ struct AsyncFrameTailRenderingTests {
     #expect(runLoop.focusTracker.currentFocusIdentity != nil)
     let initialBinding = KeyBinding(key: .character("i"), modifiers: .ctrl)
     let draftBinding = KeyBinding(key: .character("d"), modifiers: .ctrl)
-    let commandScope = try #require(
-      runLoop.currentFocusScopePath().first {
-        runLoop.liveCommandRegistry.keyCommand(at: $0, matching: initialBinding) != nil
-      }
-    )
+    #expect(runLoop.sceneKeyCommands.bindings[initialBinding] != nil)
 
     let gate = AsyncFrameTailBlockingGate()
     renderer.setFrameTailRenderHooks(
@@ -2735,20 +2731,14 @@ struct AsyncFrameTailRenderingTests {
 
     await gate.waitUntilBlocked()
 
-    #expect(
-      runLoop.liveCommandRegistry.keyCommand(at: commandScope, matching: draftBinding)?
-        .isEnabled == false
-    )
+    #expect(runLoop.sceneKeyCommands.bindings[draftBinding]?.isEnabled == false)
 
     gate.release()
     _ = try await valueWithTimeout {
       try await renderTask.value
     }
 
-    #expect(
-      runLoop.liveCommandRegistry.keyCommand(at: commandScope, matching: draftBinding)?
-        .isEnabled == true
-    )
+    #expect(runLoop.sceneKeyCommands.bindings[draftBinding]?.isEnabled == true)
     _ = runLoop.handleKeyPress(KeyPress(.character("d"), modifiers: .ctrl))
     #expect(recorder.events.contains("draft"))
   }
@@ -2775,24 +2765,14 @@ struct AsyncFrameTailRenderingTests {
         AsyncFrameHeadSelectiveDraftRegistrationView(recorder: recorder)
       }
     )
+    runLoop.installKeyCommands(fixtureCommands)
 
     runLoop.scheduler.requestInvalidation(of: [rootIdentity])
     var initialFrames = 0
     try await runLoop.renderPendingFramesAsync(acquiredFrames: &initialFrames)
     renderer.enableSelectiveEvaluation()
 
-    let siblingABinding = KeyBinding(key: .character("a"), modifiers: .ctrl)
     let siblingBBinding = KeyBinding(key: .character("b"), modifiers: .ctrl)
-    let siblingAScope = try #require(
-      runLoop.liveCommandRegistry.snapshot().keyCommandsByScope.first {
-        $0.value[siblingABinding] != nil
-      }?.key
-    )
-    let siblingBScope = try #require(
-      runLoop.liveCommandRegistry.snapshot().keyCommandsByScope.first {
-        $0.value[siblingBBinding] != nil
-      }?.key
-    )
 
     let gate = AsyncFrameTailBlockingGate()
     renderer.setFrameTailRenderHooks(
@@ -2816,33 +2796,17 @@ struct AsyncFrameTailRenderingTests {
 
     await gate.waitUntilBlocked()
 
-    #expect(
-      runLoop.liveCommandRegistry.dispatch(
-        key: siblingABinding,
-        along: [siblingAScope]
-      )
-    )
+    #expect(runLoop.sceneKeyCommands.dispatch(KeyPress(.character("a"), modifiers: .ctrl)))
     #expect(recorder.events.contains("sibling-a"))
-    #expect(
-      runLoop.liveCommandRegistry.keyCommand(at: siblingBScope, matching: siblingBBinding)?
-        .isEnabled == false
-    )
+    #expect(runLoop.sceneKeyCommands.bindings[siblingBBinding]?.isEnabled == false)
 
     gate.release()
     _ = try await valueWithTimeout {
       try await renderTask.value
     }
 
-    #expect(
-      runLoop.liveCommandRegistry.keyCommand(at: siblingBScope, matching: siblingBBinding)?
-        .isEnabled == true
-    )
-    #expect(
-      runLoop.liveCommandRegistry.dispatch(
-        key: siblingBBinding,
-        along: [siblingBScope]
-      )
-    )
+    #expect(runLoop.sceneKeyCommands.bindings[siblingBBinding]?.isEnabled == true)
+    #expect(runLoop.sceneKeyCommands.dispatch(KeyPress(.character("b"), modifiers: .ctrl)))
     #expect(recorder.events.contains("sibling-b-new"))
   }
 
@@ -3268,6 +3232,7 @@ struct AsyncFrameTailRenderingTests {
         )
       }
     )
+    runLoop.installKeyCommands(fixtureCommands)
     focusTracker.invalidator = runLoop.scheduler
 
     runLoop.scheduler.requestInvalidation(of: [rootIdentity])
@@ -3352,37 +3317,15 @@ struct AsyncFrameTailRenderingTests {
         AsyncFrameHeadSelectiveDraftRegistrationView(recorder: recorder)
       }
     )
+    runLoop.installKeyCommands(fixtureCommands)
 
     runLoop.scheduler.requestInvalidation(of: [rootIdentity])
     var initialFrames = 0
     try runLoop.renderPendingFramesSync(acquiredFrames: &initialFrames)
     renderer.enableSelectiveEvaluation()
 
-    let siblingABinding = KeyBinding(key: .character("a"), modifiers: .ctrl)
     let siblingBBinding = KeyBinding(key: .character("b"), modifiers: .ctrl)
-    let enableBinding = KeyBinding(key: .character("e"), modifiers: .ctrl)
-    let siblingAScope = try #require(
-      runLoop.liveCommandRegistry.snapshot().keyCommandsByScope.first {
-        $0.value[siblingABinding] != nil
-      }?.key
-    )
-    let siblingBScope = try #require(
-      runLoop.liveCommandRegistry.snapshot().keyCommandsByScope.first {
-        $0.value[siblingBBinding] != nil
-      }?.key
-    )
-    let enableScope = try #require(
-      runLoop.liveCommandRegistry.snapshot().keyCommandsByScope.first {
-        $0.value[enableBinding] != nil
-      }?.key
-    )
-
-    #expect(
-      runLoop.liveCommandRegistry.dispatch(
-        key: enableBinding,
-        along: [enableScope]
-      )
-    )
+    #expect(runLoop.sceneKeyCommands.dispatch(KeyPress(.character("e"), modifiers: .ctrl)))
     #expect(recorder.events.contains("toggle"))
     let scheduledFrame = try #require(runLoop.scheduler.consumeReadyFrame(at: .now()))
     let draft = renderer.prepareFrameHeadForCancellationTesting(
@@ -3394,37 +3337,18 @@ struct AsyncFrameTailRenderingTests {
     renderer.abortPreparedFrameHeadForCancellationTesting(draft)
 
     recorder.reset()
-    #expect(
-      runLoop.liveCommandRegistry.dispatch(
-        key: siblingABinding,
-        along: [siblingAScope]
-      )
-    )
+    #expect(runLoop.sceneKeyCommands.dispatch(KeyPress(.character("a"), modifiers: .ctrl)))
     #expect(recorder.events.contains("sibling-a"))
-    _ = runLoop.liveCommandRegistry.dispatch(
-      key: siblingBBinding,
-      along: [siblingBScope]
-    )
+    #expect(runLoop.sceneKeyCommands.dispatch(KeyPress(.character("b"), modifiers: .ctrl)))
     #expect(!recorder.events.contains("sibling-b-new"))
-    #expect(
-      runLoop.liveCommandRegistry.keyCommand(at: siblingBScope, matching: siblingBBinding)?
-        .isEnabled == false
-    )
+    #expect(runLoop.sceneKeyCommands.bindings[siblingBBinding]?.isEnabled == false)
 
     runLoop.scheduler.requestInvalidation(of: [])
     var committedFrames = 0
     try runLoop.renderPendingFramesSync(acquiredFrames: &committedFrames)
 
-    #expect(
-      runLoop.liveCommandRegistry.keyCommand(at: siblingBScope, matching: siblingBBinding)?
-        .isEnabled == true
-    )
-    #expect(
-      runLoop.liveCommandRegistry.dispatch(
-        key: siblingBBinding,
-        along: [siblingBScope]
-      )
-    )
+    #expect(runLoop.sceneKeyCommands.bindings[siblingBBinding]?.isEnabled == true)
+    #expect(runLoop.sceneKeyCommands.dispatch(KeyPress(.character("b"), modifiers: .ctrl)))
     #expect(recorder.events.contains("sibling-b-new"))
   }
 
@@ -3454,6 +3378,7 @@ struct AsyncFrameTailRenderingTests {
         )
       }
     )
+    runLoop.installKeyCommands(fixtureCommands)
     focusTracker.invalidator = runLoop.scheduler
 
     try await withAsyncFrameHeadAbortAnimationSinks(renderer) {
@@ -3652,11 +3577,13 @@ struct AsyncFrameTailRenderingTests {
     let rootIdentity = testIdentity("AsyncCompletedFrameCandidateBoundaryRoot")
     let recorder = AsyncFrameHeadAbortEffectRecorder()
     let renderer = DefaultRenderer()
-    let commandRegistry = CommandRegistry()
-    let initialBinding = KeyBinding(key: .character("i"), modifiers: .ctrl)
-    let draftBinding = KeyBinding(key: .character("d"), modifiers: .ctrl)
+    let registry = FocusedValuesRegistry()
+    func publishedEnabled() -> Bool? {
+      registry.snapshot().compactMap { $0.values.fixtureCommands }.flatMap { $0 }
+        .first { $0.key == .character("d") }?.isEnabled
+    }
     var context = ResolveContext(identity: rootIdentity)
-    context.draftCommandRegistry = commandRegistry
+    context.draftFocusedValuesRegistry = registry
 
     _ = renderer.render(
       AsyncFrameHeadDraftKeyCommandView(
@@ -3666,13 +3593,7 @@ struct AsyncFrameTailRenderingTests {
       context: context,
       proposal: .init(width: 24, height: 5)
     )
-    let commandScope = try #require(
-      commandRegistry.snapshot().keyCommandsByScope.first {
-        $0.value[initialBinding] != nil
-      }?.key
-    )
-    #expect(
-      commandRegistry.keyCommand(at: commandScope, matching: draftBinding)?.isEnabled == false)
+    #expect(publishedEnabled() == false)
 
     var updateContext = context
     updateContext.invalidatedIdentities = [rootIdentity]
@@ -3688,12 +3609,10 @@ struct AsyncFrameTailRenderingTests {
     let decision = await renderer.previewCompletedFrameCandidateForTesting(draft)
 
     #expect(decision.action == .commitOrdered)
-    #expect(
-      commandRegistry.keyCommand(at: commandScope, matching: draftBinding)?.isEnabled == false)
+    #expect(publishedEnabled() == false)
 
     renderer.abortPreparedFrameHeadForCancellationTesting(draft)
-    #expect(
-      commandRegistry.keyCommand(at: commandScope, matching: draftBinding)?.isEnabled == false)
+    #expect(publishedEnabled() == false)
   }
 
   @Test("previewed commit effects equal the committed effects for a completed async frame")
@@ -4083,7 +4002,7 @@ private struct AsyncFrameHeadAbortScaffoldView: View {
   var recorder: AsyncFrameHeadAbortEffectRecorder
 
   var body: some View {
-    Panel(id: "abort-scaffold") {
+    Group {
       ScrollView([.vertical]) {
         VStack(alignment: .leading, spacing: 0) {
           Button("Animated action") {
@@ -4133,9 +4052,14 @@ private struct AsyncFrameHeadAbortScaffoldView: View {
         recorder.record("preference:\(value.joined(separator: "+"))")
       }
     }
-    .keyCommand("Abort scaffold", key: .character("a"), modifiers: .ctrl) {
-      recorder.record("key-command")
-    }
+    .focusedSceneValue(
+      \.fixtureCommands,
+      [
+        KeyCommand("Abort scaffold", key: .character("a"), modifiers: .ctrl) {
+          recorder.record("key-command")
+        }
+      ]
+    )
     .dropDestination { paths in
       recorder.record("drop:\(paths.count)")
       return true
@@ -4149,21 +4073,25 @@ private struct AsyncFrameHeadDraftKeyCommandView: View {
   var recorder: AsyncFrameHeadAbortEffectRecorder
 
   var body: some View {
-    Panel(id: "draft-key-command") {
+    Group {
       Text("value \(value)")
         .focusable(true)
     }
-    .keyCommand("Initial", key: .character("i"), modifiers: .ctrl) {
-      recorder.record("initial")
-    }
-    .keyCommand(
-      "Draft",
-      key: .character("d"),
-      modifiers: .ctrl,
-      isEnabled: value != 0
-    ) {
-      recorder.record("draft")
-    }
+    .focusedSceneValue(
+      \.fixtureCommands,
+      [
+        KeyCommand("Initial", key: .character("i"), modifiers: .ctrl) {
+          recorder.record("initial")
+        },
+        KeyCommand(
+          "Draft",
+          key: .character("d"),
+          modifiers: .ctrl,
+          isEnabled: value != 0
+        ) {
+          recorder.record("draft")
+        },
+      ])
   }
 }
 
@@ -4188,34 +4116,46 @@ private struct AsyncFrameHeadSelectiveDraftRegistrationView: View {
   var recorder: AsyncFrameHeadAbortEffectRecorder
 
   var body: some View {
-    Panel(id: "selective-root") {
+    Group {
       VStack(alignment: .leading, spacing: 0) {
-        Panel(id: "sibling-a") {
+        Group {
           Text("A")
             .focusable(true)
         }
-        .keyCommand("Sibling A", key: .character("a"), modifiers: .ctrl) {
-          recorder.record("sibling-a")
-        }
+        .focusedSceneValue(
+          \.secondaryFixtureCommands,
+          [
+            KeyCommand("Sibling A", key: .character("a"), modifiers: .ctrl) {
+              recorder.record("sibling-a")
+            }
+          ])
 
-        Panel(id: "sibling-b") {
+        Group {
           Text(draftEnabled ? "B1" : "B0")
             .focusable(true)
         }
-        .keyCommand(
-          "Sibling B",
-          key: .character("b"),
-          modifiers: .ctrl,
-          isEnabled: draftEnabled
-        ) {
-          recorder.record("sibling-b-new")
-        }
+        .focusedSceneValue(
+          \.thirdFixtureCommands,
+          [
+            KeyCommand(
+              "Sibling B",
+              key: .character("b"),
+              modifiers: .ctrl,
+              isEnabled: draftEnabled
+            ) {
+              recorder.record("sibling-b-new")
+            }
+          ])
       }
     }
-    .keyCommand("Enable B", key: .character("e"), modifiers: .ctrl) {
-      draftEnabled = true
-      recorder.record("toggle")
-    }
+    .focusedSceneValue(
+      \.fixtureCommands,
+      [
+        KeyCommand("Enable B", key: .character("e"), modifiers: .ctrl) {
+          draftEnabled = true
+          recorder.record("toggle")
+        }
+      ])
   }
 }
 
@@ -4230,7 +4170,7 @@ private struct AsyncFrameHeadAbortDraftEffectsView: View {
   var recorder: AsyncFrameHeadAbortEffectRecorder
 
   var body: some View {
-    Panel(id: "abort-draft-effects") {
+    Group {
       VStack(alignment: .leading, spacing: 0) {
         Text("value \(value)")
           .focusable(true)
@@ -4248,14 +4188,19 @@ private struct AsyncFrameHeadAbortDraftEffectsView: View {
         }
       }
     }
-    .keyCommand(
-      "Draft",
-      key: .character("d"),
-      modifiers: .ctrl,
-      isEnabled: value != 0
-    ) {
-      recorder.record("key-command")
-    }
+    .focusedSceneValue(
+      \.fixtureCommands,
+      [
+        KeyCommand(
+          "Draft",
+          key: .character("d"),
+          modifiers: .ctrl,
+          isEnabled: value != 0
+        ) {
+          recorder.record("key-command")
+        }
+      ]
+    )
     .dropDestination { paths in
       guard value != 0 else {
         return false
@@ -4272,7 +4217,7 @@ private struct AsyncFrameHeadDraftDropDestinationView: View {
   var recorder: AsyncFrameHeadAbortEffectRecorder
 
   var body: some View {
-    Panel(id: "draft-drop") {
+    Group {
       Text("drop \(value)")
         .focusable(true)
     }

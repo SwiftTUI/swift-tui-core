@@ -169,7 +169,6 @@ struct ResolveContextStorageTotalityTests {
     "draftFocusedValuesRegistry": equated(draft: .replaced),
     "draftScrollPositionRegistry": equated(draft: .replaced),
     "draftPreferenceObservationRegistry": equated(draft: .replaced),
-    "draftCommandRegistry": equated(draft: .replaced),
     "draftDropDestinationRegistry": equated(draft: .replaced),
     // Non-registration members: the draft swap must leave them untouched.
     "resolveWorkMetricsRecorder": notEquated(
@@ -432,7 +431,6 @@ struct ResolveContextStorageTotalityTests {
     case "draftLifecycleRegistry": set.lifecycleRegistry
     case "draftTaskRegistry": set.taskRegistry
     case "draftPreferenceObservationRegistry": set.preferenceObservationRegistry
-    case "draftCommandRegistry": set.commandRegistry
     case "draftDropDestinationRegistry": set.dropDestinationRegistry
     default: nil
     }
