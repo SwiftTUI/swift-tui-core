@@ -846,6 +846,15 @@ both frame drivers and shows what the second pass is for: with the focused
 identity supplied before the first pass, a tree with no `@FocusState` binding
 presents the same frame in one pass.
 
+A view reading `@FocusedValue` or `@FocusedBinding` records the keys its
+projection looks up, including keys that have no publisher yet. The graph's
+reverse index associates those keys with the view across reuse. Focus changes
+bring affected readers into the eager pass. Without a focus move, changed
+values schedule their readers for the next frame. An opaque value can therefore
+refresh its own readers without keeping unrelated readers busy. A reader of
+the whole collection follows every key. The run loop always replaces the
+current values so scene shortcuts use the latest actions.
+
 `Lifecycle/NestedMatchedGeometryPlacement.swift` resolves co-present adoption
 dependencies in displayed coordinates. The placed overlay walk composes nested
 offsets, and frozen removal snapshots retain each descendant's absolute adoption

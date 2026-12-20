@@ -98,6 +98,47 @@ struct FocusedSceneValueTests {
     #expect(h.runLoop.currentFocusedValues.probeOwner == nil)
   }
 
+  @Test func unrelatedActionAggregateLeavesFocusedReadersIdleAndDispatchesLatestOwner() throws {
+    let probe = StagedPublication()
+    let h = try StressRuntimeHarness(
+      rootIdentity: testIdentity("aggregate-actions"), size: .init(width: 60, height: 18),
+      keyCommands: fixtureCommands
+    ) {
+      AggregateActionPublisher(probe: probe)
+    }
+    defer { h.shutdown() }
+    try #require(!h.runLoop.scheduler.hasPendingFrame(at: .now()))
+
+    try h.focusText("First")
+    #expect(h.frame.contains("selected=first:0"))
+    for revision in 1...3 {
+      try h.pressKey(.init(.character("r"), modifiers: .ctrl))
+      #expect(h.frame.contains("selected=first:\(revision)"))
+      #expect(h.frame.contains("revision=\(revision)"))
+      #expect(!h.runLoop.scheduler.hasPendingFrame(at: .now()))
+    }
+    try h.focusText("Second")
+    #expect(h.frame.contains("selected=second:10"))
+    try h.pressKey(.init(.character("r"), modifiers: .ctrl))
+    #expect(h.frame.contains("selected=second:11"))
+    #expect(probe.calls == ["0", "1", "2", "3"])
+    try h.focusText("First")
+    #expect(h.frame.contains("selected=first:3"))
+    try h.focusText("Open")
+    #expect(h.frame.contains("selected=-:-1"))
+
+    try h.clickText("Open")
+    try #require(h.frame.contains("value=modal/-"))
+    try h.pressKey(.init(.character("r"), modifiers: .ctrl))
+    #expect(probe.calls.count == 4)
+    try h.pressKey(.init(.escape))
+    try h.focusText("Second")
+    #expect(h.frame.contains("selected=second:11"))
+    try h.pressKey(.init(.character("r"), modifiers: .ctrl))
+    #expect(probe.calls.last == "4")
+    #expect(!h.runLoop.scheduler.hasPendingFrame(at: .now()))
+  }
+
   @Test func actionRetainsOwnerAndEnvironmentWithoutPerpetualReaderInvalidation() throws {
     let first = try StressRuntimeHarness(
       rootIdentity: testIdentity("owner"), size: .init(width: 50, height: 9)
@@ -284,6 +325,49 @@ private struct SceneValuePresentation: View {
     .focusedSceneValue(\.probeDocument, "scene")
     .sheet(isPresented: $shown) {
       Text("Modal content").focusedSceneValue(\.probeDocument, "modal")
+    }
+  }
+}
+
+private struct AggregateActionPublisher: View {
+  let probe: StagedPublication
+  @State private var first = 0
+  @State private var second = 10
+  @State private var revision = 0
+  @State private var shown = false
+  @FocusedBinding(\.probeBinding) private var count
+  @FocusedValue(\.probeDocument) private var document
+  @FocusedValue(\.probeOwner) private var revisionLabel
+
+  var body: some View {
+    let captured = revision
+    VStack {
+      Text("selected=\(document ?? "-"):\(count ?? -1)")
+      Text("revision=\(revisionLabel ?? "-")")
+      Button("First") {}
+        .focusedValue(\.probeDocument, "first")
+        .focusedValue(\.probeBinding, $first)
+      Button("Second") {}
+        .focusedValue(\.probeDocument, "second")
+        .focusedValue(\.probeBinding, $second)
+      Button("Open") { shown = true }
+      // Replace the publisher every other revision. Commands must refresh
+      // both in place and when the owning subtree changes identity.
+      Text("Actions")
+        .id(captured / 2)
+        .focusedSceneValue(
+          \.fixtureCommands,
+          [
+            KeyCommand("Increment", key: .character("r"), modifiers: .ctrl) {
+              probe.calls.append("\(captured)")
+              if let count { self.count = count + 1 }
+              revision += 1
+            }
+          ])
+    }
+    .focusedSceneValue(\.probeOwner, "\(captured)")
+    .sheet(isPresented: $shown) {
+      SceneValueReadout().focusedSceneValue(\.probeDocument, "modal")
     }
   }
 }

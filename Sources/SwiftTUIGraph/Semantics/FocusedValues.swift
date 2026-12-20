@@ -100,6 +100,46 @@ private struct TypedFocusedValueBox<Value: Sendable>: FocusedValueBox {
 
 /// A typed container of values exported by the currently focused subtree.
 public struct FocusedValues: Equatable, Sendable {
+  // A key can also conform to EnvironmentKey. Namespace its token so the
+  // environment reverse index can serve both kinds of read independently.
+  private enum Dependency<Key: FocusedValueKey> {}
+  private enum SnapshotDependency {}
+
+  // Open the actual metatype. Two subclass keys passed as the same base
+  // metatype must remain distinct and match lookup by their concrete type.
+  private static func dependencyID(for key: any FocusedValueKey.Type) -> ObjectIdentifier {
+    func token<K: FocusedValueKey>(_: K.Type) -> ObjectIdentifier {
+      ObjectIdentifier(Dependency<K>.self)
+    }
+    return token(key)
+  }
+
+  // Only a synchronous, authored key-path read records dependencies. The
+  // nonisolated subscript re-enters the evaluating node like EnvironmentValues.
+  @MainActor private static var activeRead: (reader: ViewNode, recorded: Bool)?
+
+  @MainActor
+  package func read<Value>(_ path: KeyPath<Self, Value?>, for reader: ViewNode) -> Value? {
+    let saved = Self.activeRead
+    Self.activeRead = (reader, false)
+    defer { Self.activeRead = saved }
+    let value = self[keyPath: path]
+    // A projection can return the entire collection, or derive a result
+    // without going through a typed key. Keep those reads conservative.
+    if Value.self == Self.self || Self.activeRead?.recorded != true {
+      reader.recordEnvironmentRead(ObjectIdentifier(SnapshotDependency.self))
+    }
+    return value
+  }
+
+  private static func recordRead(_ identifier: ObjectIdentifier) {
+    ViewNodeContext.withEvaluatingNode { node in
+      guard Self.activeRead?.reader === node else { return }
+      Self.activeRead?.recorded = true
+      node.recordEnvironmentRead(identifier)
+    }
+  }
+
   private var storage: [ObjectIdentifier: any FocusedValueBox]
 
   /// Creates an empty focused-value container.
@@ -109,7 +149,9 @@ public struct FocusedValues: Equatable, Sendable {
 
   public subscript<K: FocusedValueKey>(key: K.Type) -> K.Value? {
     get {
-      let identifier = ObjectIdentifier(key)
+      let identifier = Self.dependencyID(for: key)
+      // An absent value still has a reader when the first publisher arrives.
+      Self.recordRead(identifier)
       guard let boxed = storage[identifier] else {
         return nil
       }
@@ -121,7 +163,7 @@ public struct FocusedValues: Equatable, Sendable {
       return typed
     }
     set {
-      let identifier = ObjectIdentifier(key)
+      let identifier = Self.dependencyID(for: key)
       if let newValue {
         storage[identifier] = TypedFocusedValueBox(base: newValue)
       } else {
@@ -158,6 +200,7 @@ public struct FocusedValues: Equatable, Sendable {
     lhs: Self,
     rhs: Self
   ) -> Bool {
+    Self.recordRead(ObjectIdentifier(SnapshotDependency.self))
     guard lhs.storage.keys == rhs.storage.keys else {
       return false
     }
@@ -174,28 +217,30 @@ public struct FocusedValues: Equatable, Sendable {
     return true
   }
 
-  /// Main-actor semantic equality used by focus synchronization.
-  ///
-  /// Unlike the nonisolated ``==``, this compares main-actor self-comparing
-  /// values (`Binding`, via ``MainActorFocusedValueEquatable``) by their current
-  /// value rather than reporting them as always-changed. A focused field that
-  /// publishes a stable `Binding` therefore schedules no reader.
+  /// The same publisher and payload rules apply to eager focus changes and
+  /// in-place updates. Include removed keys and whole-collection readers.
+  @MainActor
+  package func changedDependencies(from previous: Self) -> Set<ObjectIdentifier> {
+    var changed: Set<ObjectIdentifier> = []
+    for (key, value) in storage {
+      if let old = previous.storage[key], value.publisher == old.publisher,
+        value.isMainActorEqual(to: old)
+      {
+        continue
+      }
+      changed.insert(key)
+    }
+    for key in previous.storage.keys where storage[key] == nil {
+      changed.insert(key)
+    }
+    if !changed.isEmpty {
+      changed.insert(ObjectIdentifier(SnapshotDependency.self))
+    }
+    return changed
+  }
+
   @MainActor
   package func focusSyncEquals(_ other: FocusedValues) -> Bool {
-    guard storage.keys == other.storage.keys else {
-      return false
-    }
-
-    for identifier in storage.keys {
-      guard let lhsValue = storage[identifier],
-        let rhsValue = other.storage[identifier],
-        lhsValue.publisher == rhsValue.publisher,
-        lhsValue.isMainActorEqual(to: rhsValue)
-      else {
-        return false
-      }
-    }
-
-    return true
+    changedDependencies(from: other).isEmpty
   }
 }

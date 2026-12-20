@@ -100,7 +100,8 @@ extension RunLoop {
     var rerenderedForFocusSync = false
     var focusGraphChanged = false
     var focusBindingChanged = false
-    var focusedValuesChanged = false
+    var changedFocusedDependencies: Set<ObjectIdentifier> = []
+    var focusedValuesChanged: Bool { !changedFocusedDependencies.isEmpty }
     var scrollPositionChanged = false
     /// Whether the one deterministic eager re-render that applies a focus-location
     /// change to the committed frame has already run this frame. Caps eager
@@ -216,7 +217,8 @@ extension RunLoop {
     var armedArrivalDefault = false
     var focusStateChanged = false
     var accessibilityFocusChanged = false
-    var focusedValuesChanged = false
+    var changedFocusedDependencies: Set<ObjectIdentifier> = []
+    var focusedValuesChanged: Bool { !changedFocusedDependencies.isEmpty }
     var scrollPositionChanged = false
     /// Data collections whose registered interaction band no longer covers
     /// the rows this frame's layout shows.
@@ -594,7 +596,8 @@ extension RunLoop {
     )
     // Equality decides invalidation; the current publication always replaces
     // its closures, including equal values re-created by a live publisher.
-    changes.focusedValuesChanged = !resolvedFocusedValues.focusSyncEquals(currentFocusedValues)
+    changes.changedFocusedDependencies = resolvedFocusedValues.changedDependencies(
+      from: currentFocusedValues)
     currentFocusedValues = resolvedFocusedValues
     changes.scrollPositionChanged = liveScrollPositionRegistry.sync(
       focusedIdentity: focusTracker.currentFocusIdentity,
@@ -635,8 +638,7 @@ extension RunLoop {
     convergence.focusGraphChanged = convergence.focusGraphChanged || changes.focusChanged
     convergence.focusBindingChanged =
       convergence.focusBindingChanged || changes.focusBindingChanged
-    convergence.focusedValuesChanged =
-      convergence.focusedValuesChanged || changes.focusedValuesChanged
+    convergence.changedFocusedDependencies.formUnion(changes.changedFocusedDependencies)
     convergence.scrollPositionChanged =
       convergence.scrollPositionChanged || changes.scrollPositionChanged
 
@@ -673,7 +675,7 @@ extension RunLoop {
     }
 
     if changes.focusedValuesChanged {
-      invalidateFocusedValueReaders()
+      invalidateFocusedValueReaders(for: changes.changedFocusedDependencies)
     }
     return .converged
   }
@@ -690,8 +692,8 @@ extension RunLoop {
   /// The dependency index persists across reuse, so a reader reused since its
   /// last resolve is still found and never left stale. An empty set means
   /// nothing reads the focused value, so there is nothing to invalidate.
-  private func invalidateFocusedValueReaders() {
-    let focusedValueReaders = renderer.focusedValuesDependentIdentities()
+  private func invalidateFocusedValueReaders(for changed: Set<ObjectIdentifier>) {
+    let focusedValueReaders = renderer.focusedValuesDependentIdentities(for: changed)
     if !focusedValueReaders.isEmpty {
       scheduler.requestInvalidation(of: focusedValueReaders)
     }

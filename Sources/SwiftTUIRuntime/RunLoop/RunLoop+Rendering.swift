@@ -864,7 +864,7 @@ extension RunLoop {
         renderer.forceRootEvaluation(reason: .focusSyncRerender)
       } else if convergence.focusedValuesChanged {
         suppressionScope.formUnionFocusIndicatorMembers(
-          renderer.focusedValuesDependentIdentities()
+          renderer.focusedValuesDependentIdentities(for: convergence.changedFocusedDependencies)
         )
       }
     }
