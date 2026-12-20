@@ -24,6 +24,7 @@ struct FocusContextRuntimeTests {
   func repeatedTabCyclesAcrossFocusContextRemainConverged() throws {
     let harness = FocusContextRuntimeHarness()
     try harness.renderInitial()
+    #expect(harness.isSettled)
 
     for index in 0..<40 {
       if index.isMultiple(of: 2) {
@@ -32,6 +33,7 @@ struct FocusContextRuntimeTests {
         try harness.pressShiftTab()
       }
 
+      #expect(harness.isSettled)
       let focusedIdentity = try #require(harness.focusedIdentity)
       #expect(harness.currentFocusRegions.contains(focusedIdentity))
       switch focusedIdentity {
@@ -68,6 +70,7 @@ struct FocusContextRuntimeTests {
     // and the focus-sync loop ran to the rerender budget. Now it converges, the
     // write lands on the focused field, and the status consumer reflects it.
     try harness.markFocusedReviewed()
+    #expect(harness.isSettled)
     #expect(harness.surfaceText.contains("Focused title: Coverage matrix reviewed"))
     #expect(!harness.surfaceText.contains("Focused test lane reviewed"))
   }
@@ -99,10 +102,19 @@ private final class FocusContextRuntimeHarness {
       proposal: .init(width: terminalSize.width, height: terminalSize.height),
       viewBuilder: { _, _ in FocusContextRuntimeRoot() }
     )
-    runLoop.installKeyCommands(fixtureCommands)
+    runLoop.installKeyCommands { values in
+      if let review = values.markFocusedTitleReviewed {
+        KeyCommand(
+          "Mark focused reviewed", key: .character("r"), modifiers: .ctrl, action: review)
+      }
+    }
     focusTracker.invalidator = runLoop.scheduler
     self.terminal = terminal
     self.runLoop = runLoop
+  }
+
+  var isSettled: Bool {
+    !runLoop.scheduler.hasPendingFrame(at: .now())
   }
 
   var focusedIdentity: Identity? {
@@ -182,10 +194,19 @@ private enum FocusContextRuntimeTitleKey: FocusedValueKey {
   typealias Value = Binding<String>
 }
 
+private enum MarkFocusedTitleReviewedKey: FocusedValueKey {
+  typealias Value = @MainActor @Sendable () -> Void
+}
+
 extension FocusedValues {
   fileprivate var focusContextRuntimeTitle: Binding<String>? {
     get { self[FocusContextRuntimeTitleKey.self] }
     set { self[FocusContextRuntimeTitleKey.self] = newValue }
+  }
+
+  fileprivate var markFocusedTitleReviewed: MarkFocusedTitleReviewedKey.Value? {
+    get { self[MarkFocusedTitleReviewedKey.self] }
+    set { self[MarkFocusedTitleReviewedKey.self] = newValue }
   }
 }
 
@@ -226,15 +247,12 @@ private struct FocusContextRuntimeTab: View {
       }
       .padding(1)
     }
-    .focusedSceneValue(
-      \.fixtureCommands,
-      [
-        KeyCommand("Mark focused reviewed", key: .character("r"), modifiers: .ctrl) {
-          if let focusedTitle {
-            self.focusedTitle = "\(focusedTitle) reviewed"
-          }
-        }
-      ])
+    // Publishing an action keeps the focused binding reader idle between inputs.
+    .focusedSceneValue(\.markFocusedTitleReviewed) {
+      if let focusedTitle {
+        self.focusedTitle = "\(focusedTitle) reviewed"
+      }
+    }
   }
 }
 

@@ -880,16 +880,19 @@ extension FrameworkStressInputRoutingTests {
     let events = StressInputBox<[String]>([])
     let harness = try StressRuntimeHarness(
       rootIdentity: testIdentity("StressInput014Root"),
-      size: .init(width: 48, height: 10), keyCommands: fixtureCommands
-    ) {
-      StressInput014Fixture(events: events)
-    }
+      size: .init(width: 48, height: 10),
+      keyCommands: { _ in StressInput014Commands(events: events) },
+      content: { StressInput014Fixture() }
+    )
     defer { harness.shutdown() }
+    #expect(!harness.runLoop.scheduler.hasPendingFrame(at: .now()))
 
-    _ = try harness.focusText("Focused command A")
-    _ = try harness.pressKey(KeyPress(.character("l"), modifiers: .ctrl))
-    _ = try harness.focusText("Focused command B")
-    _ = try harness.pressKey(KeyPress(.character("l"), modifiers: .ctrl))
+    for label in ["A", "B"] {
+      _ = try harness.focusText("Focused command \(label)")
+      #expect(!harness.runLoop.scheduler.hasPendingFrame(at: .now()))
+      _ = try harness.pressKey(KeyPress(.character("l"), modifiers: .ctrl))
+      #expect(!harness.runLoop.scheduler.hasPendingFrame(at: .now()))
+    }
 
     #expect(events.value == ["A", "B"])
   }
@@ -910,27 +913,28 @@ private struct StressInput014Fixture: View {
   static let aIdentity = testIdentity("StressInput014", "A")
   static let bIdentity = testIdentity("StressInput014", "B")
 
-  let events: StressInputBox<[String]>
-  @FocusedValue(\.stressInput014Label) private var focusedLabel
-
   var body: some View {
-    Group {
-      VStack(alignment: .leading, spacing: 0) {
-        Button("Focused command A") {}
-          .id(Self.aIdentity)
-          .focusedValue(\.stressInput014Label, "A")
-        Button("Focused command B") {}
-          .id(Self.bIdentity)
-          .focusedValue(\.stressInput014Label, "B")
+    VStack(alignment: .leading, spacing: 0) {
+      Button("Focused command A") {}
+        .id(Self.aIdentity)
+        .focusedValue(\.stressInput014Label, "A")
+      Button("Focused command B") {}
+        .id(Self.bIdentity)
+        .focusedValue(\.stressInput014Label, "B")
+    }
+  }
+}
+
+private struct StressInput014Commands: KeyCommands {
+  @FocusedValue(\.stressInput014Label) private var focusedLabel
+  let events: StressInputBox<[String]>
+
+  var body: some KeyCommands {
+    if let focusedLabel {
+      KeyCommand("Read focused label", key: .character("l"), modifiers: .ctrl) {
+        events.value.append(focusedLabel)
       }
     }
-    .focusedSceneValue(
-      \.fixtureCommands,
-      [
-        KeyCommand("Read focused label", key: .character("l"), modifiers: .ctrl) {
-          events.value.append(focusedLabel ?? "nil")
-        }
-      ])
   }
 }
 
