@@ -7,6 +7,7 @@ package final class SharedSceneEndpoint {
   package let host: SharedSceneHost
   package let input: SharedSceneInputReader
   package let browserSignals: InProcessSignalReader
+  private let signals: SharedSceneSignalReader
   package let resources: SceneSessionResources
   package var terminalEnded: (@MainActor () -> Void)?
 
@@ -18,10 +19,10 @@ package final class SharedSceneEndpoint {
     input = SharedSceneInputReader(
       terminal: resources.terminalInputReader, attached: isPrimary, endsSession: isPrimary)
     browserSignals = InProcessSignalReader()
+    signals = SharedSceneSignalReader(terminal: resources.signalReader, browser: browserSignals)
     self.resources = SceneSessionResources(
       host: host, terminalInputReader: input,
-      signalReader: SharedSceneSignalReader(
-        terminal: resources.signalReader, browser: browserSignals),
+      signalReader: signals,
       scheduler: resources.scheduler, sceneHostKind: resources.sceneHostKind,
       environmentValues: resources.environmentValues, frameSink: resources.frameSink,
       progressProbe: resources.progressProbe, runtimeConfiguration: resources.runtimeConfiguration,
@@ -55,10 +56,14 @@ package final class SharedSceneEndpoint {
     browserSignals.send(.windowChange)
   }
 
-  package func join() async { await input.join() }
+  package func join() async {
+    await input.join()
+    await signals.join()
+  }
 
   package func stop() {
     input.finish()
+    signals.stop()
     browserSignals.finish()
   }
 }
@@ -67,6 +72,9 @@ package final class SharedSceneEndpoint {
 private final class SharedSceneSignalReader: @preconcurrency SignalSourceArming {
   private let terminal: (any SignalReading)?
   private let browser: InProcessSignalReader
+  private var forwarders: [Task<Void, Never>] = []
+  private var finish: (() -> Void)?
+  private var stopped = false
 
   init(terminal: (any SignalReading)?, browser: InProcessSignalReader) {
     self.terminal = terminal
@@ -77,18 +85,41 @@ private final class SharedSceneSignalReader: @preconcurrency SignalSourceArming 
     if let source = terminal as? any SignalSourceArming { await source.armSignalSources() }
   }
 
-  func events() -> AsyncStream<String> {
-    let sources = [terminal?.events(), browser.events()].compactMap { $0 }
-    return AsyncStream { continuation in
-      let tasks = sources.map { source in
-        // Terminal rendering can hold MainActor between acquisitions. Forward
-        // already-delivered signals independently so the pump can service them.
-        Task.detached {
-          for await signal in source { continuation.yield(signal) }
+  func events() -> AsyncStream<String> { stream { $0.name } }
+  func runtimeSignals() -> AsyncStream<RuntimeSignal> { stream { $0 } }
+
+  private func stream<Element: Sendable>(
+    _ transform: @escaping @Sendable (RuntimeSignal) -> Element
+  ) -> AsyncStream<Element> {
+    // Each endpoint has one event pump. Never reopen sources after launch teardown.
+    guard !stopped, finish == nil else { return AsyncStream { $0.finish() } }
+    let sources = [terminal?.runtimeSignals(), browser.runtimeSignals()].compactMap { $0 }
+    let (stream, continuation) = AsyncStream<Element>.makeStream()
+    let tasks = sources.map { source in
+      // Terminal rendering can hold MainActor between acquisitions. Forward
+      // already-delivered signals independently so the pump can service them.
+      Task.detached {
+        for await signal in source {
+          guard !Task.isCancelled else { break }
+          continuation.yield(transform(signal))
         }
       }
-      continuation.onTermination = { _ in for task in tasks { task.cancel() } }
     }
+    continuation.onTermination = { _ in for task in tasks { task.cancel() } }
+    forwarders = tasks
+    finish = { continuation.finish() }
+    return stream
+  }
+
+  func stop() {
+    stopped = true
+    finish?()
+    finish = nil
+  }
+
+  func join() async {
+    for task in forwarders { await task.value }
+    forwarders.removeAll()
   }
 }
 

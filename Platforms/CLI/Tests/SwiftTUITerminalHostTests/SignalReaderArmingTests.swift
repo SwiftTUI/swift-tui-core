@@ -55,6 +55,28 @@
       }
     #endif
 
+    @Test(
+      "Closing a terminal joins its typed signal forwarders even with the consumer alive",
+      .timeLimit(.minutes(1)))
+    func joinSignalForwarders() async throws {
+      let reader = PendingSignalReader()
+      defer { reader.pending.continuation.finish() }
+      let endpoint = SharedSceneEndpoint(
+        descriptor: .init(id: "terminal", title: nil, isDefault: true),
+        resources: SceneSessionResources(
+          host: MetricsOnlyHost(), terminalInputReader: EmptyTerminalInputReader(),
+          signalReader: reader),
+        isPrimary: true)
+      let signals = try #require(endpoint.resources.signalReader?.runtimeSignals())
+      var started = reader.started.stream.makeAsyncIterator()
+      _ = await started.next()
+      endpoint.stop()
+      await endpoint.join()
+      #expect(reader.cancelled.withLock { $0 })
+      var consumer = signals.makeAsyncIterator()
+      #expect(await consumer.next() == nil)
+    }
+
     @Test("Primary scene arms signal sources before the session runs")
     func primarySceneArmsSignalSourcesBeforeSessionRuns() async throws {
       let selection = collectWindowSceneSelections(
@@ -121,6 +143,29 @@
       let result = try await supervisor.run(sessionName: "nil-signal-reader")
       #expect(sessionRan.withLock { $0 } == true)
       #expect(result.exitReason == .inputEnded)
+    }
+  }
+
+  private final class PendingSignalReader: SignalReading, Sendable {
+    let started = AsyncStream<Void>.makeStream()
+    let pending = AsyncStream<RuntimeSignal>.makeStream()
+    let cancelled = Mutex(false)
+
+    func events() -> AsyncStream<String> {
+      Issue.record("The endpoint should use the typed signal stream")
+      started.continuation.finish()
+      return AsyncStream { $0.finish() }
+    }
+
+    func runtimeSignals() -> AsyncStream<RuntimeSignal> {
+      AsyncStream(unfolding: { [self] in
+        var iterator = pending.stream.makeAsyncIterator()
+        started.continuation.yield()
+        let next = await iterator.next()
+        // Cancellation can only finish this read once the main actor yields.
+        await MainActor.run { cancelled.withLock { $0 = Task.isCancelled } }
+        return next
+      })
     }
   }
 

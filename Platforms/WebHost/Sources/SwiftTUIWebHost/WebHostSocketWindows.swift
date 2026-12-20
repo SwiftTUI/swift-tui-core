@@ -121,6 +121,15 @@
       }
     }
 
+    static func setBlocking(_ fd: SOCKET, _ blocking: Bool) -> Bool {
+      // WinSock defines FIONBIO with the function-like _IOW macro.
+      let fionbio = Int32(bitPattern: 0x8004_667E)
+      var nonblocking: UInt32 = blocking ? 0 : 1
+      return unsafe ioctlsocket(fd, fionbio, &nonblocking) == 0
+    }
+
+    static func acceptWouldBlock(_ code: Int32) -> Bool { code == WSAEWOULDBLOCK }
+
     static func accept(_ fd: SOCKET) -> SOCKET {
       let client = WinSDK.accept(fd, nil, nil)
       guard isValid(client) else { return invalidDescriptor }

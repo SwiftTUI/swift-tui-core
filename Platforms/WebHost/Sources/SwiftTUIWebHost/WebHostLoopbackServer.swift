@@ -243,6 +243,13 @@ final class WebHostConnectionCoordinator: Sendable {
       WebHostSocket.poll($0, events: WebHostSocket.readEvents, timeoutMilliseconds: 100)
     }
   ) throws {
+    // Readiness can expire before accept. Only this worker closes the listener,
+    // so a blocking accept here could strand stop() waiting for another client.
+    guard WebHostSocket.setBlocking(listenerFD, false) else {
+      let code = WebHostSocket.lastError
+      finishAccepting()
+      throw WebHostServerError.listenerSetupFailed(code: code)
+    }
     let status = start { [self] in acceptLoop(poll: poll) }
     guard status == 0 else {
       finishAccepting()
@@ -290,10 +297,20 @@ final class WebHostConnectionCoordinator: Sendable {
       case .ready:
         let connectionFD = WebHostSocket.accept(listenerFD)
         guard WebHostSocket.isValid(connectionFD) else {
-          issues.reportFailedAccept(errno: WebHostSocket.lastError)
+          let code = WebHostSocket.lastError
+          if WebHostSocket.acceptWouldBlock(code) { continue }
+          issues.reportFailedAccept(errno: code)
           // Resource exhaustion can leave the listener readable while accept fails.
           // Yield this dedicated thread before retrying or observing a concurrent stop.
           WebHostWorker.backoff()
+          continue
+        }
+        // Inheritance of the listener's mode varies by OS. The connection's
+        // dedicated reader and writer both require blocking sockets.
+        guard WebHostSocket.setBlocking(connectionFD, true) else {
+          let code = WebHostSocket.lastError
+          WebHostSocket.close(connectionFD)
+          issues.reportFailedAccept(errno: code)
           continue
         }
         WebHostSocket.configureNoSignalPipe(connectionFD)

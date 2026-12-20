@@ -30,6 +30,7 @@ final class TerminalSceneSupervisor {
   private let sessionRunner: SessionRunner
   #if os(macOS) || os(iOS) || os(Linux)
     private let deviceInput: InputReader?
+    private let deviceSignals: SignalReader?
     private let ptyPair: ScenePty?
     var attachPtyPath: String? { ptyPair?.slavePath }
   #endif
@@ -69,6 +70,7 @@ final class TerminalSceneSupervisor {
     #if os(macOS) || os(iOS) || os(Linux)
       ptyPair = pty
       deviceInput = device.terminalInputReader as? InputReader
+      deviceSignals = device.signalReader as? SignalReader
     #endif
     #if os(macOS)
       nativePreferenceObserver = NativeAccessibilityPreferenceObserver(resources: device)
@@ -146,6 +148,7 @@ final class TerminalSceneSupervisor {
   func close() async {
     await endpoint?.join()
     #if os(macOS) || os(iOS) || os(Linux)
+      await deviceSignals?.retireSignalSources()
       await deviceInput?.waitForReadSourcesToDrain()
       await ptyPair?.close()
     #endif

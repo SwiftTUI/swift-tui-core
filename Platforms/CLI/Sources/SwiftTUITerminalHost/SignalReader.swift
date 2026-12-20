@@ -18,6 +18,9 @@
     // consumed by the next events() call. Signals delivered in between are
     // buffered by the sequence's own stream.
     private let armedSequence = Mutex<UnixSignalsSequence?>(nil)
+    // Only the launch-armed subscription belongs to the terminal. Ordinary
+    // public subscriptions retain their own independent stream lifetimes.
+    private let armedForwarder = Mutex<Task<Void, Never>?>(nil)
 
     /// Creates a signal reader for the supplied signals.
     public init(signals: [TerminalSignal]? = nil) {
@@ -60,7 +63,9 @@
       #if os(macOS) || os(Linux)
         let handoff = signals.contains(.sigtstp) ? TerminalHandoffAction.current : nil
       #endif
-      return makeTaskBackedAsyncStream { continuation in
+      let (stream, continuation) = AsyncStream<Element>.makeStream()
+      let task = Task {
+        defer { continuation.finish() }
         let sequence: UnixSignalsSequence
         if let armed {
           sequence = armed
@@ -106,8 +111,10 @@
           #endif
           continuation.yield(transform(signal))
         }
-        continuation.finish()
       }
+      if armed != nil { armedForwarder.withLock { $0 = task } }
+      continuation.onTermination = { _ in task.cancel() }
+      return stream
     }
 
     private enum JobControlFailure: Error { case stop }
@@ -138,6 +145,17 @@
   }
 
   extension SignalReader: SignalSourceArming {
+    @MainActor func retireSignalSources() async {
+      // Cancellation can happen between arming the sources and starting the pump.
+      armedSequence.withLock { $0 = nil }
+      let task = armedForwarder.withLock { forwarder in
+        defer { forwarder = nil }
+        return forwarder
+      }
+      task?.cancel()
+      await task?.value
+    }
+
     package func armSignalSources() async {
       if armedSequence.withLock({ $0 != nil }) {
         return

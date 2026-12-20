@@ -1,4 +1,6 @@
+import Dispatch
 import Foundation
+import Synchronization
 import Testing
 
 @testable import SwiftTUIWebHost
@@ -208,6 +210,44 @@ struct WebHostLoopbackServerProtocolTests {
     try #require(WebHostSocket.isValid(next))
     defer { WebHostSocket.close(next) }
     #expect(WebHostSocket.bindAndListen(next, bind: address, port: UInt16(port)).success)
+  }
+
+  @Test("a stale readiness hint cannot strand the accept worker", .timeLimit(.minutes(1)))
+  func staleListenerReadiness() async throws {
+    let fd = WebHostSocket.createTCPSocket()
+    try #require(WebHostSocket.isValid(fd))
+    let address = "127.0.0.1"
+    try #require(WebHostSocket.bindAndListen(fd, bind: address, port: 0).success)
+    let port = try #require(WebHostSocket.boundPort(fd))
+    let routes = WebHostRouteTable(
+      bind: address, token: WebHostToken(), scenes: [], port: port, maxMessageBytes: 1024)
+    let coordinator = WebHostConnectionCoordinator(listenerFD: fd, routes: routes, channels: [:])
+    let hints = Atomic(false)
+    let (progress, signal) = AsyncStream.makeStream(of: Bool.self)
+    try coordinator.startAccepting(poll: { _ in
+      if !hints.exchange(true, ordering: .relaxed) { return .ready }
+      coordinator.stopAdmission()
+      signal.yield(true)
+      return .timedOut
+    })
+
+    // Success requires a second poll without a single connection. The watchdog
+    // only releases a regressed blocking accept so the suite can report failure.
+    let watchdog = DispatchSource.makeTimerSource()
+    watchdog.schedule(deadline: .now() + 3)
+    watchdog.setEventHandler { @Sendable in signal.finish() }
+    watchdog.resume()
+    defer { watchdog.cancel() }
+    var events = progress.makeAsyncIterator()
+    if await events.next() != true {
+      Issue.record("A stale readiness notification blocked accept")
+      coordinator.stopAdmission()
+      let rescue = WebHostSocket.createTCPSocket()
+      try #require(WebHostSocket.isValid(rescue))
+      defer { WebHostSocket.close(rescue) }
+      try #require(WebHostSocket.connect(rescue, host: address, port: UInt16(port)))
+    }
+    await coordinator.stop()
   }
 
   @Test("a failed listener wakes its launch and closes the bound socket", .timeLimit(.minutes(1)))

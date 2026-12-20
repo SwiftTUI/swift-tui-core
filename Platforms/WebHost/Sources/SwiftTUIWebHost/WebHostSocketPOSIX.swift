@@ -166,6 +166,17 @@
       }
     }
 
+    static func setBlocking(_ fd: Int32, _ blocking: Bool) -> Bool {
+      let flags = fcntl(fd, F_GETFL)
+      guard flags >= 0 else { return false }
+      let updated = blocking ? flags & ~O_NONBLOCK : flags | O_NONBLOCK
+      return updated == flags || fcntl(fd, F_SETFL, updated) == 0
+    }
+
+    static func acceptWouldBlock(_ code: Int32) -> Bool {
+      code == EAGAIN || code == EWOULDBLOCK
+    }
+
     static func accept(
       _ fd: Int32
     ) -> Int32 {
