@@ -105,7 +105,7 @@ extension RunLoop {
       while true {
         applyRenderPassEvaluationPolicy(convergence: convergence)
         let passScheduledFrame =
-          convergence.rerenderedForFocusSync
+          convergence.isRerender
           ? rerenderScheduledFrame(from: scheduledFrame, convergence: convergence)
           : scheduledFrame
         convergence.pendingInvalidationsAtPassStart = schedulerPendingInvalidations()
@@ -151,8 +151,7 @@ extension RunLoop {
         callbackInvalidations = callbackInvalidations.merging(focusSync.invalidations)
         switch focusSync.value {
         case .rerender:
-          // The single eager focus-location re-render (capped by
-          // `didEagerFocusLocationRerender`) — loop once more, then converge.
+          // One pass each for late presentation and focus adoption.
           continue
         case .converged:
           break
@@ -677,7 +676,7 @@ extension RunLoop {
       convergenceLoop: while true {
         applyRenderPassEvaluationPolicy(convergence: convergence)
         let passScheduledFrame =
-          convergence.rerenderedForFocusSync
+          convergence.isRerender
           ? rerenderScheduledFrame(from: scheduledFrame, convergence: convergence)
           : scheduledFrame
         convergence.pendingInvalidationsAtPassStart = schedulerPendingInvalidations()
@@ -771,8 +770,7 @@ extension RunLoop {
           callbackInvalidations = callbackInvalidations.merging(focusSync.invalidations)
           switch focusSync.value {
           case .rerender:
-            // The single eager focus-location re-render (capped by
-            // `didEagerFocusLocationRerender`) — loop once more, then converge.
+            // One pass each for late presentation and focus adoption.
             continue convergenceLoop
           case .converged:
             break convergenceLoop
@@ -859,7 +857,7 @@ extension RunLoop {
     convergence: FocusSyncConvergenceState
   ) {
     var suppressionScope = retainedReuseSuppressionScopeForFrame()
-    if convergence.rerenderedForFocusSync {
+    if convergence.didEagerFocusLocationRerender {
       if convergence.scrollPositionChanged {
         renderer.forceRootEvaluation(reason: .focusSyncRerender)
       } else if convergence.focusedValuesChanged {

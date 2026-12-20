@@ -93,11 +93,11 @@ extension RunLoop {
     return nil
   }
 
-  /// Accumulated focus/scroll convergence state threaded through single-pass
-  /// focus-sync (the at-most-one eager re-render) and into the shared
-  /// post-acquisition body.
+  /// A layout-realized presentation and focus adoption each have one
+  /// independent eager pass, shared by the synchronous and async drivers.
   package struct FocusSyncConvergenceState {
-    var rerenderedForFocusSync = false
+    var reconciledLatePortal: Identity?
+    var isRerender: Bool { reconciledLatePortal != nil || didEagerFocusLocationRerender }
     var focusGraphChanged = false
     var focusBindingChanged = false
     var changedFocusedDependencies: Set<ObjectIdentifier> = []
@@ -133,12 +133,10 @@ extension RunLoop {
     }
   }
 
-  /// Result of processing one rendered tree in single-pass focus-sync: whether
-  /// the runtime must run the one eager focus-location re-render, or (when it
-  /// must not) commit the rendered tree as-is.
+  /// The next step after processing a renderer commit.
   package enum FocusSyncIterationOutcome {
-    /// A focus-location change needs the single eager re-render to land on the
-    /// committed frame.
+    /// Reconcile the presentation portal or apply a focus-location change
+    /// before presenting the frame.
     case rerender
     /// Nothing further to render this frame; commit it. (A pure focused-value
     /// change schedules precise reader invalidation for the next frame.)
@@ -243,15 +241,30 @@ extension RunLoop {
     }
   }
 
-  /// Shared body of single-pass focus-sync. Applies the side effects that must
-  /// run for every rendered tree (snapshot publication, gesture pruning,
-  /// pointer-hover mode, pointer-capture release, focus/scroll/focused-value
-  /// sync) and folds the resulting change flags into `convergence`. Returns
-  /// whether the runtime must run the one eager focus-location re-render.
+  /// Reconcile late presentations before installing input routes, pruning
+  /// gestures and synchronizing pointer, focus and scroll state.
   package func processFocusSyncIteration(
     _ renderedArtifacts: FrameArtifacts,
     convergence: inout FocusSyncConvergenceState
   ) throws -> FocusSyncIterationOutcome {
+    // Layout can install a trigger after the portal composed. Do not
+    // relocate focus or install input routes from this intermediate tree.
+    // Recompose at most once, leaving the ordinary focus pass available
+    // to adopt or restore focus on the resulting modal hierarchy.
+    if let portal = convergence.reconciledLatePortal {
+      // A new nested declaration may still need the portal on a focus
+      // pass. Otherwise clear the consumed invalidation so a focus-only
+      // pass stays selective.
+      if renderedArtifacts.latePresentationPortal == nil {
+        convergence.midFrameRelocationInvalidations.remove(portal)
+      }
+    } else if let portal = renderedArtifacts.latePresentationPortal {
+      convergence.reconciledLatePortal = portal
+      convergence.midFrameRelocationInvalidations.insert(portal)
+      carryCommittedLifecycleForward(
+        renderedArtifacts.commitEffects.lifecycle, into: &convergence.lifecycleCarryForward)
+      return .rerender
+    }
     let snapshot = renderedArtifacts.semanticSnapshot
     let previous = PreviousFrameSemantics(
       modalFocusScopePath: activeModalFocusScopePath(
@@ -273,7 +286,6 @@ extension RunLoop {
     if canRecoverFocusedGeometry, revealFocusDisplacedByGeometry(in: snapshot, previous: previous) {
       convergence.scrollPositionChanged = true
       convergence.didEagerFocusLocationRerender = true
-      convergence.rerenderedForFocusSync = true
       convergence.midFrameRelocationInvalidations.formUnion(
         schedulerPendingInvalidations().subtracting(convergence.pendingInvalidationsAtPassStart))
       carryCommittedLifecycleForward(
@@ -297,7 +309,13 @@ extension RunLoop {
         route.collectionInteractionBandIsStale ? route.identity : nil
       }
     }
-    return settleFocusSync(changes, for: renderedArtifacts, convergence: &convergence)
+    let outcome = settleFocusSync(changes, for: renderedArtifacts, convergence: &convergence)
+    if case .converged = outcome, let portal = renderedArtifacts.latePresentationPortal {
+      // A newly opened overlay can itself contain a layout-realized
+      // presentation. If no pass remains, give it a scheduled frame.
+      scheduler.requestInvalidation(of: [portal])
+    }
+    return outcome
   }
 
   // MARK: - Pointer interactions
@@ -665,7 +683,6 @@ extension RunLoop {
       || previousFrameFocusIdentity != focusTracker.currentFocusIdentity
     if focusLocationChanged, !convergence.didEagerFocusLocationRerender {
       convergence.didEagerFocusLocationRerender = true
-      convergence.rerenderedForFocusSync = true
       convergence.midFrameRelocationInvalidations.formUnion(
         schedulerPendingInvalidations().subtracting(
           convergence.pendingInvalidationsAtPassStart

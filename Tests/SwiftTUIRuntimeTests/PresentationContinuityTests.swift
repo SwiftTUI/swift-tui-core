@@ -1,3 +1,4 @@
+@_spi(Testing) import SwiftTUITestSupport
 import Testing
 
 @_spi(Testing) @testable import SwiftTUICore
@@ -7,6 +8,51 @@ import Testing
 @MainActor
 @Suite(.serialized)
 struct PresentationContinuityTests {
+  @Test("A sheet inside GeometryReader preserves the animation and lifecycle of its trigger")
+  func lateSheetPreservesAnimationTransaction() throws {
+    func journey(inside: Bool) throws -> [Int] {
+      let log = GeometrySheetAnimationLog()
+      let harness = try RunLoopTestHarness(
+        size: .init(width: 80, height: 24), keyCommands: fixtureCommands
+      ) { AnimatedGeometrySheet(inside: inside, log: log) }
+      defer { harness.shutdown() }
+      func markerColumn() throws -> Int {
+        let row = try #require(harness.lines.first { $0.contains("@") })
+        let marker = try #require(row.firstIndex(of: "@"))
+        return row.distance(from: row.startIndex, to: marker)
+      }
+
+      var columns = [try markerColumn()]
+      for step in 1...2 {
+        try harness.press(.init(.character("g"), modifiers: .ctrl))
+        #expect(harness.lines.contains { $0.contains("Sheet content") } == (step == 1))
+        #expect(log.appearances == 1)
+        #expect(log.dismissals == step - 1)
+        #expect(log.completions == step - 1)
+        // The same transaction moves a visible marker. A replayed or lost
+        // transaction would snap it, finish early, or leave a deadline armed.
+        try harness.advance(by: .milliseconds(99))
+        columns.append(try markerColumn())
+        #expect(log.completions == step - 1)
+        try harness.advance(by: .milliseconds(220))
+        columns.append(try markerColumn())
+        #expect(log.completions == step)
+        #expect(harness.nextWake == nil)
+        #expect(try harness.advance(by: .seconds(1)) == 0)
+      }
+      #expect(log.appearances == 1)
+      #expect(log.dismissals == 1)
+      #expect(log.completions == 2)
+      return columns
+    }
+
+    let ordinary = try journey(inside: false)
+    #expect(ordinary[0] < ordinary[1] && ordinary[1] < ordinary[2])
+    #expect(ordinary[2] > ordinary[3] && ordinary[3] > ordinary[4])
+    #expect(ordinary[0] == ordinary[4])
+    #expect(try journey(inside: true) == ordinary)
+  }
+
   @Test("alert activation keeps the displayed base identity stable")
   func alertActivationKeepsDisplayedBaseIdentityStable() throws {
     let renderer = DefaultRenderer()
@@ -365,6 +411,55 @@ private func isTaskCancel(
     return true
   }
   return false
+}
+
+@MainActor
+private final class GeometrySheetAnimationLog {
+  var appearances = 0
+  var dismissals = 0
+  var completions = 0
+
+  func dismissed() { dismissals += 1 }
+}
+
+private struct AnimatedGeometrySheet: View {
+  let inside: Bool
+  let log: GeometrySheetAnimationLog
+  @State private var shown = false
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 0) {
+      Text("@").offset(x: shown ? 10 : 0)
+        .frame(maxWidth: .infinity, alignment: .leading)
+      if inside {
+        GeometryReader { _ in presenting(trigger) }
+      } else {
+        presenting(GeometryReader { _ in trigger })
+      }
+    }
+  }
+
+  private var trigger: some View {
+    Text("Workspace").focusable().focusedSceneValue(\.fixtureCommands, [toggle])
+  }
+
+  private func presenting(_ content: some View) -> some View {
+    content.sheet(isPresented: $shown, onDismiss: log.dismissed) {
+      Text("Sheet content")
+        .onAppear { log.appearances += 1 }
+        .focusedSceneValue(\.fixtureCommands, [toggle])
+    }
+  }
+
+  private var toggle: KeyCommand {
+    KeyCommand("Toggle sheet", key: .character("g"), modifiers: .ctrl) {
+      withAnimation(.linear(duration: .milliseconds(200))) {
+        shown.toggle()
+      } completion: {
+        log.completions += 1
+      }
+    }
+  }
 }
 
 private func textBounds(

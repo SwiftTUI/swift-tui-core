@@ -1,4 +1,5 @@
 import SwiftTUICore
+import SwiftTUIViews
 
 enum CommittedFrameArtifactBuilder {
   static func workerTimings(
@@ -42,6 +43,7 @@ enum CommittedFrameArtifactBuilder {
       draft: draft,
       tailInputGeneration: reconciledTailLayout.input.generation,
       layout: reconciledTailLayout.layout,
+      canonicalResolved: reconciledTailLayout.input.canonicalResolved,
       resolved: reconciledTailLayout.sampledResolved,
       tail: tail,
       commit: commit,
@@ -80,6 +82,7 @@ enum CommittedFrameArtifactBuilder {
       draft: draft,
       tailInputGeneration: tailOutput.frameTailInput.generation,
       layout: tailOutput.layout,
+      canonicalResolved: tailOutput.frameTailInput.canonicalResolved,
       resolved: resolved,
       tail: tailOutput.tail,
       commit: commit,
@@ -139,6 +142,7 @@ enum CommittedFrameArtifactBuilder {
     draft: FrameHeadDraft,
     tailInputGeneration: RenderGeneration,
     layout: FrameTailLayoutOutput,
+    canonicalResolved: ResolvedNode,
     resolved: ResolvedNode,
     tail: FrameTailOutput,
     commit: CommitEffects,
@@ -177,6 +181,25 @@ enum CommittedFrameArtifactBuilder {
     )
     artifacts.committedScrollRoutes = tail.committedScrollRoutes
     artifacts.committedScrollTranslation = tail.committedScrollTranslation
+    // The portal composed before layout. Compare the actual declarations
+    // on the two canonical trees, even if the worker snapshot has removed
+    // the layout boundaries. Mints change on every resolve, including when
+    // the same reader emits the same presentation on an unrelated frame.
+    let head = draft.frameTailInput.canonicalResolved
+    if head.customLayoutFallbackSummary.layoutRealizedContentCount > 0 {
+      let key = PresentationCoordinatorDeclarationPreferenceKey.self
+      let before = head.preferenceValues[key].declarations
+      let after = canonicalResolved.preferenceValues[key].declarations
+      if !before.elementsEqual(
+        after,
+        by: {
+          $0.backgroundIdentity == $1.backgroundIdentity && $0.selectedItemID == $1.selectedItemID
+            && $0.selectedItemWrite === $1.selectedItemWrite
+        })
+      {
+        artifacts.latePresentationPortal = draft.graphRootIdentity
+      }
+    }
     return artifacts
   }
 

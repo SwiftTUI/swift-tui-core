@@ -121,17 +121,23 @@ func resolveItemPresentationModifier<
       _ currentItem: Item
     ) -> PresentationCoordinatorDeclarationPreferenceValue
 ) -> ResolveWork<[ResolvedNode]> where Item.ID: Sendable {
-  let itemBinding = item
-  return resolvePresentationModifier(
+  resolvePresentationModifier(
     content: content,
-    isActive: { itemBinding.wrappedValue != nil },
-    in: context
-  ) { background, triggerIdentity in
-    guard let currentItem = itemBinding.wrappedValue else {
-      return .init(declarations: [])
+    isActive: { item.wrappedValue != nil },
+    in: context,
+    declaration: { background, triggerIdentity in
+      guard let currentItem = item.wrappedValue else {
+        return .init(declarations: [])
+      }
+      var result = declaration(background, triggerIdentity, currentItem)
+      let write = presentationWriteIdentity(of: item)
+      for index in result.declarations.indices {
+        result.declarations[index].selectedItemID = AnyID(currentItem.id)
+        result.declarations[index].selectedItemWrite = write
+      }
+      return result
     }
-    return declaration(background, triggerIdentity, currentItem)
-  }
+  )
 }
 
 /// Generalized core of ``resolvePresentationModifier(content:isPresented:in:prepareBackground:declaration:)``

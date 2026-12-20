@@ -23,6 +23,46 @@ import Testing
 @MainActor
 @Suite(.serialized)
 struct FocusSyncSelectiveRerenderTests {
+  @Test(
+    "A late sheet switches scene commands on the first presented frame", arguments: [false, true])
+  func lateSheetRoutesSceneCommandsOnFirstPresentedFrame(asyncDriver: Bool) async throws {
+    let trace = LateSheetCommandTrace()
+    let harness = try StressRuntimeHarness(
+      rootIdentity: testIdentity("LateSheetCommands"), size: .init(width: 65, height: 16),
+      keyCommands: fixtureCommands, content: { LateSheetCommands(trace: trace) })
+    defer { harness.shutdown() }
+    let loop = harness.runLoop
+    loop.renderMode = asyncDriver ? .async : .sync
+    let opener = try #require(loop.focusTracker.currentFocusIdentity)
+    #expect(harness.frame.contains("Focused label: Workspace"))
+
+    // Use the single-acquisition drain so a later frame cannot hide a
+    // stale first presentation, focus landing, or command publication.
+    func invoke() async throws {
+      var frames = 0
+      _ = loop.handleKeyPress(.init(.character("k"), modifiers: .ctrl))
+      if asyncDriver {
+        try await loop.renderPendingFramesAsync(acquiredFrames: &frames, drainPolicy: .signalExit)
+      } else {
+        try loop.renderPendingFramesSync(acquiredFrames: &frames, drainPolicy: .signalExit)
+      }
+      try #require(frames == 1)
+    }
+
+    try await invoke()
+    try #require(harness.frame.contains("Sheet action"))
+    let modalFocus = try #require(loop.focusTracker.currentFocusIdentity)
+    #expect(modalFocus != opener)
+    #expect(loop.currentFocusedValues.selectiveRerenderLabel == "Sheet")
+    try await invoke()
+    #expect(!harness.frame.contains("Sheet action"))
+    #expect(harness.frame.contains("Focused label: Workspace"))
+    #expect(loop.focusTracker.currentFocusIdentity == opener)
+    try await invoke()
+    #expect(harness.frame.contains("Sheet action"))
+    #expect(trace.calls == ["open", "dismiss", "open"])
+  }
+
   @Test("Tab publishes the new focused value in the first committed frame")
   func tabCarriesFocusedValueOnFirstFrame() throws {
     let harness = try SelectiveRerenderHarness(rootLabel: "TabValueSync") { _ in
@@ -422,6 +462,47 @@ private struct SelectiveRerenderReader: View {
 }
 
 // MARK: - Sheet fixture
+
+@MainActor
+private final class LateSheetCommandTrace {
+  var calls: [String] = []
+}
+
+private struct LateSheetCommands: View {
+  let trace: LateSheetCommandTrace
+  @State private var shown = false
+
+  var body: some View {
+    VStack {
+      SelectiveRerenderReader()
+      GeometryReader { _ in
+        Button("Workspace") {}
+          .focusedValue(\.selectiveRerenderLabel, "Workspace")
+          .focusedValue(
+            \.fixtureCommands,
+            [
+              KeyCommand("Open", key: .character("k"), modifiers: .ctrl) {
+                trace.calls.append("open")
+                shown = true
+              }
+            ]
+          )
+          .sheet(isPresented: $shown) {
+            Button("Sheet action") {}
+              .focusedSceneValue(\.selectiveRerenderLabel, "Sheet")
+              .focusedSceneValue(
+                \.fixtureCommands,
+                [
+                  KeyCommand("Dismiss", key: .character("k"), modifiers: .ctrl) {
+                    trace.calls.append("dismiss")
+                    shown = false
+                  }
+                ])
+          }
+      }
+    }
+  }
+}
 
 private enum SheetRerenderIDs {
   static let reader = testIdentity("SheetSelectiveRerender", "Reader")

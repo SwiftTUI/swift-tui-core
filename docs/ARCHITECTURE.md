@@ -826,15 +826,28 @@ measure and place, the `raster` stage runs semantics, draw and raster, and the
 `commit` stage runs commit. [Where the frame tail runs](#where-the-frame-tail-runs)
 says which of these stages can leave the main actor.
 
-The first frame takes two render passes when the tree has a region that can
-take focus. Focus regions come from the placed tree
+The presentation portal normally composes its overlays during resolve.
+A `GeometryReader` can introduce or remove a sheet later, when layout supplies
+its size. The run loop compares the presentation sources and selected item
+IDs before and after layout. For an item bound to a whole state slot, it also
+checks whether that slot received a write. This lets an open sheet refresh its
+content when the item keeps its ID. A binding to one member of a larger value
+cannot prove which member changed from a write to the parent alone.
+
+A change triggers one portal pass before focus adoption. Unchanged declarations
+need no extra pass. If the new overlay introduces another presentation during
+layout and no pass remains, the run loop schedules a frame for it. The user
+doesn't need to send another input.
+
+When a region can take focus, the first frame normally takes two render
+passes. Focus regions come from the placed tree
 (`SwiftTUICore/Semantics/Semantics.swift`), so the runtime learns what can take
 focus only after a pass has resolved and laid the tree out. That pass runs with
 no focus. Focus synchronization (`RunLoop/RunLoop+FocusSync.swift`) then adopts
 a region, and the frame runs its single eager focus re-render, so that the
 first presented frame shows the focus and the `@FocusState` values that follow
-it. Only the second pass is presented. The run loop carries the first pass's
-committed lifecycle forward, so each `onAppear` action and each task runs once.
+it. The run loop carries committed lifecycle work forward across these passes,
+so each `onAppear` action and each task runs once.
 The first pass cannot adopt focus itself, because it does not know the region
 when it evaluates a body. Focus goes to the first region of the frame unless a
 default-focus declaration names another. The first region is not always the
