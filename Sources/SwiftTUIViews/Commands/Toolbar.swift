@@ -27,12 +27,7 @@ public struct ToolbarView<Content: View>: PrimitiveView, IterativeResolvableView
     let style = context.environmentValues.toolbarStyle
     // The child keeps its own payload, layout, graph identity and state even
     // as either strip appears and disappears. Only the host changes shape.
-    return content.resolveWork(in: context.child(component: .named("content"))).flatMap {
-      resolved in
-      var child = resolved
-      if child.kind == .view(.group), case .intrinsic = child.layoutBehavior {
-        child.layoutBehavior = VStackLayout(alignment: .leading, spacing: 0).builtinLayoutBehavior
-      }
+    return content.resolveWork(in: context.child(component: .named("content"))).flatMap { child in
       let base = ResolvedNode(
         identity: context.identity, kind: .view(.toolbarView), children: [child],
         environmentSnapshot: context.environment, transactionSnapshot: context.transaction
@@ -337,7 +332,15 @@ extension ResolvedNode {
     context: ResolveContext
   ) -> ResolveWork<ResolvedNode> {
     let context = context.applyingCurrentFrameResolveInputs()
-    let content = toolbarHostContent()
+    var content = toolbarHostContent()
+    // A selective update can replace the builder's group without running
+    // ToolbarView again. Supply its implicit stack on both host paths.
+    if content.children.count == 1, content.children[0].kind == .view(.group),
+      case .intrinsic = content.children[0].layoutBehavior
+    {
+      content.children[0].layoutBehavior =
+        VStackLayout(alignment: .leading, spacing: 0).builtinLayoutBehavior
+    }
 
     var absorbedPreferences = preferenceValues
     absorbedPreferences[ToolbarItemsPreferenceKey.self] = []

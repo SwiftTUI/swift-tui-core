@@ -1058,15 +1058,22 @@ struct FrameworkStressTests {
     // a binding into a prior owner whose identity has been torn down.
     let harness = try StressRuntimeHarness(
       rootIdentity: testIdentity("FocusedBindingChurnStressRoot"),
-      size: .init(width: 82, height: 10), keyCommands: fixtureCommands
-    ) {
-      FocusedBindingChurnStressFixture()
-    }
+      size: .init(width: 82, height: 10),
+      keyCommands: { values in
+        if let increment = values.incrementFocusedBinding {
+          KeyCommand(
+            "Increment focused binding", key: .character("i"), modifiers: .ctrl,
+            action: increment)
+        }
+      },
+      content: { FocusedBindingChurnStressFixture() }
+    )
     defer { harness.shutdown() }
 
     // Two binding owners and the scene action that edits the focused binding.
     let expectedPublishers = 3
     #expect(harness.focusedValueRegistrationCount == expectedPublishers)
+    #expect(!harness.runLoop.scheduler.hasPendingFrame(at: .now()))
 
     var expectedFocusedValue = 0
     var maxFocusedValueRegistrations = harness.focusedValueRegistrationCount
@@ -4780,10 +4787,19 @@ private enum FocusedBindingChurnKey: FocusedValueKey {
   typealias Value = Binding<Int>
 }
 
+private enum IncrementFocusedBindingKey: FocusedValueKey {
+  typealias Value = @MainActor @Sendable () -> Void
+}
+
 extension FocusedValues {
   fileprivate var focusedBindingChurnValue: Binding<Int>? {
     get { self[FocusedBindingChurnKey.self] }
     set { self[FocusedBindingChurnKey.self] = newValue }
+  }
+
+  fileprivate var incrementFocusedBinding: IncrementFocusedBindingKey.Value? {
+    get { self[IncrementFocusedBindingKey.self] }
+    set { self[IncrementFocusedBindingKey.self] = newValue }
   }
 }
 
@@ -4811,16 +4827,13 @@ private struct FocusedBindingChurnStressFixture: View {
         .id(testIdentity("FocusedBindingChurn", "owner", "\(generation)"))
       }
     }
-    .focusedSceneValue(
-      \.fixtureCommands,
-      [
-        KeyCommand("Increment focused binding", key: .character("i"), modifiers: .ctrl) {
-          if let focusedNumber {
-            self.focusedNumber = focusedNumber + generation + 1
-          }
-        }
-      ]
-    )
+    // A command array compares unequal every frame and repeatedly invalidates
+    // the @FocusedBinding reader above. A scene action keeps the same publisher.
+    .focusedSceneValue(\.incrementFocusedBinding) {
+      if let focusedNumber {
+        self.focusedNumber = focusedNumber + generation + 1
+      }
+    }
     .frame(width: 82, height: 10, alignment: .topLeading)
   }
 }

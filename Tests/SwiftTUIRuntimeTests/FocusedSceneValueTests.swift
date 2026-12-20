@@ -37,6 +37,50 @@ struct FocusedSceneValueTests {
     #expect(h.runLoop.currentFocusedValues.probeOwner == "A")
   }
 
+  @Test func customPaddingKeepsFocusedCommandsAndExpandsTheDropTarget() throws {
+    let probe = StagedPublication()
+    let h = try StressRuntimeHarness(
+      rootIdentity: testIdentity("padded-card"), size: .init(width: 40, height: 12),
+      keyCommands: { values in
+        if let document = values.probeDocument, let owner = values.probeOwner {
+          KeyCommand("Save", key: .character("s"), modifiers: .ctrl) {
+            probe.calls.append("\(owner)-\(document)")
+          }
+        }
+      },
+      content: {
+        VStack {
+          Text("Editor").focusable()
+            .focusedValue(\.probeDocument, "document")
+            .modifier(ProbeCardPadding())
+            .focusedValue(\.probeOwner, "card")
+            .dropDestination { _ in
+              probe.calls.append("drop")
+              return true
+            }
+          Text("Outside").focusable()
+        }
+      }
+    )
+    defer { h.shutdown() }
+    try h.focusText("Editor")
+    try h.pressKey(.init(.character("s"), modifiers: .ctrl))
+    #expect(probe.calls == ["card-document"])
+    try h.focusText("Outside")
+    try h.pressKey(.init(.character("s"), modifiers: .ctrl))
+    #expect(probe.calls == ["card-document"])
+
+    let editor = try #require(h.point(forText: "Editor"))
+    let paths = [DroppedPath("/tmp/example")]
+    let padding = Point(x: editor.x, y: editor.y - 2)
+    let beyond = Point(x: editor.x, y: editor.y - 3)
+    let hit = h.runLoop.handleDrop(paths: paths, context: .init(location: padding))
+    let miss = h.runLoop.handleDrop(paths: paths, context: .init(location: beyond))
+    #expect(hit)
+    #expect(!miss)
+    #expect(probe.calls == ["card-document", "drop"])
+  }
+
   @Test func unmountedAndCoveredPublishersAreExcluded() throws {
     let h = try StressRuntimeHarness(
       rootIdentity: testIdentity("scene-modal"), size: .init(width: 72, height: 20)
@@ -351,5 +395,11 @@ private struct GeometryPublisher: View {
       .paletteCommand(name: "New tab", action: {})
     }
     .paletteSheet("Workspace commands", isPresented: $presented)
+  }
+}
+
+private struct ProbeCardPadding: ViewModifier {
+  func body(content: Content) -> some View {
+    content.padding(2)
   }
 }

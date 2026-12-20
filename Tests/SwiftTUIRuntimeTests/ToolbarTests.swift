@@ -10,6 +10,28 @@ import Testing
 @Suite
 struct ToolbarTests {
 
+  @Test(
+    "Sibling toolbar contributors keep independent state across a parent refresh",
+    arguments: [false, true])
+  func siblingContributorsKeepIndependentStateAfterRefresh(equalTitles: Bool) throws {
+    let harness = try StressRuntimeHarness(
+      rootIdentity: testIdentity("SiblingContributors"), size: .init(width: 48, height: 10)
+    ) { SiblingContributors(equalTitles: equalTitles) }
+    defer { harness.shutdown() }
+
+    _ = try harness.clickText(equalTitles ? "Add" : "Add left")
+    #expect(harness.frame.contains("left 1 v0"))
+    #expect(harness.frame.contains("right 0 v0"))
+    _ = try harness.clickText("Refresh")
+    #expect(harness.frame.contains("left 1 v1"))
+    #expect(harness.frame.contains("right 0 v1"))
+    for _ in 0..<2 {
+      _ = try harness.clickText(equalTitles ? "Add" : "Add right", chooseLast: true)
+    }
+    #expect(harness.frame.contains("left 1 v1"))
+    #expect(harness.frame.contains("right 2 v1"))
+  }
+
   @Test("navigation title stays before toolbar items and the frame pump settles")
   func navigationTitleOrderAndQuiescence() throws {
     let harness = try StressRuntimeHarness(
@@ -803,6 +825,33 @@ struct ToolbarTests {
       #expect(closeRow == lines.index(before: lines.endIndex))
       #expect(bodyRow < closeRow)
     }
+  }
+}
+
+private struct SiblingContributors: View {
+  let equalTitles: Bool
+  @State private var revision = 0
+
+  var body: some View {
+    ToolbarView {
+      HStack {
+        SiblingCounter(label: "left", revision: revision, equalTitles: equalTitles)
+        SiblingCounter(label: "right", revision: revision, equalTitles: equalTitles)
+      }
+      Button("Refresh") { revision += 1 }
+    }
+  }
+}
+
+private struct SiblingCounter: View {
+  let label: String
+  let revision: Int
+  let equalTitles: Bool
+  @State private var count = 0
+
+  var body: some View {
+    Text("\(label) \(count) v\(revision)")
+      .toolbarItem(.init(title: equalTitles ? "Add" : "Add \(label)", action: { count += 1 }))
   }
 }
 
