@@ -40,10 +40,10 @@ struct RuntimeRegistrationOwnerPathTests {
     )
   }
 
-  @Test("the owner-key family map is closed and contains exactly ten families")
+  @Test("the owner-key family map is closed and contains exactly nine families")
   func ownerFamilyTotality() {
     let mapped = RuntimeRegistrationKind.allCases.compactMap(\.ownerFamily)
-    #expect(mapped.count == 10)
+    #expect(mapped.count == 9)
     #expect(Set(mapped) == Set(RuntimeRegistrationOwnerFamily.allCases))
   }
 

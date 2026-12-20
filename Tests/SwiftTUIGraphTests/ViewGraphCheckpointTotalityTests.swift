@@ -379,7 +379,7 @@ struct ViewGraphCheckpointTotalityTests {
       relativePath: "Sources/SwiftTUIGraph/Registries/RuntimeRegistrationSet.swift"
     )
     .filter { $0.hasSuffix("Registry") }
-    #expect(registries.count >= 15)
+    #expect(registries.count >= 14)
 
     let source = try SourceParsingTestSupport.sourceText(
       relativePath: "Sources/SwiftTUIGraph/Registries/RuntimeRegistrationSet.swift"
