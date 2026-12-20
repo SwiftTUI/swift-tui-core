@@ -80,7 +80,9 @@ struct WebHostSceneChannelTerminalLifecycleTests {
       }
     )
 
-    await session.stop()
+    async let first: Void = session.stop()
+    async let second: Void = session.stop()
+    _ = await (first, second)
 
     #expect(await spy.stopCount() == 1)
     #expect(await spy.phaseAtStop() == .terminal)
@@ -93,7 +95,7 @@ struct WebHostSceneChannelTerminalLifecycleTests {
     // Scene input finished exactly once: a second shutdown is a harmless
     // no-op, not a second `finish()` on the continuation.
     await session.stop()
-    #expect(await spy.stopCount() == 2)
+    #expect(await spy.stopCount() == 1)
     let afterSecondStop = await channel.consumeObservations()
     #expect(afterSecondStop.phase == .terminal)
     #expect(afterSecondStop.sceneInputFinished)

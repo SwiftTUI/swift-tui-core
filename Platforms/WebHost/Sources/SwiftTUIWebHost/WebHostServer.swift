@@ -22,6 +22,34 @@ package struct WebHostSceneDescriptor: Equatable, Sendable {
   }
 }
 
+/// One server has one launch observer. A client disconnect never finishes this stream.
+/// The listener can fail on its worker thread before the observer starts waiting.
+package actor WebHostServerLifetime {
+  private nonisolated let termination = AsyncThrowingStream<Void, any Error>.makeStream()
+  private var shutdown: Task<Void, Never>?
+
+  package init() {}
+
+  nonisolated func listenerFailed(_ cause: String) {
+    termination.continuation.finish(throwing: WebHostServerError.listenerStopped(cause))
+  }
+
+  nonisolated func waitForStop() async throws {
+    for try await _ in termination.stream {}
+  }
+
+  /// Copies of the session join the same teardown, including a concurrent explicit stop.
+  func stop(_ operation: @escaping @Sendable () async -> Void) async {
+    if let shutdown { return await shutdown.value }
+    let task = Task {
+      await operation()
+      termination.continuation.finish()
+    }
+    shutdown = task
+    await task.value
+  }
+}
+
 package struct WebHostServerSession: Sendable {
   package var baseURL: URL
   package var webSocketURL: URL
@@ -29,6 +57,8 @@ package struct WebHostServerSession: Sendable {
   package var channel: WebHostSceneChannel
   package var channels: [WindowIdentifier: WebHostSceneChannel]
 
+  private let lifetime: WebHostServerLifetime
+  private let stopAdmission: @Sendable () -> Void
   private let stopHandler: @Sendable () async -> Void
 
   package init(
@@ -37,6 +67,8 @@ package struct WebHostServerSession: Sendable {
     token: WebHostToken,
     channel: WebHostSceneChannel,
     channels: [WindowIdentifier: WebHostSceneChannel],
+    lifetime: WebHostServerLifetime = .init(),
+    stopAdmission: @escaping @Sendable () -> Void = {},
     stopHandler: @escaping @Sendable () async -> Void
   ) {
     self.baseURL = baseURL
@@ -44,19 +76,23 @@ package struct WebHostServerSession: Sendable {
     self.token = token
     self.channel = channel
     self.channels = channels
+    self.lifetime = lifetime
+    self.stopAdmission = stopAdmission
     self.stopHandler = stopHandler
   }
 
-  /// Stops the session, terminating the channel first.
-  ///
-  /// Channel shutdown lives here rather than in each server's stop handler so
-  /// no stop path can omit it: a stop that left the channel alive would leak
-  /// the reader and output tasks and leave the scene input continuation
-  /// unfinished forever. It runs *before* the server stops, so no client can
-  /// attach into a channel the session is tearing down.
+  /// Stop admission, retire each channel's lease and unblock its reader, then
+  /// join the socket workers. Explicit stop and launch teardown can race.
   package func stop() async {
-    for channel in channels.values { await channel.shutdown() }
-    await stopHandler()
+    await lifetime.stop {
+      stopAdmission()
+      for channel in channels.values { await channel.shutdown() }
+      await stopHandler()
+    }
+  }
+
+  package func waitForStop() async throws {
+    try await lifetime.waitForStop()
   }
 
   package func url(
@@ -88,6 +124,7 @@ package enum WebHostServerError: Error, Equatable, Sendable, CustomStringConvert
   case unsupportedBindAddress(String)
   case unableToDetermineListeningPort
   case listenerSetupFailed(code: Int32)
+  case listenerStopped(String)
 
   package var description: String {
     switch self {
@@ -99,6 +136,8 @@ package enum WebHostServerError: Error, Equatable, Sendable, CustomStringConvert
       return "Unsupported WebHost bind address: \(address)."
     case .unableToDetermineListeningPort:
       return "Unable to determine WebHost listening port."
+    case .listenerStopped(let cause):
+      return "The WebHost listener stopped (\(cause))."
     case .listenerSetupFailed(let code):
       return "WebHost listener setup failed (errno \(code))."
     }

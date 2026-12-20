@@ -201,7 +201,28 @@ struct WebHostLoopbackServerProtocolTests {
       bind: address, token: WebHostToken(), scenes: [], port: port, maxMessageBytes: 1024)
     let coordinator = WebHostConnectionCoordinator(listenerFD: fd, routes: routes, channels: [:])
     #expect(throws: WebHostServerError.listenerSetupFailed(code: 11)) {
-      try coordinator.startAccepting { _ in 11 }
+      try coordinator.startAccepting(start: { _ in 11 })
+    }
+    await coordinator.stop()
+    let next = WebHostSocket.createTCPSocket()
+    try #require(WebHostSocket.isValid(next))
+    defer { WebHostSocket.close(next) }
+    #expect(WebHostSocket.bindAndListen(next, bind: address, port: UInt16(port)).success)
+  }
+
+  @Test("a failed listener wakes its launch and closes the bound socket", .timeLimit(.minutes(1)))
+  func listenerFailureAfterStartup() async throws {
+    let fd = WebHostSocket.createTCPSocket()
+    try #require(WebHostSocket.isValid(fd))
+    let address = "127.0.0.1"
+    try #require(WebHostSocket.bindAndListen(fd, bind: address, port: 0).success)
+    let port = try #require(WebHostSocket.boundPort(fd))
+    let routes = WebHostRouteTable(
+      bind: address, token: WebHostToken(), scenes: [], port: port, maxMessageBytes: 1024)
+    let coordinator = WebHostConnectionCoordinator(listenerFD: fd, routes: routes, channels: [:])
+    try coordinator.startAccepting(poll: { _ in .failed(errno: 11) })
+    await #expect(throws: WebHostServerError.listenerStopped("errno 11")) {
+      try await coordinator.lifetime.waitForStop()
     }
     await coordinator.stop()
     let next = WebHostSocket.createTCPSocket()

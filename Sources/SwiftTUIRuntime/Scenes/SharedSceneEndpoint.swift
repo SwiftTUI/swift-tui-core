@@ -8,6 +8,7 @@ package final class SharedSceneEndpoint {
   package let input: SharedSceneInputReader
   package let browserSignals: InProcessSignalReader
   package let resources: SceneSessionResources
+  package var terminalEnded: (@MainActor () -> Void)?
 
   package init(descriptor: SceneDescriptor, resources: SceneSessionResources, isPrimary: Bool) {
     self.descriptor = descriptor
@@ -27,6 +28,15 @@ package final class SharedSceneEndpoint {
       renderMode: resources.renderMode
     )
     self.resources.runtimeIssueSink = resources.runtimeIssueSink
+    // A failed write can precede EOF. Retire the same input lease in either
+    // case so a queued action cannot reach the next terminal connection.
+    input.terminalEnded = { [weak self] in self?.connectionEnded() }
+    host.terminalOutputFailed = { [weak self] in self?.connectionEnded() }
+  }
+
+  private func connectionEnded() {
+    detachTerminal()
+    terminalEnded?()
   }
 
   package func setTerminalAttached(_ attached: Bool) throws {
@@ -44,6 +54,8 @@ package final class SharedSceneEndpoint {
     input.setTerminalAttached(attached)
     browserSignals.send(.windowChange)
   }
+
+  package func join() async { await input.join() }
 
   package func stop() {
     input.finish()
@@ -83,8 +95,14 @@ private final class SharedSceneSignalReader: @preconcurrency SignalSourceArming 
 /// The companion owns its listener; the terminal continues to own all graphs.
 package struct SharedSceneCompanionSession: Sendable {
   package let url: String
+  package let waitForStop: (@Sendable () async throws -> Void)?
   package let stop: @Sendable () async -> Void
-  package init(url: String, stop: @escaping @Sendable () async -> Void) {
+
+  package init(
+    url: String, waitForStop: (@Sendable () async throws -> Void)? = nil,
+    stop: @escaping @Sendable () async -> Void
+  ) {
+    self.waitForStop = waitForStop
     self.url = url
     self.stop = stop
   }

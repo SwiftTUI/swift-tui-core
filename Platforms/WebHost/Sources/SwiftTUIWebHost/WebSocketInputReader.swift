@@ -69,6 +69,7 @@ package final class WebSocketInputReader: ScopedInputReading, Sendable {
     var streamToken: UInt64?
     var idleGeneration: UInt64 = 0
     var idleTask: Task<Void, Never>?
+    var readerTask: Task<Void, Never>?
   }
 
   private let source: any WebHostByteSource
@@ -262,6 +263,7 @@ package final class WebSocketInputReader: ScopedInputReading, Sendable {
       }
       self.inputQueue.finish()
     }
+    state.withLock { $0.readerTask = task }
     return inputQueue.stream(onCancel: { task.cancel() })
   }
 
@@ -281,7 +283,25 @@ package final class WebSocketInputReader: ScopedInputReading, Sendable {
       }
       self.scopedQueue.finish()
     }
+    state.withLock { $0.readerTask = task }
     return scopedQueue.stream(onCancel: { task.cancel() })
+  }
+
+  /// The owning channel has finished the input stream and released any blocked
+  /// replies. Join its single reader and any final escape-sequence delivery.
+  func join() async {
+    let reader = state.withLock { $0.readerTask }
+    await reader?.value
+    let idle = state.withLock { state in
+      state.idleGeneration &+= 1
+      state.readerTask = nil
+      defer { state.idleTask = nil }
+      return state.idleTask
+    }
+    idle?.cancel()
+    await idle?.value
+    let tail = inputTail.withLock { $0 }
+    await tail?.value
   }
 
   /// The queue cost of an event of this reader, which is always an input.

@@ -18,6 +18,7 @@
 
   import SwiftTUIPlatformIO
   package import SwiftTUIPrimitives
+  import Synchronization
 
   #if canImport(Darwin)
     import Darwin
@@ -200,22 +201,26 @@
   package final class SceneDiscoveryServer: Sendable {
     package let socketPath: String
 
-    private let sceneProvider: @Sendable () -> [SceneInfo]
+    private let directory: String?
+    private let sceneProvider: (@Sendable () -> [SceneInfo])?
     private let companionURL: String?
-    private let attachHandler: @Sendable (WindowIdentifier) -> SocketResponse
+    private let attachHandler: (@Sendable (WindowIdentifier) -> SocketResponse)?
     private let accept: @Sendable (Int32) -> Int32
 
     /// - Parameter accept: `accept(2)`. A test gives one that fails.
     package init(
       appName: String,
       identifier: String,
-      sceneProvider: @escaping @Sendable () -> [SceneInfo],
+      sceneProvider: (@Sendable () -> [SceneInfo])? = nil,
       companionURL: String? = nil,
-      attachHandler: @escaping @Sendable (WindowIdentifier) -> SocketResponse,
+      attachHandler: (@Sendable (WindowIdentifier) -> SocketResponse)? = nil,
       accept: @escaping @Sendable (Int32) -> Int32 = { sceneAccept($0) }
     ) {
       let dir = "/tmp/swifttui/\(appName)"
       self.socketPath = "\(dir)/\(identifier).sock"
+      directory =
+        DiscoverySocketEntry.isSafeComponent(appName)
+          && DiscoverySocketEntry.isSafeComponent(identifier) ? dir : nil
       self.companionURL = companionURL
       self.sceneProvider = sceneProvider
       self.attachHandler = attachHandler
@@ -231,34 +236,38 @@
     ///   client connect would succeed. Lets callers (and tests) `await` server
     ///   readiness directly instead of polling for it.
     package func run(onReady: (@Sendable () -> Void)? = nil) async throws {
-      guard var addr = sceneSocketAddress(for: socketPath) else {
+      let listener = try listen()
+      defer { listener.close() }
+      onReady?()
+      try await listener.run()
+    }
+
+    /// Acquires the name and listening descriptor before any scene takes the terminal.
+    package func listen(afterBind: ((String) throws -> Void)? = nil) throws -> Listener {
+      guard let directory else {
+        throw SceneDiscoveryServerError.failedToBind(path: socketPath, errno: EINVAL)
+      }
+      // A scan must never mistake a socket between bind and listen for a stale
+      // instance. Stage beside the app directories to keep the entire original
+      // sun_path budget available for the published name.
+      let nonce = UInt64.random(in: .min ... .max)
+      let staging = "\(DiscoverySocketEntry.root)/.launch-\(nonce)"
+      guard sceneSocketAddress(for: socketPath) != nil,
+        var addr = sceneSocketAddress(for: staging)
+      else {
         throw SceneDiscoveryServerError.failedToBind(path: socketPath, errno: ENAMETOOLONG)
       }
-      // Create directory structure recursively (pure stdlib — no Foundation)
-      let parts = socketPath.split(separator: "/" as Character, omittingEmptySubsequences: true)
-      let dirParts = parts.dropLast()
-      mkdirRecursive(components: Array(dirParts).map(String.init))
-      if companionURL != nil {
-        // A companion URL contains a bearer token. Discovery may expose it only
-        // through a socket in directories owned by this user and not writable
-        // by other users. Reject symlinks as well as permissive directories.
-        for directory in ["/tmp/swifttui", "/" + dirParts.joined(separator: "/")] {
-          var status = stat()
-          let result = directory.withCString { unsafe lstat($0, &status) }
-          guard result == 0, status.st_uid == geteuid(),
-            status.st_mode & mode_t(S_IFMT) == mode_t(S_IFDIR),
-            status.st_mode & 0o022 == 0
-          else { throw SceneDiscoveryServerError.failedToBind(path: directory, errno: EACCES) }
+      for path in [DiscoverySocketEntry.root, directory] {
+        _ = path.withCString { unsafe mkdir($0, 0o755) }
+        guard DiscoverySocketEntry.isPrivateDirectory(path) else {
+          throw SceneDiscoveryServerError.failedToBind(path: path, errno: EACCES)
         }
       }
 
-      // Only a socket can be a stale instance. lstat(2) does not follow a
-      // symbolic link, and any other entry with the name is not ours
-      // (STUI-1227's stale-socket rule, SocketClient.discoverInstances).
-      if let type = entryType(socketPath) {
-        if let error = occupiedPathError(type) { throw error }
-        guard sceneUnlink(socketPath) == 0 || errno == ENOENT else {
-          throw SceneDiscoveryServerError.failedToBind(path: socketPath, errno: errno)
+      if let entry = DiscoverySocketEntry(socketPath) {
+        if let error = occupiedPathError(entry) { throw error }
+        guard entry.removeIfUnchanged() else {
+          throw SceneDiscoveryServerError.failedToBind(path: socketPath, errno: EADDRINUSE)
         }
       }
 
@@ -266,47 +275,93 @@
       guard serverFD >= 0 else {
         throw SceneDiscoveryServerError.failedToCreateSocket(errno: errno)
       }
-
-      var shouldCleanupSocketPath = false
-      defer {
-        sceneClose(serverFD)
-        if shouldCleanupSocketPath {
-          _ = sceneUnlink(socketPath)
-        }
+      var published = false
+      defer { if !published { sceneClose(serverFD) } }
+      guard sceneBind(serverFD, &addr) == 0 else {
+        throw SceneDiscoveryServerError.failedToBind(path: socketPath, errno: errno)
       }
-
-      // Bind
-      let bindResult = sceneBind(serverFD, &addr)
-      guard bindResult == 0 else {
-        let bindErrno = errno
-        // Something took the path after the check above: name what it is.
-        if bindErrno == EADDRINUSE, let type = entryType(socketPath),
-          let error = occupiedPathError(type)
+      guard let entry = DiscoverySocketEntry(staging), entry.isOwnedSocket else {
+        throw SceneDiscoveryServerError.failedToBind(path: socketPath, errno: EACCES)
+      }
+      defer { _ = entry.removeIfUnchanged() }
+      guard staging.withCString({ unsafe chmod($0, 0o600) }) == 0 else {
+        throw SceneDiscoveryServerError.failedToBind(path: socketPath, errno: errno)
+      }
+      try afterBind?(staging)
+      let flags = fcntl(serverFD, F_GETFL)
+      guard flags >= 0, fcntl(serverFD, F_SETFL, flags | O_NONBLOCK) == 0,
+        sceneListen(serverFD, 5) == 0
+      else { throw SceneDiscoveryServerError.failedToListen(errno: errno) }
+      guard let publicEntry = entry.publish(at: socketPath) else {
+        let failure = errno
+        if failure == EEXIST, let other = DiscoverySocketEntry(socketPath),
+          let error = occupiedPathError(other)
         {
           throw error
         }
-        throw SceneDiscoveryServerError.failedToBind(path: socketPath, errno: bindErrno)
+        throw SceneDiscoveryServerError.failedToBind(path: socketPath, errno: failure)
       }
-      shouldCleanupSocketPath = true
-      if companionURL != nil {
-        let result = socketPath.withCString { unsafe chmod($0, 0o600) }
-        guard result == 0 else {
-          throw SceneDiscoveryServerError.failedToBind(path: socketPath, errno: errno)
+      published = true
+      return Listener(server: self, entry: publicEntry, descriptor: serverFD)
+    }
+
+    /// Withdrawal stops admission before the launch joins its tasks. Keep the
+    /// descriptor reserved until the accept loop no longer uses its number.
+    package final class Listener: Sendable {
+      private struct State {
+        var withdrawn = false
+        var running = false
+        var closing = false
+      }
+
+      private let state = Mutex(State())
+      private let server: SceneDiscoveryServer
+      private let entry: DiscoverySocketEntry
+      private let descriptor: Int32
+
+      init(server: SceneDiscoveryServer, entry: DiscoverySocketEntry, descriptor: Int32) {
+        self.server = server
+        self.entry = entry
+        self.descriptor = descriptor
+      }
+
+      deinit { close() }
+
+      package func withdraw() {
+        state.withLock { state in
+          guard !state.withdrawn else { return }
+          state.withdrawn = true
+          _ = entry.removeIfUnchanged()
         }
       }
 
-      guard sceneListen(serverFD, 5) == 0 else {
-        throw SceneDiscoveryServerError.failedToListen(errno: errno)
+      package func close() {
+        withdraw()
+        state.withLock { state in
+          guard !state.closing else { return }
+          state.closing = true
+          if !state.running { sceneClose(descriptor) }
+        }
       }
 
-      // Set server socket to non-blocking so accept() doesn't block the cooperative thread pool.
-      let flags = fcntl(serverFD, F_GETFL)
-      _ = fcntl(serverFD, F_SETFL, flags | O_NONBLOCK)
+      package func run() async throws {
+        let started = state.withLock { state in
+          guard !state.withdrawn, !state.running else { return false }
+          state.running = true
+          return true
+        }
+        guard started else { return }
+        defer {
+          state.withLock { state in
+            state.running = false
+            if state.closing { sceneClose(descriptor) }
+          }
+        }
+        try await server.acceptClients(descriptor) { self.state.withLock { !$0.withdrawn } }
+      }
+    }
 
-      // The socket is now bound and listening: a client connect will succeed
-      // from here on. Signal readiness before entering the accept loop.
-      onReady?()
-
+    private func acceptClients(_ serverFD: Int32, admitting: @Sendable () -> Bool) async throws {
       // Accept loop. Probe with a zero timeout and sleep between probes: a
       // blocking `poll` holds a cooperative executor worker for its whole
       // timeout, and that pool is only as wide as the core count. Because every
@@ -316,7 +371,7 @@
       // `Task.sleep` suspends instead of blocking, so the worker stays free.
       try await withThrowingTaskGroup(of: Void.self) { clients in
         var pendingClients = 0
-        while !Task.isCancelled {
+        while !Task.isCancelled && admitting() {
           // Bound both live connections and completed child-task results.
           if pendingClients == 64 {
             _ = try await clients.next()
@@ -325,11 +380,15 @@
           }
           var pfd = pollfd(fd: serverFD, events: Int16(POLLIN), revents: 0)
           let ready = unsafe poll(&pfd, 1, 0)
+          if ready < 0 && errno != EINTR {
+            throw SceneDiscoveryServerError.failedToAccept(errno: errno)
+          }
           guard ready > 0 else {
             // recovery-ok: cancelled, and the loop asks for that.
             try? await Task.sleep(for: .milliseconds(20))
             continue
           }
+          guard admitting() else { break }
           let clientFD = accept(serverFD)
           guard clientFD >= 0 else {
             let failure = errno
@@ -347,40 +406,19 @@
           }
           pendingClients += 1
           clients.addTask {
-            await Self.handleClient(
-              fd: clientFD, sceneProvider: self.sceneProvider,
-              companionURL: self.companionURL, attachHandler: self.attachHandler)
+            await self.handleClient(fd: clientFD)
           }
         }
         clients.cancelAll()
       }
     }
 
-    /// Creates each directory component in `components` (absolute path, leading "/" implied).
-    private func mkdirRecursive(components: [String]) {
-      var current = ""
-      for component in components {
-        current += "/\(component)"
-        _ = current.withCString { cPath in
-          unsafe mkdir(cPath, 0o755)
-        }
+    private func occupiedPathError(_ entry: DiscoverySocketEntry) -> SceneDiscoveryServerError? {
+      guard entry.type == mode_t(S_IFSOCK) else {
+        return .pathIsNotASocket(path: socketPath, fileType: Self.fileTypeName(entry.type))
       }
-    }
-
-    /// The `lstat(2)` file type of the entry itself, or nil when it is absent.
-    private func entryType(_ path: String) -> mode_t? {
-      var status = stat()
-      guard path.withCString({ unsafe lstat($0, &status) }) == 0 else { return nil }
-      return status.st_mode & mode_t(S_IFMT)
-    }
-
-    /// The error for an entry of `type` at the socket path, or nil for a
-    /// socket nothing listens on (a stale instance the server may replace).
-    private func occupiedPathError(_ type: mode_t) -> SceneDiscoveryServerError? {
-      guard type == mode_t(S_IFSOCK) else {
-        return .pathIsNotASocket(path: socketPath, fileType: Self.fileTypeName(type))
-      }
-      return isSocketLive(socketPath) ? .identifierAlreadyInUse(path: socketPath) : nil
+      guard entry.isOwnedSocket else { return .failedToBind(path: socketPath, errno: EACCES) }
+      return entry.isLive ? .identifierAlreadyInUse(path: socketPath) : nil
     }
 
     private static func fileTypeName(_ type: mode_t) -> String {
@@ -395,30 +433,7 @@
       }
     }
 
-    private func isSocketLive(_ path: String) -> Bool {
-      let fd = sceneSocket()
-      guard fd >= 0 else { return true }
-      defer { sceneClose(fd) }
-
-      guard var addr = sceneSocketAddress(for: path) else { return true }
-
-      let flags = fcntl(fd, F_GETFL, 0)
-      guard flags >= 0, fcntl(fd, F_SETFL, flags | O_NONBLOCK) == 0 else {
-        return true  // A failed probe is not proof that the socket is stale.
-      }
-      if sceneConnect(fd, &addr) == 0 { return true }
-      // AF_UNIX backlog saturation reports EAGAIN on Linux; in-progress
-      // connects and other transient failures also must preserve the listener.
-      return errno != ECONNREFUSED && errno != ENOENT
-    }
-
-    @Sendable
-    private static func handleClient(
-      fd: Int32,
-      sceneProvider: @escaping @Sendable () -> [SceneInfo],
-      companionURL: String?,
-      attachHandler: @escaping @Sendable (WindowIdentifier) -> SocketResponse
-    ) async {
+    private func handleClient(fd: Int32) async {
       defer { sceneClose(fd) }
 
       let raw: String
@@ -440,9 +455,13 @@
             companionURL.map(SocketResponse.companionURL)
             ?? .error("This instance has no browser companion.")
         case .list:
-          response = .sceneList(sceneProvider())
+          response =
+            sceneProvider.map { .sceneList($0()) }
+            ?? .error("This instance does not offer scene listing.")
         case .attach(let sceneID):
-          response = attachHandler(sceneID)
+          response =
+            attachHandler?(sceneID)
+            ?? .error("This instance does not offer terminal attachment.")
         }
       } catch {
         // recovery-ok: the client gets the error, and prints it.

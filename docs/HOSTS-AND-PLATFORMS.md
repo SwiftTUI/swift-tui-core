@@ -22,6 +22,31 @@ see [Snapshot consumers and their limits](ACCESSIBILITY.md#snapshot-consumers-an
 See [Terminal input](TERMINAL-INPUT.md) for keyboard negotiation, profile
 settings, key inspection and clipboard delivery.
 
+## Native scene lifetime
+
+[NativeSceneHost](../Sources/SwiftTUIRuntime/Scenes/NativeSceneHost.swift)
+validates the ordered window selections and creates one state store and focus
+tracker for each window. The terminal and standalone web runners both use this
+package-internal owner. A browser connection or an attached terminal can leave
+and return while the window keeps running.
+
+- [TerminalLaunch](../Platforms/CLI/Sources/SwiftTUITerminalHost/TerminalLaunch.swift)
+  answers discovery queries without evaluating the app body. For a run it
+  captures the available companion factory once. The first window owns the
+  process terminal. The reader and companion use the same endpoint for each
+  interactive window. POSIX discovery remains available with the companion off.
+- [WebHostRunner](../Platforms/WebHost/Sources/SwiftTUIWebHost/WebHostRunner.swift)
+  prepares a standalone server and one web transport per window. Choosing the
+  initial browser window preserves the declaration order. The server can run
+  with no connected browsers and no terminal.
+
+The primary terminal reaching EOF, an explicit quit, server shutdown, a fatal
+service error or cancellation ends the corresponding launch. The owner stops
+admission and unblocks reads, joins the scene and service tasks, then releases
+owned handles. A partial startup unwinds just the resources already acquired.
+The run loop pairs each successful terminal entry with its exit. Crash recovery
+uses the primary terminal's emergency reset independently of asynchronous cleanup.
+
 ## Maintainer notes
 
 - **Wire contract.** The normative converged host-wire record, state,

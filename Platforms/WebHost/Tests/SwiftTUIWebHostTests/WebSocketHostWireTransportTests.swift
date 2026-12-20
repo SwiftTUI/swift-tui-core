@@ -182,6 +182,29 @@ struct WebSocketHostWireTransportTests {
   }
 
   @MainActor
+  @Test("shutdown joins an idle reader and an unacknowledged socket write", .timeLimit(.minutes(1)))
+  func shutdownJoinsPumps() async throws {
+    let channel = WebHostSceneChannel()
+    let client = AsyncStream<WebHostSocketMessage>.makeStream()
+    let (output, _) = await channel.attachSocket(client: client.stream) {}
+    let transport = WebSocketHostWireTransport(
+      surfaceSize: .init(width: 2, height: 1), sink: channel)
+    let reader = WebSocketInputReader(channel: channel, transport: transport)
+    let events = reader.scopedInputEvents()
+    try transport.writeClipboard("pending")
+    var iterator = output.makeAsyncIterator()
+    _ = try await nextBytes(&iterator)
+    #expect(transport.outboundBacklog.records == 1)
+    // The browser never acknowledges the write or finishes its input stream.
+    await channel.shutdown()
+    await reader.join()
+    await transport.join()
+    #expect(transport.outboundBacklog.records == 0)
+    #expect(!transport.isConnected)
+    withExtendedLifetime((client.continuation, events)) {}
+  }
+
+  @MainActor
   @Test("slow sockets preserve clipboard, issue and announcement records in FIFO order")
   func reliableRecordsSurviveBackpressure() async throws {
     let channel = WebHostSceneChannel()

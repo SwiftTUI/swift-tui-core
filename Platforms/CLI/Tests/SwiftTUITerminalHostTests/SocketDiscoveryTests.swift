@@ -109,6 +109,121 @@
       #expect(!FileManager.default.fileExists(atPath: server.socketPath))
     }
 
+    @Test("URL-only discovery refuses scene listing and attachment")
+    func companionOnly() async throws {
+      let url = "http://127.0.0.1:9134/?token=fixture-token"
+      let server = SceneDiscoveryServer(
+        appName: uniqueAppName(), identifier: "url", companionURL: url)
+      let listener = try server.listen()
+      let task = Task { try await listener.run() }
+      defer {
+        task.cancel()
+        listener.close()
+      }
+      for request in ["LIST\n", "ATTACH log\n"] {
+        let reply = try sendListRequest(socketPath: server.socketPath, request: request)
+        #expect(reply.hasPrefix("ERR "))
+        #expect(!reply.contains("fixture-token"))
+      }
+      #expect(
+        try sendListRequest(socketPath: server.socketPath, request: "COMPANION\n") == "OK \(url)\n")
+      listener.withdraw()
+      #expect(!FileManager.default.fileExists(atPath: server.socketPath))
+      try await task.value
+    }
+
+    @Test("a concurrent scan and same-name bind cannot displace a starting listener")
+    func publicationRace() async throws {
+      let appName = uniqueAppName()
+      let server = makeServer(appName: appName, identifier: "race")
+      var competing: SceneDiscoveryServer.Listener?
+      var pendingPath: String?
+      defer { competing?.close() }
+      do {
+        let unexpected = try server.listen { staging in
+          pendingPath = staging
+          #expect(!staging.hasSuffix(".sock"))
+          #expect(DiscoverySocketEntry(staging)?.isOwnedSocket == true)
+          #expect(DiscoverySocketEntry(server.socketPath) == nil)
+          #expect(SocketClient.discoverInstances(appName: appName).isEmpty)
+          #expect(DiscoverySocketEntry(staging)?.isOwnedSocket == true)
+          competing = try makeServer(appName: appName, identifier: "race").listen()
+          #expect(SocketClient.discoverInstances(appName: appName).map(\.identifier) == ["race"])
+        }
+        unexpected.close()
+        Issue.record("The second publication replaced a listening socket.")
+      } catch SceneDiscoveryServerError.identifierAlreadyInUse(let path) {
+        #expect(path == server.socketPath)
+      }
+      let staged = try #require(pendingPath)
+      #expect(DiscoverySocketEntry(staged) == nil)
+      let winner = try #require(competing)
+      let task = Task { try await winner.run() }
+      defer { task.cancel() }
+      #expect(
+        try sendListRequest(socketPath: server.socketPath, request: "LIST\n").hasPrefix("OK "))
+      winner.withdraw()
+      try await task.value
+    }
+
+    @Test("staging leaves the longest representable public socket path available")
+    func maximumLengthPublication() throws {
+      let appName = uniqueAppName()
+      let prefix = "\(DiscoverySocketEntry.root)/\(appName)/"
+      let capacity = MemoryLayout.size(ofValue: sockaddr_un().sun_path) - 1
+      let identifier = String(repeating: "x", count: capacity - prefix.utf8.count - 5)
+      let server = makeServer(appName: appName, identifier: identifier)
+      let listener = try server.listen()
+      defer { listener.close() }
+      #expect(server.socketPath.utf8.count == capacity)
+      #expect(SocketClient.discoverInstances(appName: appName).map(\.identifier) == [identifier])
+    }
+
+    @Test("old cleanup cannot unlink a new listener at the same path")
+    func cleanupPreservesReplacement() async throws {
+      let appName = uniqueAppName()
+      let old = makeServer(appName: appName, identifier: "replace")
+      let listener = try old.listen()
+      defer { listener.close() }
+      try #require(sceneUnlink(old.socketPath) == 0)
+      let replacement = makeServer(appName: appName, identifier: "replace")
+      let next = try replacement.listen()
+      let task = Task { try await next.run() }
+      defer {
+        task.cancel()
+        next.close()
+      }
+      listener.withdraw()
+      listener.close()
+      #expect(try sendListRequest(socketPath: old.socketPath, request: "LIST\n").hasPrefix("OK "))
+      next.withdraw()
+      try await task.value
+    }
+
+    @Test("a stale probe cannot unlink a replacement file")
+    func staleProbePreservesReplacement() throws {
+      let server = makeServer(appName: uniqueAppName(), identifier: "replaced")
+      let listener = try server.listen()
+      defer { listener.close() }
+      let entry = try #require(DiscoverySocketEntry(server.socketPath))
+      try #require(sceneUnlink(server.socketPath) == 0)
+      let file = URL(fileURLWithPath: server.socketPath)
+      let contents = Data("keep".utf8)
+      try contents.write(to: file)
+      defer { try? FileManager.default.removeItem(at: file) }
+      #expect(!entry.removeIfUnchanged())
+      listener.close()
+      #expect(try Data(contentsOf: file) == contents)
+    }
+
+    @Test("discovery only binds names inside its application directory")
+    func invalidName() throws {
+      for name in ["../escape", "nested/instance", "hidden\u{0}suffix"] {
+        let server = makeServer(appName: uniqueAppName(), identifier: name)
+        #expect(throws: SceneDiscoveryServerError.self) { try server.listen() }
+      }
+    }
+
     @Test("STUI-512: discovery returns every scene in a response larger than 64 KiB")
     func largeSceneList() async throws {
       let scenes = (0..<1200).map {

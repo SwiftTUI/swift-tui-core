@@ -21,6 +21,7 @@ package final class TerminalReaderHost: LayoutConfigurationHost,
   private var queuedNotices: [String] = []
   private var response: AccessibilityActionResponse?
   private var lastFrame: SemanticFrame?
+  private var deviceEntered = false
 
   package init(terminal: any HostMetricsProvider, enabled: Bool) {
     self.terminal = terminal
@@ -40,30 +41,69 @@ package final class TerminalReaderHost: LayoutConfigurationHost,
   package var resolvedInputCapabilities: ResolvedTerminalInputCapabilities {
     (terminal as? any TerminalInputCapabilityProviding)?.resolvedInputCapabilities ?? .init()
   }
-  private var output: (any TerminalCommandHost)? {
-    externalReaderOutput ?? terminal as? any TerminalCommandHost
-  }
+  // Reviewing a secondary borrows the primary for reader text only. Device
+  // commands, in particular raw mode and restoration, stay with the local TTY.
+  private var device: (any TerminalCommandHost)? { terminal as? any TerminalCommandHost }
+  private var output: (any TerminalCommandHost)? { externalReaderOutput ?? device }
   package func captureHostLayoutConfiguration() -> HostLayoutConfiguration {
     terminal.hostLayoutConfiguration()
   }
 
   package func enterSession() throws {
-    try output?.enterSession()
-    if isReading { try emit("Sequential terminal reader. Type help then Enter for commands.") }
+    try enterDevice()
+    guard isReading else { return }
+    do {
+      try emit("Sequential terminal reader. Type help then Enter for commands.")
+    } catch {
+      // The run loop pairs exit only with a successfully completed entry.
+      do { try leaveDevice() } catch {
+        // recovery-reported: terminal.restoreFailed
+        if let issue = RuntimeIssue.terminalRestoreFailed(error) {
+          RuntimeIssueMailbox.record(issue)
+        }
+      }
+      throw error
+    }
   }
   package func exitSession() throws {
     commands.editor = nil
-    try output?.exitSession()
+    try leaveDevice()
   }
+
+  private func enterDevice() throws {
+    guard !deviceEntered, let device else { return }
+    try device.enterSession()
+    deviceEntered = true
+  }
+
+  private func leaveDevice() throws {
+    guard deviceEntered else { return }
+    deviceEntered = false
+    try device?.exitSession()
+  }
+
+  private func switchDeviceMode(reading: Bool) throws {
+    #if !canImport(WASILibc)
+      if let host = terminal as? POSIXTerminalHost {
+        try host.setReaderMode(reading)
+        return
+      }
+    #endif
+    // Generic devices leave interactive mode while reviewing. A session
+    // started with --reader may still have a device to release here.
+    try leaveDevice()
+    if !reading { try enterDevice() }
+  }
+
   package func writeInvalidatingBaseline(_ text: String) throws {
-    if !isReading { try output?.writeInvalidatingBaseline(text) }
+    if !isReading { try device?.writeInvalidatingBaseline(text) }
   }
-  package func clearScreen() throws { if !isReading { try output?.clearScreen() } }
+  package func clearScreen() throws { if !isReading { try device?.clearScreen() } }
   package func moveCursor(to point: CellPoint) throws {
-    if !isReading { try output?.moveCursor(to: point) }
+    if !isReading { try device?.moveCursor(to: point) }
   }
   package func setPointerHoverEnabled(_ enabled: Bool) throws {
-    if !isReading { try output?.setPointerHoverEnabled(enabled) }
+    if !isReading { try device?.setPointerHoverEnabled(enabled) }
   }
   package func withCursorFocus(
     at point: CellPoint?, presenting frame: () throws -> HostOutputMetrics
@@ -85,17 +125,7 @@ package final class TerminalReaderHost: LayoutConfigurationHost,
     guard enabled != isReading else { return }
     commands.editor = nil
     commandIsBeingTyped = false
-    #if !canImport(WASILibc)
-      if let host = terminal as? POSIXTerminalHost {
-        try host.setReaderMode(enabled)
-      } else {
-        try output?.exitSession()
-        if !enabled { try output?.enterSession() }
-      }
-    #else
-      try output?.exitSession()
-      if !enabled { try output?.enterSession() }
-    #endif
+    try switchDeviceMode(reading: enabled)
     isReading = enabled
     if enabled {
       try emit("Sequential terminal reader. Type help for commands.\n" + commands.model.read())

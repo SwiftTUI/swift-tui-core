@@ -163,6 +163,8 @@ package struct WebHostLoopbackServer: WebHostServer {
       token: token,
       channel: channel,
       channels: channels,
+      lifetime: coordinator.lifetime,
+      stopAdmission: { coordinator.stopAdmission() },
       stopHandler: {
         await coordinator.stop()
       }
@@ -207,9 +209,18 @@ final class WebHostConnectionCoordinator: Sendable {
     var handshakes = WebHostHandshakeBudget()
     var connections: [ObjectIdentifier: WebHostLoopbackConnection] = [:]
     var acceptThreadExited = false
-    var acceptExitWaiters: [CheckedContinuation<Void, Never>] = []
+    var stopWaiters: [CheckedContinuation<Void, Never>] = []
+
+    var drained: Bool { acceptThreadExited && connections.isEmpty }
+
+    mutating func takeWaitersIfDrained() -> [CheckedContinuation<Void, Never>] {
+      guard drained else { return [] }
+      defer { stopWaiters.removeAll() }
+      return stopWaiters
+    }
   }
 
+  let lifetime = WebHostServerLifetime()
   private let listenerFD: WebHostSocketDescriptor
   private let routes: WebHostRouteTable
   private let channels: [WindowIdentifier: WebHostSceneChannel]
@@ -226,34 +237,39 @@ final class WebHostConnectionCoordinator: Sendable {
     self.channels = channels
   }
 
-  func startAccepting(start: WebHostWorker.Start = WebHostWorker.start) throws {
-    let status = start { [self] in acceptLoop() }
+  func startAccepting(
+    start: WebHostWorker.Start = WebHostWorker.start,
+    poll: @escaping @Sendable (WebHostSocketDescriptor) -> WebHostSocket.PollOutcome = {
+      WebHostSocket.poll($0, events: WebHostSocket.readEvents, timeoutMilliseconds: 100)
+    }
+  ) throws {
+    let status = start { [self] in acceptLoop(poll: poll) }
     guard status == 0 else {
       finishAccepting()
       throw WebHostServerError.listenerSetupFailed(code: status)
     }
   }
 
-  /// Idempotent. Wakes the accept thread, tears down every connection, and
-  /// returns once the accept thread has closed the listener — so a caller
-  /// that stops one server and starts another on the same fixed port cannot
-  /// race the old listener.
+  func stopAdmission() {
+    state.withLock { $0.running = false }
+  }
+
+  /// Do not release the launch until the listener and all admitted sockets
+  /// have closed. A new launch can immediately reuse the same port.
   func stop() async {
     let connections = state.withLock { state in
       state.running = false
-      let connections = Array(state.connections.values)
-      state.connections.removeAll(keepingCapacity: false)
-      return connections
+      return Array(state.connections.values)
     }
     for connection in connections {
       connection.terminate()
     }
     await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
       let alreadyExited = state.withLock { state in
-        if state.acceptThreadExited {
+        if state.drained {
           return true
         }
-        state.acceptExitWaiters.append(continuation)
+        state.stopWaiters.append(continuation)
         return false
       }
       if alreadyExited {
@@ -262,11 +278,9 @@ final class WebHostConnectionCoordinator: Sendable {
     }
   }
 
-  private func acceptLoop() {
+  private func acceptLoop(poll: (WebHostSocketDescriptor) -> WebHostSocket.PollOutcome) {
     while state.withLock({ $0.running }) {
-      switch WebHostSocket.poll(
-        listenerFD, events: WebHostSocket.readEvents, timeoutMilliseconds: 100)
-      {
+      switch poll(listenerFD) {
       case .timedOut:
         continue
       case .failed(let code):
@@ -296,16 +310,16 @@ final class WebHostConnectionCoordinator: Sendable {
     WebHostSocket.close(listenerFD)
     let waiters = state.withLock { state in
       state.acceptThreadExited = true
-      let waiters = state.acceptExitWaiters
-      state.acceptExitWaiters.removeAll()
-      return waiters
+      return state.takeWaitersIfDrained()
     }
     for waiter in waiters { waiter.resume() }
   }
 
   /// A listener that fails after ``stop()`` is not an issue.
   private func reportStoppedListener(_ cause: String) {
-    if state.withLock(\.running) { issues.reportStoppedListener(cause) }
+    guard state.withLock(\.running) else { return }
+    issues.reportStoppedListener(cause)
+    lifetime.listenerFailed(cause)
   }
 
   private func register(
@@ -320,11 +334,14 @@ final class WebHostConnectionCoordinator: Sendable {
         self?.state.withLock { $0.handshakes.release(ObjectIdentifier(connection)) }
       },
       onClose: { [weak self] connection in
-        self?.state.withLock { state in
+        guard let self else { return }
+        let waiters = state.withLock { state in
           let id = ObjectIdentifier(connection)
           state.handshakes.release(id)
           state.connections[id] = nil
+          return state.takeWaitersIfDrained()
         }
+        for waiter in waiters { waiter.resume() }
       }
     )
     enum Admission { case admitted, stopping, refused }
@@ -361,6 +378,7 @@ final class WebHostLoopbackConnection: Sendable {
     var outboxFinished = false
     var readerDone = false
     var writerDone = false
+    var bridgeDone = true
     var terminated = false
     var closed = false
   }
@@ -503,7 +521,7 @@ final class WebHostLoopbackConnection: Sendable {
   private func writerExit() {
     let closeNow = state.withLock { state in
       state.writerDone = true
-      return state.readerDone && !state.closed
+      return state.readerDone && state.bridgeDone && !state.closed
     }
     if closeNow {
       closeDescriptor()
@@ -556,11 +574,19 @@ final class WebHostLoopbackConnection: Sendable {
   private func readerExit() {
     let closeNow = state.withLock { state in
       state.readerDone = true
-      return state.writerDone && !state.closed
+      return state.writerDone && state.bridgeDone && !state.closed
     }
     if closeNow {
       closeDescriptor()
     }
+  }
+
+  private func bridgeExit() {
+    let closeNow = state.withLock { state in
+      state.bridgeDone = true
+      return state.readerDone && state.writerDone && !state.closed
+    }
+    if closeNow { closeDescriptor() }
   }
 
   private func closeDescriptor() {
@@ -643,7 +669,9 @@ final class WebHostLoopbackConnection: Sendable {
     // been drained, and the client would see a bare FIN instead of the close.
     // Natural termination is guaranteed: the reader's `finish()` on the client
     // stream drives the channel to detach, and detach finishes this output.
+    state.withLock { $0.bridgeDone = false }
     Task { [channel] in
+      defer { bridgeExit() }
       let (output, token) = await channel.attachSocket(client: clientStream) { self.terminate() }
       for await message in output {
         switch message {

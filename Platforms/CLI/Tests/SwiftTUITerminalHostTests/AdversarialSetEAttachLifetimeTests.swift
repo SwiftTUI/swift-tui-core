@@ -128,6 +128,30 @@
       }
     }
 
+    @Test("withdrawal releases the name before the listener descriptor closes")
+    func withdrawBeforeFirstAccept() throws {
+      let fixture = try SetEAttachDirectory()
+      defer { fixture.remove() }
+      let baseline = setEOpenSocketAndDirectoryCount()
+      let server = fixture.server(identifier: "acquired")
+      let listener = try server.listen()
+      defer { listener.close() }
+      #expect(setEEntryType(server.socketPath) == S_IFSOCK)
+      listener.withdraw()
+      #expect(setEEntryType(server.socketPath) == nil)
+      #expect(setEOpenSocketAndDirectoryCount() == baseline + 1)
+      let replacement = try server.listen()
+      defer { replacement.close() }
+      listener.withdraw()
+      listener.close()
+      listener.close()
+      #expect(setEEntryType(server.socketPath) == S_IFSOCK)
+      #expect(setEOpenSocketAndDirectoryCount() == baseline + 1)
+      replacement.close()
+      #expect(setEEntryType(server.socketPath) == nil)
+      #expect(setEOpenSocketAndDirectoryCount() == baseline)
+    }
+
     @Test func setE139DescriptorAccountingTracksSocketAndDirectoryOwnership() throws {
       let fixture = try SetEAttachDirectory()
       defer { fixture.remove() }

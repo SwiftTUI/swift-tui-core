@@ -3,7 +3,7 @@ import SwiftTUITestSupport
 import SwiftTUIViews
 import Testing
 
-@_spi(Host) @testable import SwiftTUIRuntime
+@_spi(Host) @_spi(Launch) @testable import SwiftTUIRuntime
 
 /// What a scene does when one of its outputs fails: the scene goes on, or ends
 /// in the ordinary way.
@@ -38,6 +38,30 @@ struct SceneOutputFailureTests {
     #expect(issues.map(\.typedCode) == (errno == 5 ? [] : [.Terminal.outputFailed]))
     #expect(
       issues.map(\.reason) == (errno == 5 ? [] : [.init(TerminalOutputFailure.present)]))
+  }
+
+  @Test("A failed secondary write retires its pending input before the next attachment")
+  func detachedInputLease() async throws {
+    let device = OutputHost()
+    let reader = InjectedTerminalInputReader()
+    let endpoint = SharedSceneEndpoint(
+      descriptor: .init(id: "log", title: nil, isDefault: false),
+      resources: SceneSessionResources(host: device, terminalInputReader: reader),
+      isPrimary: false)
+    var ended = 0
+    endpoint.terminalEnded = { ended += 1 }
+    try endpoint.setTerminalAttached(true)
+    var events = endpoint.input.scopedInputEvents().makeAsyncIterator()
+    reader.send(.key(.init(.return)))
+    let pending = await events.next()
+    #expect(pending?.isCurrent == true)
+    device.presentFailure = .failedToWrite(errno: 5)
+    _ = try present(2, on: endpoint.host)
+    #expect(!endpoint.host.terminalIsAttached)
+    #expect(pending?.isCurrent == false)
+    #expect(ended == 1)
+    endpoint.stop()
+    await endpoint.join()
   }
 
   @Test("a terminal that cannot be restored does not fail the session")

@@ -336,6 +336,13 @@ represented.
 
 ### Platform, host, and embedding products
 
+[NativeSceneHost](../Sources/SwiftTUIRuntime/Scenes/NativeSceneHost.swift)
+owns [native scene lifetime](HOSTS-AND-PLATFORMS.md#native-scene-lifetime).
+The terminal adapter delegates process terminal setup, crash protection and
+early signal arming to [PrimaryTerminal](../Platforms/CLI/Sources/SwiftTUITerminalHost/PrimaryTerminal.swift).
+The web adapter owns listener admission, channels and socket workers.
+Neither adapter needs a second launch loop.
+
 The CLI attach subsystem's `SocketLineFraming` owns one-request-per-connection
 LF framing, UTF-8 validation, byte limits, and nonblocking asynchronous server
 I/O. The discovery server owns its connection tasks and cancels and joins them

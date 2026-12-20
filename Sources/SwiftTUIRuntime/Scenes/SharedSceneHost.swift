@@ -11,6 +11,7 @@ package final class SharedSceneHost: LayoutConfigurationHost, BrowserEditingHost
   package let terminal: any HostMetricsProvider
   package private(set) var terminalIsAttached: Bool
   private let toleratesTerminalDetach: Bool
+  var terminalOutputFailed: (() -> Void)?
   private var sessionRequested = false
   private var browser: (any SemanticFrameHost)?
   private var browserIsConnected: () -> Bool = { false }
@@ -183,6 +184,7 @@ package final class SharedSceneHost: LayoutConfigurationHost, BrowserEditingHost
         RuntimeIssueMailbox.record(issue)
       }
       detachTerminal()
+      terminalOutputFailed?()
     }
     return metrics
   }

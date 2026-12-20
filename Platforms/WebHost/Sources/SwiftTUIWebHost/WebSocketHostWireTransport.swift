@@ -426,6 +426,13 @@ package final class WebSocketHostWireTransport: LayoutConfigurationHost, Browser
     }
   }
 
+  /// After channel shutdown all outstanding socket writes have been released.
+  /// A disconnect at exit is expected and must not replace the launch error.
+  func join() async {
+    state.withLock { $0.isConnected = false }
+    await pump.waitUntilIdle()
+  }
+
   package var outboundBacklog: WebHostOutboundBudget { pump.backlog }
 
   private static func pointerInputCapabilities(

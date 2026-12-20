@@ -59,7 +59,11 @@
     /// Scans the socket directory for live instances, removes stale sockets.
     package static func discoverInstances(appName: String) -> [InstanceInfo] {
       let dir = "/tmp/swifttui/\(appName)"
-      guard let dp = unsafe sceneOpenDirectory(dir) else { return [] }
+      guard DiscoverySocketEntry.isSafeComponent(appName),
+        DiscoverySocketEntry.isPrivateDirectory(DiscoverySocketEntry.root),
+        DiscoverySocketEntry.isPrivateDirectory(dir),
+        let dp = unsafe sceneOpenDirectory(dir)
+      else { return [] }
       defer { unsafe sceneCloseDirectory(dp) }
 
       var instances: [DiscoveredInstance] = []
@@ -76,9 +80,9 @@
         // Only sockets can identify instances. Darwin reports non-socket
         // entries with errors that are not definitive stale-listener errors.
         // Do not follow symlinks or report arbitrary *.sock files as live.
-        guard isSocketEntry(socketPath) else { continue }
+        guard let socket = DiscoverySocketEntry(socketPath), socket.isOwnedSocket else { continue }
         // Check liveness by attempting a quick connection.
-        if isSocketLive(socketPath) {
+        if socket.isLive {
           let pid = Int32(identifier)
           let instanceName: String? = pid == nil ? identifier : nil
           instances.append(
@@ -92,9 +96,8 @@
               sortKey: sortKey(for: socketPath, identifier: identifier)
             )
           )
-        } else if isSocketEntry(socketPath) {
-          // Remove stale socket; any other entry with the suffix is not ours.
-          _ = sceneUnlink(socketPath)
+        } else {
+          _ = socket.removeIfUnchanged()
         }
       }
       return
@@ -202,33 +205,6 @@
     }
 
     // MARK: - Private helpers
-
-    private static func isSocketLive(_ path: String) -> Bool {
-      let fd = sceneSocket()
-      guard fd >= 0 else { return true }
-      defer { sceneClose(fd) }
-
-      guard var addr = sceneSocketAddress(for: path) else { return true }
-
-      let flags = fcntl(fd, F_GETFL, 0)
-      guard flags >= 0, fcntl(fd, F_SETFL, flags | O_NONBLOCK) == 0 else {
-        return true  // A failed probe is not proof that the socket is stale.
-      }
-      if sceneConnect(fd, &addr) == 0 { return true }
-      // AF_UNIX backlog saturation reports EAGAIN on Linux; in-progress
-      // connects and other transient failures also must preserve the listener.
-      return errno != ECONNREFUSED && errno != ENOENT
-    }
-
-    /// Whether the directory entry itself is a socket; `lstat(2)` does not
-    /// follow a symbolic link, so a link named `*.sock` is never removed.
-    private static func isSocketEntry(_ path: String) -> Bool {
-      var fileStatus = stat()
-      let result = path.withCString { cPath in
-        unsafe lstat(cPath, &fileStatus)
-      }
-      return result == 0 && fileStatus.st_mode & mode_t(S_IFMT) == mode_t(S_IFSOCK)
-    }
 
     private static func sortKey(for path: String, identifier: String) -> InstanceSortKey {
       var fileStatus = stat()

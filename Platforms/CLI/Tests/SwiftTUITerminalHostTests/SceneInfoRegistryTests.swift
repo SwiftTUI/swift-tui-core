@@ -12,7 +12,7 @@
   @MainActor
   struct SceneInfoRegistryTests {
     @Test("Scene info registry reflects attachment changes")
-    func reflectsAttachmentChanges() throws {
+    func reflectsAttachmentChanges() async throws {
       struct TwoSceneApp: App {
         var body: some Scene {
           WindowGroup("Primary", id: WindowIdentifier("primary")) {
@@ -25,16 +25,17 @@
       }
       let selections = collectWindowSceneSelections(from: TwoSceneApp().body)
 
+      try #require(selections.count == 2)
       let primary = try TerminalSceneSupervisor(selection: selections[0], isPrimary: true)
       let secondary = try TerminalSceneSupervisor(selection: selections[1], isPrimary: false)
-      // The same supervisor → entry mapping TerminalRunner.launchApp performs.
+      // The same supervisor → entry mapping TerminalLaunch.launchApp performs.
       let registry = SceneInfoRegistry(
         entries: [primary, secondary].map { supervisor in
           .init(
-            id: supervisor.selection.identifier,
-            title: supervisor.selection.title,
+            id: supervisor.scene.selection.identifier,
+            title: supervisor.scene.selection.title,
             ptyPath: supervisor.attachPtyPath,
-            isPrimary: supervisor.isPrimary
+            isPrimary: supervisor.scene.isFirst
           )
         }
       )
@@ -51,8 +52,10 @@
       let detached = registry.scenes()
       #expect(detached.first(where: { $0.id == "secondary" })?.isAttached == false)
 
-      primary.shutdown()
-      secondary.shutdown()
+      primary.stop()
+      secondary.stop()
+      await secondary.close()
+      await primary.close()
     }
   }
 

@@ -3,8 +3,7 @@
 #if !os(Windows)
 
   import Foundation
-  import Dispatch
-  @_spi(Launch) import SwiftTUIRuntime
+  @_spi(Host) @_spi(Launch) import SwiftTUIRuntime
   import SwiftTUIPlatformIO
   @_spi(Testing) import SwiftTUITestSupport
   import Synchronization
@@ -19,7 +18,7 @@
     import Glibc
   #endif
 
-  @Suite
+  @Suite(.serialized)
   @MainActor
   struct TerminalSceneSupervisorTests {
     @Test("the CLI diagnostics table is private and refuses a symlink")
@@ -41,9 +40,9 @@
     }
 
     @Test(
-      "companion secondary graph starts dormant and survives PTY reattachment",
+      "secondary graph starts dormant and survives PTY reattachment",
       .timeLimit(.minutes(1)))
-    func companionSecondaryRetainsItsRunLoop() async throws {
+    func secondaryRetainsItsRunLoop() async throws {
       let selection = collectWindowSceneSelections(
         from: WindowGroup("Secondary", id: "secondary") { Text("Retained") })[0]
       let changed = MainActorConditionSignal()
@@ -56,7 +55,7 @@
           await AsyncEvent().wait()
           return .init(finalState: SceneSessionState(), acquiredFrames: 1, exitReason: .inputEnded)
         })
-      let endpoint = supervisor.enableCompanion()
+      let endpoint = try #require(supervisor.endpoint)
       let task = Task {
         try await supervisor.run(
           sessionName: "Retained",
@@ -66,7 +65,7 @@
       }
       defer {
         task.cancel()
-        supervisor.shutdown()
+        supervisor.stop()
       }
       await changed.wait { invocations == 1 }
       #expect(!endpoint.host.terminalIsAttached)
@@ -81,12 +80,14 @@
       #expect(invocations == 1)
       task.cancel()
       _ = try await task.value
+      supervisor.stop()
+      await supervisor.close()
     }
 
     @Test("--debug and SWIFTTUI_TRACE=frame-diagnostics arm the frame diagnostics table")
     func frameDiagnosticsPath() throws {
       func fileName(debug: Bool, trace: String?) -> String? {
-        TerminalSceneSupervisor.frameDiagnosticsPath(
+        PrimaryTerminal.frameDiagnosticsPath(
           configuration: .init(debug: debug), selection: .parse(trace)
         )?.split(separator: "/").last.map(String.init)
       }
@@ -96,119 +97,292 @@
       #expect(fileName(debug: false, trace: nil) == nil)
     }
 
-    @Test("Secondary scene input end suspends and reattaches")
-    func secondarySceneSuspendsAndReattaches() async throws {
-      let selection = collectWindowSceneSelections(
-        from: WindowGroup("Secondary", id: WindowIdentifier("secondary")) {
-          Text("Secondary")
-        }
-      )[0]
-
-      let invocationCount = Mutex<Int>(0)
-      let attachmentEvents = Mutex<[Bool]>([])
-      // Fired by the test to release the first mock session; AsyncEvent.wait()
-      // is cancellation-aware, so the second session parks on a never-fired
-      // event until the supervisor's run task is cancelled.
-      let firstSessionShouldEnd = AsyncEvent()
-      // Notified on every attachment change and every mock session invocation,
-      // so the test awaits each step poll-free.
-      let changed = MainActorConditionSignal()
-      var firstClientFD: Int32 = -1
-      var secondClientFD: Int32 = -1
-
-      let supervisor = try TerminalSceneSupervisor(
-        selection: selection,
-        isPrimary: false,
-        sessionRunner: { _, _ in
-          let invocation = invocationCount.withLock { count -> Int in
-            count += 1
-            return count
-          }
-          changed.notify()
-
-          if invocation == 1 {
-            await firstSessionShouldEnd.wait()
-          } else {
-            // Park until the supervisor's run task is cancelled.
-            await AsyncEvent().wait()
-          }
-
-          return RunLoopResult(
-            finalState: SceneSessionState(),
-            acquiredFrames: 1,
-            exitReason: .inputEnded
-          )
-        }
-      )
-
-      let task = Task { @MainActor in
-        try await supervisor.run(
-          sessionName: "TerminalSceneSupervisorTests",
-          onAttachmentChanged: { isAttached in
-            attachmentEvents.withLock {
-              $0.append(isAttached)
-            }
-            // `onAttachmentChanged` is invoked by the MainActor-isolated
-            // TerminalSceneSupervisor.
-            MainActor.assumeIsolated {
-              changed.notify()
-            }
-          }
-        )
-      }
+    @Test(
+      "A cancelled launch relinquishes its live read source before returning",
+      .timeLimit(.minutes(1)))
+    func cancelWithPendingInput() async throws {
+      var pipeFD: [Int32] = [-1, -1]
+      try #require(unsafe pipe(&pipeFD) == 0)
+      let readFD = pipeFD[0]
+      let writeFD = pipeFD[1]
       defer {
-        firstSessionShouldEnd.fire()
+        sceneClose(readFD)
+        sceneClose(writeFD)
+      }
+      let flags = fcntl(readFD, F_GETFL)
+      try #require(fcntl(readFD, F_SETFL, flags | O_NONBLOCK) == 0)
+      let input = InputReader(fileDescriptor: readFD)
+      for _ in 0..<2 {
+        let device = LaunchDevice()
+        let services = TerminalLaunchServices(
+          terminalAttachments: false, companion: nil,
+          makeTerminal: { scene, attachments in
+            try TerminalSceneSupervisor(
+              scene: scene, terminalAttachments: attachments,
+              resources: SceneSessionResources(host: device, terminalInputReader: input))
+          })
+        let task = Task {
+          try await TerminalLaunch.launchApp(
+            selections: windows(["status"]), sessionName: "Pipe", appName: "Pipe",
+            instanceName: nil, configuration: .default, services: services)
+        }
+        defer { task.cancel() }
+        let f12 = Array("\u{1b}[24~".utf8)
+        try #require(unsafe write(writeFD, f12, f12.count) == f12.count)
+        await device.changed.wait { device.output.contains("Command: ") }
+        #expect(input.liveReadSourceCount == 1)
         task.cancel()
-        if firstClientFD >= 0 {
-          sceneClose(firstClientFD)
-        }
-        if secondClientFD >= 0 {
-          sceneClose(secondClientFD)
-        }
-        supervisor.shutdown()
+        await #expect(throws: CancellationError.self) { try await task.value }
+        #expect(input.liveReadSourceCount == 0)
+        #expect(device.operations == ["enter", "exit"])
       }
+    }
 
-      guard let slavePath = supervisor.attachPtyPath else {
-        throw RuntimeTestError.missingSlavePath
+    @Test("Starting with the reader and exiting in reader mode balances each device entry")
+    func initiallyReading() throws {
+      let device = LaunchDevice()
+      let reader = TerminalReaderHost(terminal: device, enabled: true)
+      try reader.enterSession()
+      try reader.setReading(false)
+      #expect(device.operations == ["enter", "exit", "enter"])
+      try reader.setReading(true)
+      try reader.exitSession()
+      #expect(device.operations == ["enter", "exit", "enter", "exit"])
+    }
+
+    @Test("The reader never takes over another terminal's session")
+    func readerOwnsOnlyItsDevice() throws {
+      let primary = LaunchDevice()
+      let secondary = LaunchDevice()
+      let reader = TerminalReaderHost(terminal: secondary, enabled: true)
+      reader.externalReaderOutput = primary
+      try reader.enterSession()
+      try reader.exitSession()
+      #expect(primary.operations.isEmpty)
+      #expect(primary.output.contains("Sequential terminal reader"))
+      #expect(secondary.operations == ["enter", "exit"])
+
+      primary.refuseOutput = true
+      #expect(throws: LaunchFailure.output) { try reader.enterSession() }
+      #expect(primary.operations.isEmpty)
+      #expect(secondary.operations == ["enter", "exit", "enter", "exit"])
+    }
+
+    @Test("Invalid services and a later device failure never enter a terminal")
+    func invalidServiceAndPartialAcquisition() async throws {
+      let selected = windows(["status", "log", "events"])
+      var devices: [TerminalSceneSupervisor] = []
+      var configuration = RuntimeConfiguration.default
+      configuration.companion = .on
+      let services = TerminalLaunchServices(
+        terminalAttachments: true, companion: nil,
+        makeTerminal: { scene, attachments in
+          if scene.selection.identifier == "events" { throw LaunchFailure.acquire }
+          let device = try TerminalSceneSupervisor(
+            scene: scene, terminalAttachments: attachments,
+            sessionRunner: { _, _ in
+              Issue.record("A scene started before preparation finished")
+              throw LaunchFailure.unexpectedRun
+            })
+          devices.append(device)
+          return device
+        })
+      await #expect(throws: TerminalRunnerError.webHostNotLinked) {
+        try await TerminalLaunch.launchApp(
+          selections: selected, sessionName: "Missing", appName: "Missing", instanceName: nil,
+          configuration: configuration, services: services)
       }
-      #expect(attachmentEvents.withLock { $0 }.isEmpty)
-
-      firstClientFD = sceneOpen(slavePath, O_RDWR | O_NOCTTY)
-      #expect(firstClientFD >= 0)
-
-      await changed.wait {
-        invocationCount.withLock { $0 } == 1 && attachmentEvents.withLock { $0 } == [true]
+      #expect(devices.isEmpty)
+      configuration.companion = .off
+      await #expect(throws: LaunchFailure.acquire) {
+        try await TerminalLaunch.launchApp(
+          selections: selected, sessionName: "Partial", appName: "Partial", instanceName: nil,
+          configuration: configuration, services: services)
       }
+      #expect(devices.map(\.scene.selection.identifier) == ["status", "log"])
+      let path = try #require(devices.last?.attachPtyPath)
+      // Retain the adapters to prove launch cleanup closed the PTY independently of deinit.
+      let fd = sceneOpen(path, O_RDWR | O_NOCTTY)
+      if fd >= 0 { sceneClose(fd) }
+      #expect(fd < 0)
+    }
 
-      firstSessionShouldEnd.fire()
-      sceneClose(firstClientFD)
-      firstClientFD = -1
-
-      await changed.wait {
-        attachmentEvents.withLock { $0 } == [true, false]
+    @Test("A failed discovery registration stops only the new companion and closes its PTY")
+    func occupiedName() async throws {
+      let name = "launch-" + UUID().uuidString
+      let owner = SceneDiscoveryServer(
+        appName: name, identifier: "live", sceneProvider: { [] },
+        attachHandler: { _ in .error("unused") })
+      let listener = try owner.listen()
+      defer {
+        listener.close()
+        _ = unsafe rmdir("/tmp/swifttui/" + name)
       }
-
-      secondClientFD = sceneOpen(slavePath, O_RDWR | O_NOCTTY)
-      #expect(secondClientFD >= 0)
-
-      await changed.wait {
-        invocationCount.withLock { $0 } == 2
-          && attachmentEvents.withLock { $0 } == [true, false, true]
+      let stops = Mutex(0)
+      var secondary: TerminalSceneSupervisor?
+      let services = TerminalLaunchServices(
+        terminalAttachments: true,
+        companion: { endpoints, _ in
+          #expect(endpoints.map(\.descriptor.id) == ["status", "log"])
+          return .init(url: "http://127.0.0.1:4321/?token=fixture") {
+            stops.withLock { $0 += 1 }
+          }
+        },
+        makeTerminal: { scene, attachments in
+          let device = try TerminalSceneSupervisor(
+            scene: scene, terminalAttachments: attachments,
+            sessionRunner: { _, _ in
+              Issue.record("The discovery conflict must precede terminal entry")
+              throw LaunchFailure.unexpectedRun
+            })
+          if !scene.isFirst { secondary = device }
+          return device
+        })
+      var configuration = RuntimeConfiguration.default
+      configuration.companion = .on
+      do {
+        try await TerminalLaunch.launchApp(
+          selections: windows(["status", "log"]), sessionName: "Collision", appName: name,
+          instanceName: "live", configuration: configuration, services: services)
+        Issue.record("Expected a name collision")
+      } catch SceneDiscoveryServerError.identifierAlreadyInUse(let path) {
+        #expect(path == owner.socketPath)
       }
+      #expect(stops.withLock { $0 } == 1)
+      #expect(FileManager.default.fileExists(atPath: owner.socketPath))
+      let path = try #require(secondary?.attachPtyPath)
+      let fd = sceneOpen(path, O_RDWR | O_NOCTTY)
+      if fd >= 0 { sceneClose(fd) }
+      #expect(fd < 0)
+    }
 
-      task.cancel()
-      sceneClose(secondClientFD)
-      secondClientFD = -1
+    @Test(
+      "Cancellation before the first frame leaves the next reader usable",
+      .timeLimit(.minutes(1)), arguments: [false, true])
+    func cancelAndUseReader(withBrowser: Bool) async throws {
+      let name = "reader-" + UUID().uuidString
+      defer { _ = unsafe rmdir("/tmp/swifttui/" + name) }
+      let path = "/tmp/swifttui/\(name)/reader.sock"
+      let selected = windows(["status", "log"])
+      let device = LaunchDevice()
+      let input = LaunchInput()
+      let preparing = AsyncEvent()
+      let stops = Mutex(0)
+      var configuration = RuntimeConfiguration.default
+      configuration.companion = .on
+      let first = TerminalLaunchServices(
+        terminalAttachments: false,
+        companion: { _, _ in
+          preparing.fire()
+          await AsyncEvent().wait()
+          return .init(url: "http://127.0.0.1:4321/?token=first") {
+            stops.withLock { $0 += 1 }
+          }
+        },
+        makeTerminal: { scene, attachments in
+          try TerminalSceneSupervisor(
+            scene: scene, terminalAttachments: attachments,
+            resources: SceneSessionResources(host: device, terminalInputReader: input))
+        })
+      let initial = configuration
+      let cancelled = Task {
+        try await TerminalLaunch.launchApp(
+          selections: selected, sessionName: name, appName: name, instanceName: "reader",
+          configuration: initial, services: first)
+      }
+      await preparing.wait()
+      cancelled.cancel()
+      await #expect(throws: CancellationError.self) { try await cancelled.value }
+      #expect(stops.withLock { $0 } == 1)
+      #expect(device.operations.isEmpty)
+      #expect(!FileManager.default.fileExists(atPath: path))
 
-      supervisor.shutdown()
-      _ = try? await task.value
+      configuration.companion = withBrowser ? .on : .off
+      let next = TerminalLaunchServices(
+        terminalAttachments: false,
+        companion: { endpoints, _ in
+          #expect(withBrowser)
+          #expect(endpoints.map(\.descriptor.id) == ["status", "log"])
+          return .init(url: "http://127.0.0.1:4321/?token=second") {
+            stops.withLock { $0 += 1 }
+          }
+        },
+        makeTerminal: { scene, attachments in
+          let terminal = try TerminalSceneSupervisor(
+            scene: scene, terminalAttachments: attachments,
+            resources: scene.isFirst
+              ? SceneSessionResources(host: device, terminalInputReader: input) : nil)
+          #expect(terminal.attachPtyPath == nil)
+          return terminal
+        })
+      let task = Task {
+        try await TerminalLaunch.launchApp(
+          selections: selected, sessionName: name, appName: name, instanceName: "reader",
+          configuration: configuration, services: next)
+      }
+      defer { task.cancel() }
+      await device.changed.wait { device.output.contains("status") }
+      #expect(FileManager.default.fileExists(atPath: path) == withBrowser)
+      input.send(.functionKey(12))
+      await device.changed.wait { device.output.contains("Command: ") }
+      input.command("scenes")
+      await device.changed.wait { device.output.contains("Current: status") }
+      input.command("scene log")
+      await device.changed.wait { device.output.contains("Scene log.") }
+      input.send(.functionKey(12))
+      input.finish()
+      try await task.value
+      #expect(device.operations == ["enter", "exit", "enter", "exit"])
+      #expect(stops.withLock { $0 } == (withBrowser ? 2 : 1))
+      #expect(!FileManager.default.fileExists(atPath: path))
+    }
 
-      #expect(attachmentEvents.withLock { $0 } == [true, false, true])
+    private func windows(_ ids: [WindowIdentifier]) -> [SelectedWindowScene] {
+      ids.flatMap { id in
+        collectWindowSceneSelections(from: WindowGroup(id: id) { Text(id.rawValue) })
+      }
     }
   }
 
-  private enum RuntimeTestError: Error {
-    case missingSlavePath
+  private enum LaunchFailure: Error, Equatable {
+    case acquire
+    case output
+    case unexpectedRun
   }
 
+  private final class LaunchDevice: TerminalHost {
+    let surfaceSize = CellSize(width: 40, height: 12)
+    let appearance = TerminalAppearance.fallback
+    let capabilityProfile = TerminalCapabilityProfile.previewUnicode
+    let changed = MainActorConditionSignal()
+    var operations: [String] = []
+    var output = ""
+    var refuseOutput = false
+
+    func enterSession() throws { operations.append("enter") }
+    func exitSession() throws { operations.append("exit") }
+    func clearScreen() throws {}
+    func moveCursor(to point: CellPoint) throws {}
+    func writeInvalidatingBaseline(_ text: String) throws {
+      if refuseOutput { throw LaunchFailure.output }
+      output += text
+      let signal = changed
+      MainActor.assumeIsolated { signal.notify() }
+    }
+    func present(_ surface: RasterSurface) throws -> HostOutputMetrics {
+      try writeInvalidatingBaseline(surface.lines.joined(separator: "\n"))
+      return .rasterHostMetrics(for: surface, damage: nil)
+    }
+  }
+
+  private final class LaunchInput: TerminalInputReading {
+    private let pair = AsyncStream<InputEvent>.makeStream()
+    func inputEvents() -> AsyncStream<InputEvent> { pair.stream }
+    func send(_ key: Key) { pair.continuation.yield(.key(KeyPress(key))) }
+    func command(_ text: String) {
+      for character in text { send(.character(character)) }
+      send(.return)
+    }
+    func finish() { pair.continuation.finish() }
+  }
 #endif

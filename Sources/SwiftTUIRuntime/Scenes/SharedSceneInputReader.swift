@@ -10,6 +10,7 @@ package final class SharedSceneInputReader: @preconcurrency ScopedInputReading,
   private let stream: AsyncStream<RuntimeEvent>
   private let continuation: AsyncStream<RuntimeEvent>.Continuation
   private var terminalTask: Task<Void, Never>?
+  private var retiringTerminal: Task<Void, Never>?
   private var browserTask: Task<Void, Never>?
   private var terminalLease: InputConnectionLease?
   private var terminalWanted: Bool
@@ -74,18 +75,25 @@ package final class SharedSceneInputReader: @preconcurrency ScopedInputReading,
     } else {
       terminalLease?.retire()
       terminalLease = nil
-      terminalTask?.cancel()
-      terminalTask = nil
+      if let terminalTask {
+        terminalTask.cancel()
+        retiringTerminal = terminalTask
+        self.terminalTask = nil
+      }
     }
   }
 
   private func startTerminalInput() {
     guard !finished, terminalTask == nil else { return }
-    let events = terminal.inputEvents()
+    let previous = retiringTerminal
+    retiringTerminal = nil
     let lease = InputConnectionLease()
     terminalLease = lease
-    terminalTask = Task { @MainActor [weak self] in
-      for await event in events {
+    terminalTask = Task { @MainActor [weak self, terminal] in
+      // Do not start another read on the same descriptor during detachment.
+      await previous?.value
+      guard !Task.isCancelled else { return }
+      for await event in terminal.inputEvents() {
         guard !Task.isCancelled, let self else { return }
         continuation.yield(.input(event, origin: .terminal, lease: lease))
       }
@@ -119,9 +127,17 @@ package final class SharedSceneInputReader: @preconcurrency ScopedInputReading,
     if retireTerminalInput { terminalLease?.retire() }
     terminalTask?.cancel()
     browserTask?.cancel()
+    continuation.finish()
+  }
+
+  /// The adapter closes its descriptor after the forwarding tasks have returned.
+  package func join() async {
+    await retiringTerminal?.value
+    await terminalTask?.value
+    await browserTask?.value
+    retiringTerminal = nil
     terminalTask = nil
     browserTask = nil
-    continuation.finish()
   }
 
   package func updateInputCapabilities(_ capabilities: ResolvedTerminalInputCapabilities) {

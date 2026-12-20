@@ -8,6 +8,26 @@ import Testing
 
 @Suite(.serialized) @MainActor
 struct WebHostCompanionTests {
+  @Test("a companion forwards listener failures to its launch", .timeLimit(.minutes(1)))
+  func listenerFailure() async throws {
+    let selection = try #require(
+      collectWindowSceneSelections(from: WindowGroup(id: "counter") { SharedCounterView() }).first)
+    let endpoint = SharedSceneEndpoint(
+      descriptor: selection.descriptor,
+      resources: SceneSessionResources(
+        host: CompanionTestHost(), terminalInputReader: CompanionTestInput()),
+      isPrimary: true)
+    defer { endpoint.stop() }
+    let server = CompanionTestServer()
+    let companion = try await WebHostCompanion.start(
+      endpoints: [endpoint], configuration: .default, server: server)
+    let wait = try #require(companion.waitForStop)
+    server.lifetime.listenerFailed("test failure")
+    await #expect(throws: WebHostServerError.listenerStopped("test failure")) { try await wait() }
+    await companion.stop()
+    #expect(await server.stopped)
+  }
+
   @Test(
     "companion attaches to an already edited terminal graph and survives browser departure",
     .timeLimit(.minutes(1)), arguments: [nil, "/app/custom-browser"] as [String?])
@@ -23,11 +43,11 @@ struct WebHostCompanionTests {
       selection: selection, isPrimary: true,
       resources: SceneSessionResources(
         host: terminal, terminalInputReader: input, signalReader: signals))
-    let endpoint = supervisor.enableCompanion()
+    let endpoint = try #require(supervisor.endpoint)
     let task = Task { try await supervisor.run(sessionName: "CompanionTest") }
     defer {
       task.cancel()
-      supervisor.shutdown()
+      supervisor.stop()
     }
     await terminal.changed.wait { terminal.text.contains("Count 0") }
     input.send(.key(.init(.tab)))
@@ -97,6 +117,8 @@ struct WebHostCompanionTests {
     await terminal.changed.wait { terminal.text.contains("Count 4") }
     nextClient.finish()
     await companion.stop()
+    let wait = try #require(companion.waitForStop)
+    try await wait()
     input.finish()
     let result = try await task.value
     #expect(result.exitReason == .inputEnded)
@@ -145,6 +167,7 @@ private final class CompanionTestInput: TerminalInputReading {
 }
 
 private actor CompanionTestServer: WebHostServer {
+  nonisolated let lifetime = WebHostServerLifetime()
   var configuration: WebHostConfig?
   var session: WebHostServerSession?
   var stopped = false
@@ -157,7 +180,8 @@ private actor CompanionTestServer: WebHostServer {
     let session = WebHostServerSession(
       baseURL: URL(string: "http://127.0.0.1:12345/")!,
       webSocketURL: URL(string: "ws://127.0.0.1:12345/ws/scene/\(scenes[0].id)")!, token: token,
-      channel: channels[scenes[0].id]!, channels: channels, stopHandler: { await self.stop() })
+      channel: channels[scenes[0].id]!, channels: channels, lifetime: lifetime,
+      stopHandler: { await self.stop() })
     self.session = session
     return session
   }

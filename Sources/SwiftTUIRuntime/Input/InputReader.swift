@@ -82,6 +82,7 @@ public final class InputReader: InputReading, TerminalInputReading,
     private struct SuspendableSourceRegistry {
       var nextID: UInt64 = 0
       var drainedHandlerForTesting: (@Sendable () -> Void)?
+      var drainWaiters: [CheckedContinuation<Void, Never>] = []
       var sources:
         [UInt64: (
           source: ReadSource, queue: DispatchQueue,
@@ -106,13 +107,31 @@ public final class InputReader: InputReading, TerminalInputReading,
     }
 
     private func unregisterSuspendableSource(_ id: UInt64) {
+      var waiters: [CheckedContinuation<Void, Never>] = []
       let drainedHandler = suspendableSources.withLockUnchecked { registry in
         _ = registry.sources.removeValue(forKey: id)
         guard registry.sources.isEmpty else { return nil as (@Sendable () -> Void)? }
+        swap(&waiters, &registry.drainWaiters)
         defer { registry.drainedHandlerForTesting = nil }
         return registry.drainedHandlerForTesting
       }
       drainedHandler?()
+      for waiter in waiters { waiter.resume() }
+    }
+
+    /// After stopping all consumers, wait for the last OS read source to relinquish
+    /// the descriptor. Cancelling an AsyncStream only requests that deregistration.
+    /// The owner must finish this wait even if its launch was itself cancelled.
+    @MainActor
+    package func waitForReadSourcesToDrain() async {
+      await withCheckedContinuation { continuation in
+        let drained = suspendableSources.withLockUnchecked { registry in
+          guard !registry.sources.isEmpty else { return true }
+          registry.drainWaiters.append(continuation)
+          return false
+        }
+        if drained { continuation.resume() }
+      }
     }
 
     /// Read sources still registered on the descriptor. Zero once every

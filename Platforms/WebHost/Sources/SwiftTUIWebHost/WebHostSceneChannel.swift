@@ -492,7 +492,7 @@ package actor WebHostSceneChannel: WebHostByteSink, WebHostByteSource {
   ///
   /// Every `WebHostServerSession.stop()` path must reach this before or with
   /// the server stop, or the reader and output tasks outlive the session.
-  package func shutdown() {
+  package func shutdown() async {
     guard phase != .terminal else {
       return
     }
@@ -508,9 +508,8 @@ package actor WebHostSceneChannel: WebHostByteSink, WebHostByteSource {
     closeSocket = nil
     detachedNonSurfaceBacklog.removeAll(keepingCapacity: true)
     detachedBudget = WebHostOutboundBudget()
-    for task in receiveTasks.values {
-      task.cancel()
-    }
+    let receivers = receiveTasks.values
+    for task in receivers { task.cancel() }
     receiveTasks.removeAll(keepingCapacity: true)
     publishIngressObservation()
     yieldInbound(.shutdown)
@@ -521,6 +520,7 @@ package actor WebHostSceneChannel: WebHostByteSink, WebHostByteSource {
     for waiter in stranded {
       waiter.continuation.resume()
     }
+    for task in receivers { await task.value }
   }
 
   package func consumeObservations() -> WebHostChannelObservations {

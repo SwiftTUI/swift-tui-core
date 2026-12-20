@@ -74,81 +74,58 @@ public enum WebHostRunner {
     bannerWriter: any WebHostBannerWriting
   ) async throws {
     let selections = collectWindowSceneSelections(from: app.body)
-    try validateWindowSceneIdentifiers(selections.map(\.descriptor))
-    guard !selections.isEmpty else {
-      throw AppLaunchError.noScenes
-    }
-
-    var webConfiguration = configuration.web.map(WebHostConfig.init) ?? WebHostConfig()
-    webConfiguration.browserAssetsPath = configuration.browserAssetsPath
-    let selection = try selectedScene(
-      from: selections,
-      requestedSceneID: webConfiguration.sceneID
-    )
-    let scenes = selections.map { candidate in
-      WebHostSceneDescriptor(
-        id: candidate.identifier, title: candidate.title,
-        isDefault: candidate.identifier == selection.identifier)
-    }
-    let session = try await server.start(
-      configuration: webConfiguration, token: token, scenes: scenes)
-
-    bannerWriter.write(WebHostBanner.message(for: session, configuration: webConfiguration))
-    if webConfiguration.openBrowser {
-      do { try browserOpener.open(session.url(path: "/")) } catch {
-        await session.stop()
-        throw error
+    try await NativeSceneHost.run(
+      selections: selections, configuration: configuration, lifetime: .server
+    ) { launch in
+      var webConfiguration = configuration.web.map(WebHostConfig.init) ?? WebHostConfig()
+      webConfiguration.browserAssetsPath = configuration.browserAssetsPath
+      // Initial browser focus is independent of the authored window order.
+      let initial = try selectedScene(from: selections, requestedSceneID: webConfiguration.sceneID)
+      let descriptors = selections.map { candidate in
+        WebHostSceneDescriptor(
+          id: candidate.identifier, title: candidate.title,
+          isDefault: candidate.identifier == initial.identifier)
       }
-    }
+      let session = try await server.start(
+        configuration: webConfiguration, token: token, scenes: descriptors)
+      launch.onStop { await session.stop() }
+      try Task.checkCancellation()
+      launch.addService { try await session.waitForStop() }
 
-    // Every scene keeps one graph owner for the app lifetime. Browser visibility
-    // and connection changes attach output and input to these existing owners.
-    let sceneTasks = selections.map { selection in
-      Task { @MainActor in
-        let channel = session.channels[selection.identifier]!
+      for scene in launch.scenes {
+        guard let channel = session.channels[scene.selection.identifier] else {
+          throw WebHostServerError.invalidScenes
+        }
         let transport = WebSocketHostWireTransport(
           surfaceSize: CellSize(width: 80, height: 24), sink: channel,
           announcesDebugBuild: RunLog.isDebugBuild)
         let signalReader = InProcessSignalReader()
         let inputReader = WebSocketInputReader(
           channel: channel, transport: transport, signalReader: signalReader)
+        launch.onClose {
+          await inputReader.join()
+          await transport.join()
+        }
         let resources = SceneSessionResources(
           host: transport, terminalInputReader: inputReader,
           signalReader: signalReader, sceneHostKind: .web,
-          runtimeConfiguration: selection.identifier == selections[0].identifier
-            ? configuration : configuration.withoutIssues)
+          runtimeConfiguration: scene.configuration)
         resources.runtimeIssueSink = .runLog.combined(
           with: RuntimeIssueSink { issue in
             // recovery-ok: the run log has the issue, and the transport reports
             // a connection that takes no more records.
             try? transport.notifyRuntimeIssue(issue)
           })
-        _ = try await runSelectedScene(
-          selection: selection, sessionName: String(reflecting: A.self), resources: resources)
+        launch.addScene(scene) {
+          try await scene.run(sessionName: String(reflecting: A.self), resources: resources)
+            .exitReason
+        }
       }
-    }
 
-    do {
-      try await withTaskCancellationHandler {
-        try await withThrowingTaskGroup(of: Void.self) { group in
-          defer {
-            for task in sceneTasks { task.cancel() }
-            group.cancelAll()
-          }
-          for task in sceneTasks { group.addTask { try await task.value } }
-          _ = try await group.next()
-        }
-      } onCancel: {
-        for task in sceneTasks { task.cancel() }
-        Task {
-          await session.stop()
-        }
+      bannerWriter.write(WebHostBanner.message(for: session, configuration: webConfiguration))
+      if webConfiguration.openBrowser {
+        try browserOpener.open(session.url(path: "/"))
       }
-      await session.stop()
-    } catch {
-      for task in sceneTasks { task.cancel() }
-      await session.stop()
-      throw error
     }
   }
 
@@ -168,27 +145,5 @@ public enum WebHostRunner {
     }
 
     return selections.first(where: \.isDefault) ?? selections[0]
-  }
-
-  @MainActor
-  private static func runSelectedScene(
-    selection: SelectedWindowScene,
-    sessionName: String,
-    resources: SceneSessionResources
-  ) async throws -> RunLoopResult<SceneSessionState> {
-    let sceneStateStore = SceneStateStore(
-      initialState: SceneSessionState(),
-      invalidationIdentities: [selection.rootIdentity]
-    )
-    let focusTracker = FocusTracker(
-      invalidationIdentities: [selection.rootIdentity]
-    )
-
-    return try await selection.run(
-      sessionName: sessionName,
-      resources: resources,
-      sceneStateStore: sceneStateStore,
-      focusTracker: focusTracker
-    )
   }
 }

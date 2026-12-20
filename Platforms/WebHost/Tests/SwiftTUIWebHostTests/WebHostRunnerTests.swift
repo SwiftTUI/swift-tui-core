@@ -28,6 +28,56 @@ struct WebHostRunnerTests {
     }
   }
 
+  @Test("normalized ID collisions are rejected before the server starts")
+  func duplicateIDs() async throws {
+    let server = FakeWebHostServer()
+    await #expect(throws: AppLaunchError.duplicateSceneIdentifier("build-log")) {
+      try await WebHostRunner.run(
+        DuplicateSceneApp(), configuration: .init(web: .init()), server: server,
+        token: WebHostToken(rawValue: "test-token"),
+        browserOpener: RecordingBrowserOpener(), bannerWriter: RecordingBannerWriter())
+    }
+    #expect(await server.configuration == nil)
+    #expect(await server.stopCount == 0)
+  }
+
+  @Test("browser launch failure stops the acquired server and preserves the original error")
+  func browserOpenFailure() async throws {
+    let server = FakeWebHostServer()
+    let banner = RecordingBannerWriter()
+    await #expect(throws: BrowserOpenerError.unsupportedPlatform) {
+      try await WebHostRunner.run(
+        MultipleSceneApp(), configuration: .init(web: .init(openBrowser: true)), server: server,
+        token: WebHostToken(rawValue: "test-token"),
+        browserOpener: FailingBrowserOpener(), bannerWriter: banner)
+    }
+    #expect(banner.messages.count == 1)
+    #expect(await server.stopCount == 1)
+    for channel in await server.startedSession().channels.values {
+      #expect(await channel.consumeObservations().sceneInputFinished)
+    }
+  }
+
+  @Test("a fatal listener error ends the launch and retires every channel", .timeLimit(.minutes(1)))
+  func listenerFailure() async throws {
+    let server = FakeWebHostServer()
+    let task = Task { @MainActor in
+      try await WebHostRunner.run(
+        MultipleSceneApp(), configuration: .init(web: .init()), server: server,
+        token: WebHostToken(rawValue: "test-token"),
+        browserOpener: RecordingBrowserOpener(), bannerWriter: RecordingBannerWriter())
+    }
+    let session = await server.startedSession()
+    server.lifetime.listenerFailed("test failure")
+    await #expect(throws: WebHostServerError.listenerStopped("test failure")) {
+      try await task.value
+    }
+    #expect(await server.stopCount == 1)
+    for channel in session.channels.values {
+      #expect(await channel.consumeObservations().sceneInputFinished)
+    }
+  }
+
   @Test("runner defaults to the default scene for multi-scene apps")
   func runnerDefaultsToDefaultSceneForMultiSceneApps() async throws {
     let server = FakeWebHostServer()
@@ -48,9 +98,10 @@ struct WebHostRunnerTests {
     #expect(scene.isDefault == true)
     #expect(Set(await server.startedSession().channels.keys) == ["primary", "secondary"])
     await cancelAndDrain(task)
+    #expect(await server.stopCount == 1)
   }
 
-  @Test("runner launches requested scene for multi-scene apps")
+  @Test("server stop ends a launch with a non-first initial scene", .timeLimit(.minutes(1)))
   func runnerLaunchesRequestedSceneForMultiSceneApps() async throws {
     let server = FakeWebHostServer()
     let task = Task { @MainActor in
@@ -68,7 +119,13 @@ struct WebHostRunnerTests {
     #expect(scene.id == "secondary")
     #expect(scene.title == "Secondary")
     #expect(scene.isDefault == true)
-    await cancelAndDrain(task)
+    let descriptors = await server.descriptors
+    #expect(descriptors.map(\.id) == ["primary", "secondary"])
+    #expect(descriptors.map(\.isDefault) == [false, true])
+    let session = await server.startedSession()
+    await session.stop()
+    try await task.value
+    #expect(await server.stopCount == 1)
   }
 
   @Test(
@@ -298,6 +355,14 @@ private struct NoSceneApp: App {
 }
 
 @MainActor
+private struct DuplicateSceneApp: App {
+  var body: some Scene {
+    WindowGroup("build/log") { Text("First") }
+    WindowGroup("build log") { Text("Second") }
+  }
+}
+
+@MainActor
 private struct MultipleSceneApp: App {
   var body: some Scene {
     WindowGroup("Primary", id: WindowIdentifier("primary")) {
@@ -379,6 +444,8 @@ private func row(
 }
 
 private actor FakeWebHostServer: WebHostServer {
+  nonisolated let lifetime = WebHostServerLifetime()
+  private(set) var descriptors: [WebHostSceneDescriptor] = []
   private(set) var configuration: WebHostConfig?
   private var session: WebHostServerSession?
   private var scene: WebHostSceneDescriptor?
@@ -392,6 +459,7 @@ private actor FakeWebHostServer: WebHostServer {
     scenes: [WebHostSceneDescriptor]
   ) async throws -> WebHostServerSession {
     self.configuration = configuration
+    descriptors = scenes
     let scene = scenes.first(where: \.isDefault) ?? scenes[0]
     let channels = Dictionary(uniqueKeysWithValues: scenes.map { ($0.id, WebHostSceneChannel()) })
     let channel = channels[scene.id]!
@@ -403,6 +471,7 @@ private actor FakeWebHostServer: WebHostServer {
       token: token,
       channel: channel,
       channels: channels,
+      lifetime: lifetime,
       stopHandler: {
         await self.recordStop()
       }
@@ -437,6 +506,10 @@ private actor FakeWebHostServer: WebHostServer {
   private func recordStop() {
     stopCount += 1
   }
+}
+
+private struct FailingBrowserOpener: BrowserOpening {
+  func open(_ url: URL) throws { throw BrowserOpenerError.unsupportedPlatform }
 }
 
 private final class RecordingBrowserOpener: BrowserOpening, Sendable {

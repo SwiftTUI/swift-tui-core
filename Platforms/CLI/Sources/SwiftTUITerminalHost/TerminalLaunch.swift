@@ -23,7 +23,25 @@
   import CRT
 #endif
 
-/// Executes a parsed terminal request and owns session teardown.
+/// Resolve the compatibility registration once, before the launch acquires any resources.
+@MainActor
+struct TerminalLaunchServices {
+  let terminalAttachments: Bool
+  let companion: CompanionRegistration.Factory?
+  var makeTerminal: @MainActor (NativeScene, Bool) throws -> TerminalSceneSupervisor = {
+    try TerminalSceneSupervisor(scene: $0, terminalAttachments: $1)
+  }
+
+  static var installed: Self {
+    #if os(macOS) || os(iOS) || os(Linux)
+      Self(terminalAttachments: true, companion: CompanionRegistration.runner)
+    #else
+      Self(terminalAttachments: false, companion: CompanionRegistration.runner)
+    #endif
+  }
+}
+
+/// Executes a parsed terminal request. Only a run creates a native scene host.
 @_spi(Launch) public enum TerminalLaunch {
   public static func outputWidth() -> Int? {
     // recovery-ok: redirected output has no terminal width.
@@ -54,10 +72,6 @@
         configuration.inspectKeyboard
         ? collectWindowSceneSelections(from: TerminalKeyboardInspector.scene)
         : collectWindowSceneSelections(from: app.body)
-      try validateWindowSceneIdentifiers(selections.map(\.descriptor))
-      guard !selections.isEmpty else {
-        throw AppLaunchError.noScenes
-      }
 
       // Runs after the teardown, when the terminal shows the shell again.
       defer {
@@ -69,7 +83,8 @@
         sessionName: sessionName,
         appName: appName,
         instanceName: instanceName,
-        configuration: configuration
+        configuration: configuration,
+        services: .installed
       )
     case .listInstances:
       listInstances(appName: appName)
@@ -81,173 +96,144 @@
   }
 
   @MainActor
-  private static func launchApp(
+  static func launchApp(
     selections: [SelectedWindowScene],
     sessionName: String,
     appName: String,
     instanceName: String?,
-    configuration: RuntimeConfiguration
+    configuration: RuntimeConfiguration,
+    services: TerminalLaunchServices
   ) async throws {
-    let startsCompanion = shouldStartCompanion(
-      configuration: configuration, isInteractive: interactiveTerminal)
-    // Create one supervisor for each scene
-    var sceneSupervisors: [TerminalSceneSupervisor] = []
-    for (index, selection) in selections.enumerated() {
-      let supervisor = try TerminalSceneSupervisor(
-        selection: selection,
-        isPrimary: index == 0,
-        configuration: index == 0 ? configuration : configuration.withoutIssues,
-        browserOnlySecondary: startsCompanion || configuration.output == .tui
-      )
-      sceneSupervisors.append(supervisor)
-    }
-
-    // The local reader must reach every scene even with the browser companion disabled.
-    let readerEndpoints =
-      configuration.output == .tui && !configuration.inspectKeyboard
-      ? sceneSupervisors.map { $0.enableCompanion() } : []
-    let readerHub = TerminalReaderSceneHub(endpoints: readerEndpoints)
-    sceneSupervisors.first?.connectReader(to: readerHub)
-    defer { readerHub.reset() }
-
-    let companion: SharedSceneCompanionSession?
-    if startsCompanion {
-      guard let start = CompanionRegistration.runner else {
+    try await NativeSceneHost.run(
+      selections: selections, configuration: configuration, lifetime: .primaryTerminal
+    ) { launch in
+      let startsCompanion = shouldStartCompanion(
+        configuration: configuration, isInteractive: interactiveTerminal,
+        installed: services.companion != nil)
+      if startsCompanion && services.companion == nil {
         throw TerminalRunnerError.webHostNotLinked
       }
-      do {
-        companion = try await start(sceneSupervisors.map { $0.enableCompanion() }, configuration)
-      } catch {
-        for supervisor in sceneSupervisors { supervisor.shutdown() }
-        throw CompanionLaunchError(underlying: String(describing: error))
+      let hasReader = configuration.output == .tui && !configuration.inspectKeyboard
+      if !services.terminalAttachments && !hasReader && launch.scenes.count > 1 {
+        throw TerminalSceneSupervisorError.secondaryScenesRequireAttachSubsystem
       }
-    } else {
-      companion = nil
-    }
+      #if !(os(macOS) || os(iOS) || os(Linux))
+        guard !services.terminalAttachments else { throw SceneAttachUnavailableError() }
+      #endif
 
-    #if os(Windows)
-      let discovery: WindowsCompanionRegistration?
-      do {
-        discovery = try companion.map {
-          try WindowsCompanionRegistration(app: appName, url: $0.url)
-        }
-      } catch {
-        await companion?.stop()
-        for supervisor in sceneSupervisors { supervisor.shutdown() }
-        throw CompanionLaunchError(underlying: String(describing: error))
+      var terminals: [TerminalSceneSupervisor] = []
+      for scene in launch.scenes {
+        try Task.checkCancellation()
+        let terminal = try services.makeTerminal(scene, services.terminalAttachments)
+        launch.onStop { terminal.stop() }
+        launch.onClose { await terminal.close() }
+        terminals.append(terminal)
       }
-      defer { discovery?.remove() }
-    #endif
 
-    #if os(macOS) || os(iOS) || os(Linux)
-      let registry = SceneInfoRegistry(
-        entries: sceneSupervisors.map { supervisor in
-          .init(
-            id: supervisor.selection.identifier,
-            title: supervisor.selection.title,
-            ptyPath: supervisor.attachPtyPath,
-            isPrimary: supervisor.isPrimary
-          )
-        }
-      )
-
-      // Start socket server
-      let identifier = instanceName ?? String(getpid())
-      let server = SceneDiscoveryServer(
-        appName: appName,
-        identifier: identifier,
-        sceneProvider: {
-          registry.scenes()
-        },
-        companionURL: companion?.url,
-        attachHandler: { sceneID in
-          registry.attachResponse(for: sceneID)
-        }
-      )
-    #endif
-
-    var sceneTasks: [Task<RunLoopResult<SceneSessionState>, any Error>] = []
-    for supervisor in sceneSupervisors {
-      let sceneID = supervisor.selection.identifier
-      let task = Task { @MainActor in
-        #if os(macOS) || os(iOS) || os(Linux)
-          try await supervisor.run(
-            sessionName: sessionName,
-            onAttachmentChanged: { isAttached in
-              if isAttached {
-                registry.markAttached(sceneID: sceneID)
-              } else {
-                registry.markDetached(sceneID: sceneID)
-              }
-            }
-          )
-        #else
-          _ = sceneID
-          return try await supervisor.run(sessionName: sessionName)
-        #endif
+      let endpoints = terminals.compactMap(\.endpoint)
+      if hasReader {
+        let hub = TerminalReaderSceneHub(endpoints: endpoints)
+        endpoints.first?.input.connectTerminalReader(to: hub)
+        launch.onStop { hub.reset() }
       }
-      sceneTasks.append(task)
-    }
 
-    defer {
-      for task in sceneTasks {
-        task.cancel()
-      }
-      for supervisor in sceneSupervisors {
-        supervisor.shutdown()
-      }
-    }
-
-    do {
-      try await withThrowingTaskGroup(of: Void.self) { group in
-        #if os(macOS) || os(iOS) || os(Linux)
-          group.addTask {
-            try await server.run()
-          }
-        #endif
-        for sceneTask in sceneTasks {
-          group.addTask {
-            _ = try await sceneTask.value
-          }
-        }
-
+      var companionURL: String?
+      if startsCompanion, let start = services.companion {
+        try Task.checkCancellation()
+        let companion: SharedSceneCompanionSession
         do {
-          _ = try await group.next()
+          companion = try await start(endpoints, configuration)
+        } catch is CancellationError {
+          throw CancellationError()
         } catch {
-          for task in sceneTasks {
-            task.cancel()
-          }
-          for supervisor in sceneSupervisors {
-            supervisor.shutdown()
-          }
-          group.cancelAll()
-          throw error
+          throw CompanionLaunchError(underlying: String(describing: error))
         }
-
-        for task in sceneTasks {
-          task.cancel()
+        launch.onStop { await companion.stop() }
+        if let wait = companion.waitForStop {
+          launch.addService { try await wait() }
         }
-        for supervisor in sceneSupervisors {
-          supervisor.shutdown()
-        }
-        group.cancelAll()
+        companionURL = companion.url
       }
-    } catch {
-      await companion?.stop()
-      throw error
+
+      try Task.checkCancellation()
+      #if os(Windows)
+        if let companionURL {
+          do {
+            let discovery = try WindowsCompanionRegistration(app: appName, url: companionURL)
+            launch.onStop { discovery.remove() }
+          } catch {
+            throw CompanionLaunchError(underlying: String(describing: error))
+          }
+        }
+      #endif
+
+      #if os(macOS) || os(iOS) || os(Linux)
+        let identifier = instanceName ?? String(getpid())
+        let registry: SceneInfoRegistry?
+        let server: SceneDiscoveryServer?
+        if services.terminalAttachments {
+          // Legacy POSIX clients publish instance discovery even with --companion off.
+          let scenes = SceneInfoRegistry(
+            entries: terminals.map { terminal in
+              .init(
+                id: terminal.scene.selection.identifier,
+                title: terminal.scene.selection.title,
+                ptyPath: terminal.attachPtyPath, isPrimary: terminal.scene.isFirst)
+            })
+          registry = scenes
+          server = SceneDiscoveryServer(
+            appName: appName, identifier: identifier, sceneProvider: { scenes.scenes() },
+            companionURL: companionURL, attachHandler: { scenes.attachResponse(for: $0) })
+        } else {
+          registry = nil
+          server = companionURL.map {
+            SceneDiscoveryServer(appName: appName, identifier: identifier, companionURL: $0)
+          }
+        }
+        if let server {
+          let listener = try server.listen()
+          launch.onStop { listener.withdraw() }
+          launch.onClose { listener.close() }
+          launch.addService { try await listener.run() }
+        }
+      #endif
+
+      for terminal in terminals {
+        launch.addScene(terminal.scene) {
+          #if os(macOS) || os(iOS) || os(Linux)
+            let id = terminal.scene.selection.identifier
+            return try await terminal.run(sessionName: sessionName) { attached in
+              if attached {
+                registry?.markAttached(sceneID: id)
+              } else {
+                registry?.markDetached(sceneID: id)
+              }
+            }.exitReason
+          #else
+            return try await terminal.run(sessionName: sessionName).exitReason
+          #endif
+        }
+      }
     }
-    await companion?.stop()
   }
 
   public static func shouldStartCompanion(configuration: RuntimeConfiguration, isInteractive: Bool)
     -> Bool
   {
+    shouldStartCompanion(
+      configuration: configuration, isInteractive: isInteractive,
+      installed: CompanionRegistration.isInstalled)
+  }
+
+  private static func shouldStartCompanion(
+    configuration: RuntimeConfiguration, isInteractive: Bool, installed: Bool
+  ) -> Bool {
     guard !configuration.inspectKeyboard, configuration.web == nil, configuration.output == .tui
     else { return false }
     switch configuration.companion {
     case .off: return false
     case .on: return true
-    case .auto: return isInteractive && CompanionRegistration.runner != nil
+    case .auto: return isInteractive && installed
     }
   }
 
