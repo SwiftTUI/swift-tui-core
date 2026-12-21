@@ -409,6 +409,27 @@ package final class AnimationController: Sendable {
   }
 
   package func captureTransitionLayout(_ reconciled: ResolvedNode) {
+    // A reader can create an indexed source after the head collected its
+    // hosts. Read the reconciled source, including on the first placement.
+    // The subtree summaries skip unrelated reader content and eager trees.
+    if reconciled.customLayoutFallbackSummary.layoutRealizedContentCount > 0,
+      reconciled.customLayoutFallbackSummary.mainActorOnlyIndexedChildSourceCount > 0
+    {
+      var pending = [(reconciled, false)]
+      while let (node, insideReader) = pending.popLast() {
+        if insideReader, let source = node.indexedChildSource {
+          previousFrame.rowTransitions.hosts[node.identity] = .init(
+            source: source, transaction: node.transactionSnapshot)
+        }
+        let reader = insideReader || node.kind == .view(.geometryReader)
+        for child in node.children
+        where child.customLayoutFallbackSummary.mainActorOnlyIndexedChildSourceCount > 0
+          && (reader || child.customLayoutFallbackSummary.layoutRealizedContentCount > 0)
+        {
+          pending.append((child, reader))
+        }
+      }
+    }
     previousFrame.transitionLayoutRoot =
       reconciled.customLayoutFallbackSummary.layoutRealizedContentCount > 0
         && transitionsByNodeID.values.contains { $0.bodyRegistration != nil }
@@ -4701,8 +4722,10 @@ package final class AnimationController: Sendable {
     var indexedHosts: [Identity: Identity] = [:]
     var indexedNodeHosts: [ViewNodeID: Identity] = [:]
     var readerChildren: Set<Identity> = []
-    var pending: [(PlacedNode, Identity?, CellPlacementParent?, Bool)] = [(placed, nil, nil, false)]
-    while let (node, inheritedOwner, parent, insideReader) = pending.popLast() {
+    var pending: [(PlacedNode, Identity?, CellPlacementParent?, Bool, Identity?)] = [
+      (placed, nil, nil, false, nil)
+    ]
+    while let (node, inheritedOwner, parent, insideReader, host) = pending.popLast() {
       guard !node.isTransient else { continue }
       if node.kind == .view(.disclosureReveal) {
         if let child = node.children.first {
@@ -4720,16 +4743,23 @@ package final class AnimationController: Sendable {
         origin: node.bounds.origin)
       let reader = node.kind == .view(.geometryReader)
       if reader { readerChildren.formUnion(node.children.map(\.identity)) }
-      pending.append(contentsOf: node.children.map { ($0, owner, space, insideReader || reader) })
+      // The nearest indexed source owns membership and order. A surrounding
+      // reader still owns invalidation for all values realized in its body.
+      let childHost =
+        previousFrame.rowTransitions.hosts[node.identity] == nil ? host : node.identity
+      pending.append(
+        contentsOf: node.children.map {
+          ($0, owner, space, insideReader || reader, childHost)
+        })
       var values: [AnimatableSlot: AnyAnimatable] = [:]
       if !isResolved {
         if insideReader, let owner, !valueSites.lateKeys.isEmpty {
           indexedHosts[node.identity] = owner
           if let nodeID = node.viewNodeID { indexedNodeHosts[nodeID] = owner }
         }
-        if let owner, previousFrame.rowTransitions.hosts[owner] != nil {
+        if let host {
           rowNodes.insert(node.identity)
-          if let parent, parent.identity == owner,
+          if let parent, parent.identity == host,
             let index = node.semanticMetadata.hostedCollectionItem?.rowIndex
           {
             rowIndices[node.identity] = index
@@ -4745,8 +4775,8 @@ package final class AnimationController: Sendable {
             let nodeID = node.viewNodeID ?? declaration.nodeID
           {
             rowEntries[node.identity] = .init(
-              declaration: declaration, host: owner, nodeID: nodeID,
-              parent: parent?.identity ?? owner)
+              declaration: declaration, host: host, nodeID: nodeID,
+              parent: parent?.identity ?? host)
             if declaration.transition.insertionModifiers().opacity != nil {
               values[.opacity] = AnyAnimatable(1.0)
             }
@@ -4803,15 +4833,15 @@ package final class AnimationController: Sendable {
         owners[node.identity] = owner
         samples[key] = target
         var transaction = node.realizedAnimationTransaction ?? .init()
-        if slot == .rowPosition, let owner {
+        if slot == .rowPosition, let host {
           // Selection, scrolling and animated remeasurement may all move a
           // row without a reorder. A membership edit has its own transition.
           let rows = previousFrame.rowTransitions
-          if let host = rows.hosts[owner],
-            host.source.count == rows.previousHosts[owner]?.source.count,
+          if let collection = rows.hosts[host],
+            collection.source.count == rows.previousHosts[host]?.source.count,
             rowIndices[node.identity] != rows.indices[node.identity]
           {
-            transaction = host.transaction
+            transaction = collection.transaction
           } else {
             transaction.animationRequest = .disabled
           }

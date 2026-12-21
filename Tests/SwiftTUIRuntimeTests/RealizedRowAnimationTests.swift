@@ -152,9 +152,24 @@ extension RealizedRowAnimationTests {
     "data edits fade the requested row without making its image interactive",
     arguments: Control.allCases, [20, 1_000])
   func rowMembership(control: Control, count: Int) throws {
+    try checkMembership(control: control, count: count, inReader: false)
+  }
+
+  @Test(
+    "a reader uses current indexed membership when rows enter or leave", arguments: Control.allCases
+  )
+  func rowMembershipInReader(control: Control) throws {
+    try checkMembership(control: control, count: 20, inReader: true)
+  }
+
+  private func checkMembership(control: Control, count: Int, inReader: Bool) throws {
     let log = RowLog()
     let harness = try RunLoopTestHarness(size: .init(width: 32, height: 8)) {
-      MembershipScene(control: control, count: count, log: log)
+      if inReader {
+        GeometryReader { _ in MembershipScene(control: control, count: count, log: log) }
+      } else {
+        MembershipScene(control: control, count: count, log: log)
+      }
     }
     defer { harness.shutdown() }
 
@@ -521,6 +536,31 @@ extension RealizedRowAnimationTests {
     try harness.press(KeyPress(.character("s")))
     try harness.press(KeyPress(.character("i")))
     #expect(harness.lines == initial)
+    #expect(harness.nextWake == nil)
+  }
+
+  @Test("a reader keeps the indexed host of reordered rows", arguments: Control.allCases)
+  func reorderInsideReader(control: Control) throws {
+    let log = RowLog()
+    let harness = try RunLoopTestHarness(size: .init(width: 32, height: 14)) {
+      GeometryReader { _ in
+        RowLayoutScene(control: control, change: .reorder, log: log, count: 20)
+      }
+    }
+    defer { harness.shutdown() }
+    func row() throws -> Int {
+      try #require(harness.lines.firstIndex { $0.contains("Xzero") }, "\(harness.lines)")
+    }
+    let first = try row()
+    try harness.press(KeyPress(.character("a")))
+    #expect(try row() == first)
+    try harness.advance(by: .milliseconds(165))
+    let middle = try row()
+    try harness.advance(by: .milliseconds(165))
+    let last = try row()
+    #expect(first < middle && middle < last, "\(harness.lines)")
+    #expect(harness.lines.first?.hasPrefix("Selected 0") == true)
+    #expect(log.completions == 1)
     #expect(harness.nextWake == nil)
   }
 
