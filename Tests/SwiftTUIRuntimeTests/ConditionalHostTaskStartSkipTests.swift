@@ -12,6 +12,31 @@ import Testing
 @MainActor
 @Suite(.timeLimit(.minutes(1)))
 struct ConditionalHostTaskStartSkipTests {
+  @Test("a builder with one visible child keeps the task owner across loading frames")
+  func taskOwnerSurvivesRepeatedLoadingFrames() {
+    @ViewBuilder func content(_ ready: Bool) -> some View {
+      if ready { Text("Editor") } else { Text("Loading") }
+    }
+    @ViewBuilder func root(_ ready: Bool) -> some View {
+      // A non-rendering sibling makes the builder consume the task host.
+      _ = ready
+      content(ready).task {}
+    }
+
+    let renderer = DefaultRenderer()
+    let identity = testIdentity("Launch")
+    let trees = [false, false, true, true].map { ready in
+      renderer.render(root(ready), context: .init(identity: identity)).resolvedTree
+    }
+    #expect(trees[0].viewNodeID != nil)
+    for tree in trees {
+      #expect(tree.viewNodeID == trees[0].viewNodeID)
+      #expect(tree.identity == trees[0].identity)
+      #expect(tree.lifecycleMetadata.tasks.count == 1)
+    }
+    #expect(trees[0].children.first?.identity != trees[2].children.first?.identity)
+  }
+
   @Test("task on a branch-flipping conditional never drops a committed start")
   func conditionalHostTaskStartSurvivesBranchFlip() async throws {
     var failures: [String] = []
@@ -30,14 +55,14 @@ struct ConditionalHostTaskStartSkipTests {
     let terminal = ConditionalTaskRecordingHost(
       surfaceSize: .init(width: 60, height: 8)
     )
-    let counts = ConditionalTaskCounts()
+    let counts = ConditionalTaskCounts(signal: terminal.frameSignal)
     let issues = ConditionalTaskIssueLog()
     let rootIdentity = testIdentity("ConditionalTaskRoot")
     let inputReader = ConditionalTaskAwaitedInputReader(
       frameSignal: terminal.frameSignal,
       steps: [
         .awaitCondition {
-          issues.entries.contains { $0.contains("taskStartSkipped") }
+          counts.launch > 1 || issues.entries.contains { $0.contains("taskStartSkipped") }
             || (counts.playback > 0 && terminal.frames.contains { $0.contains("editor ready") })
         },
         .press(KeyPress(.character("c"), modifiers: .ctrl)),
@@ -80,8 +105,19 @@ struct ConditionalHostTaskStartSkipTests {
 
 @MainActor
 private final class ConditionalTaskCounts {
-  var launch = 0
-  var playback = 0
+  let signal: MainActorConditionSignal
+  var launch = 0 {
+    didSet { signal.notify() }
+  }
+  var playback = 0 {
+    // The editor frame can arrive before playback starts. The waiter
+    // observes both events, so it must not depend on a subsequent repaint.
+    didSet { signal.notify() }
+  }
+
+  init(signal: MainActorConditionSignal) {
+    self.signal = signal
+  }
 }
 
 /// Mirrors `GIFEditor.body`: content is an if/else-if/else chain, the task is
