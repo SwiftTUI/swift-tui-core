@@ -22,6 +22,7 @@ package enum PlacedAnimationOverlaySampling {
     timestamp: MonotonicInstant,
     surfaceSize: CellSize?,
     adoption: [MatchedGeometryAdoptionPair]? = nil,
+    toastRows: [Identity] = [],
     removalsWithAnimatingBody: Set<ViewNodeID> = [],
     removalBodySnapshot: (ViewNodeID, RemovalEntry) -> PlacedNode? = { _, _ in nil }
   ) -> PlacedAnimationOverlaySamplingResult {
@@ -62,6 +63,7 @@ package enum PlacedAnimationOverlaySampling {
       activeAnimations: activeAnimations,
       registeredAnimations: registeredAnimations,
       restingTree: restingTree,
+      toastRows: toastRows,
       timestamp: timestamp
     )
 
@@ -353,6 +355,7 @@ package enum PlacedAnimationOverlaySampling {
     activeAnimations: [AnimationKey: ActiveAnimation],
     registeredAnimations: [AnimationBox: Animation],
     restingTree: PlacedNode,
+    toastRows: [Identity],
     timestamp: MonotonicInstant
   ) -> OffsetSamplingResult {
     var result = OffsetSamplingResult()
@@ -391,7 +394,10 @@ package enum PlacedAnimationOverlaySampling {
         to: toBounds,
         properties: properties,
         anchor: anchor,
-        progress: progress
+        progress: progress,
+        // A bottom-anchored stack must keep the upper row clear of the
+        // incoming or outgoing border until the lower notice is gone.
+        verticalRounding: toastRows.contains(key.identity) ? .down : .toNearestOrAwayFromZero
       )
       result.offsets.append(
         .init(
@@ -454,7 +460,8 @@ package enum PlacedAnimationOverlaySampling {
     to: CellRect,
     properties: MatchedGeometryProperties,
     anchor: UnitPoint,
-    progress: Double
+    progress: Double,
+    verticalRounding: FloatingPointRoundingRule = .toNearestOrAwayFromZero
   ) -> CellRect {
     // A non-finite anchor or progress (a custom curve may return NaN) has no
     // interpolated rect; the destination stands in instead of trapping.
@@ -495,7 +502,8 @@ package enum PlacedAnimationOverlaySampling {
     return CellRect(
       origin: CellPoint(
         x: rounded(anchorX - anchor.x * Double(roundedWidth)),
-        y: rounded(anchorY - anchor.y * Double(roundedHeight))
+        y: SaturatingConversion.int(
+          anchorY - anchor.y * Double(roundedHeight), rounding: verticalRounding)
       ),
       size: CellSize(width: max(roundedWidth, 0), height: max(roundedHeight, 0))
     )
