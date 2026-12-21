@@ -34,7 +34,7 @@ package enum AccessibilityAnnouncementStorage {
     _ sink: any AccessibilityAnnouncementSink,
     operation: () async throws -> Result
   ) async rethrows -> Result {
-    try await $currentTaskSink.withValue(WeakAnnouncementSink(sink)) {
+    try await $currentTaskSink.withValue(sink) {
       try await operation()
     }
   }
@@ -46,25 +46,8 @@ package enum AccessibilityAnnouncementStorage {
     _ sink: any AccessibilityAnnouncementSink,
     operation: () throws -> Result
   ) rethrows -> Result {
-    try $currentTaskSink.withValue(WeakAnnouncementSink(sink)) {
+    try $currentTaskSink.withValue(sink) {
       try operation()
     }
-  }
-}
-
-/// A view task inherits the registration scope's task locals. It must not
-/// retain the run loop that owns and cancels it. Keep the relay bound even
-/// after the target is gone so a late announcement cannot fall through to
-/// another session's sink.
-@MainActor
-private final class WeakAnnouncementSink: AccessibilityAnnouncementSink {
-  private weak var target: (any AccessibilityAnnouncementSink)?
-
-  init(_ target: any AccessibilityAnnouncementSink) {
-    self.target = target
-  }
-
-  func announceAccessibility(_ announcement: AccessibilityAnnouncement) {
-    target?.announceAccessibility(announcement)
   }
 }
