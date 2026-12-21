@@ -1,11 +1,11 @@
 public import SwiftTUICore
 
-/// Resolves the chrome, insets, and separators a list renders with.
+/// Resolves the container chrome, row highlights, insets, and separators of a list.
 ///
 /// A list style is a value style: it implements
 /// ``ListStyle/resolveStyle(for:)`` and returns a `ResolvedListStyle`
 /// describing the container chrome, the scope that chrome is painted at, the
-/// content insets, and whether row and section separators are drawn. It never
+/// content insets, row highlights, and whether row and section separators are drawn. It never
 /// builds a body, so the list primitive keeps row virtualization, selection,
 /// focus, keyboard navigation, scroll currency, and accessibility semantics
 /// whatever the style resolves. Table treatments are a separate family; see
@@ -30,7 +30,10 @@ public import SwiftTUICore
 ///   func resolveStyle(
 ///     for configuration: ListStyleConfiguration
 ///   ) -> ResolvedListStyle {
-///     .init(showsRowSeparators: false, showsSectionSeparators: false)
+///     var style = ResolvedListStyle(showsRowSeparators: false, showsSectionSeparators: false)
+///     style.selectedRowBackgroundStyle = .color(.blue)
+///     style.selectedRowForegroundStyle = .color(.white)
+///     return style
 ///   }
 /// }
 /// ```
@@ -50,8 +53,7 @@ public protocol ListStyle: Sendable {
   ///
   /// - Parameter configuration: The list's selectability, enablement, focus, and
   ///   style environment for this resolve.
-  /// - Returns: The container chrome, insets, and separator visibility for the
-  ///   list.
+  /// - Returns: The container chrome, row highlights, insets, and separator visibility.
   @MainActor
   func resolveStyle(
     for configuration: ListStyleConfiguration

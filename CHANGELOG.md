@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+List and Table styles can set the background and the highlighted row's
+text and fill independently of the terminal palette. List styles can also
+set the selection bar color. Unset colors keep their native treatment.
+
+Disabled `TextEditor` text uses a muted color checked against the painted
+background. Its internal scroll view no longer dims the text a second time.
+Explicit `opacity(_:)` modifiers still apply.
+
 ## [1.0.0-alpha.6] - 2026-12-21
 
 Use `.presentation` to place a view against its container or source, or

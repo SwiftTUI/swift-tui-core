@@ -268,7 +268,8 @@ extension Table {
     )
     node.drawMetadata.clipsToBounds = true
     node.mergeRuntimeIssues(resolvedContent.runtimeIssues)
-    return node.retainingHostedRowDecoration()
+    return node.retainingHostedRowDecoration(
+      selectedForeground: inputs.showsFocus ? inputs.tableStyle.selectedRowForegroundStyle : nil)
   }
 
   /// Stamps each eagerly resolved, tagged row with whether it is selected and
@@ -396,12 +397,15 @@ extension Table {
       // Container focus decorates the border; membership decorates rows.
       // Tinting the whole body with focused control chrome makes an
       // unselected row indistinguishable from a selected row.
-      backgroundStyle: inputs.styleEnvironment.controlChrome(
-        isEnabled: inputs.isEnabled, isFocused: false
-      ).backgroundStyle,
+      backgroundStyle: inputs.tableStyle.bodyBackgroundStyle
+        ?? inputs.styleEnvironment.controlChrome(
+          isEnabled: inputs.isEnabled, isFocused: false
+        ).backgroundStyle,
       borderStyle: chrome.borderStyle,
-      selectedRowForegroundStyle: inputs.showsFocus ? rowChrome.foregroundStyle : nil,
-      selectedRowBackgroundStyle: inputs.showsFocus ? rowChrome.backgroundStyle : nil,
+      selectedRowForegroundStyle: inputs.showsFocus
+        ? inputs.tableStyle.selectedRowForegroundStyle ?? rowChrome.foregroundStyle : nil,
+      selectedRowBackgroundStyle: inputs.showsFocus
+        ? inputs.tableStyle.selectedRowBackgroundStyle ?? rowChrome.backgroundStyle : nil,
       selectedRowMarkerStyle: inputs.showsFocus ? rowChrome.borderStyle : nil,
       showsHeaders: inputs.showsHeaders,
       showsSelectionMarker: selectionPolicy.isSelectable && inputs.showsFocus,

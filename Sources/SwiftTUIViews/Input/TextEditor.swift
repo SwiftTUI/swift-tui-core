@@ -50,11 +50,10 @@ extension TextEditor {
     let showsFocusEffect = context.environmentValues.isFocusEffectEnabled
     let isEnabled = context.environmentValues.isEnabled
     let cursorFollowsFocus = context.environmentValues.cursorFollowsFocus
-    let chrome = textInputChrome(
-      styleEnvironment: styleEnvironment,
-      isEnabled: isEnabled,
-      isFocused: isFocused && showsFocusEffect
-    )
+    // Keep the document readable when editing is disabled. The rasterizer
+    // checks this muted ink against the surface the style actually paints.
+    let foreground: AnyShapeStyle =
+      isEnabled ? styleEnvironment.resolvedStyle(for: .foreground) : .semantic(.muted)
     let ownerIdentity = context.identity
     let editor = registerTextInputBinding(
       text, value: $textInputValue, session: editingSession, selection: selection,
@@ -76,10 +75,9 @@ extension TextEditor {
         ) {
           TextInputContent(presentation: presentation, ownerIdentity: ownerIdentity)
             .fixedSize(horizontal: false, vertical: true)
-            .foregroundStyle(chrome.foregroundStyle)
-            .opacity(chrome.opacity)
+            .foregroundStyle(foreground)
         }
-        .fittingContent()
+        .editorViewport()
         .focusable(false)
         // Wrapping, scrolling, and the caret map remain one protected slot.
         // Measuring inside the viewport also handles arbitrary style padding.

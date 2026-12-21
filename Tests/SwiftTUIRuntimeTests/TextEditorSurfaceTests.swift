@@ -1,12 +1,116 @@
+@_spi(Testing) import SwiftTUITestSupport
 import Testing
 
 @testable import SwiftTUICore
 @testable import SwiftTUIRuntime
 @testable import SwiftTUIViews
 
+private struct ColoredEditorFrame: TextEditorStyle, Equatable {
+  let surface: Color
+
+  func makeBody(configuration: TextEditorStyleConfiguration) -> some View {
+    configuration.editorContent
+      .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+      .padding(.horizontal, 1)
+      .background(surface.opacity(configuration.isEnabled ? 1 : 0.6))
+      .border(.separator, placement: .outset)
+  }
+}
+
 @MainActor
 @Suite
 struct TextEditorSurfaceTests {
+  @Test(
+    "Disabled editor text remains readable against native and custom surfaces",
+    arguments: [false, true], [false, true])
+  func disabledContrast(light: Bool, custom: Bool) throws {
+    let lightHost = TerminalAppearance(
+      foregroundColor: .black, backgroundColor: .white, tintColor: .blue)
+    // Exercise a light app on a dark host and the reverse. A custom frame
+    // paints a surface and inherits its app's foreground independently of the host.
+    let native: TerminalAppearance = light ? lightHost : .fallback
+    let host: TerminalAppearance = custom ? (light ? .fallback : lightHost) : native
+    let foreground =
+      custom
+      ? Color(hexRGB: light ? 0x272634 : 0xF2EEFA) : host.foregroundColor
+    let background =
+      custom
+      ? Color(hexRGB: light ? 0xFAF8FF : 0x211D2A) : host.backgroundColor
+    let style: AnyTextEditorStyle =
+      custom ? .init(ColoredEditorFrame(surface: background)) : .automatic
+    let harness = try RunLoopTestHarness(size: .init(width: 42, height: 5)) {
+      HStack(spacing: 0) {
+        TextEditor(text: .constant("Readable text")).frame(width: 21, height: 5)
+        TextEditor(text: .constant("Readable text")).frame(width: 21, height: 5).disabled(true)
+      }
+      .textEditorStyle(style)
+      .environment(\.foregroundStyle, custom ? AnyShapeStyle(foreground) : nil)
+      .background(background)
+      .environment(\.terminalAppearance, host)
+    }
+    defer { harness.shutdown() }
+    let glyphs = harness.frame.cells.flatMap { $0 }.filter { $0.character == "R" }
+    try #require(glyphs.count == 2)
+    let enabled = try #require(glyphs[0].style?.foregroundColor)
+    let disabled = try #require(glyphs[1].style?.foregroundColor)
+    let surface = try #require(glyphs[1].style?.backgroundColor)
+    #expect(enabled == foreground)
+    #expect(surface.hexString() == background.hexString())
+    #expect(glyphs[0].style?.backgroundColor == background)
+    #expect(disabled.contrastRatio(to: surface) >= 4.5)
+    #expect(disabled.contrastRatio(to: surface) < enabled.contrastRatio(to: surface))
+    // SGR truncates each channel of the composed cell to a byte.
+    func sgr(_ color: Color) -> Color {
+      Color(
+        red: Double(Int(color.red * 255)) / 255,
+        green: Double(Int(color.green * 255)) / 255,
+        blue: Double(Int(color.blue * 255)) / 255)
+    }
+    #expect(sgr(disabled).contrastRatio(to: sgr(surface)) >= 4.5)
+  }
+
+  @Test("A disabled editor remains legible on the native fill and respects an author fade")
+  func disabledNativeSurface() throws {
+    let harness = try RunLoopTestHarness(size: .init(width: 42, height: 5)) {
+      HStack(spacing: 0) {
+        TextEditor(text: .constant("Readable text")).frame(width: 21, height: 5)
+        TextEditor(text: .constant("Readable text")).frame(width: 21, height: 5).opacity(0.25)
+      }
+      .foregroundStyle(Color(hexRGB: 0x272634))
+      .disabled(true)
+    }
+    defer { harness.shutdown() }
+    let glyphs = harness.frame.cells.flatMap { $0 }.filter { $0.character == "R" }
+    try #require(glyphs.count == 2)
+    let native = try #require(glyphs[0].style?.foregroundColor)
+    let faded = try #require(glyphs[1].style?.foregroundColor)
+    let background = try #require(glyphs[0].style?.backgroundColor)
+    #expect(background == TerminalAppearance.fallback.backgroundColor)
+    #expect(native.contrastRatio(to: background) >= 4.5)
+    #expect(faded.contrastRatio(to: background) < 4.5)
+  }
+
+  @Test("Disabling a focused editor prevents subsequent typing and paste")
+  func disabledInteraction() throws {
+    final class Box {
+      var text = "Readable text"
+      var disabled = false
+    }
+    let box = Box()
+    let harness = try RunLoopTestHarness(size: .init(width: 21, height: 5)) {
+      TextEditor(text: Binding(get: { box.text }, set: { box.text = $0 }))
+        .disabled(box.disabled)
+    }
+    defer { harness.shutdown() }
+    try harness.press(.init(.character("!")))
+    #expect(box.text == "Readable text!")
+    box.disabled = true
+    try harness.render()
+    try harness.press(.init(.character("?")))
+    try harness.paste("paste")
+    #expect(box.text == "Readable text!")
+  }
+
   @Test("TextEditor accepts multiline input within a scroll-safe chrome")
   func textEditorHandlesMultilineInputAndScrolling() {
     final class Box {

@@ -27,7 +27,7 @@ For products, supported imports, and re-export reachability, see [PUBLIC_MODULE_
 | `SwiftTUIWASI` | 2 | 8 |
 | `SwiftTUIWebHost` | 3 | 17 |
 | `SwiftTUICore` | 46 | 307 |
-| `SwiftTUIPrimitives` | 198 | 1688 |
+| `SwiftTUIPrimitives` | 198 | 1695 |
 | `SwiftTUIGraph` | 77 | 660 |
 | `SwiftTUIPTYCPrimitives` | 0 | 0 |
 | `SwiftTUIPlatformIO` | 1 | 19 |
@@ -813,9 +813,9 @@ For products, supported imports, and re-export reachability, see [PUBLIC_MODULE_
 - `ReferenceWhite` — struct — 12 members
 - `ResolvedCollectionContainerChrome` — struct — 7 members
 - `ResolvedImageAsset` — struct — 5 members
-- `ResolvedListStyle` — struct — 11 members
+- `ResolvedListStyle` — struct — 15 members
 - `ResolvedOutlineStyle` — struct — 10 members
-- `ResolvedTableStyle` — struct — 11 members
+- `ResolvedTableStyle` — struct — 14 members
 - `ResolvedTextStyle` — struct — 10 members
 - `resolveStyleColorResult(style:theme:appearance:depthLimit:)` — func
 - `RGBColorProfile` — struct — 22 members

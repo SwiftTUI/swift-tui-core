@@ -8,9 +8,8 @@
 /// layout and draw. Insets, container inset, fill stroke width, and corner radius
 /// must be nonnegative, representable cell counts; stroke line width must be
 /// positive and representable. Invalid geometry reports `style.invalidResolution`
-/// and uses the automatic style for that resolve. It carries geometry and visibility only; the
-/// container's border and background paints come from the authored per-view
-/// chrome or the theme, not from here.
+/// and uses the automatic style for that resolve. Each unset paint keeps the
+/// corresponding native treatment.
 /// Closed enum and Boolean combinations remain valid. Custom paths follow the
 /// ordinary shape-rendering contract rather than a List-specific path validator.
 public struct ResolvedListStyle:
@@ -31,9 +30,7 @@ public struct ResolvedListStyle:
 
   /// The container chrome painted around the list, or `nil` to paint none.
   ///
-  /// It carries geometry only. The fill and outline paints come from the
-  /// authored chrome on the list, falling back to the theme's fill and separator
-  /// colors.
+  /// It carries geometry only. Use ``containerBackgroundStyle`` for the fill.
   public var container: ResolvedCollectionContainerChrome?
 
   /// Whether `container` is painted once around the whole list or once around
@@ -54,6 +51,19 @@ public struct ResolvedListStyle:
   /// Whether a horizontal rule is drawn between adjacent sections. Defaults to
   /// `true`, and it is ignored for a section that suppresses its own separator.
   public var showsSectionSeparators: Bool
+
+  /// Fill for each container, or for the list bounds when there is no container.
+  /// With no override, a plain list leaves the underlying surface visible.
+  public var containerBackgroundStyle: AnyShapeStyle?
+
+  /// Text paint for the highlighted rows while the list shows focus.
+  public var selectedRowForegroundStyle: AnyShapeStyle?
+
+  /// Fill behind the highlighted rows while the list shows focus.
+  public var selectedRowBackgroundStyle: AnyShapeStyle?
+
+  /// Paint for the selection bar whenever it is visible, including after focus leaves.
+  public var selectedRowMarkerStyle: AnyShapeStyle?
 
   /// Creates a resolved list style.
   ///
