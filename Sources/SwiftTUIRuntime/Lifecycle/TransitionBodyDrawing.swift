@@ -58,10 +58,11 @@ struct TransitionBodyDrawing: Animatable, Equatable, Sendable {
       {
         effects[active.identity] = effect
       }
-      // With a content boundary already resolved, a reader beside it
-      // belongs to the decoration, not the content placement.
-      if boundaries.isEmpty, old.kind == .view(.geometryReader), old.kind == new.kind,
-        frozen.map({ readerChangesOpacity(active, in: $0) }) ?? true
+      // On insertion a known boundary makes this reader a decoration.
+      // On removal a full-tree resolve can already know the reader's own
+      // boundary, so compare it against the actual frozen placement.
+      if old.kind == .view(.geometryReader), old.kind == new.kind,
+        frozen.map({ readerChangesOpacity(active, in: $0) }) ?? boundaries.isEmpty
       {
         readers.append(active)
       }
