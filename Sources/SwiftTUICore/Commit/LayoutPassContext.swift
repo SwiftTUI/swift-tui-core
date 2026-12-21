@@ -110,7 +110,8 @@ package final class LayoutPassContext: Sendable {
     var workMetrics: LayoutWorkMetrics
     var workerCustomLayoutCacheUpdates: [WorkerCustomLayoutCacheUpdate]
     var layoutDependentRealizations: [LayoutDependentContentRealization]
-    var reconciledBoundaries: [Identity: LayoutDependentContentRealization] = [:]
+    var reconciledBoundaries:
+      [Identity: (LayoutDependentContentHandle, LayoutDependentContentRealization)] = [:]
     var deniedLayoutRealizationBoundaries: Set<Identity>
     var patchedMeasureSession: LayoutReuseSession?
     var placedFrameTable: PlacedFrameTable
@@ -606,20 +607,25 @@ package final class LayoutPassContext: Sendable {
   /// on the next pass. Only use the previous frame-local result for the
   /// exact geometry that produced it. New and moved readers realize normally.
   package func reuseReconciledBoundaries(from previous: LayoutPassContext, in root: ResolvedNode) {
+    let carried = previous.state.withLock { $0.reconciledBoundaries }
     let previous = previous.layoutDependentRealizations
     guard !previous.isEmpty else { return }
     var byIdentity: [Identity: LayoutDependentContentRealization] = [:]
     for result in previous { byIdentity[result.signature.boundaryIdentity] = result }
-    var reconciled: [Identity: LayoutDependentContentRealization] = [:]
+    var reconciled: [Identity: (LayoutDependentContentHandle, LayoutDependentContentRealization)] =
+      [:]
     root.walkPreorder { node, _ in
       guard node.customLayoutFallbackSummary.layoutRealizedContentCount > 0 else {
         return .skipChildren
       }
-      if node.layoutRealizedContent != nil, var result = byIdentity[node.identity],
-        !node.children.isEmpty, node.children.count == result.children.count
+      // Only a reader whose output was changed by reconciliation should
+      // skip its author. Ordinary readers must re-run on every live pass.
+      if let boundary = node.layoutRealizedContent, var result = byIdentity[node.identity],
+        !node.children.isEmpty, node.children.count == result.children.count,
+        carried[node.identity]?.0 === boundary.handle || node.children != result.children
       {
         result.children = node.children
-        reconciled[node.identity] = result
+        reconciled[node.identity] = (boundary.handle, result)
       }
       return .descend
     }
@@ -628,18 +634,20 @@ package final class LayoutPassContext: Sendable {
 
   package func realizeLayoutDependentContent(
     in context: LayoutRealizationContext,
+    handle: LayoutDependentContentHandle,
     using realize: () -> [ResolvedNode]
   ) -> [ResolvedNode] {
     let signature = LayoutDependentContentSignature(context)
     if let cached = state.withLock({ state -> LayoutDependentContentRealization? in
-      if let item = state.reconciledBoundaries[signature.boundaryIdentity],
-        item.signature == signature
+      if let result = state.layoutDependentRealizations.first(where: { $0.signature == signature })
       {
-        state.reconciledBoundaries[signature.boundaryIdentity] = nil
-        state.layoutDependentRealizations.append(item)
-        return item
+        return result
       }
-      return state.layoutDependentRealizations.first(where: { $0.signature == signature })
+      guard let (source, item) = state.reconciledBoundaries[signature.boundaryIdentity],
+        source === handle, item.signature == signature
+      else { return nil }
+      state.layoutDependentRealizations.append(item)
+      return item
     }) {
       updateWorkMetrics {
         $0.layoutDependentRealizationCacheHits += 1

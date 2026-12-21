@@ -213,6 +213,7 @@ extension LayoutEngine {
     let realizedChildren =
       passContext?.realizeLayoutDependentContent(
         in: realizationContext,
+        handle: boundary.handle,
         using: {
           boundary.handle.realize(in: realizationContext)
         }
