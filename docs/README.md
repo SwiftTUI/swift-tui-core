@@ -47,6 +47,7 @@ flowchart TD
 | Document | What it covers |
 | --- | --- |
 | [VISION.md](VISION.md) | What SwiftTUI is for, its design principles, and what is deliberately in and out of scope. |
+| [VALUE-PROPAGATION.md](VALUE-PROPAGATION.md) | Choose how values travel, who consumes them and when they disappear. |
 | [ARCHITECTURE.md](ARCHITECTURE.md) | Modules, products, the dependency graph, source layout, layout model, and a glossary. The starting point for understanding the codebase. |
 | [HOSTS-AND-PLATFORMS.md](HOSTS-AND-PLATFORMS.md) | Host-code partitioning, platform support, and packaging. |
 | [TERMINAL-INPUT.md](TERMINAL-INPUT.md) | Inspect a keyboard, configure a terminal profile, decode key reports and choose a clipboard provider. |

@@ -1170,6 +1170,9 @@ Replacing the identity belongs to the modifiers that give a view an explicit
 ID. A `ViewModifier` with a `body` needs no choice: it is made of other
 modifiers.
 
+See [Choosing how a value travels](VALUE-PROPAGATION.md) for the ownership,
+precedence and removal rules for each kind of value.
+
 ## The layout model
 
 Layout is SwiftUI-shaped: a recursive size negotiation, not a constraint
