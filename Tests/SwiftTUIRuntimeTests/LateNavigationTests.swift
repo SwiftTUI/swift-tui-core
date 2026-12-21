@@ -210,6 +210,9 @@ struct LateNavigationTests {
     try h.clickText("Next 1")
     try #require(h.frame.contains("Next 2"), "\(h.frame)")
     #expect(h.runLoop.currentFocusedValues.lateNavigationLevel == 2)
+    var remaining = 0
+    try h.runLoop.renderPendingFramesSync(acquiredFrames: &remaining)
+    #expect(remaining == 0)
     let region = try #require(
       h.runLoop.presentedSemanticSnapshot.accessibilityNodes.first {
         $0.role == .region && $0.label == "Inner 2"
@@ -296,6 +299,57 @@ struct LateNavigationTests {
     let expected =
       form == .path ? [["R", "D"], ["X"], ["R", "D"]] : [["R", "D"], ["X", "D"], ["R"]]
     #expect(log.observations == expected)
+  }
+
+  @Test("Detached pop is still live and cannot pop again", arguments: [Form.boolean, Form.item])
+  func detachedPop(form: Form) throws {
+    let log = Log()
+    let h = try StressRuntimeHarness(
+      rootIdentity: testIdentity("DetachedPop"), size: .init(width: 60, height: 16)
+    ) { Removal(form: form, late: true, log: log) }
+    defer { h.shutdown() }
+    try h.clickText("Remove")
+    try #require(h.frame.contains("Detail"))
+    let old = try #require(h.runLoop.renderer.topmostNavigationDestinationPopAction(along: []))
+    try h.pressKey(.init(.escape))
+    #expect(h.frame.contains("Missing"))
+    #expect(h.runLoop.renderer.topmostNavigationDestinationPopAction(along: []) == nil)
+    old()
+    try h.clickText("Restore")
+    #expect(h.frame.contains("Root"))
+    #expect(log.observations == [["R", "D"], ["X", "D"], ["X"], ["R"]])
+  }
+
+  @Test("A stack inside a reader also consumes its own geometry declarations")
+  func insideReader() {
+    let renderer = DefaultRenderer()
+    for width in [40, 56] {
+      let frame = renderer.render(
+        GeometryReader { proxy in
+          ToolbarView {
+            NavigationStack(path: .constant(Array(1...6))) {
+              GeometryReader { _ in
+                Text("Home").preference(key: Sum.self, value: 1)
+                  .navigationDestination(for: Int.self) { value in
+                    GeometryReader { _ in
+                      Text("Detail \(value), width \(proxy.size.width)").navigationTitle(
+                        "Page \(value)"
+                      )
+                      .preference(key: Sum.self, value: 1)
+                    }
+                  }
+              }
+            }
+          }
+        }, proposal: .init(width: width, height: 8))
+      let text = frame.rasterSurface.lines.joined()
+      #expect(text.contains("Detail 6, width \(width)") && text.contains("Page 6"), "\(text)")
+      #expect(frame.resolvedTree.preferenceValues[Sum.self] == 7)
+      #expect(
+        !frame.diagnostics.runtime.issues.contains {
+          $0.typedCode == .LatePreference.reconciliationLimitExceeded
+        })
+    }
   }
 
   @Test("A deep typed path through layout-dependent surfaces settles within the navigation limit")

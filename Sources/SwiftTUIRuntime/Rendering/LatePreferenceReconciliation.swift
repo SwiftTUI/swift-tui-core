@@ -21,7 +21,16 @@ struct LatePreferenceReconciliationPolicy: Sendable {
   /// tree instead of a historical toolbar constant.
   func relayoutPassBudget(for input: FrameTailInput) -> Int {
     let root = input.sampledResolved
-    return max(1, root.subtreeNodeCount + 1) + root.navigationRelayoutAllowance
+    let base = max(1, root.subtreeNodeCount + 1)
+    let allowance = root.navigationRelayoutAllowance
+    if allowance > 0 { return base + allowance }
+    for realization in input.layoutPassContext.layoutDependentRealizations {
+      for child in realization.children {
+        let extra = child.navigationRelayoutAllowance
+        if extra > 0 { return base + extra }
+      }
+    }
+    return base
   }
 }
 
@@ -373,6 +382,8 @@ struct LatePreferenceReconciliationStage {
       retainedValidationRecorder:
         input.layoutPassContext.retainedValidationRecorder == nil ? nil : .init()
     )
+    layoutPassContext.reuseReconciledBoundaries(
+      from: input.layoutPassContext, in: canonicalResolved)
     // The relayout reports the same frame: the dispatch-time issues it
     // already drained belong in the new pass's channel too.
     input.mailboxIssues.record(into: layoutPassContext)
