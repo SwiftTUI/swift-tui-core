@@ -133,6 +133,32 @@ final class FireCounter: Sendable {
 @MainActor
 @Suite("AnyAnimatable type erasure")
 struct AnyAnimatableTests {
+  @Test("integer slots widen differences, scale and retarget without overflow")
+  func integerExtremes() throws {
+    var maximum = Int.max
+    maximum.scale(by: 1)
+    #expect(maximum == Int.max)
+    maximum.scale(by: 2)
+    #expect(maximum == Int.max)
+    #expect(maximum.magnitudeSquared == Double(Int.max) * Double(Int.max))
+    for start in [Int.min, 0, Int.max] {
+      for end in [Int.min, 0, Int.max] where start != end {
+        let a = AnyAnimatable(AnimatablePair(start, end))
+        let b = AnyAnimatable(AnimatablePair(end, start))
+        #expect(a.interpolated(to: b, progress: 1) == b)
+        let halfway = try #require(a.interpolated(to: b, progress: 0.5))
+        let projected = try #require(
+          AnyAnimatable.progressProjection(of: (a, halfway), onto: (a, b)))
+        #expect(abs(projected - 0.5) < 0.000001)
+        let padding = AnyAnimatable(
+          EdgeInsets(top: start, leading: end, bottom: end, trailing: start))
+        let target = AnyAnimatable(
+          EdgeInsets(top: end, leading: start, bottom: start, trailing: end))
+        #expect(padding.interpolated(to: target, progress: 1) == target)
+        #expect(padding.interpolated(to: target, progress: 1.2) != nil)
+      }
+    }
+  }
 
   @Test("Wraps a Double and round-trips the value")
   func wrapsDouble() {
@@ -1854,6 +1880,39 @@ struct AnimationControllerPropertyTests {
     #expect(boxes[.init(identity: restored, slot: .opacity)] == outer.animationBox)
     #expect(boxes[.init(identity: disabled, slot: .opacity)] == nil)
     #expect(boxes[.init(identity: sibling, slot: .opacity)] == outer.animationBox)
+  }
+
+  @Test("flexible frame can reverse at either limit on linear and spring curves")
+  func flexibleFrameRetargetAtLimits() throws {
+    for curve in [
+      Animation.linear(duration: .seconds(1)), .spring(duration: .seconds(1), bounce: 0.4),
+    ] {
+      let controller = AnimationController()
+      let id = testIdentity("extreme", "flexible")
+      func frame(_ n: Int) -> ResolvedNode {
+        ResolvedNode(
+          identity: id, kind: .view(.text),
+          layoutBehavior: .flexibleFrame(
+            minWidth: nil, idealWidth: nil, maxWidth: .finite(n),
+            minHeight: nil, idealHeight: nil, maxHeight: nil, alignment: .center))
+      }
+      var change = TransactionSnapshot()
+      change.animationRequest = .animate(controller.register(curve))
+      let start = MonotonicInstant.now()
+      controller.processResolvedTree(frame(.min), transaction: .init(), timestamp: start)
+      var first = frame(.max)
+      controller.processResolvedTree(first, transaction: change, timestamp: start)
+      let turn = start.advanced(by: .milliseconds(150))
+      #expect(controller.applyInterpolations(to: &first, at: turn).hasPendingWork)
+      var second = frame(0)
+      controller.processResolvedTree(second, transaction: change, timestamp: turn)
+      _ = controller.applyInterpolations(to: &second, at: turn)
+      #expect(
+        AnimatableSnapshot.extract(from: first)[.frameWidth]
+          == AnimatableSnapshot.extract(from: second)[.frameWidth])
+      _ = controller.applyInterpolations(to: &second, at: turn.advanced(by: .seconds(10)))
+      #expect(controller.activeAnimationCount == 0)
+    }
   }
 
   @Test(

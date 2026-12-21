@@ -1,3 +1,4 @@
+@_spi(Testing) import SwiftTUITestSupport
 import Testing
 
 @testable import SwiftTUICore
@@ -6,6 +7,30 @@ import Testing
 @MainActor
 @Suite(.serialized)
 struct AdversarialSetCAnimationTests {
+  @Test("curve output is bounded for paint, geometry and transition ticks")
+  func extremeCurveSamples() throws {
+    for value in [Double.nan, .infinity, -.infinity, 1e300, -1e300, 1.25] {
+      let curve = Animation(ExtremeCurve(output: value))
+      let sample = curve.evaluate(elapsed: .milliseconds(33))
+      #expect(sample == (value.isFinite ? min(9, max(-8, value)) : nil))
+      try checkExtremeCurve(curve)
+    }
+    try checkExtremeCurve(.spring(duration: .milliseconds(200), bounce: 1.5))
+    try checkExtremeCurve(.spring(Spring(mass: 1, stiffness: 4, damping: -1)))
+  }
+
+  private func checkExtremeCurve(_ curve: Animation) throws {
+    let harness = try RunLoopTestHarness(size: .init(width: 32, height: 6)) {
+      ExtremeCurveScene(curve: curve)
+    }
+    defer { harness.shutdown() }
+    for _ in 0..<2 {
+      try harness.press(KeyPress(.character("t")))
+      _ = try harness.advance(by: .milliseconds(165))
+      #expect(harness.lines.first?.contains("toggle") == true)
+    }
+  }
+
   @Test func setC187RepeatBoundaryIsExact() {
     let animation = Animation.linear(duration: .seconds(1)).repeatCount(3, autoreverses: true)
     #expect(animation.evaluate(elapsed: .seconds(1)) == 1)
@@ -154,5 +179,43 @@ private struct SetCUnitRamp: CustomAnimation {
     value: V, time: Duration, context: AnimationContext<V>
   ) -> V? {
     value
+  }
+}
+
+private struct ExtremeCurve: CustomAnimation {
+  let output: Double
+  func animate<V: VectorArithmetic>(
+    value: V, time: Duration, context: inout AnimationContext<V>
+  ) -> V? {
+    guard time < .milliseconds(100) else { return nil }
+    return value.scaled(by: time == .zero ? 0 : output)
+  }
+}
+
+private struct ExtremeCurveScene: View {
+  let curve: Animation
+  @State private var shown = false
+  @Namespace private var space
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 0) {
+      Text("toggle").focusable().onKeyPress(.character("t")) { _ in
+        withAnimation(curve) { shown.toggle() }
+        return .handled
+      }
+      Text("paint").foregroundStyle(shown ? Color.red : .blue)
+        .offset(x: shown ? 2 : 0)
+      Text("gradient").foregroundStyle(
+        LinearGradient(
+          colors: shown ? [.red, .yellow] : [.blue, .green],
+          startPoint: .leading, endPoint: .trailing))
+      if shown {
+        Text("in").matchedGeometryEffect(id: "travel", in: space)
+          .transition(.offset(x: 2).combined(with: .scale))
+      } else {
+        Text("out").matchedGeometryEffect(id: "travel", in: space)
+          .transition(.offset(x: -2).combined(with: .scale))
+      }
+    }.frame(width: 32, height: 6, alignment: .topLeading)
   }
 }

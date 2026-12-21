@@ -134,7 +134,7 @@ extension Double: VectorArithmetic {
 // MARK: - Int + VectorArithmetic
 
 /// Integer scaling truncates toward zero.
-/// `scale(by: t)` computes `self = Int(Double(self) * t)`.
+/// Out-of-range products saturate at the integer limits. NaN scales to zero.
 /// This behavior has two effects at animation call sites:
 ///
 /// 1. **Sub-unit deltas are lost.** A delta of `1` scaled by `t = 0.4` produces `Int(0.4) = 0`.
@@ -150,11 +150,21 @@ extension Double: VectorArithmetic {
 /// The `scale`-then-add sequence determines the rounding behavior.
 extension Int: VectorArithmetic {
   public mutating func scale(by rhs: Double) {
-    self = Int(Double(self) * rhs)
+    guard rhs != 1 else { return }
+    let scaled = Double(self) * rhs
+    if scaled.isNaN {
+      self = 0
+    } else if scaled >= Double(Int.max) {
+      self = .max
+    } else if scaled <= Double(Int.min) {
+      self = .min
+    } else {
+      self = Int(scaled)
+    }
   }
 
   public var magnitudeSquared: Double {
-    Double(self * self)
+    Double(self) * Double(self)
   }
 }
 

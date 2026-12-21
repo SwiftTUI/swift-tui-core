@@ -228,6 +228,16 @@ public struct Animation: Equatable, Hashable, Sendable {
     elapsed: Duration,
     state: inout AnimationState
   ) -> Double? {
+    // All consumers, including matched geometry and departing overlays, see
+    // the same bounded sample. Apply this after reversal and before scaling
+    // any vectors. A non-finite sample ends even a repeating animation.
+    guard let progress = rawProgress(elapsed: elapsed, state: &state), progress.isFinite else {
+      return nil
+    }
+    return min(9, max(-8, progress))
+  }
+
+  private func rawProgress(elapsed: Duration, state: inout AnimationState) -> Double? {
     let adjustedElapsed = adjustedTime(elapsed)
     guard adjustedElapsed >= .zero else { return 0.0 }
 

@@ -200,6 +200,15 @@ private struct _AnimatableBox<T: Animatable & Equatable & Sendable>: _AnyAnimata
       return AnyAnimatable(other.value)
     }
 
+    // Integer cell vectors can have a delta wider than Int, even at t = 1.
+    if let origin = value.animatableData as? any CellVector,
+      let data = origin.sample(toward: other.value.animatableData, at: t) as? T.AnimatableData
+    {
+      var result = value is any DestinationStructuredAnimatable ? other.value : value
+      result.animatableData = data
+      return AnyAnimatable(result)
+    }
+
     // Generic interpolation via animatableData arithmetic.
     var fromData = value.animatableData
     var delta = other.value.animatableData
@@ -233,6 +242,13 @@ private struct _AnimatableBox<T: Animatable & Equatable & Sendable>: _AnyAnimata
     {
       return nil
     }
+    if let origin = value.animatableData as? any CellVector,
+      let projection = origin.projection(
+        to: deltaTo.value.animatableData,
+        from: axisFrom.value.animatableData, toward: axisTo.value.animatableData)
+    {
+      return projection.length > 0 ? projection.dot / projection.length : nil
+    }
     let delta = deltaTo.value.animatableData - value.animatableData
     let axis = axisTo.value.animatableData - axisFrom.value.animatableData
     let axisLength = axis.magnitudeSquared
@@ -241,5 +257,61 @@ private struct _AnimatableBox<T: Animatable & Equatable & Sendable>: _AnyAnimata
     let dot = ((delta + axis).magnitudeSquared - (delta - axis).magnitudeSquared) / 4
     guard dot.isFinite else { return nil }
     return dot / axisLength
+  }
+}
+
+/// The integral vectors used by frame, position, offset and padding. Keep
+/// their deltas wide until the final sum. In particular, saturating the
+/// difference first would put a min-to-max midpoint near Int.min / 2.
+private protocol CellVector: VectorArithmetic {
+  func sample(toward target: any VectorArithmetic, at progress: Double) -> Self?
+  func projection(
+    to target: any VectorArithmetic, from start: any VectorArithmetic,
+    toward end: any VectorArithmetic
+  ) -> (dot: Double, length: Double)?
+}
+
+extension Int: CellVector {
+  fileprivate func sample(toward target: any VectorArithmetic, at progress: Double) -> Int? {
+    guard let target = target as? Int else { return nil }
+    if progress == 0 || target == self { return self }
+    if progress == 1 { return target }
+    let scaled = Double(Int128(target) - Int128(self)) * progress
+    // A larger displacement saturates even after adding the opposite endpoint.
+    if scaled >= Double(UInt64.max) { return .max }
+    if scaled <= -Double(UInt64.max) { return .min }
+    return Int(clamping: Int128(self) + Int128(scaled))
+  }
+
+  fileprivate func projection(
+    to target: any VectorArithmetic, from start: any VectorArithmetic,
+    toward end: any VectorArithmetic
+  ) -> (dot: Double, length: Double)? {
+    guard let target = target as? Int, let start = start as? Int, let end = end as? Int else {
+      return nil
+    }
+    let axis = Double(Int128(end) - Int128(start))
+    return (Double(Int128(target) - Int128(self)) * axis, axis * axis)
+  }
+}
+
+extension AnimatablePair: CellVector where First: CellVector, Second: CellVector {
+  fileprivate func sample(toward target: any VectorArithmetic, at progress: Double) -> Self? {
+    guard let target = target as? Self,
+      let x = first.sample(toward: target.first, at: progress),
+      let y = second.sample(toward: target.second, at: progress)
+    else { return nil }
+    return Self(x, y)
+  }
+
+  fileprivate func projection(
+    to target: any VectorArithmetic, from start: any VectorArithmetic,
+    toward end: any VectorArithmetic
+  ) -> (dot: Double, length: Double)? {
+    guard let target = target as? Self, let start = start as? Self, let end = end as? Self,
+      let x = first.projection(to: target.first, from: start.first, toward: end.first),
+      let y = second.projection(to: target.second, from: start.second, toward: end.second)
+    else { return nil }
+    return (x.dot + y.dot, x.length + y.length)
   }
 }
