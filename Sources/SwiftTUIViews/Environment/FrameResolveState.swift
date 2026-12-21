@@ -384,6 +384,9 @@ extension FrameResolveInputBox {
 /// Previous-frame selector memory used to prepare ``FrameResolveInputs``.
 @MainActor
 package final class FrameResolveState {
+  /// A standalone renderer has no enclosing scene session.
+  package lazy var sceneStorageStore = SettingsStore()
+
   /// Whether a frame may evaluate only its dirty nodes. It is false until
   /// `DefaultRenderer.enableSelectiveEvaluation()`, which the run loop calls
   /// after it has presented the initial frames.

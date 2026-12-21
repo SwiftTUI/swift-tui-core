@@ -2,6 +2,8 @@
 // `DynamicPropertyContext.invalidationLease`. Marking that package-owned fact
 // keeps their hot update path allocation- and registration-free; custom
 // properties still receive a fully scoped lease by default.
+extension AppStorage: DynamicPropertyLeaseIndependent {}
+extension SceneStorage: DynamicPropertyLeaseIndependent {}
 extension Binding: DynamicPropertyLeaseIndependent {}
 extension Bindable: DynamicPropertyLeaseIndependent {}
 extension Environment: DynamicPropertyLeaseIndependent {}

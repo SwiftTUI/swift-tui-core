@@ -79,6 +79,7 @@ public struct WindowGroup<Content: View>: Scene {
   private let contentBuilder: ScopedBuilder<Content>
   private let exitKeyBindings: ExitKeyBindings
   package var keyCommandBuilders: [SceneKeyCommandBuilder] = []
+  package var appStorageStore: SettingsStore?
 
   /// Creates a window scene with an explicit identifier.
   public init(
@@ -166,6 +167,7 @@ public struct WindowGroup<Content: View>: Scene {
       rootIdentity: rootIdentity,
       exitKeyBindings: exitKeyBindings,
       keyCommandBuilders: keyCommandBuilders,
+      appStorageStore: appStorageStore,
       makeRootView: { contentBuilder }
     )
   }

@@ -843,6 +843,7 @@ SwiftTUIGraph.RuntimeIssue.Code.State
 SwiftTUIGraph.RuntimeIssue.Code.State.duplicateSlotClaim
 SwiftTUIGraph.RuntimeIssue.Code.State.imperativeSeedFallback
 SwiftTUIGraph.RuntimeIssue.Code.State.mutationDuringViewUpdate
+SwiftTUIGraph.RuntimeIssue.Code.State.settingNotSaved
 SwiftTUIGraph.RuntimeIssue.Code.Structure
 SwiftTUIGraph.RuntimeIssue.Code.Structure.declaredChildTraversalMismatch
 SwiftTUIGraph.RuntimeIssue.Code.Structure.parentCycle
@@ -3197,6 +3198,7 @@ SwiftTUIRuntime.RuntimeRenderMode.sync
 SwiftTUIRuntime.Scene
 SwiftTUIRuntime.Scene.Body
 SwiftTUIRuntime.Scene.body
+SwiftTUIRuntime.Scene.defaultAppStorage(_:)
 SwiftTUIRuntime.Scene.keyCommands(_:)
 SwiftTUIRuntime.Scene.keyCommands(_:)
 SwiftTUIRuntime.SceneBuilder
@@ -3681,6 +3683,11 @@ SwiftTUIViews.AnyTransition.slide
 SwiftTUIViews.AnyView
 SwiftTUIViews.AnyView.body
 SwiftTUIViews.AnyView.init(_:)
+SwiftTUIViews.AppStorage
+SwiftTUIViews.AppStorage.init(wrappedValue:_:store:)
+SwiftTUIViews.AppStorage.init(wrappedValue:_:store:)
+SwiftTUIViews.AppStorage.projectedValue
+SwiftTUIViews.AppStorage.wrappedValue
 SwiftTUIViews.AppearLifecycleModifier
 SwiftTUIViews.AsymmetricTransition
 SwiftTUIViews.AsymmetricTransition.body(content:phase:)
@@ -5064,6 +5071,11 @@ SwiftTUIViews.ScaleTransition.anchor
 SwiftTUIViews.ScaleTransition.body(content:phase:)
 SwiftTUIViews.ScaleTransition.init(_:anchor:)
 SwiftTUIViews.ScaleTransition.scale
+SwiftTUIViews.SceneStorage
+SwiftTUIViews.SceneStorage.init(wrappedValue:_:)
+SwiftTUIViews.SceneStorage.init(wrappedValue:_:)
+SwiftTUIViews.SceneStorage.projectedValue
+SwiftTUIViews.SceneStorage.wrappedValue
 SwiftTUIViews.ScrollCellOffset
 SwiftTUIViews.ScrollCellOffset.init(from:)
 SwiftTUIViews.ScrollCellOffset.init(x:y:)
@@ -5131,6 +5143,12 @@ SwiftTUIViews.SequenceGesture.body
 SwiftTUIViews.SequenceGesture.first
 SwiftTUIViews.SequenceGesture.init(_:_:)
 SwiftTUIViews.SequenceGesture.second
+SwiftTUIViews.SettingsStore
+SwiftTUIViews.SettingsStore.==(_:_:)
+SwiftTUIViews.SettingsStore.directory
+SwiftTUIViews.SettingsStore.init()
+SwiftTUIViews.SettingsStore.init(directory:)
+SwiftTUIViews.SettingsStore.standard
 SwiftTUIViews.Shape
 SwiftTUIViews.Shape.body
 SwiftTUIViews.Shape.fill()
@@ -6007,6 +6025,7 @@ SwiftTUIViews.View.controlGroupStyle(_:)
 SwiftTUIViews.View.controlGroupStyle(_:)
 SwiftTUIViews.View.controlProminence(_:)
 SwiftTUIViews.View.coordinateSpace(_:)
+SwiftTUIViews.View.defaultAppStorage(_:)
 SwiftTUIViews.View.defaultFocus(_:_:)
 SwiftTUIViews.View.defaultFocus(_:_:)
 SwiftTUIViews.View.disabled(_:)

@@ -177,6 +177,8 @@ extension RuntimeIssue {
     }
 
     public enum State {
+      /// An app setting changed in memory, but the host could not persist it.
+      public static let settingNotSaved = Code(rawValue: "state.settingNotSaved")
       /// A view wrote state during body evaluation. The write stores its value without requesting another frame.
       public static let mutationDuringViewUpdate = Code(rawValue: "state.mutationDuringViewUpdate")
       public static let duplicateSlotClaim = Code(rawValue: "state.duplicateSlotClaim")

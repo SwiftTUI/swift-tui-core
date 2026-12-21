@@ -8,6 +8,7 @@ package struct SwiftTUIEnvironmentVariable: RawRepresentable, Hashable, Sendable
 
   package static let accessible = Self(rawValue: "SWIFTTUI_ACCESSIBLE")
   package static let animationVelocity = Self(rawValue: "SWIFTTUI_ANIMATION_VELOCITY")
+  package static let appStorage = Self(rawValue: "SWIFTTUI_APP_STORAGE")
   package static let ascii = Self(rawValue: "SWIFTTUI_ASCII")
   package static let assertIterativeResolve = Self(rawValue: "SWIFTTUI_ASSERT_ITERATIVE_RESOLVE")
   package static let bind = Self(rawValue: "SWIFTTUI_BIND")
