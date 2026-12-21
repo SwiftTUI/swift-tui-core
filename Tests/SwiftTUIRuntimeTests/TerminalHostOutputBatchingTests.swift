@@ -100,7 +100,7 @@ struct TerminalHostOutputBatchingTests {
     }
     var frames = 0
     scheduler.requestInvalidation(of: [root])
-    try SpinnerTaskClock.withSleep(
+    try IndicatorTaskClock.withSleep(
       .init { _ in
         for await _ in ticks.stream { break }
       }

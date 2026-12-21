@@ -132,10 +132,7 @@ public struct ProgressView<Label: View, CurrentValueLabel: View>: PrimitiveView,
       HandlerDescriptorIntake(context: context).registerTask(
         identity: context.identity, descriptor: descriptor
       ) {
-        while !Task.isCancelled {
-          // recovery-ok: cancelled, and the code below asks for that.
-          try? await Task.sleep(for: .milliseconds(120))
-          guard !Task.isCancelled else { return }
+        await IndicatorTaskClock.run(every: .milliseconds(120)) {
           phase.wrappedValue &+= 1
         }
       }

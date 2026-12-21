@@ -60,6 +60,10 @@ public import SwiftTUIRuntime
 /// animation, a gesture's timer, a scroll that is coming to rest. The input
 /// calls render at the current instant and do not move the clock.
 ///
+/// Active spinners and indeterminate progress use this clock too. After
+/// mounting them, await ``waitForIndicatorTasks(_:)`` before advancing. Each
+/// keeps arming deadlines until it stops or disappears.
+///
 /// ## Runtime issues
 ///
 /// A runtime issue that the scene raises fails the test, unless the test
@@ -71,7 +75,7 @@ public import SwiftTUIRuntime
 ///
 /// - The asynchronous render modes are not driven. Every frame is rendered
 ///   by the synchronous driver.
-/// - A `.task` starts when its view appears, and its body runs when the test
+/// - An application `.task` starts when its view appears, and its body runs when the test
 ///   suspends. The harness neither runs task work nor waits for it. What a
 ///   task changed is rendered by the next call.
 /// - A view that reads the wall clock itself, such as `TimelineView`, does
@@ -269,18 +273,40 @@ public import SwiftTUIRuntime
     clock.now
   }
 
-  /// The instant of the next frame the scheduler has armed, or `nil` when it
-  /// has none.
+  /// Waits for at least `count` active spinners and indeterminate progress
+  /// tasks to register their first virtual deadlines. Time stands still.
+  ///
+  /// Call this after mounting or replacing indicators, before advancing.
+  /// A task registers once and stays registered until cancelled. Inactive,
+  /// finished, determinate and reduced-motion controls register no deadline.
+  /// Count both tasks when a circular progress style also mounts a spinner.
+  ///
+  /// ```swift
+  /// let harness = try RunLoopTestHarness(size: .init(width: 12, height: 1)) {
+  ///   ProgressView()
+  /// }
+  /// defer { harness.shutdown() }
+  /// try await harness.waitForIndicatorTasks()
+  /// try harness.advance(by: .milliseconds(120))
+  /// ```
+  ///
+  /// Throws if the waiting task is cancelled or the harness shuts down.
+  @_spi(Testing) public func waitForIndicatorTasks(_ count: Int = 1) async throws {
+    await clock.registrations.wait { self.isShutDown || self.clock.indicatorCount >= count }
+    try Task.checkCancellation()
+    guard !isShutDown else { throw RunLoopTestHarnessError.shutDown }
+  }
+
+  /// The earliest frame or indicator deadline, or `nil` when none is armed.
   ///
   /// After a call that renders, this is the next frame deadline after
   /// ``now``: every frame that was due at ``now`` has been rendered. After a
   /// change made outside the run loop and before ``render()``, a frame is
   /// due and this is ``now`` itself. It is `nil` after ``shutdown()``.
   ///
-  /// This is what the scheduler has armed, whatever armed it: an animation
-  /// or a transition in flight, a gesture's timer, a scroll that is coming
-  /// to rest. A scene at rest has nothing armed and this is `nil`, with a
-  /// view under `.transition(_:)` in the scene as without one.
+  /// Deadlines include animations, transitions, gesture timers, scrolls
+  /// coming to rest and registered indicators. A scene at rest has nothing
+  /// armed and this is `nil`, even with a view under `.transition(_:)`.
   ///
   /// A removal with a `.removed` completion arms one more frame to release
   /// its overlay after the frame that draws its end state.
@@ -288,7 +314,9 @@ public import SwiftTUIRuntime
     guard !isShutDown else {
       return nil
     }
-    return scheduler.nextWakeInstant(after: clock.now)
+    let frame = scheduler.nextWakeInstant(after: clock.now)
+    guard let tick = clock.nextIndicatorWake else { return frame }
+    return frame.map { min($0, tick) } ?? tick
   }
 
   /// Moves the clock forward by `duration` and renders every frame that
@@ -312,11 +340,11 @@ public import SwiftTUIRuntime
     try drive {
       let target = clock.now.advanced(by: duration)
       try renderDueFrames()
-      while !isShutDown, let wake = scheduler.nextWakeInstant(after: clock.now), wake <= target {
+      while let wake = nextWake, wake <= target {
         guard wake > clock.now else {
           throw RunLoopTestHarnessError.sceneDidNotSettle(clock.now)
         }
-        clock.now = wake
+        clock.advance(to: wake)
         try renderDueFrames()
       }
       clock.now = target
@@ -334,11 +362,11 @@ public import SwiftTUIRuntime
   @discardableResult
   @_spi(Testing) public func advanceToNextWake() throws -> Bool {
     try drive {
-      guard let wake = scheduler.nextWakeInstant(after: clock.now) else {
+      guard let wake = nextWake else {
         return false
       }
       if wake > clock.now {
-        clock.now = wake
+        clock.advance(to: wake)
       }
       try renderDueFrames()
       return true
@@ -429,6 +457,7 @@ public import SwiftTUIRuntime
       return
     }
     isShutDown = true
+    clock.registrations.notify()
     withIssuesOfScene {
       runLoop.endManuallyDrivenSession()
       runLoop.finishRuntimeIssueReporting()
@@ -507,7 +536,9 @@ public import SwiftTUIRuntime
     // overlap an exclusive access to the stored count.
     var frames = acquiredFrames
     defer { acquiredFrames = frames }
-    try runLoop.renderPendingFramesSync(acquiredFrames: &frames, drainPolicy: policy)
+    try IndicatorTaskClock.$driver.withValue(clock) {
+      try runLoop.renderPendingFramesSync(acquiredFrames: &frames, drainPolicy: policy)
+    }
   }
 }
 
@@ -517,8 +548,55 @@ private let maximumRenderPassesAtOneInstant = 16
 
 /// The frame clock of a harness: an instant the harness sets.
 @MainActor
-private final class RunLoopTestHarnessClock {
+private final class RunLoopTestHarnessClock: IndicatorTickDriver {
+  private struct Indicator {
+    var deadline: MonotonicInstant
+    let interval: Duration
+    let tick: @MainActor () -> Void
+    let cancelled: AsyncEvent
+  }
+
   var now = MonotonicInstant.zero
+  let registrations = MainActorConditionSignal()
+  private var indicators: [Indicator] = []
+
+  var indicatorCount: Int {
+    indicators.count { !$0.cancelled.isFired }
+  }
+
+  var nextIndicatorWake: MonotonicInstant? {
+    indicators.lazy.filter { !$0.cancelled.isFired }.map(\.deadline).min()
+  }
+
+  func run(every interval: Duration, tick: @escaping @MainActor () -> Void) async {
+    guard !Task.isCancelled else { return }
+    let cancelled = AsyncEvent()
+    indicators.append(
+      Indicator(
+        deadline: now.advanced(by: interval), interval: interval, tick: tick,
+        cancelled: cancelled))
+    registrations.notify()
+    // Removal and the next advance can happen on the same actor turn. Mark
+    // the timer synchronously on cancellation so it cannot tick in between.
+    await withTaskCancellationHandler {
+      await cancelled.wait()
+    } onCancel: {
+      cancelled.fire()
+    }
+    indicators.removeAll { $0.cancelled === cancelled }
+  }
+
+  /// The harness visits the earliest deadline first. Apply all changes at
+  /// that instant before rendering, including coincident ticks.
+  func advance(to instant: MonotonicInstant) {
+    now = instant
+    for index in indicators.indices {
+      let indicator = indicators[index]
+      guard indicator.deadline == now, !indicator.cancelled.isFired else { continue }
+      indicators[index].deadline = now.advanced(by: indicator.interval)
+      indicator.tick()
+    }
+  }
 }
 
 /// The accessibility-announcement sink a harness binds for its calls: it

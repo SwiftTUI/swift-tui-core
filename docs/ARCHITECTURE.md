@@ -490,6 +490,11 @@ styles. Editing, layout, and caret geometry use Unicode grapheme boundaries and
 `Character.isNewline` for logical lines. Rich text attributes each whole grapheme
 to the run containing its first scalar; a style seam cannot split a glyph.
 Circular indeterminate progress composes the environment-styled `Spinner`.
+`Controls/IndicatorTaskClock.swift` supplies the cadence of both indicators.
+The view task sleeps on the continuous clock in a session. In a
+`RunLoopTestHarness` it registers a repeating deadline with the harness clock
+and stays suspended until cancellation. The harness runs each tick in the
+state owner scope of the task that registered it.
 
 `SwiftTUICore/Content/TextInputLayoutMap.swift` indexes the editable rows by
 grapheme offset and affinity. Upstream keeps a shared wrap boundary on the

@@ -101,7 +101,7 @@ private final class SpinnerCancellationHarness {
     // TaskRunner inherits this task-local dependency into the registered
     // Spinner operation; no replacement operation stands in for the view.
     var task: Task<Void, Never>?
-    SpinnerTaskClock.withSleep(
+    IndicatorTaskClock.withSleep(
       .init { duration in
         try await sleeper.suspendTick(duration: duration)
       }

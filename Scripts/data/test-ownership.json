@@ -2662,6 +2662,10 @@
       "category": "runtime-integration",
       "reason": "Exercises the composed renderer, run loop, host, or a runtime-backed fixture."
     },
+    "Tests/SwiftTUIRuntimeTests/RunLoopIndicatorClockTests.swift": {
+      "category": "test-support",
+      "reason": "Uses the consumer Testing SPI to drive indicator deadlines on the virtual clock."
+    },
     "Tests/SwiftTUIRuntimeTests/RunLoopInputEndedTests.swift": {
       "category": "runtime-integration",
       "reason": "Exercises the composed renderer, run loop, host, or a runtime-backed fixture."

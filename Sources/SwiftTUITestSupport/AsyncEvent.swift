@@ -26,6 +26,9 @@ import Synchronization
 
   @_spi(Testing) public init() {}
 
+  /// Read synchronously when a cancelled task has yet to resume on its actor.
+  var isFired: Bool { state.withLock { $0.isFired } }
+
   /// Signals the event, resuming every pending waiter.
   ///
   /// Idempotent: firing more than once has no additional effect.
