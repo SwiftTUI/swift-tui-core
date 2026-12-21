@@ -49,6 +49,16 @@ public import SwiftTUICore
 /// body uses its own authored data. Other matching sites keep animating.
 /// No sample from a replaced type is forwarded to the new one.
 ///
+/// Put an animating view or modifier directly in the transition body.
+/// A view created during layout inside a `GeometryReader` or a lazy stack
+/// row has no matching data from the other phase. It draws with the
+/// destination value while siblings outside that container can animate.
+/// Move the conformer above the reader or lazy stack and pass its sampled
+/// value into the content closure. For one modifier shared by several
+/// views, apply it to a stack that contains them. An unwrapped `Group`
+/// can animate each view's style separately without interpolating the
+/// shared modifier's data.
+///
 /// SwiftTUI ends the life of the view when its removal starts: that frame
 /// cancels its tasks, runs `onDisappear` and drops its state, where SwiftUI
 /// waits for the removal to end. The removal then draws the view as it was
