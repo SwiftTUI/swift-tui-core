@@ -82,9 +82,13 @@ can contain `[root, 1, 2]`. Only 2 supplies the visible scene publisher,
 toolbar, palette and input targets. Popping restores 1. Typed lookup takes
 the first matching builder at the root-most level. For competing active
 Boolean destinations the last wins and earlier bindings reset. A missing
-typed builder leaves the path intact and withdraws the unresolvable detail. A live binding owner can outlast its
-declaring branch. Reattaching the same binding ends that detached activation
-and clears the Boolean or item when the frame is accepted.
+typed builder leaves the path intact and withdraws the unresolvable detail.
+A state binding with a live owner can outlast its declaring branch. Reattaching
+the same binding ends that detached activation and clears the Boolean or item
+when the frame is accepted. A plain getter and setter provide no stable owner
+for detached retention. Environment dismissal follows a live presentation.
+An Escape route expires on the next accepted frame, even when a replacement
+binding has the same scope path.
 
 The view issue list has one lifetime among several. The graph buffers reports
 during evaluation, including from detached content. The imperative mailbox

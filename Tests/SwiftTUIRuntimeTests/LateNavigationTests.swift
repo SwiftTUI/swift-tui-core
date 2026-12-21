@@ -364,12 +364,12 @@ struct LateNavigationTests {
     #expect(h.runLoop.renderer.viewGraph.debugTeardownCoherenceViolation() == nil)
   }
 
-  private func changingPath(_ log: Log, second: Bool) -> some View {
+  private func changingPath(_ log: Log, second: Bool, identified: Bool) -> some View {
     let binding = Binding<[Int]>(
       get: { second ? log.secondPath : log.path },
       set: { if second { log.secondPath = $0 } else { log.path = $0 } }
-    ).withBindingSource(second)
-    return NavigationStack(path: binding) {
+    )
+    return NavigationStack(path: identified ? binding.withBindingSource(second) : binding) {
       GeometryReader { _ in
         Text("Home").navigationDestination(for: Int.self) { Text("Detail \($0)") }
       }
@@ -377,17 +377,20 @@ struct LateNavigationTests {
   }
 
   @Test(
-    "A dropped frame cannot replace the current pop action, and an old action cannot pop a replacement binding"
+    "A dropped frame cannot replace the current pop action, and an old action cannot pop a replacement binding",
+    arguments: [true, false]
   )
-  func dropAndReplace() async throws {
+  func dropAndReplace(identified: Bool) async throws {
     let log = Log()
     let renderer = DefaultRenderer()
     let context = ResolveContext(identity: testIdentity("DropLatePath"))
     let proposal = ProposedSize(width: 30, height: 9)
-    _ = renderer.render(changingPath(log, second: false), context: context, proposal: proposal)
+    _ = renderer.render(
+      changingPath(log, second: false, identified: identified), context: context, proposal: proposal
+    )
     let old = try #require(renderer.topmostNavigationDestinationPopAction(along: []))
     let draft = renderer.prepareFrameHeadForCancellationTesting(
-      changingPath(log, second: true), context: context, proposal: proposal)
+      changingPath(log, second: true, identified: identified), context: context, proposal: proposal)
     let discarded = await renderer.discardPreparedFrameTailForReconciliationTesting(
       draft,
       decision: .dropVisualOnly(eligibility: FrameDropEligibility(decision: .canDropVisualOnly)))
@@ -395,7 +398,8 @@ struct LateNavigationTests {
     old()
     #expect(log.path.isEmpty && log.secondPath == [2])
     log.path = [2]
-    _ = renderer.render(changingPath(log, second: true), context: context, proposal: proposal)
+    _ = renderer.render(
+      changingPath(log, second: true, identified: identified), context: context, proposal: proposal)
     old()
     #expect(log.path == [2] && log.secondPath == [2])
     let current = try #require(renderer.topmostNavigationDestinationPopAction(along: []))

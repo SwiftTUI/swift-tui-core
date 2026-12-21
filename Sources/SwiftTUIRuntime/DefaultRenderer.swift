@@ -159,7 +159,17 @@ public final class DefaultRenderer {
   package func topmostNavigationDestinationPopAction(
     along scopePath: [Identity]
   ) -> (@MainActor @Sendable () -> Void)? {
-    navigationDestinationPopAction(in: committedNavigationPops, along: scopePath)
+    guard let pop = navigationDestinationPopAction(in: committedNavigationPops, along: scopePath)
+    else { return nil }
+    // An Escape route belongs to one accepted frame. A retained environment
+    // dismiss action has a longer lifetime, that of the presentation. Even
+    // an opaque binding can be replaced on the next commit without changing
+    // the scope path. A discarded draft leaves the current route valid.
+    let accepted = frameCommitSequence.value
+    return { [weak frameCommitSequence] in
+      guard frameCommitSequence?.value == accepted else { return }
+      pop()
+    }
   }
 
   package func debugRuntimeSubsystemSnapshot() -> RuntimeSubsystemSnapshot {
