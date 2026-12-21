@@ -138,6 +138,7 @@ private enum OpenLinkActionKey: EnvironmentKey, UnattributedEnvironmentKey {
 /// this submission, even if an earlier handler replaces the field.
 package struct SubmitAction: Sendable {
   private let handler: @MainActor @Sendable () -> Void
+  let handlerCount: Int
 
   @MainActor
   package init(
@@ -145,6 +146,7 @@ package struct SubmitAction: Sendable {
     action: @escaping @MainActor @Sendable () -> Void,
     inherited: SubmitAction?
   ) {
+    handlerCount = (inherited?.handlerCount ?? 0) + 1
     handler = {
       inherited?()
       withImperativeStateOwnerScope(stateOwnerScope) {

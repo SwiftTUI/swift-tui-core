@@ -1,10 +1,49 @@
 import SwiftTUIRuntime
 @_spi(Testing) import SwiftTUITestSupport
+import SwiftTUIViews
 import Testing
 
 @MainActor
 @Suite(.serialized)
 struct AccessibilityRepresentationAnimationReuseTests {
+  @Test("a rebuilt submit chain denies reuse without hiding observable changes")
+  func submitShadowComparison() {
+    func node(handlers: Int, enabled: Bool = true) -> ResolvedNode {
+      var values = EnvironmentValues()
+      values.isEnabled = enabled
+      var action: SubmitAction?
+      for _ in 0..<handlers {
+        action = SubmitAction(stateOwnerScope: nil, action: {}, inherited: action)
+      }
+      values.submitAction = action
+      var node = ResolvedNode(identity: testIdentity("Search"), kind: .root)
+      node.environmentSnapshot = values.applying(to: .init())
+      return node
+    }
+
+    let prior = node(handlers: 1)
+    let current = node(handlers: 1)
+    #expect(!current.memoReuseEquivalent(to: prior))
+    #expect(current.memoUnsoundContentDivergence(from: prior) == nil)
+    #expect(current.memoFirstDifferingField(from: prior) == "environmentSnapshot")
+    for changed in [node(handlers: 0), node(handlers: 2), node(handlers: 1, enabled: false)] {
+      #expect(changed.memoUnsoundContentDivergence(from: prior) == "environmentSnapshot")
+    }
+  }
+
+  @Test("a re-evaluated field submits the latest nested captures")
+  func updatedSubmitCaptures() throws {
+    let log = SubmitLog()
+    let host = try RunLoopTestHarness(size: .init(width: 32, height: 4)) {
+      SubmitScreen(log: log)
+    }
+    defer { host.shutdown() }
+    try host.press(.init(.return))
+    try host.press(.init(.character("g"), modifiers: .ctrl))
+    try host.press(.init(.return))
+    #expect(log.events == ["outer 0", "inner 0", "outer 1", "inner 1"])
+  }
+
   @Test("an unchanged representation and sibling controls are served while the meter animates")
   func meterAnimationBodyCounts() throws {
     let counts = MeterBodyCounts()
@@ -28,6 +67,29 @@ struct AccessibilityRepresentationAnimationReuseTests {
       #expect(counts.sibling == firstSample.2, "sibling bodies: \(counts.sibling)")
     }
     #expect(host.lines.contains { $0.contains("############") })
+  }
+}
+
+@MainActor
+private final class SubmitLog {
+  var events: [String] = []
+}
+
+private struct SubmitScreen: View {
+  @State private var generation = 0
+  let log: SubmitLog
+
+  var body: some View {
+    let captured = generation
+    VStack {
+      TextField("Search", text: .constant(""))
+        .onSubmit { log.events.append("inner \(captured)") }
+    }
+    .onSubmit { log.events.append("outer \(captured)") }
+    .onKeyPress(.character("g"), modifiers: .ctrl) { _ in
+      generation += 1
+      return .handled
+    }
   }
 }
 

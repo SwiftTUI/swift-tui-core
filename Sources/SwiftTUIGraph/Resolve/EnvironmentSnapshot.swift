@@ -265,6 +265,12 @@ private final class DynamicReuseValueBox<Value: Sendable>: TypedReuseValueStorag
   }
 }
 
+/// A framework key may distinguish a proven change from a value that cannot
+/// prove equality. Only the memo shadow alarm uses this distinction.
+package protocol MemoEnvironmentComparison {
+  static func isKnownToDiffer(_ lhs: TypedReuseValue, _ rhs: TypedReuseValue) -> Bool
+}
+
 package struct EnvironmentSnapshotValue: Sendable {
   private let keyType: Any.Type
   package let reuseValue: TypedReuseValue
@@ -442,6 +448,21 @@ public struct EnvironmentSnapshot: Sendable {
       }
     }
     return diff
+  }
+
+  /// A denied reuse alone need not mean the two outputs observably differ.
+  /// Keep checking every changed key so an opaque action cannot hide a change
+  /// to another environment value on the same node.
+  func isKnownToDiffer(from other: Self) -> Bool {
+    if self == other { return false }
+    let diff = typedDiff(from: other)
+    if diff.hasNonTypedDivergence { return true }
+    return diff.changedTypedKeys.contains { key in
+      guard let left = storage.typedValues[key], let right = other.storage.typedValues[key],
+        let comparison = left.environmentKeyType as? any MemoEnvironmentComparison.Type
+      else { return true }
+      return comparison.isKnownToDiffer(left.reuseValue, right.reuseValue)
+    }
   }
 
   package func differingValueDebugNames(from other: Self) -> [String] {

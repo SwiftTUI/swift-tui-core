@@ -4,6 +4,18 @@ private enum SubmitActionKey: EnvironmentKey, UnattributedEnvironmentKey {
   static let defaultValue: SubmitAction? = nil
 }
 
+extension SubmitActionKey: MemoEnvironmentComparison {
+  // A new closure denies reuse even when it was rebuilt from the same inputs.
+  // The alarm can prove that a scope added or removed handlers, but cannot
+  // infer a capture change from two freshly composed actions.
+  static func isKnownToDiffer(_ lhs: TypedReuseValue, _ rhs: TypedReuseValue) -> Bool {
+    guard let left = lhs.value(as: SubmitAction?.self),
+      let right = rhs.value(as: SubmitAction?.self)
+    else { return true }
+    return left?.handlerCount != right?.handlerCount
+  }
+}
+
 extension EnvironmentValues {
   package var submitAction: SubmitAction? {
     get { self[SubmitActionKey.self] }
