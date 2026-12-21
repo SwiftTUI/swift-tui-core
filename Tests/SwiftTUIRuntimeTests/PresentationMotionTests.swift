@@ -711,6 +711,35 @@ extension PresentationMotionTests {
     #expect(h.nextWake == nil)
   }
 
+  @Test("Interrupting stack movement continues from the displayed row")
+  func interruptToastStack() throws {
+    let log = ToastLog()
+    let h = try RunLoopTestHarness(size: .init(width: 60, height: 16)) {
+      ToastStackScene(log: log, expires: false, effect: fade)
+    }
+    defer { h.shutdown() }
+    func row() throws -> Int { try #require(h.lines.firstIndex { $0.contains("Y") }) }
+    try h.press(.init(.character("a")))
+    try h.advance(by: .milliseconds(264))
+    let original = try row()
+    try h.press(.init(.character("b")))
+    try h.advance(by: .milliseconds(132))
+    let entering = try row()
+    #expect(entering < original)
+    try h.press(.init(.character("b")))
+    let interrupted = try row()
+    #expect(interrupted == entering)
+    try h.advance(by: .milliseconds(99))
+    let leaving = try row()
+    try h.press(.init(.character("b")))
+    let restarted = try row()
+    #expect(restarted == leaving)
+    try h.advance(by: .milliseconds(264))
+    #expect(try row() < original)
+    #expect(log.dismissed == ["second"])
+    #expect(h.nextWake == nil)
+  }
+
   @Test("Unmarked and reduced-motion toast stacks settle on the write")
   func immediateToastStack() throws {
     for reduced in [false, true] {
