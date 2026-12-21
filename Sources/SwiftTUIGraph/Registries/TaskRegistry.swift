@@ -91,18 +91,12 @@ package final class TaskRegistry: Equatable {
     store.values
   }
 
-  /// Merge-per-identity, deliberately not the family's replace-per-identity
-  /// contract: one identity's task registrations can be contributed by
-  /// MULTIPLE nodes. A `.task` attached to a builder conditional records on
-  /// the ambient authoring node while the branch content's own `.task`
-  /// records on the branch node — same host identity, different recording
-  /// nodes. Publication restores per node (in `Set` iteration order, after a
-  /// reset or a subtree removal), so wholesale replacement let the
-  /// last-iterated node erase its sibling's registrations for the shared
-  /// identity — and the erased task's committed `.taskStart` skipped at
-  /// commit ("no task registration at commit"; gifeditor launch flip,
-  /// 2026-08-03). Same-descriptor entries still replace, so a site's
-  /// re-registration wins; cross-node contributions union.
+  /// A flattened element can receive task registrations from multiple nodes.
+  /// Publication restores one node at a time in arbitrary order. Replacing the
+  /// entire identity here used to erase another node's tasks and skip their
+  /// committed starts. Merge distinct descriptors and replace each site's
+  /// own prior registration. A conditional now gives an enclosing task and
+  /// the active branch separate owners before reaching this point.
   package func restore(
     _ snapshot: [Identity: [TaskRegistration]],
     ownersByIdentity: [Identity: RuntimeRegistrationOwnerKey] = [:]

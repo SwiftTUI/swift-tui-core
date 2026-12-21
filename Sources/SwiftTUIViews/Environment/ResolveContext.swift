@@ -77,6 +77,10 @@ public struct ResolveContext: Equatable, Sendable {
   /// suppressed; adopting the prior entity node as the host-content node is the
   /// entity-routing collapse that keeps `@State` alive across wrapper toggles.
   package var entityHosting: Bool = false
+  /// A task modifier owns this slot even if a conditional supplies its
+  /// content. Transparent modifiers keep the mark. A new identity already
+  /// gives the content a separate lifetime, so child contexts reset it.
+  package var hasEnclosingTask: Bool = false
   /// Outer-first position of a value-gated modifier (`.animation(_:value:)`,
   /// `.transaction(value:_:)`) among the stacked ones at this identity; with
   /// the identity it keys the modifier's remembered value

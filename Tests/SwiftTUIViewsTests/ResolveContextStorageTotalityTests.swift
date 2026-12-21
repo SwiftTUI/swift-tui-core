@@ -104,6 +104,11 @@ struct ResolveContextStorageTotalityTests {
       notCarriedReason:
         "one-shot by design: a structural derivation must reset the host marker"
     ),
+    "hasEnclosingTask": notEquated(
+      "marks the enclosing modifier chain during resolution of a single slot",
+      carried: false,
+      notCarriedReason: "each structural child has its own lifecycle owner"
+    ),
     "valueAnimationOrdinalCursor": notEquated(
       "documented Equatable exclusion: the per-identity ordinal cursor must never "
         + "gate reuse",

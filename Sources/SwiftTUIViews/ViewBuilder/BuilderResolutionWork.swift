@@ -81,6 +81,21 @@ extension ConditionalContent {
   }
 
   package func makeResolveWork(in context: ResolveContext) -> ResolveWork<[ResolvedNode]> {
+    if context.hasEnclosingTask {
+      // The task belongs to this slot across branch changes. Give the
+      // branch its own graph nodes for appearances and local tasks. Keep
+      // the same group for zero, one or many children so a lone child
+      // cannot replace the task owner with its own identity (STUI-1874).
+      return resolveDeclaredChildrenWork(self, in: context, kindName: .group).map { children in
+        [
+          ResolvedNode(
+            identity: context.identity, kind: .view(.group),
+            typeDiscriminator: ObjectIdentifier(SynthesizedGroupWrapperMarker.self),
+            children: children, environmentSnapshot: context.environment,
+            transactionSnapshot: context.transaction)
+        ]
+      }
+    }
     switch storage {
     case .trueContent(let content):
       return resolveBranchWork(content, in: context, component: "true")
