@@ -76,6 +76,41 @@ struct ScopedPropertyCaptureBindingTests {
     try #require(log.scope).withEnvironmentValues(environment(name))
   }
 
+  @MainActor
+  private struct Settings {
+    @AppStorage("note") var app: String?
+    @SceneStorage("note") var scene: String?
+  }
+
+  @Test("captured settings keep their declaration stores during a callback in another scene")
+  func settingsCapture() {
+    let enabled = StateCaptureBindingConfiguration.isEnabled
+    StateCaptureBindingConfiguration.isEnabled = true
+    defer { StateCaptureBindingConfiguration.isEnabled = enabled }
+    var declaration = EnvironmentValues()
+    declaration.appStorageStore = SettingsStore()
+    declaration.sceneStorageStore = SettingsStore()
+    let settings = EnvironmentValuesStorage.binding(declaration) {
+      bindingForwardedDynamicPropertyCaptures(Settings())
+    }
+    let edit = {
+      settings.app = "app"
+      settings.$scene.wrappedValue = "scene"
+    }
+    var other = EnvironmentValues()
+    other.appStorageStore = SettingsStore()
+    other.sceneStorageStore = SettingsStore()
+    EnvironmentValuesStorage.binding(other) {
+      edit()
+      #expect(Settings().app == nil)
+      #expect(Settings().scene == nil)
+    }
+    EnvironmentValuesStorage.binding(declaration) {
+      #expect(Settings().app == "app")
+      #expect(Settings().scene == "scene")
+    }
+  }
+
   @Test("registered environment overrides declaration and restores nested dispatch")
   func registrationCompatibility() throws {
     let log = Log()

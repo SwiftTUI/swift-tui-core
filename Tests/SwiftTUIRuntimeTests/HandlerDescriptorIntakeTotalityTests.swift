@@ -33,6 +33,8 @@ struct HandlerDescriptorIntakeTotalityTests {
       "FocusedValue": ("scoped-service", "ScopedPropertyCaptureBindingTests"),
       "FocusedBinding": ("scoped-service", "ScopedPropertyCaptureBindingTests"),
       "Environment": ("scoped-service", "ScopedPropertyCaptureBindingTests"),
+      "AppStorage": ("scoped-service", "ScopedPropertyCaptureBindingTests"),
+      "SceneStorage": ("scoped-service", "ScopedPropertyCaptureBindingTests"),
       "Binding": ("explicit-source", "BindingOwnershipContractTests"),
       "Bindable": ("explicit-source", "BindingOwnershipContractTests"),
     ]
