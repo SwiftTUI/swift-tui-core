@@ -1527,6 +1527,11 @@ extension View {
   /// resolved ``ListStyle`` or ``TableStyle`` supplies. Selection and
   /// focus chrome still draw over it.
   ///
+  /// The collection paints this surface together with its selection and
+  /// separator cells. A change takes effect on the write, including inside
+  /// an animated transaction. To animate an independent color, put
+  /// `background(_:)` on the row's content.
+  ///
   /// ```swift
   /// List(rows) { row in
   ///   RowView(row)

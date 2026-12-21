@@ -333,3 +333,38 @@ extension RealizedRowAnimationTests {
     #expect(log.built.count < 100)
   }
 }
+
+extension RealizedRowAnimationTests {
+  private struct BackgroundScene: View {
+    @State private var changed = false
+
+    var body: some View {
+      VStack(alignment: .leading, spacing: 0) {
+        Text("paint").focusable().onKeyPress(.character("a")) { _ in
+          withAnimation(.linear(duration: .milliseconds(330))) { changed.toggle() }
+          return .handled
+        }
+        List {
+          Text("X").listRowBackground(changed ? Color.blue : Color.red)
+        }
+      }
+    }
+  }
+
+  @Test("a row background follows the row chrome on the write")
+  func rowBackground() throws {
+    let harness = try RunLoopTestHarness(size: .init(width: 20, height: 6)) { BackgroundScene() }
+    defer { harness.shutdown() }
+    func background() throws -> Color {
+      let row = try #require(harness.frame.cells.first { $0.contains { $0.character == "X" } })
+      let backgrounds = row.compactMap { $0.style?.backgroundColor }
+      return try #require(backgrounds.first)
+    }
+    #expect(try background() == .red)
+    try harness.press(KeyPress(.character("a")))
+    #expect(try background() == .blue)
+    try harness.advance(by: .milliseconds(165))
+    #expect(try background() == .blue)
+    #expect(harness.nextWake == nil)
+  }
+}
