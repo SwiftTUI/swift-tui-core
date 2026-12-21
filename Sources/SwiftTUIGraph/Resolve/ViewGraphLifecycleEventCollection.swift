@@ -1,3 +1,26 @@
+/// The descriptor fields that participate in equality, plus the identity
+/// under which the event will be dispatched. A flattened view can emit the
+/// same start from several backing nodes.
+package struct TaskStartEventKey: Hashable {
+  let identity: Identity
+  let owner: Identity?
+  let id: TaskDescriptor.ID
+  let priority: ViewTaskPriority
+
+  init(identity: Identity, task: TaskDescriptor) {
+    self.identity = identity
+    owner = task.owner
+    id = task.id
+    priority = task.priority
+  }
+}
+
+/// A cancel must reach each backing node that could hold the running task.
+package struct TaskCancelEventKey: Hashable {
+  let viewNodeID: ViewNodeID?
+  let task: TaskStartEventKey
+}
+
 @MainActor
 enum ViewGraphLifecycleEventCollector {
   // The stable and structural cancel buffers cross as ONE `inout` group value:
@@ -11,21 +34,14 @@ enum ViewGraphLifecycleEventCollector {
     isStructural: Bool,
     buffers: inout ViewGraph.LifecycleEventBuffers
   ) {
+    let key = TaskCancelEventKey(
+      viewNodeID: viewNodeID, task: .init(identity: identity, task: task))
+    guard buffers.taskCancelKeys.insert(key).inserted else { return }
     let event = LifecycleCommitEntry(
       viewNodeID: viewNodeID,
       identity: identity,
       operation: .taskCancel(task)
     )
-    guard
-      !taskLifecycleEventExists(
-        event,
-        stableTaskCancelEvents: buffers.stableTaskCancelEvents,
-        structuralTaskCancelEvents: buffers.structuralTaskCancelEvents,
-        stableTaskStartEvents: buffers.stableTaskStartEvents
-      )
-    else {
-      return
-    }
     if isStructural {
       buffers.structuralTaskCancelEvents.append(event)
     } else {
@@ -51,17 +67,17 @@ enum ViewGraphLifecycleEventCollector {
     viewNodeID: ViewNodeID?,
     identity: Identity,
     task: TaskDescriptor,
-    stableTaskStartEvents: inout [LifecycleCommitEntry]
+    buffers: inout ViewGraph.LifecycleEventBuffers
   ) {
-    if let existingIndex = stableTaskStartEvents.firstIndex(where: {
-      $0.identity == identity && $0.operation == .taskStart(task)
-    }) {
+    let key = TaskStartEventKey(identity: identity, task: task)
+    if let existingIndex = buffers.taskStartIndices[key] {
       if let viewNodeID {
-        stableTaskStartEvents[existingIndex].viewNodeID = viewNodeID
+        buffers.stableTaskStartEvents[existingIndex].viewNodeID = viewNodeID
       }
       return
     }
-    stableTaskStartEvents.append(
+    buffers.taskStartIndices[key] = buffers.stableTaskStartEvents.count
+    buffers.stableTaskStartEvents.append(
       LifecycleCommitEntry(
         viewNodeID: viewNodeID,
         identity: identity,
@@ -126,16 +142,5 @@ enum ViewGraphLifecycleEventCollector {
         structuralDisappearEvents: structuralDisappearEvents
       )
     )
-  }
-
-  private static func taskLifecycleEventExists(
-    _ event: LifecycleCommitEntry,
-    stableTaskCancelEvents: [LifecycleCommitEntry],
-    structuralTaskCancelEvents: [LifecycleCommitEntry],
-    stableTaskStartEvents: [LifecycleCommitEntry]
-  ) -> Bool {
-    stableTaskCancelEvents.contains(event)
-      || structuralTaskCancelEvents.contains(event)
-      || stableTaskStartEvents.contains(event)
   }
 }
