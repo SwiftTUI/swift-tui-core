@@ -11,6 +11,12 @@
 /// under `fixedSize()`, it has no height until you give it one with
 /// `frame(height:)`.
 ///
+/// During an explicit animation, surviving data rows move by stable ID
+/// within the visible window. Changes to a fixed frame height or padding
+/// remeasure the row on each tick. Switching to intrinsic height or changing
+/// the content alone still updates size immediately. Give a row explicit
+/// heights at both endpoints to animate between them.
+///
 /// With single selection, a change of value highlights all rows that share
 /// that value. When the arrow keys move between those rows without changing
 /// the value, only the focused row is highlighted.

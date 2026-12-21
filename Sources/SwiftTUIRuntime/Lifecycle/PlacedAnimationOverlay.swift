@@ -144,7 +144,8 @@ package func applyPlacedAnimationOverlaySnapshot(
   to tree: inout PlacedNode
 ) {
   if !snapshot.rowOffsets.isEmpty {
-    tree = translatePlacedNodesByIdentity(tree: tree, offsets: snapshot.rowOffsets)
+    tree = translatePlacedNodesByIdentity(
+      tree: tree, offsets: snapshot.rowOffsets, movesHostedRows: true)
   }
   if !snapshot.textRolls.isEmpty || !snapshot.tintStyles.isEmpty || !snapshot.placements.isEmpty
     || !snapshot.opacities.isEmpty
@@ -260,10 +261,15 @@ private func overlayOffsetMap(
 package func translatePlacedNodesByIdentity(
   tree: PlacedNode,
   offsets: [Identity: PlacedAnimationOverlayOffset],
-  offsetsAreAbsolute: Bool = false
+  offsetsAreAbsolute: Bool = false,
+  movesHostedRows: Bool = false
 ) -> PlacedNode {
+  var offsets = offsets
   func walk(_ original: PlacedNode, dx: Int, dy: Int, applied: Set<Identity>) -> PlacedNode {
     var node = original
+    if movesHostedRows, node.semanticMetadata.hostedCollectionContainer != nil {
+      node.presentReorderedRows(offsets: &offsets)
+    }
     var applied = applied
     var inheritedDX = dx
     var inheritedDY = dy

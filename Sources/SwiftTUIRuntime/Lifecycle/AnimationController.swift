@@ -684,7 +684,7 @@ package final class AnimationController: Sendable {
     activeAnimations.keys.contains { key in
       guard case .treeSlot(let slot) = key.scope else { return false }
       switch slot {
-      case .padding, .offset, .position, .frameWidth, .frameHeight, .cellPlacement:
+      case .padding, .offset, .position, .frameWidth, .frameHeight, .cellPlacement, .rowPosition:
         return true
       case .opacity, .foregroundShapeStyle, .backgroundShapeStyle, .borderShapeStyle,
         .borderBlendPhase, .borderForegroundStyle, .strokeDashPhase, .shapeTrim, .shapeFillStyle,
@@ -4584,6 +4584,7 @@ package final class AnimationController: Sendable {
     var offsetChildren: [Identity: Identity] = [:]
     var disclosureHeights: [Identity: Int] = [:]
     var rowNodes: Set<Identity> = []
+    var rowIndices: [Identity: Int] = [:]
     var rowEntries: [Identity: RealizedRowTransitions.Entry] = [:]
     var indexedHosts: [Identity: Identity] = [:]
     var indexedNodeHosts: [ViewNodeID: Identity] = [:]
@@ -4607,6 +4608,13 @@ package final class AnimationController: Sendable {
       if !isResolved {
         if let owner, previousFrame.rowTransitions.hosts[owner] != nil {
           rowNodes.insert(node.identity)
+          if let parent, parent.identity == owner,
+            let index = node.semanticMetadata.hostedCollectionItem?.rowIndex
+          {
+            rowIndices[node.identity] = index
+            values[.rowPosition] = AnyAnimatable(
+              Double(SaturatingConversion.subtracting(node.bounds.origin.y, parent.origin.y)))
+          }
           if !valueSites.indexedKeys.isEmpty {
             indexedHosts[node.identity] = owner
             if let nodeID = node.viewNodeID { indexedNodeHosts[nodeID] = owner }
@@ -4667,6 +4675,19 @@ package final class AnimationController: Sendable {
         owners[node.identity] = owner
         samples[key] = target
         var transaction = node.realizedAnimationTransaction ?? .init()
+        if slot == .rowPosition, let owner {
+          // Selection, scrolling and animated remeasurement may all move a
+          // row without a reorder. A membership edit has its own transition.
+          let rows = previousFrame.rowTransitions
+          if let host = rows.hosts[owner],
+            host.source.count == rows.previousHosts[owner]?.source.count,
+            rowIndices[node.identity] != rows.indices[node.identity]
+          {
+            transaction = host.transaction
+          } else {
+            transaction.animationRequest = .disabled
+          }
+        }
         transaction.animationRequest = transaction.propertyAnimationRequest
         let frameTransaction = transactionPlan.transaction(for: node.identity)
         if transaction.animationRequest == .inherit {
@@ -4716,6 +4737,7 @@ package final class AnimationController: Sendable {
     }
 
     var completedBoxes: Set<AnimationBox> = []
+    previousFrame.rowTransitions.indices = rowIndices
     let changes = previousFrame.rowTransitions.reconcile(placed: rowNodes, entries: rowEntries)
     playRowTransitions(
       changes, live: rowNodes, transactionPlan: transactionPlan, at: timestamp,
@@ -4817,6 +4839,14 @@ package final class AnimationController: Sendable {
             identity: child,
             dx: SaturatingConversion.subtracting(sample.first, target.first),
             dy: SaturatingConversion.subtracting(sample.second, target.second))
+        }
+      } else if key.scope == .treeSlot(.rowPosition) {
+        if let y = sample.unwrap(as: Double.self),
+          let target = targets[key]?.unwrap(as: Double.self), y != target
+        {
+          offsets[key.identity] = .init(
+            identity: key.identity, dx: 0,
+            dy: SaturatingConversion.int(y - target, rounding: .toNearestOrAwayFromZero))
         }
       } else if key.scope == .treeSlot(.cellPlacement) {
         if let value = sample.unwrap(as: CellPlacementValue.self), let prior = value.previous {
