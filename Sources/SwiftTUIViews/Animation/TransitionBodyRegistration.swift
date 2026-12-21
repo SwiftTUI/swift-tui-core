@@ -107,25 +107,8 @@ package struct TransitionBodyRegistration: Sendable {
     }
     let box = box
     let context = context
-    let roots = TransitionRegistrationStorage.$currentTaskSink.withValue(nil) {
-      AnimationRegistrationStorage.$currentTaskSink.withValue(nil) {
-        AnimationCompletionStorage.$currentTaskSink.withValue(nil) {
-          // The caller's value sink, or none: whatever sink the frame
-          // bound around this call is not the body's. With none, a view or
-          // a modifier of the body that conforms to `Animatable` evaluates
-          // with the data the phase wrote, and the live controller learns
-          // nothing of this resolve.
-          AnimatableValueStorage.withSink(valueSink) {
-            ViewNodeContext.withCurrentValue(nil) {
-              withStateOwnerScope(nil) {
-                TransitionPhaseScratchScope.$isActive.withValue(true) {
-                  box.resolveElementsWork(content: standIn, phase: phase, in: context).run()
-                }
-              }
-            }
-          }
-        }
-      }
+    let roots = TransitionPhaseScratchScope.evaluate(valueSink: valueSink) {
+      box.resolveElementsWork(content: standIn, phase: phase, in: context).run()
     }
     return TransitionPhaseTree(roots: roots, contentIdentities: recorder.identities)
   }
@@ -142,6 +125,27 @@ package enum TransitionPhaseScratchScope {
   /// True while ``TransitionBodyRegistration/resolve(phase:contentSize:)``
   /// evaluates a body.
   @TaskLocal package static var isActive = false
+
+  /// A reader can realize the rest of a scratch phase after its original
+  /// resolve has returned. Neither pass publishes registrations or state.
+  @MainActor
+  package static func evaluate<Result>(
+    valueSink: (any AnimatableValueSink)? = nil, _ body: () -> Result
+  ) -> Result {
+    TransitionRegistrationStorage.$currentTaskSink.withValue(nil) {
+      AnimationRegistrationStorage.$currentTaskSink.withValue(nil) {
+        AnimationCompletionStorage.$currentTaskSink.withValue(nil) {
+          AnimatableValueStorage.withSink(valueSink) {
+            ViewNodeContext.withCurrentValue(nil) {
+              withStateOwnerScope(nil) {
+                $isActive.withValue(true) { body() }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
 }
 
 /// The draw and layout metadata a transition body leaves on one of its roots,

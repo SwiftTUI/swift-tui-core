@@ -49,6 +49,13 @@ public import SwiftTUICore
 /// body uses its own authored data. Other matching sites keep animating.
 /// No sample from a replaced type is forwarded to the new one.
 ///
+/// A `GeometryReader` can place `content` and fade it in either direction.
+/// For example, `GeometryReader { _ in content.opacity(phase.isIdentity ? 1 : 0) }`
+/// samples the opacity on the content boundary, using the reader's placed
+/// size. A lazy stack or grid can omit that boundary when a row is outside
+/// the visible window. Keep `content` outside the lazy container when its
+/// removal must always draw, and apply the transition to individual rows.
+///
 /// Put an animating view or modifier directly in the transition body.
 /// A view created during layout inside a `GeometryReader` or a lazy stack
 /// row has no matching data from the other phase. It draws with the

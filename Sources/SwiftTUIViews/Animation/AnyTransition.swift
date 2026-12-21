@@ -170,8 +170,8 @@ public struct AnyTransition: Sendable {
   /// The body channel: the erased bodies of the custom ``Transition`` values
   /// in this transition, or `nil` when it has effects only.
   package let bodyBox: (any TransitionBodyBox)?
-  /// The common case inherits both curves and allocates nothing. Keep the
-  /// extra timing data out of line so it doesn't grow every transition.
+  /// Inheriting both curves needs no timing storage. Keep the extra
+  /// timing data out of line so it doesn't grow every transition.
   private final class Timing: Sendable {
     let insertion: TransitionAnimationOverride
     let removal: TransitionAnimationOverride

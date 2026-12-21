@@ -1061,10 +1061,8 @@ enum AnimationTransitionBodyRemoval {
         "The removal of the transition \(registration.transitionTypeDescription) could not "
         + "find where its body placed the content, so the body does not play on removal: the "
         + "view leaves as its built-in effects alone would take it, or at once when the "
-        + "transition has none. This happens when the body places content inside a view that "
-        + "resolves during layout, such as a GeometryReader or a lazy stack. Place content "
-        + "outside such a view, for example with the GeometryReader in a background or an "
-        + "overlay of content.",
+        + "transition has none. A lazy stack or grid may omit an offscreen content row. "
+        + "Keep content outside that container when its removal must always draw.",
       identity: registration.identity
     )
   }

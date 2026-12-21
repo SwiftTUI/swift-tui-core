@@ -66,6 +66,11 @@ public struct AnimationContext<Value: VectorArithmetic>: Sendable {
 /// Protocol for user-defined animation curves.
 public protocol CustomAnimation: Hashable, Sendable {
   /// Returns the animated value at the given time, or `nil` if complete.
+  ///
+  /// SwiftTUI samples a unit change to obtain progress. Nonfinite progress
+  /// finishes the animation at its destination. Finite progress is limited
+  /// to the range `-8...9` before interpolation, allowing overshoot of up
+  /// to eight times the change on either side of the endpoints.
   func animate<V: VectorArithmetic>(
     value: V, time: Duration, context: inout AnimationContext<V>
   ) -> V?
