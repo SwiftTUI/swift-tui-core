@@ -1214,6 +1214,10 @@
       "category": "runtime-integration",
       "reason": "Exercises the composed renderer, run loop, host, or a runtime-backed fixture."
     },
+    "Tests/SwiftTUIRuntimeTests/AppearancePropagationTests.swift": {
+      "category": "runtime-integration",
+      "reason": "Compares inherited appearance with resolved style and rasterized paint across edits."
+    },
     "Tests/SwiftTUIRuntimeTests/AsyncEventTests.swift": {
       "category": "test-support",
       "reason": "Tests shared synchronization, soundness or clock support used by runtime tests."

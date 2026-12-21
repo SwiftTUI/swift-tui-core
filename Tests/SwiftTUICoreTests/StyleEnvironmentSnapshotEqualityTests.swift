@@ -5,8 +5,7 @@ import Testing
 // `StyleEnvironmentSnapshot.==` carries an identity fast path on the boxed heavy
 // fields, and the fast path is sound only while it elides the *heavy*
 // comparison alone. Two snapshots share a box whenever
-// `EnvironmentValues.applying(to:reuseStyle:)` takes its reuse branch, which it
-// does for every key `ResolveContext.isStyleKeyPath` does not name — including
+// an edit preserves the appearance and theme inputs, even if it changes
 // `cellPixelMetrics`, which has a public setter. A fast path that returned
 // `true` on box identity alone let the reuse gate serve a subtree whose light
 // fields had changed.

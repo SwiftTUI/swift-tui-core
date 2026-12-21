@@ -28,7 +28,7 @@ private enum TintStyleKey: EnvironmentKey, UnattributedEnvironmentKey {
   static let defaultValue: AnyShapeStyle? = nil
 }
 
-private enum TerminalAppearanceKey: EnvironmentKey, UnattributedEnvironmentKey {
+enum TerminalAppearanceKey: EnvironmentKey, UnattributedEnvironmentKey {
   static let defaultValue = TerminalAppearance.fallback
 }
 

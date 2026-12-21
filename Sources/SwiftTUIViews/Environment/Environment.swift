@@ -235,9 +235,15 @@ public struct EnvironmentValues: Equatable, Sendable {
   // `ResolveContext.swift`) can fold environment edits back into a snapshot.
   package func applying(
     to snapshot: EnvironmentSnapshot,
-    reuseStyle: Bool = false
+    replacing previous: EnvironmentValues? = nil
   ) -> EnvironmentSnapshot {
     var mergedTypedValues = snapshot.typedValues
+    if let previous {
+      // A whole-container replacement can also withdraw inherited entries.
+      for identifier in previous.storage.keys where storage[identifier] == nil {
+        mergedTypedValues.removeValue(forKey: identifier)
+      }
+    }
     for (identifier, box) in storage {
       mergedTypedValues[identifier] = EnvironmentSnapshotValue(
         keyType: box.keyType,
@@ -245,8 +251,15 @@ public struct EnvironmentValues: Equatable, Sendable {
       )
     }
     var style: StyleEnvironmentSnapshot
-    if reuseStyle {
-      // Non-style keypath changed: reuse heavy fields, update lightweight ones.
+    // Every environment setter replaces an immutable box. Compare those inputs
+    // directly, since a nested key path, an alias or a whole-environment edit
+    // can change either one. This check does not record a reader dependency.
+    let appearanceKey = ObjectIdentifier(TerminalAppearanceKey.self)
+    let themeKey = ObjectIdentifier(ThemeKey.self)
+    if let previous,
+      storage[appearanceKey] === previous.storage[appearanceKey],
+      storage[themeKey] === previous.storage[themeKey]
+    {
       style = StyleEnvironmentSnapshot(
         heavyFields: snapshot.style.heavyFields,
         foregroundStyle: foregroundStyle,

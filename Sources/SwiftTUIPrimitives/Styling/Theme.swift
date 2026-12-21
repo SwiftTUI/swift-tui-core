@@ -507,11 +507,8 @@ public struct StyleEnvironmentSnapshot: Equatable, Sendable {
   ///
   /// The boxed-identity check elides only the *heavy* comparison. It must not
   /// short-circuit the light fields: two snapshots share a box whenever
-  /// `EnvironmentValues.applying(to:reuseStyle:)` takes its reuse branch, and
-  /// that branch fires for every non-style key — including `cellPixelMetrics`,
-  /// which `ResolveContext.isStyleKeyPath` does not name and which has a public
-  /// setter. Answering `true` there let a serve keep a subtree whose metrics
-  /// had changed.
+  /// the appearance and theme inputs survive an environment edit. A change
+  /// to `cellPixelMetrics`, for instance, must still invalidate the subtree.
   ///
   /// Deliberately *not* paired with shared boxed storage. Memoizing the box so
   /// equal appearance/theme pairs yield one instance does what it claims —

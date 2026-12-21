@@ -32,7 +32,7 @@ private final class ResolveGraphReference: Sendable {
 // environment value types (`EnvironmentKey`, `EnvironmentValues`,
 // `Environment`, `EnvironmentReader`). `ResolveContext`'s own `private static`
 // helpers travel with it; the only cross-file dependency is
-// `EnvironmentValues.applying(to:reuseStyle:)`, which was widened from
+// `EnvironmentValues.applying(to:replacing:)`, which was widened from
 // `fileprivate` to `package` so this file can reach it.
 
 /// Public configuration for resolving a view subtree.
@@ -484,13 +484,10 @@ public struct ResolveContext: Equatable, Sendable {
     to value: Value
   ) -> Self {
     var copy = self
+    // Assign directly. Taking an inout projection here would also invoke the
+    // getter and attribute a dependency to a non-reading writer.
     copy.environmentValues[keyPath: keyPath] = value
-    let reuseStyle = !Self.isStyleKeyPath(keyPath)
-    copy.environment = copy.environmentValues.applying(
-      to: copy.environment, reuseStyle: reuseStyle)
-    copy.propagated.authoredFocusPressOverrides.formUnion(
-      Self.focusPressOverrides(writtenBy: keyPath)
-    )
+    copy.finishEnvironmentEdit(from: self, at: keyPath)
     return copy
   }
 
@@ -500,22 +497,27 @@ public struct ResolveContext: Equatable, Sendable {
   ) -> Self {
     var copy = self
     transform(&copy.environmentValues[keyPath: keyPath])
-    let reuseStyle = !Self.isStyleKeyPath(keyPath)
-    copy.environment = copy.environmentValues.applying(
-      to: copy.environment, reuseStyle: reuseStyle)
+    copy.finishEnvironmentEdit(from: self, at: keyPath)
+    return copy
+  }
+
+  private mutating func finishEnvironmentEdit<Value>(
+    from previous: Self, at keyPath: WritableKeyPath<EnvironmentValues, Value>
+  ) {
+    environment = environmentValues.applying(
+      to: previous.environment, replacing: previous.environmentValues)
     // A transform rooted above the two keys (e.g. `\.self`) can write them
     // without naming them, so value changes count as authored writes too.
     // Raw side-field access: infrastructure comparisons must not record a
     // runtime-focus read on the evaluating node.
     var overrides = Self.focusPressOverrides(writtenBy: keyPath)
-    if copy.environmentValues._focusedIdentity != environmentValues._focusedIdentity {
+    if environmentValues._focusedIdentity != previous.environmentValues._focusedIdentity {
       overrides.insert(.focusedIdentity)
     }
-    if copy.environmentValues._pressedIdentity != environmentValues._pressedIdentity {
+    if environmentValues._pressedIdentity != previous.environmentValues._pressedIdentity {
       overrides.insert(.pressedIdentity)
     }
-    copy.propagated.authoredFocusPressOverrides.formUnion(overrides)
-    return copy
+    propagated.authoredFocusPressOverrides.formUnion(overrides)
   }
 
   private static func focusPressOverrides<Value>(
@@ -529,17 +531,6 @@ public struct ResolveContext: Equatable, Sendable {
       return .pressedIdentity
     }
     return []
-  }
-
-  private static func isStyleKeyPath<Value>(
-    _ keyPath: WritableKeyPath<EnvironmentValues, Value>
-  ) -> Bool {
-    let erased: AnyKeyPath = keyPath
-    return erased == \EnvironmentValues.terminalAppearance
-      || erased == \EnvironmentValues.theme
-      || erased == \EnvironmentValues.foregroundStyle
-      || erased == \EnvironmentValues.tintStyle
-      || erased == \EnvironmentValues.isEnabled
   }
 
   /// Returns the current-frame resolve inputs when the renderer supplied them.
@@ -576,7 +567,7 @@ public struct ResolveContext: Equatable, Sendable {
         // style fields are reused rather than rebuilt.
         refreshed.environment = refreshed.environmentValues.applying(
           to: refreshed.environment,
-          reuseStyle: true
+          replacing: environmentValues
         )
       }
     }
