@@ -528,7 +528,12 @@ base transaction when there is none.
 - **Shutdown** — `cancelTasksForShutdown()` cancels every running task and
   refuses later task starts. The retained handlers stay, so the last frames of
   a quitting app still dispatch their handlers. `shutdown()` does the same and
-  then clears the retained handlers and task registrations.
+  then clears the retained handlers and task registrations. In a hosted test,
+  `stop()` requests shutdown and `stopAndWait()` waits for the loop to exit.
+  Neither waits for cancelled view tasks to finish. Use
+  `stopAndWaitForViewTasks()` from outside the tasks to wait for their cleanup,
+  including tasks removed earlier in the run. This wait can last indefinitely
+  if a task ignores cancellation. Restarting starts a separate set of tasks.
 - **Lifecycle carry-forward** — The run loop keeps the lifecycle entries of a
   committed pass that it has not applied yet, and applies them with a later
   frame. A focus-sync re-render and an acquisition that presents nothing both

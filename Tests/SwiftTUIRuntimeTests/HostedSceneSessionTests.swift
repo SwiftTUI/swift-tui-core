@@ -610,6 +610,127 @@ struct HostedSceneSessionTests {
     let exitReason = try await session.stopAndWait()
 
     #expect(exitReason == nil)
+    #expect(try await session.stopAndWaitForViewTasks() == nil)
+  }
+
+  @MainActor
+  private final class CleanupGate {
+    let started = AsyncEvent()
+    let cancelled = AsyncEvent()
+    let release = AsyncEvent()
+    var acknowledged = false
+
+    func run() async {
+      started.fire()
+      await AsyncEvent().wait()
+      #expect(Task.isCancelled)
+      cancelled.fire()
+      // AsyncEvent waits normally return on cancellation. The independent
+      // waiter keeps cleanup suspended until the test explicitly releases it.
+      await Task { await release.wait() }.value
+      acknowledged = true
+    }
+  }
+
+  @MainActor
+  private final class CleanupProbe {
+    var gate = CleanupGate()
+    var disappearances = 0
+    var waiterReturns = 0
+  }
+
+  private struct CleanupApp: App {
+    var probe: CleanupProbe?
+
+    var body: some Scene {
+      WindowGroup(id: "cleanup") { CleanupView(probe: probe ?? CleanupProbe()) }
+    }
+  }
+
+  private struct CleanupView: View {
+    let probe: CleanupProbe
+    @State private var removed = false
+
+    var body: some View {
+      VStack {
+        Text("Remove").focusable().onKeyPress(.space) { _ in
+          removed = true
+          return .handled
+        }
+        if !removed {
+          Text("Worker")
+            .task { @MainActor in await probe.gate.run() }
+            .onDisappear { probe.disappearances += 1 }
+        }
+      }
+    }
+  }
+
+  @Test(
+    "cleanup waiters join only their run, including prior removals",
+    .timeLimit(.minutes(1)), arguments: [false, true])
+  func waitForCancelledViewTasks(removeBeforeStop: Bool) async throws {
+    let probe = CleanupProbe()
+    let first = probe.gate
+    let second = CleanupGate()
+    let session = try HostedSceneSession(
+      for: CleanupApp(probe: probe), sceneID: "cleanup", host: hostedSurface())
+    defer {
+      first.release.fire()
+      second.release.fire()
+      session.stop()
+    }
+    let run = Task { try await session.start() }
+    await first.started.wait()
+    if removeBeforeStop {
+      session.send(.key(.init(.space)))
+      await first.cancelled.wait()
+      #expect(probe.disappearances == 1)
+    }
+
+    let joining = AsyncEvent()
+    let waiter = Task {
+      joining.fire()
+      let reason = try await session.stopAndWaitForViewTasks()
+      #expect(first.acknowledged)
+      probe.waiterReturns += 1
+      return reason
+    }
+    await joining.wait()
+    // Ordinary shutdown and the original start caller can both finish with
+    // the gate closed. The loop may already have exited before this call.
+    _ = try await session.stopAndWait()
+    #expect(try await run.value == .inputEnded)
+    await first.cancelled.wait()
+    let rejoining = AsyncEvent()
+    let another = Task {
+      rejoining.fire()
+      let reason = try await session.stopAndWaitForViewTasks()
+      #expect(first.acknowledged)
+      probe.waiterReturns += 1
+      return reason
+    }
+    await rejoining.wait()
+    probe.gate = second
+    let restarted = Task { try await session.start() }
+    await second.started.wait()
+    #expect(probe.waiterReturns == 0)
+    #expect(!first.acknowledged)
+    #expect(probe.disappearances == (removeBeforeStop ? 1 : 0))
+
+    first.release.fire()
+    #expect(try await waiter.value == .inputEnded)
+    #expect(try await another.value == nil)
+    #expect(probe.waiterReturns == 2)
+    #expect(try await session.stopAndWait() == .inputEnded)
+    #expect(try await restarted.value == .inputEnded)
+    await second.cancelled.wait()
+    #expect(!second.acknowledged)
+    second.release.fire()
+    #expect(try await session.stopAndWaitForViewTasks() == nil)
+    #expect(second.acknowledged)
+    #expect(try await session.stopAndWaitForViewTasks() == nil)
+    #expect(probe.disappearances == (removeBeforeStop ? 1 : 0))
   }
 
   @Test(

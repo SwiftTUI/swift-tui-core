@@ -20,6 +20,7 @@ import SwiftTUIViews
 }
 
 @_spi(Launch) public final class SceneSessionResources {
+  var hostedViewTasks: HostedViewTasks?
   @_spi(Launch) public let host: any HostMetricsProvider
   @_spi(Launch) public let terminalInputReader: any TerminalInputReading
   @_spi(Launch) public let signalReader: (any SignalReading)?
@@ -324,6 +325,9 @@ import SwiftTUIViews
     ].compactMap { $0 }
     runLoop.frameSink = frameSinks.isEmpty ? nil : FrameDiagnosticFanout(sinks: frameSinks)
     runLoop.runtimeIssueSink = resources.runtimeIssueSink
+    if let tasks = resources.hostedViewTasks {
+      runLoop.lifecycleCoordinator.trackHostedViewTasks(in: tasks)
+    }
     runLoop.progressProbe = resources.progressProbe
     if let renderMode = resources.renderMode {
       runLoop.renderMode = renderMode
