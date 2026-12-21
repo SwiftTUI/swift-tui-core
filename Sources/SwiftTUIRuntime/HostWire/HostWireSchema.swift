@@ -232,6 +232,8 @@ package enum HostWireSchema {
     ],
     "SemanticSnapshot": [
       .init("presentationBoundaries", wire: .notSerialized("local presentation input routing")),
+      .init(
+        "hiddenPointingTips", wire: .notSerialized("local dismissal candidates for clipped tips")),
       .init("activeModalScopePath", wire: .notSerialized("local modal dispatch scope")),
       .init("mountedModalScopePaths", wire: .notSerialized("runtime modal lifetime tracking")),
       .init("accessibilityActionRegions", wire: .notSerialized("local action dispatch targets")),
