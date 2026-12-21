@@ -2572,9 +2572,19 @@ extension DormantTabStateTests {
       DormantItemDestinationFixture(model: model, rowBinding: rowBinding)
     }
     defer { harness.shutdown() }
-    _ = try harness.clickText("Open")
-    _ = try harness.clickText("Increment")
-    _ = try harness.clickText("Increment")
+    // Use a second activation of the same declaration and item. Losing the
+    // activation slot would recreate ordinal zero on return, which happens
+    // to match the first destination and can hide the failed archive.
+    try harness.clickText("Open")
+    let first = try harness.focusIdentity(forText: "Increment")
+    try harness.clickText("Increment")
+    try harness.pressKey(.init(.escape))
+    try harness.clickText("Open")
+    let second = try harness.focusIdentity(forText: "Increment")
+    #expect(second != first)
+    try #require(harness.frame.contains("item count 0"), "\(harness.frame)")
+    try harness.clickText("Increment")
+    try harness.clickText("Increment")
     try #require(harness.frame.contains("item count 2"), "\(harness.frame)")
 
     for trip in 1...3 {
@@ -2585,10 +2595,15 @@ extension DormantTabStateTests {
       _ = try harness.renderAfterExternalMutation()
       _ = try harness.render()
       #expect(harness.frame.contains("item count 2"), "round trip \(trip): \(harness.frame)")
+      #expect(try harness.focusIdentity(forText: "Increment") == second)
       let unreachable =
         harness.runLoop.renderer.viewGraph.debugTeardownCoherenceViolation()?.unreachableCount ?? 0
       #expect(unreachable == 0, "round trip \(trip) stranded \(unreachable) node(s)")
     }
+    let rejected = harness.runLoop.reportedRuntimeIssues.issues.filter {
+      $0.typedCode == .Tab.dormantStateUnsupportedValue
+    }
+    #expect(rejected.isEmpty, "rowBinding=\(rowBinding): \(rejected.map(\.message))")
   }
 
   /// STUI-1307: restore seeds a placeholder per archived record; one the

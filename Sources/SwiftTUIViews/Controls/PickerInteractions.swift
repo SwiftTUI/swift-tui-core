@@ -10,13 +10,8 @@ import SwiftTUICore
 /// lives in the owner node's state slot, which the handlers read and write.
 @MainActor
 final class PickerInteractions<SelectionValue: Hashable> {
-  /// The resolve context of the pass that registered the handlers.
-  ///
-  /// The handlers read only its identity, but they must keep the whole
-  /// context alive, as they did when they were closures that captured it. The
-  /// context holds the pass's registries, and releasing those with the pass
-  /// is observable: a row-bound navigation destination inside a tab then
-  /// loses its state across a tab round trip (`DormantTabStateTests`).
+  /// Preserve the lifetime of the resolve pass's registries for as long
+  /// as its handlers are installed.
   private let context: ResolveContext
   private var identity: Identity { context.identity }
   private let binding: Binding<SelectionValue>

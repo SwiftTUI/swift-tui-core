@@ -145,6 +145,35 @@ struct BindingProjectionTests {
     #expect(member.bindingSourceID == nil)
   }
 
+  @Test("stored member declarations archive by typed path and keep the base's audit")
+  func storedMemberDeclarationIdentity() throws {
+    struct Flags {
+      var open = false
+      var other = false
+    }
+    struct Row {
+      var first = Flags()
+      var second = Flags()
+    }
+    var base = Binding.constant(Row()).withBindingSource("live")
+    base.bindingDeclarationID = AnyID("row")
+    let open = try #require(base.first.open.bindingDeclarationID)
+    #expect(open.derivationRoot == base.bindingDeclarationID)
+    #expect(open == base.first.open.bindingDeclarationID)
+    #expect(open != base.first.other.bindingDeclarationID)
+    #expect(open != base.second.open.bindingDeclarationID)
+    // The parent and its first field have the same offset.
+    let direct = base[dynamicMember: \.first.open]
+    #expect(direct.bindingDeclarationID != base.first.bindingDeclarationID)
+
+    let stored = withPersistentDormantStateSlot { AnyStateSlot(open) }
+    #expect(stored.archivedSlot() != nil)
+    base.bindingDeclarationID = AnyID(ObjectIdentifier(Row.self))
+    let opaque = try #require(base.first.open.bindingDeclarationID)
+    let unsupported = withPersistentDormantStateSlot { AnyStateSlot(opaque) }
+    #expect(unsupported.archivedSlot() == nil)
+  }
+
   // STUI-1272: collection-element bindings derive their source from the
   // collection's, so body diagnostics can peel it back to the state slot, and
   // source consumers (navigation keys, focused values, scroll momentum) tell
