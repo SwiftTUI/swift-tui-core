@@ -115,15 +115,21 @@ package enum NavigationValueDestinationPreferenceKey: PreferenceKey {
 package struct NavigationDestinationInstance: Sendable {
   package var identity: Identity
   package var payload: NavigationDestinationPayload
+  package var bindingID: AnyID?
+  package var isActive: @MainActor @Sendable () -> Bool
   package var dismiss: @MainActor @Sendable () -> Void
 
   package init(
     identity: Identity,
     payload: NavigationDestinationPayload,
+    bindingID: AnyID? = nil,
+    isActive: @escaping @MainActor @Sendable () -> Bool = { true },
     dismiss: @escaping @MainActor @Sendable () -> Void
   ) {
     self.identity = identity
     self.payload = payload
+    self.bindingID = bindingID
+    self.isActive = isActive
     self.dismiss = dismiss
   }
 }
@@ -142,11 +148,37 @@ package struct NavigationDestinationPopEntry: Sendable {
   }
 }
 
+/// Reset a binding only after the frame that selected the winner commits.
+/// A discarded draft must not dismiss a live (or replacement) destination.
+@MainActor
+package struct NavigationBindingReset: Sendable {
+  private let isActive: @MainActor @Sendable () -> Bool
+  private let reset: @MainActor @Sendable () -> Void
+
+  init(_ instance: NavigationDestinationInstance) {
+    isActive = instance.isActive
+    reset = instance.dismiss
+  }
+
+  package func apply() {
+    if isActive() { reset() }
+  }
+}
+
 package struct NavigationDestinationPopPreferenceValue: Sendable,
   CustomStringConvertible,
   CustomDebugStringConvertible
 {
-  package var entries: [NavigationDestinationPopEntry] = []
+  package var entries: [NavigationDestinationPopEntry]
+
+  package var resets: [NavigationBindingReset]
+
+  package init(
+    entries: [NavigationDestinationPopEntry] = [], resets: [NavigationBindingReset] = []
+  ) {
+    self.entries = entries
+    self.resets = resets
+  }
 
   package var description: String {
     debugDescription
@@ -165,6 +197,8 @@ package enum NavigationDestinationPopPreferenceKey: PreferenceKey {
     value: inout NavigationDestinationPopPreferenceValue,
     nextValue: () -> NavigationDestinationPopPreferenceValue
   ) {
-    value.entries.append(contentsOf: nextValue().entries)
+    let next = nextValue()
+    value.entries.append(contentsOf: next.entries)
+    value.resets.append(contentsOf: next.resets)
   }
 }

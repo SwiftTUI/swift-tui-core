@@ -166,16 +166,22 @@ extension ViewGraph {
 
     var resolved = node.snapshot()
     resolved.children = children
-    let childNodes = children.map(nodeForResolvedNode)
-    applyStructuralChildDiff(
-      for: node,
-      resolved: resolved
-    )
-    applyResolvedNode(
-      node,
-      resolved: resolved,
-      children: childNodes
-    )
+    installLayoutResult(resolved, on: node)
+  }
+
+  /// A late host may change its child, handlers and preference boundary
+  /// together. Install the entire result so a subsequently resolved wrapper
+  /// cannot recover the provisional host from a stale graph snapshot.
+  package func installLayoutRealizedHost(_ resolved: ResolvedNode) {
+    pendingRuntimeRegistrationRefreshRoots.insert(resolved.identity)
+    guard let id = resolved.viewNodeID, let node = nodeIfExists(for: id) else { return }
+    installLayoutResult(resolved, on: node)
+  }
+
+  private func installLayoutResult(_ resolved: ResolvedNode, on node: ViewNode) {
+    let childNodes = resolved.children.map(nodeForResolvedNode)
+    applyStructuralChildDiff(for: node, resolved: resolved)
+    applyResolvedNode(node, resolved: resolved, children: childNodes)
   }
 
   package func prepareStructuralChildren(
@@ -255,6 +261,17 @@ extension ViewGraph {
       }
       let removedNode = node.liveChildren[removal.oldIndex]
       guard !retainedChildNodeIDs.contains(removedNode.viewNodeID) else {
+        continue
+      }
+      // A stack first commits the source that must be placed to discover
+      // its destinations. The previous destination may be selected again
+      // during the same frame. Let the existing navigation barrier retire
+      // it only if the late walk does not revisit it.
+      if resolved.kind == .view(.navigationStack),
+        resolved.customLayoutFallbackSummary.layoutRealizedContentCount > 0,
+        removal.committedSnapshot?.kind == .view(.navigationDestination)
+      {
+        enqueueTeardownWork(.departedNavigationSurface, for: removedNode.viewNodeID)
         continue
       }
       // A removed child that resolution VISITED this frame and that carries a

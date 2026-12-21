@@ -1694,6 +1694,10 @@
       "category": "runtime-integration",
       "reason": "Exercises the composed renderer, run loop, host, or a runtime-backed fixture."
     },
+    "Tests/SwiftTUIRuntimeTests/LateNavigationTests.swift": {
+      "category": "runtime-integration",
+      "reason": "Exercises stack ownership, navigation actions and preferences across layout and commit."
+    },
     "Tests/SwiftTUIRuntimeTests/PresenterDefinedSurfaceTests.swift": {
       "category": "runtime-integration",
       "reason": "Checks presenter-defined layout changes, lifetime, dismissal and surface paint in the runtime."

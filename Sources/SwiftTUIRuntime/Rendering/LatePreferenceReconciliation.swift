@@ -20,7 +20,8 @@ struct LatePreferenceReconciliationPolicy: Sendable {
   /// stability. A non-converging author cycle therefore scales with the current
   /// tree instead of a historical toolbar constant.
   func relayoutPassBudget(for input: FrameTailInput) -> Int {
-    max(1, input.sampledResolved.subtreeNodeCount + 1)
+    let root = input.sampledResolved
+    return max(1, root.subtreeNodeCount + 1) + root.navigationRelayoutAllowance
   }
 }
 

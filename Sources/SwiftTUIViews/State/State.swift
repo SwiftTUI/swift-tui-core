@@ -21,6 +21,7 @@ package enum StateSlotOrdinals {
   package static let tabAccessibilityTokens = -14_000_000
   package static let collectionAccessibilityReview = -15_000_000
   package static let preparedCellEffects = -16_000_000
+  package static let navigationMount = -18_000_000
   package static let dormantRowStates = StateSlotIdentifier.dormantRowStates.ordinal
 
   package static func authored(
@@ -77,6 +78,7 @@ package enum StateSlotOrdinals {
 
 @MainActor
 private struct DynamicStateLocation<Value> {
+  var owner: StateOwnerHandle
   var bindingSourceID: AnyID
   var bindingDeclarationID: AnyID
   var getValue: @MainActor () -> Value
@@ -89,6 +91,7 @@ private struct DynamicStateLocation<Value> {
       mainActorGet: getValue,
       set: setValue
     )
+    binding.bindingSourceOwner = owner
     binding.valueIdentity = valueIdentity
     binding.bindingSourceID = bindingSourceID
     binding.bindingDeclarationID = bindingDeclarationID
@@ -696,6 +699,7 @@ public struct State<Value> {
     let declarationFileID = box.declarationFileID
     let dormantPolicy = box.dormantPolicy
     return DynamicStateLocation(
+      owner: storageOwner,
       bindingSourceID: AnyID(StateBindingSource(owner: storageOwner, slot: slotIdentifier)),
       bindingDeclarationID: AnyID(
         StateBindingDeclaration(

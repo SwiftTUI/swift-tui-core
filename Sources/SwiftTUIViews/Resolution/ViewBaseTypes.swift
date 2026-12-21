@@ -24,6 +24,9 @@ public struct Binding<Value> {
   /// `State` supplies its owner and slot identity. Nil — the default — leaves
   /// those consumers with no distinction, preserving prior behavior.
   package var bindingSourceID: AnyID?
+  /// A detached callback can retain the last value of a retired location.
+  /// Its exact graph owner, when available, distinguishes that from a live read.
+  package var bindingSourceOwner: StateOwnerHandle?
 
   /// The authored declaration ``bindingSourceID`` names, without the lifetime
   /// of the owner that currently mounts it. `State` supplies its graph scope,
@@ -115,6 +118,7 @@ public struct Binding<Value> {
       set: { base.wrappedValue = $0 }
     )
     self.transaction = base.transaction
+    self.bindingSourceOwner = base.bindingSourceOwner
     self.bindingSourceID = base.bindingSourceID
     self.bindingDeclarationID = base.bindingDeclarationID
     self.valueIdentity = base.valueIdentity
@@ -137,6 +141,7 @@ public struct Binding<Value> {
       }
     )
     self.transaction = base.transaction
+    self.bindingSourceOwner = base.bindingSourceOwner
     self.bindingSourceID = base.bindingSourceID
     self.bindingDeclarationID = base.bindingDeclarationID
     self.valueIdentity = base.valueIdentity
@@ -215,6 +220,7 @@ public struct Binding<Value> {
       set: { wrappedValue[keyPath: keyPath] = $0 }
     )
     projected.transaction = transaction
+    projected.bindingSourceOwner = bindingSourceOwner
     projected.bindingSourceID = bindingSourceID.map {
       AnyID(BindingProjectionSource(base: $0, path: .intern(keyPath)))
     }
@@ -279,6 +285,7 @@ extension Binding {
     from collection: Binding<CollectionValue>, key: Key
   ) {
     let element = AnyID(key)
+    bindingSourceOwner = collection.bindingSourceOwner
     bindingSourceID = collection.bindingSourceID.map {
       AnyID(BindingElementSource(base: $0, element: element))
     }

@@ -28,6 +28,9 @@ public final class DefaultRenderer {
   private let frameInputs: FrameResolveInputBox
   private let presentationPortalState: PresentationPortalState
   private let committedPresentationDismissStack: CommittedPresentationDismissStack
+  // The graph's head may still hold a reader awaiting placement. Escape
+  // belongs to the accepted surface, including destinations selected later.
+  var committedNavigationPops = NavigationDestinationPopPreferenceValue()
   private let debugObservationBridgeTracker: DebugObservationBridgeTracker
   private let animationController: AnimationController
   private let renderGenerationSequencer: RenderGenerationSequencer
@@ -156,11 +159,7 @@ public final class DefaultRenderer {
   package func topmostNavigationDestinationPopAction(
     along scopePath: [Identity]
   ) -> (@MainActor @Sendable () -> Void)? {
-    let resolved = renderPipelineTree(from: viewGraph.resolvedTree())
-    return navigationDestinationPopAction(
-      in: resolved,
-      along: scopePath
-    )
+    navigationDestinationPopAction(in: committedNavigationPops, along: scopePath)
   }
 
   package func debugRuntimeSubsystemSnapshot() -> RuntimeSubsystemSnapshot {

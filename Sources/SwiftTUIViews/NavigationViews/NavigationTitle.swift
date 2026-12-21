@@ -34,7 +34,9 @@ public struct NavigationTitleModifier: IterativePrimitiveViewModifier, Sendable 
   ) -> ResolveWork<[ResolvedNode]> {
     return content.resolveWork(in: context).map { completed in
       var node = completed
-      node.preferenceValues[NavigationTitlePreferenceKey.self] = title
+      node.applyPreferenceOperation { node in
+        node.preferenceValues[NavigationTitlePreferenceKey.self] = title
+      }
       return [node]
 
     }

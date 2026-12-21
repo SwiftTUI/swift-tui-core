@@ -241,6 +241,11 @@ extension DefaultRenderer {
       // state. Same hop the raster shadow comparison makes.
       verifyIndexPatch: viewGraph.frameSampling.soundnessOracles
     )
+    committedNavigationPops =
+      artifacts.resolvedTree.preferenceValues[
+        NavigationDestinationPopPreferenceKey.self]
+    for reset in committedNavigationPops.resets { reset.apply() }
+    committedNavigationPops.resets.removeAll()
     storeCommittedPresentationPortalState(for: artifacts.semanticSnapshot)
   }
 

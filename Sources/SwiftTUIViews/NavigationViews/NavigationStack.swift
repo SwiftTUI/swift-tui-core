@@ -55,103 +55,22 @@ public struct NavigationStack<Root: View>: PrimitiveView, Identifiable, Iterativ
       .child(component: .named("Root"))
       .settingEnvironment(\.navigationDestinationDeclarationScope, to: context.identity)
     return root.resolveWork(in: rootContext).flatMap { rootNode in
-      resolveValuePath(
-        from: rootNode,
-        pathBinding: pathBinding,
-        in: context
-      ).flatMap { pathResolution in
-        resolveActiveDestinationChain(
-          from: pathResolution.visibleNode,
-          in: context,
-          initial: pathResolution
-        ).map { resolution in
-
-          // While a destination is presented, the root subtree stays resolved every
-          // frame (its state must survive the push) but is absent from this stack's
-          // committed children — reachable through neither committed values nor
-          // parent links. Resolve-lifetime scope owns the detached value at the
-          // nearest declaring host so owner churn/removal tears it down.
-          if resolution.visibleNode.identity != rootNode.identity {
-            context.viewGraph?.reportDetachedResolvedLifetimeResult(rootNode)
-          }
-
-          // Record the pushed-destination surface content nodes this stack resolved
-          // so the finalize barrier can retire a surface the stack minted last frame
-          // but reminted this frame (a `.id("…-\(gen)")` folded onto this stack node
-          // bumps its declaration root each generation). Such a surface's content is
-          // orphaned by the fold's chain collapse — parented by neither a committed
-          // child nor a detached-hosted edge — so only this diff finds it. Keyed by
-          // the host node's stable ViewNodeID across the churn.
-          if let hostNodeID = ViewNodeContext.current?.viewNodeID {
-            context.viewGraph?.recordActiveNavigationSurfaces(
-              hostNodeID: hostNodeID,
-              contentNodeIDs: Set(resolution.activeSurfaceContentNodeIDs)
-            )
-          }
-
-          // Keep focus in the visible surface without adding a Tab stop.
-          let metadata = focusStructureMetadata(scopeBoundary: true)
-
-          var visibleContent = resolution.visibleNode
-          visibleContent.semanticMetadata.isAccessibilityContent = true
-          var stackNode = ResolvedNode(
-            identity: context.identity,
-            kind: .view(.navigationStack),
-            children: [visibleContent],
-            environmentSnapshot: context.environment,
-            transactionSnapshot: context.transaction,
-            semanticMetadata: metadata
-          )
-
-          var preferences = resolution.accumulatedPreferences
-          // Covered destinations stay alive for navigation and state. Their
-          // controls cannot contribute commands or items to the visible surface.
-          preferences[ToolbarItemsPreferenceKey.self] = []
-          preferences[PaletteCommandsPreferenceKey.self] = []
-          preferences.merge(resolution.visibleNode.preferenceValues)
-          preferences[NavigationDestinationDeclarationPreferenceKey.self] = .init()
-          preferences[NavigationValueDestinationPreferenceKey.self] = .init()
-
-          let navigationTitle = resolution.visibleNode.preferenceValues[
-            NavigationTitlePreferenceKey.self]
-          stackNode.semanticMetadata.accessibilityRole = .region
-          stackNode.semanticMetadata.accessibilityLabel = navigationTitle ?? "Navigation"
-          if let dismiss = resolution.popEntries.last?.dismiss {
-            installAccessibilityFocusActions(on: &stackNode)
-            stackNode.semanticMetadata.accessibilityControl = .init(
-              actions: [.accessibilityFocus, .accessibilityBlur, .custom], customActions: ["Back"])
-            HandlerDescriptorIntake(context: context).composeAccessibilityAction(
-              identity: context.identity, preservingExisting: false
-            ) { action in
-              guard action == .custom("Back") else { return nil }
-              dismiss()
-              return .changed
-            }
-          }
-          preferences[NavigationTitlePreferenceKey.self] = nil
-          if let navigationTitle {
-            var toolbarItems = preferences[ToolbarItemsPreferenceKey.self]
-            let titleItem = ToolbarItemConfig(
-              title: navigationTitle, position: .top, isEnabled: false, action: {})
-            toolbarItems.insert(titleItem, at: 0)
-            stackNode.prependDirectToolbarItemContribution(titleItem)
-            preferences[ToolbarItemsPreferenceKey.self] = toolbarItems
-          }
-
-          var runtimeIssues = preferences[RuntimeIssuePreferenceKey.self]
-          for issue in resolution.runtimeIssues where !runtimeIssues.contains(issue) {
-            runtimeIssues.append(issue)
-          }
-          preferences[RuntimeIssuePreferenceKey.self] = runtimeIssues
-          for issue in runtimeIssues { context.viewGraph?.recordFrameRuntimeIssue(issue) }
-
-          var popPreferences = preferences[NavigationDestinationPopPreferenceKey.self]
-          popPreferences.entries.append(contentsOf: resolution.popEntries)
-          preferences[NavigationDestinationPopPreferenceKey.self] = popPreferences
-          stackNode.preferenceValues = preferences
-
-          return stackNode
+      let chain = NavigationChain(path: pathBinding)
+      return chain.advance(from: rootNode, in: context).map { result in
+        var visible = result.visible
+        visible.semanticMetadata.isAccessibilityContent = true
+        var node = ResolvedNode(
+          identity: context.identity, kind: .view(.navigationStack), children: [visible],
+          environmentSnapshot: context.environment, transactionSnapshot: context.transaction,
+          semanticMetadata: focusStructureMetadata(scopeBoundary: true)
+        )
+        node.semanticMetadata.accessibilityRole = .region
+        result.install(on: &node, in: context)
+        let output = result.chain.output
+        node.applyPreferenceOperation(producing: NavigationOutput.ownedKeys) { stack in
+          (stack.navigationHost?.output ?? output).fold(into: &stack)
         }
+        return node
       }
     }
   }
@@ -167,6 +86,7 @@ private func implicitNavigationStackID() -> AnyID {
 
 @MainActor
 private struct NavigationPathBinding {
+  var bindingID: AnyID?
   var valueTypeID: ObjectIdentifier
   var valueTypeName: String
   var values: @MainActor @Sendable () -> [AnyHashableSendable]
@@ -174,6 +94,7 @@ private struct NavigationPathBinding {
 
   init<Element: Hashable & Sendable>(_ binding: Binding<[Element]>) {
     let stateOwnerScope = makeLazySubviewStateOwnerScope()
+    bindingID = binding.bindingSourceID
     valueTypeID = ObjectIdentifier(Element.self)
     valueTypeName = String(reflecting: Element.self)
     values = {
@@ -182,6 +103,7 @@ private struct NavigationPathBinding {
       }
     }
     popLast = {
+      guard binding.hasLiveNavigationOwner else { return }
       withStateOwnerScope(stateOwnerScope) {
         var path = binding.wrappedValue
         guard !path.isEmpty else { return }
@@ -280,6 +202,11 @@ public struct BooleanNavigationDestinationModifier<Destination: View>:
           ) {
             destination
           },
+          bindingID: isPresented.bindingSourceID,
+          isActive: { [isPresented, dismissStateOwnerScope] in
+            isPresented.hasLiveNavigationOwner
+              && withStateOwnerScope(dismissStateOwnerScope) { isPresented.wrappedValue }
+          },
           dismiss: { [isPresented, dismissStateOwnerScope, dismissInvalidator, sourceIdentity] in
             withStateOwnerScope(dismissStateOwnerScope) {
               isPresented.wrappedValue = false
@@ -289,18 +216,19 @@ public struct BooleanNavigationDestinationModifier<Destination: View>:
         )
       }
 
-      node.preferenceValues.merge(
-        NavigationDestinationDeclarationPreferenceKey.self,
-        value: .init(
-          declarations: [
-            .init(
-              sourceIdentity: sourceIdentity,
-              declarationIdentity: declarationIdentity,
-              instance: instance
-            )
-          ]
-        )
+      let contribution = NavigationDestinationDeclarationPreferenceValue(
+        declarations: [
+          .init(
+            sourceIdentity: sourceIdentity,
+            declarationIdentity: declarationIdentity,
+            instance: instance
+          )
+        ]
       )
+      node.applyPreferenceOperation { node in
+        node.preferenceValues.merge(
+          NavigationDestinationDeclarationPreferenceKey.self, value: contribution)
+      }
       return [node]
 
     }
@@ -355,6 +283,11 @@ where Item.ID: Sendable {
             ) {
               destination(currentItem)
             },
+            bindingID: item.bindingSourceID,
+            isActive: { [item, dismissStateOwnerScope, id = currentItem.id] in
+              item.hasLiveNavigationOwner
+                && withStateOwnerScope(dismissStateOwnerScope) { item.wrappedValue?.id == id }
+            },
             dismiss: { [item, dismissStateOwnerScope, dismissInvalidator, sourceIdentity] in
               withStateOwnerScope(dismissStateOwnerScope) {
                 item.wrappedValue = nil
@@ -366,18 +299,19 @@ where Item.ID: Sendable {
           nil
         }
 
-      node.preferenceValues.merge(
-        NavigationDestinationDeclarationPreferenceKey.self,
-        value: .init(
-          declarations: [
-            .init(
-              sourceIdentity: sourceIdentity,
-              declarationIdentity: declarationIdentity,
-              instance: instance
-            )
-          ]
-        )
+      let contribution = NavigationDestinationDeclarationPreferenceValue(
+        declarations: [
+          .init(
+            sourceIdentity: sourceIdentity,
+            declarationIdentity: declarationIdentity,
+            instance: instance
+          )
+        ]
       )
+      node.applyPreferenceOperation { node in
+        node.preferenceValues.merge(
+          NavigationDestinationDeclarationPreferenceKey.self, value: contribution)
+      }
       return [node]
 
     }
@@ -408,30 +342,31 @@ public struct ValueNavigationDestinationModifier<Data: Hashable & Sendable, Dest
         scope: context.environmentValues.navigationDestinationDeclarationScope
       )
 
-      node.preferenceValues.merge(
-        NavigationValueDestinationPreferenceKey.self,
-        value: .init(
-          declarations: [
-            .init(
-              sourceIdentity: sourceIdentity,
-              declarationIdentity: declarationIdentity,
-              valueTypeID: ObjectIdentifier(data),
-              valueTypeName: String(reflecting: data),
-              makePayload: { [destination, destinationStateOwnerScope] value in
-                guard let value = value.unwrap(as: Data.self) else {
-                  return nil
-                }
-                return NavigationDestinationPayload(
-                  navigationDestinationStateOwnerScope: destinationStateOwnerScope,
-                  declarationIdentity: declarationIdentity
-                ) {
-                  destination(value)
-                }
+      let contribution = NavigationValueDestinationPreferenceValue(
+        declarations: [
+          .init(
+            sourceIdentity: sourceIdentity,
+            declarationIdentity: declarationIdentity,
+            valueTypeID: ObjectIdentifier(data),
+            valueTypeName: String(reflecting: data),
+            makePayload: { [destination, destinationStateOwnerScope] value in
+              guard let value = value.unwrap(as: Data.self) else {
+                return nil
               }
-            )
-          ]
-        )
+              return NavigationDestinationPayload(
+                navigationDestinationStateOwnerScope: destinationStateOwnerScope,
+                declarationIdentity: declarationIdentity
+              ) {
+                destination(value)
+              }
+            }
+          )
+        ]
       )
+      node.applyPreferenceOperation { node in
+        node.preferenceValues.merge(
+          NavigationValueDestinationPreferenceKey.self, value: contribution)
+      }
       return [node]
 
     }
@@ -440,10 +375,10 @@ public struct ValueNavigationDestinationModifier<Data: Hashable & Sendable, Dest
 
 @MainActor
 package func navigationDestinationPopAction(
-  in node: ResolvedNode,
+  in preferences: NavigationDestinationPopPreferenceValue,
   along scopePath: [Identity]
 ) -> (@MainActor @Sendable () -> Void)? {
-  let entries = node.preferenceValues[NavigationDestinationPopPreferenceKey.self].entries
+  let entries = preferences.entries
   guard !entries.isEmpty else {
     return nil
   }
@@ -458,270 +393,327 @@ package func navigationDestinationPopAction(
   }?.dismiss
 }
 
-private struct NavigationChainResolution {
-  var visibleNode: ResolvedNode
-  var accumulatedPreferences: PreferenceValues
-  var popEntries: [NavigationDestinationPopEntry]
-  var runtimeIssues: [RuntimeIssue]
-  var depth: Int
-  // The out-of-band pushed-destination surface CONTENT-node IDs minted this
-  // resolve (one per active `NavigationDestinationInstance`). The resolving
-  // host node records these so a per-generation declaration-root churn — which
-  // mints a fresh surface while orphaning the previous one's content node — is
-  // torn down at the frame barrier (see
-  // `ViewGraph.recordActiveNavigationSurfaces`).
-  var activeSurfaceContentNodeIDs: [ViewNodeID]
-}
-
 private let navigationDestinationDepthLimit = 32
 
+/// A stack owns the active instance, not the registration which originally
+/// produced it. Store the latter's absence on the stack's checkpointed node.
+/// Never archive these closures as dormant application state.
+private struct NavigationMount {
+  struct Push {
+    var instance: NavigationDestinationInstance
+    var detached = false
+  }
+  var bindings: [Identity: Push] = [:]
+  struct Action {
+    let lease: NavigationActionLease
+    let dismiss: @MainActor @Sendable () -> Void
+  }
+  var actions: [Identity: Action] = [:]
+
+  @MainActor
+  static func read(from host: ViewNode?) -> Self {
+    host?.stateSlotStorage(ordinal: StateSlotOrdinals.navigationMount)?
+      .value(as: Self.self) ?? Self()
+  }
+}
+
+private final class NavigationActionLease: Sendable {
+  let bindingID: AnyID?
+  init(_ bindingID: AnyID?) { self.bindingID = bindingID }
+}
+
+/// The part of the chain which owns a stack's preference boundary. A refold
+/// is pure: it does not run builders, install handlers or dismiss bindings.
+private struct NavigationOutput: Sendable {
+  var covered = PreferenceValues()
+  var pops: [NavigationDestinationPopEntry] = []
+  var resets: [NavigationBindingReset] = []
+  var issues: [RuntimeIssue] = []
+
+  static let ownedKeys: Set<ObjectIdentifier> = [
+    ObjectIdentifier(ToolbarItemsPreferenceKey.self),
+    ObjectIdentifier(PaletteCommandsPreferenceKey.self),
+    ObjectIdentifier(NavigationTitlePreferenceKey.self),
+    ObjectIdentifier(NavigationDestinationDeclarationPreferenceKey.self),
+    ObjectIdentifier(NavigationValueDestinationPreferenceKey.self),
+    ObjectIdentifier(NavigationDestinationPopPreferenceKey.self),
+    ObjectIdentifier(RuntimeIssuePreferenceKey.self),
+  ]
+
+  @MainActor
+  func fold(into node: inout ResolvedNode) {
+    guard let visible = node.children.first else { return }
+    var preferences = covered
+    // Covered surfaces supply ordinary values, never live input or chrome.
+    preferences[ToolbarItemsPreferenceKey.self] = []
+    preferences[PaletteCommandsPreferenceKey.self] = []
+    preferences[NavigationDestinationPopPreferenceKey.self].entries.removeAll()
+    let title = visible.preferenceValues[NavigationTitlePreferenceKey.self]
+    let item = title.map {
+      ToolbarItemConfig(title: $0, position: .top, isEnabled: false, action: {})
+    }
+    node.setNavigationTitleContribution(item)
+    if let item { preferences.merge(ToolbarItemsPreferenceKey.self, value: [item]) }
+    preferences.merge(visible.preferenceValues)
+    preferences[NavigationDestinationDeclarationPreferenceKey.self] = .init()
+    preferences[NavigationValueDestinationPreferenceKey.self] = .init()
+    preferences[NavigationTitlePreferenceKey.self] = nil
+    preferences.merge(
+      NavigationDestinationPopPreferenceKey.self, value: .init(entries: pops, resets: resets))
+    preferences.mergeRuntimeIssues(issues)
+    node.semanticMetadata.accessibilityLabel = title ?? "Navigation"
+    node.preferenceValues = preferences
+  }
+}
+
+/// Continue at the first surface which needs placement. In particular, do
+/// not pick an eager sibling before a reader earlier in the same surface has
+/// contributed its typed builder. The next pass measures the chosen detail,
+/// never the hidden root or a speculative row of an indexed collection.
 @MainActor
-private func resolveValuePath(
-  from rootNode: ResolvedNode,
-  pathBinding: NavigationPathBinding?,
-  in context: ResolveContext
-) -> ResolveWork<NavigationChainResolution> {
-  var visibleNode = rootNode
-  var accumulatedPreferences = PreferenceValues()
-  var popEntries: [NavigationDestinationPopEntry] = []
-  var runtimeIssues: [RuntimeIssue] = []
-  var activeSurfaceContentNodeIDs: [ViewNodeID] = []
+private struct NavigationChain {
+  var path: NavigationPathBinding?
+  var values: [AnyHashableSendable]
+  var builders: [NavigationValueDestinationDeclaration] = []
+  var inherited: [NavigationDestinationDeclaration] = []
+  var output = NavigationOutput()
+  var activeSurfaceContentNodeIDs: Set<ViewNodeID> = []
+  var mounted = NavigationMount()
 
-  guard let pathBinding else {
-    return .value(
-      NavigationChainResolution(
-        visibleNode: visibleNode,
-        accumulatedPreferences: accumulatedPreferences,
-        popEntries: popEntries,
-        runtimeIssues: runtimeIssues,
-        depth: 0,
-        activeSurfaceContentNodeIDs: activeSurfaceContentNodeIDs
-      ))
+  init(path: NavigationPathBinding?) {
+    self.path = path
+    values = path?.values() ?? []
   }
 
-  let values = pathBinding.values()
-  guard !values.isEmpty else {
-    return .value(
-      NavigationChainResolution(
-        visibleNode: visibleNode,
-        accumulatedPreferences: accumulatedPreferences,
-        popEntries: popEntries,
-        runtimeIssues: runtimeIssues,
-        depth: 0,
-        activeSurfaceContentNodeIDs: activeSurfaceContentNodeIDs
-      ))
-  }
-
-  var declarations = visibleNode.preferenceValues[
-    NavigationValueDestinationPreferenceKey.self
-  ].declarations
-  visibleNode.preferenceValues[NavigationValueDestinationPreferenceKey.self] = .init()
-
-  func next(_ index: Int) -> ResolveWork<NavigationChainResolution> {
+  func advance(
+    from surface: ResolvedNode, in context: ResolveContext, realized: Bool = false
+  ) -> ResolveWork<NavigationResolution> {
     .deferred {
-      if index < min(values.count, navigationDestinationDepthLimit) {
-        let value = values[index]
-        guard
-          let declaration = declarations.first(where: {
-            $0.valueTypeID == pathBinding.valueTypeID
-          }),
-          let payload = declaration.makePayload(value)
-        else {
-          runtimeIssues.append(
-            RuntimeIssue(
-              severity: .warning,
-              code: .Navigation.missingValueDestination, origin: .app,
-              message:
-                "No navigation destination is registered for path value type \(pathBinding.valueTypeName); the path stopped at index \(index).",
-              identity: context.identity
-            )
-          )
-          return .value(
-            NavigationChainResolution(
-              visibleNode: visibleNode,
-              accumulatedPreferences: accumulatedPreferences,
-              popEntries: popEntries,
-              runtimeIssues: runtimeIssues,
-              depth: index,
-              activeSurfaceContentNodeIDs: activeSurfaceContentNodeIDs
-            ))
+      if !realized && surface.customLayoutFallbackSummary.layoutRealizedContentCount > 0 {
+        return .value(.init(chain: self, visible: surface, pending: true))
+      }
+      var chain = self
+      guard var instance = chain.nextInstance(from: surface, in: context) else {
+        return .value(.init(chain: chain, visible: surface, pending: false))
+      }
+      context.viewGraph?.reportDetachedResolvedLifetimeResult(surface)
+      chain.output.covered.merge(surface.preferenceValues)
+      chain.guardDismissal(of: &instance)
+      chain.output.pops.append(.init(scopeIdentity: instance.identity, dismiss: instance.dismiss))
+      // A declaration captures the builder's owner. Its destination reads
+      // the enclosing stack environment, plus the local dismissal action.
+      let placement = context.replacingIdentity(with: instance.identity)
+        .settingEnvironment(\.navigationDestinationDeclarationScope, to: instance.identity)
+      return NavigationDestinationSurface(instance: instance).resolveWork(in: placement)
+        .flatMap { completed in
+          // A folded .id can collapse the surface onto its host. Its payload
+          // is the distinct node that the teardown barrier needs to track.
+          if let id = completed.children.first?.viewNodeID {
+            chain.activeSurfaceContentNodeIDs.insert(id)
+          }
+          return chain.advance(from: completed, in: context)
         }
-
-        accumulatedPreferences.merge(visibleNode.preferenceValues)
-        let instanceIdentity =
-          declaration.declarationIdentity
-          .child(.init(rawValue: "Path[\(index)]"))
-          .explicitID(value)
-        let instance = NavigationDestinationInstance(
-          identity: instanceIdentity,
-          payload: payload,
-          dismiss: { [pathBinding] in
-            pathBinding.popLast()
-          }
-        )
-        popEntries.append(
-          NavigationDestinationPopEntry(
-            scopeIdentity: instanceIdentity,
-            dismiss: instance.dismiss
-          )
-        )
-
-        // Nested declarations belong to this pushed instance, independent of
-        // the source's current structural path and of other pushed instances.
-        return NavigationDestinationSurface(instance: instance)
-          .resolveWork(
-            in: context.replacingIdentity(with: instanceIdentity)
-              .settingEnvironment(\.navigationDestinationDeclarationScope, to: instanceIdentity)
-          ).flatMap { completed in
-            visibleNode = completed
-            if let contentNodeID = visibleNode.children.first?.viewNodeID {
-              activeSurfaceContentNodeIDs.append(contentNodeID)
-            }
-
-            let nestedDeclarations = visibleNode.preferenceValues[
-              NavigationValueDestinationPreferenceKey.self
-            ].declarations
-            // A nearer-root declaration owns its type for the entire path.
-            // Nested surfaces may add new types, but cannot shadow that owner.
-            let inheritedTypes = Set(declarations.map(\.valueTypeID))
-            declarations.append(
-              contentsOf: nestedDeclarations.filter {
-                !inheritedTypes.contains($0.valueTypeID)
-              })
-            visibleNode.preferenceValues[NavigationValueDestinationPreferenceKey.self] = .init()
-            return next(index + 1)
-          }
-      }
-
-      if values.count > navigationDestinationDepthLimit {
-        runtimeIssues.append(navigationDepthLimitIssue(identity: context.identity))
-      }
-
-      return .value(
-        NavigationChainResolution(
-          visibleNode: visibleNode,
-          accumulatedPreferences: accumulatedPreferences,
-          popEntries: popEntries,
-          runtimeIssues: runtimeIssues,
-          depth: min(values.count, navigationDestinationDepthLimit),
-          activeSurfaceContentNodeIDs: activeSurfaceContentNodeIDs
-        ))
     }
   }
-  return next(0)
+
+  private mutating func nextInstance(
+    from surface: ResolvedNode, in context: ResolveContext
+  ) -> NavigationDestinationInstance? {
+    let depth = output.pops.count
+    let declarations = surface.preferenceValues[NavigationDestinationDeclarationPreferenceKey.self]
+      .declarations
+    inherited.append(contentsOf: declarations)
+    guard depth < navigationDestinationDepthLimit else {
+      if values.count > depth || inherited.contains(where: { $0.instance != nil }) {
+        output.issues.append(navigationDepthLimitIssue(identity: context.identity))
+      }
+      return nil
+    }
+    if let path, depth < values.count {
+      builders.append(
+        contentsOf:
+          surface.preferenceValues[NavigationValueDestinationPreferenceKey.self].declarations)
+      let value = values[depth]
+      // The first declaration at the root-most level owns the type.
+      if let declaration = builders.first(where: { $0.valueTypeID == path.valueTypeID }),
+        let payload = declaration.makePayload(value)
+      {
+        return .init(
+          identity: declaration.declarationIdentity.child(.init(rawValue: "Path[\(depth)]"))
+            .explicitID(value),
+          payload: payload, bindingID: path.bindingID, dismiss: path.popLast)
+      }
+      output.issues.append(
+        RuntimeIssue(
+          severity: .warning,
+          code: .Navigation.missingValueDestination, origin: .app,
+          message:
+            "No navigation destination is registered for path value type \(path.valueTypeName); the path stopped at index \(depth).",
+          identity: context.identity))
+      self.path = nil
+    }
+
+    // Binding destinations from the root and intermediate surfaces can
+    // present above a typed path. A binding conflict has its own last-wins rule.
+    defer { inherited.removeAll() }
+    let parent = output.pops.last?.scopeIdentity ?? context.identity
+    let previous = NavigationMount.read(from: ViewNodeContext.current).bindings[parent]
+    let instances = inherited.compactMap(\.instance)
+    guard let winner = instances.last else {
+      guard var previous, previous.instance.bindingID != nil,
+        !inherited.contains(where: {
+          $0.declarationIdentity == previous.instance.payload.declarationIdentity
+        }),
+        previous.instance.isActive()
+      else { return nil }
+      previous.detached = true
+      mounted.bindings[parent] = previous
+      return previous.instance
+    }
+    if instances.count > 1 {
+      output.resets.append(contentsOf: instances.dropLast().map(NavigationBindingReset.init))
+      output.issues.append(
+        RuntimeIssue(
+          severity: .warning, code: .Navigation.multipleActiveDestinations, origin: .app,
+          message:
+            "\(instances.count) binding-driven navigation destinations were active in the same surface; the last declaration won and every earlier binding was reset.",
+          identity: context.identity))
+    }
+    if let previous, previous.detached, let id = previous.instance.bindingID,
+      id == winner.bindingID, previous.instance.isActive()
+    {
+      // End exactly the detached activation, through the live declaration.
+      output.resets.append(NavigationBindingReset(winner))
+      return nil
+    }
+    mounted.bindings[parent] = .init(instance: winner)
+    return winner
+  }
+
+  private mutating func guardDismissal(of instance: inout NavigationDestinationInstance) {
+    guard let host = ViewNodeContext.current, let owner = host.stateOwnerHandle else { return }
+    let identity = instance.identity
+    let prior = NavigationMount.read(from: host).actions[identity]?.lease
+    let lease: NavigationActionLease
+    if let prior, prior.bindingID == instance.bindingID {
+      lease = prior
+    } else {
+      lease = NavigationActionLease(instance.bindingID)
+    }
+    let dismiss = instance.dismiss
+    let isActive = instance.isActive
+    mounted.actions[identity] = .init(lease: lease) {
+      if isActive() { dismiss() }
+    }
+    instance.dismiss = {
+      guard let live = LiveViewGraphRegistry.node(for: owner),
+        let current = NavigationMount.read(from: live).actions[identity], current.lease === lease
+      else { return }
+      current.dismiss()
+    }
+  }
 }
 
 @MainActor
-private func resolveActiveDestinationChain(
-  from rootNode: ResolvedNode,
-  in context: ResolveContext,
-  initial: NavigationChainResolution
-) -> ResolveWork<NavigationChainResolution> {
-  var visibleNode = rootNode
-  var accumulatedPreferences = initial.accumulatedPreferences
-  var popEntries = initial.popEntries
-  var runtimeIssues = initial.runtimeIssues
-  var depth = initial.depth
-  // Typed-path resolution keeps root and intermediate declarations alive.
-  // Binding destinations from those surfaces still represent bound data;
-  // present them above the typed path instead of silently discarding them.
-  var inheritedDeclarations = initial.accumulatedPreferences[
-    NavigationDestinationDeclarationPreferenceKey.self
-  ].declarations
-  var activeSurfaceContentNodeIDs = initial.activeSurfaceContentNodeIDs
+private struct NavigationResolution {
+  var chain: NavigationChain
+  var visible: ResolvedNode
+  var pending: Bool
 
-  func next() -> ResolveWork<NavigationChainResolution> {
-    .deferred {
-      if depth < navigationDestinationDepthLimit {
-        let declarations =
-          inheritedDeclarations
-          + visibleNode.preferenceValues[
-            NavigationDestinationDeclarationPreferenceKey.self
-          ].declarations
-        inheritedDeclarations.removeAll()
-        let activeInstances = declarations.compactMap(\.instance)
-
-        visibleNode.preferenceValues[NavigationDestinationDeclarationPreferenceKey.self] = .init()
-        visibleNode.preferenceValues[NavigationValueDestinationPreferenceKey.self] = .init()
-
-        guard let instance = activeInstances.last else {
-          return .value(
-            NavigationChainResolution(
-              visibleNode: visibleNode,
-              accumulatedPreferences: accumulatedPreferences,
-              popEntries: popEntries,
-              runtimeIssues: runtimeIssues,
-              depth: depth,
-              activeSurfaceContentNodeIDs: activeSurfaceContentNodeIDs
-            ))
-        }
-
-        if activeInstances.count > 1 {
-          for losingInstance in activeInstances.dropLast() {
-            losingInstance.dismiss()
+  func install(on node: inout ResolvedNode, in context: ResolveContext) {
+    let host = ViewNodeContext.current
+    if pending || node.navigationHost != nil {
+      let chain = chain
+      let resume: LateNavigationHost.Resume?
+      if pending {
+        resume = { [weak host] surface, node in
+          let run = {
+            let current = context.applyingCurrentFrameResolveInputs()
+            let result = chain.advance(from: surface, in: current, realized: true).run()
+            var updated = node
+            result.install(on: &updated, in: current)
+            var visible = result.visible
+            visible.semanticMetadata.isAccessibilityContent = true
+            let keys = surface.preferenceValues.keyIdentifiers.union(
+              visible.preferenceValues.keyIdentifiers)
+            updated.replaceChildren([visible], refoldingPreferenceKeys: keys)
+            current.viewGraph?.installLayoutRealizedHost(updated)
+            return updated
           }
-          runtimeIssues.append(
-            RuntimeIssue(
-              severity: .warning,
-              code: .Navigation.multipleActiveDestinations, origin: .app,
-              message:
-                "\(activeInstances.count) binding-driven navigation destinations were active in the same surface; the last declaration won and every earlier binding was reset.",
-              identity: context.identity
-            )
-          )
+          guard let graph = context.viewGraph else { return run() }
+          return graph.withCapturedResolveLifetimeScope(hostedBy: host, run)
         }
-
-        accumulatedPreferences.merge(visibleNode.preferenceValues)
-        popEntries.append(
-          NavigationDestinationPopEntry(
-            scopeIdentity: instance.identity,
-            dismiss: instance.dismiss
-          )
-        )
-
-        // Nested declarations belong to this pushed instance, independent of
-        // the source's current structural path and of other pushed instances.
-        return NavigationDestinationSurface(instance: instance)
-          .resolveWork(
-            in: context.replacingIdentity(with: instance.identity)
-              .settingEnvironment(\.navigationDestinationDeclarationScope, to: instance.identity)
-          ).flatMap {
-            completed in
-            visibleNode = completed
-            // The surface's own node collapses onto the reused stack node under a
-            // folded `.id`; its payload content node stays distinct per generation and
-            // is the leak-bearing subtree, so track that. `NavigationDestinationSurface`
-            // resolves its payload as the single child of the surface node.
-            if let contentNodeID = visibleNode.children.first?.viewNodeID {
-              activeSurfaceContentNodeIDs.append(contentNodeID)
-            }
-            depth += 1
-            return next()
-          }
+      } else {
+        resume = nil
       }
-
-      let hasOverflow = visibleNode.preferenceValues[
-        NavigationDestinationDeclarationPreferenceKey.self
-      ].declarations.contains { $0.instance != nil }
-      visibleNode.preferenceValues[NavigationDestinationDeclarationPreferenceKey.self] = .init()
-      visibleNode.preferenceValues[NavigationValueDestinationPreferenceKey.self] = .init()
-      if hasOverflow,
-        !runtimeIssues.contains(where: { $0.typedCode == .Navigation.depthLimitExceeded })
+      node.layoutMetadata = node.layoutMetadata.settingLayoutValue(
+        LateNavigationHost(output: chain.output, resume: resume),
+        for: ObjectIdentifier(LateNavigationHost.self),
+        debugName: "navigation-host", debugValue: String(chain.output.pops.count))
+    }
+    guard !pending else { return }
+    if let host {
+      context.viewGraph?.recordActiveNavigationSurfaces(
+        hostNodeID: host.viewNodeID, contentNodeIDs: chain.activeSurfaceContentNodeIDs)
+      if !chain.mounted.actions.isEmpty
+        || host.hasStateSlot(ordinal: StateSlotOrdinals.navigationMount)
       {
-        runtimeIssues.append(navigationDepthLimitIssue(identity: context.identity))
+        withTransientDormantStateSlot {
+          host.setStateSlotSilently(
+            ordinal: StateSlotOrdinals.navigationMount, value: chain.mounted)
+        }
       }
-      return .value(
-        NavigationChainResolution(
-          visibleNode: visibleNode,
-          accumulatedPreferences: accumulatedPreferences,
-          popEntries: popEntries,
-          runtimeIssues: runtimeIssues,
-          depth: depth,
-          activeSurfaceContentNodeIDs: activeSurfaceContentNodeIDs
-        ))
+    }
+    var issues = chain.output.covered
+    issues.mergeRuntimeIssues(visible.preferenceValues[RuntimeIssuePreferenceKey.self])
+    issues.mergeRuntimeIssues(chain.output.issues)
+    for issue in issues[RuntimeIssuePreferenceKey.self] {
+      context.viewGraph?.recordFrameRuntimeIssue(issue)
+    }
+    if let dismiss = chain.output.pops.last?.dismiss {
+      installAccessibilityFocusActions(on: &node)
+      node.semanticMetadata.accessibilityControl = .init(
+        actions: [.accessibilityFocus, .accessibilityBlur, .custom], customActions: ["Back"])
+      HandlerDescriptorIntake(context: context).composeAccessibilityAction(
+        identity: context.identity, preservingExisting: false
+      ) { action in
+        guard action == .custom("Back") else { return nil }
+        dismiss()
+        return .changed
+      }
     }
   }
-  return next()
+}
+
+struct LateNavigationHost: Sendable {
+  typealias Resume = @MainActor @Sendable (ResolvedNode, ResolvedNode) -> ResolvedNode
+  fileprivate var output: NavigationOutput
+  var resume: Resume?
+}
+
+extension ResolvedNode {
+  /// Before its first placement a stack can be just two nodes. Its
+  /// destinations can each require another pass to reveal their declarations.
+  package var navigationRelayoutAllowance: Int {
+    guard customLayoutFallbackSummary.layoutRealizedContentCount > 0 else { return 0 }
+    var allowance = 0
+    walkPreorder { node, _ in
+      guard node.customLayoutFallbackSummary.layoutRealizedContentCount > 0 else {
+        return .skipChildren
+      }
+      if node.navigationHost?.resume != nil {
+        allowance = navigationDestinationDepthLimit + 1
+        return .stop
+      }
+      return .descend
+    }
+    return allowance
+  }
+
+  var navigationHost: LateNavigationHost? {
+    layoutMetadata.layoutValue(
+      for: ObjectIdentifier(LateNavigationHost.self), as: LateNavigationHost.self)
+  }
 }
 
 private func navigationDepthLimitIssue(identity: Identity) -> RuntimeIssue {
@@ -768,6 +760,12 @@ private enum NavigationDestinationActivationKey: Equatable, Hashable, Sendable {
 }
 
 extension Binding {
+  @MainActor
+  fileprivate var hasLiveNavigationOwner: Bool {
+    guard let bindingSourceOwner else { return true }
+    return LiveViewGraphRegistry.node(for: bindingSourceOwner) != nil
+  }
+
   /// The presentation binding's key for destination storage: its authored
   /// declaration, falling back to its source. Never the source owner's
   /// lifetime, which tab dormancy renews for the same declaration (STUI-1307):

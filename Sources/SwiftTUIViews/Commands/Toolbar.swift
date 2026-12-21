@@ -32,6 +32,9 @@ public struct ToolbarView<Content: View>: PrimitiveView, IterativeResolvableView
         identity: context.identity, kind: .view(.toolbarView), children: [child],
         environmentSnapshot: context.environment, transactionSnapshot: context.transaction
       ).withToolbarLatePreferenceHost(style: style, context: context)
+      // A provisional surface can own a different strip from the final
+      // one. Do not alternate their signatures and re-arm invalidation.
+      if child.navigationRelayoutAllowance > 0 { return .value([base]) }
       let items = child.preferenceValues[ToolbarItemsPreferenceKey.self]
       return base.reconciledToolbarHostWork(items: items, style: style, context: context)
         .map { [$0] }
@@ -103,7 +106,7 @@ package func reconcileLatePreferenceConsumers(
     let metadata = node.layoutMetadata
     guard !metadata.layoutValues.isEmpty else { return .descend }
     if metadata.toolbarHost != nil || metadata.paletteHost != nil
-      || node.needsPaletteAbsorption
+      || node.needsPaletteAbsorption || node.navigationHost != nil
     {
       hasHost = true
     }
@@ -143,6 +146,7 @@ private struct RealizedContributions {
   var tools: [Identity: [ToolbarItemConfig]] = [:]
   var commands: [Identity: [ActivePaletteCommand]] = [:]
   var unhosted: [ToolbarItemConfig] = []
+  var navigationLabels: [Identity: String] = [:]
 
   init(placed: PlacedNode, authored: [Identity: LayoutMetadata]) {
     enum Visit {
@@ -157,6 +161,9 @@ private struct RealizedContributions {
       switch next {
       case .enter(let node, let toolbar, let palette):
         guard !node.isTransient else { continue }
+        if node.kind == .view(.navigationStack) {
+          navigationLabels[node.identity] = node.semanticMetadata.accessibilityLabel
+        }
         let metadata = authored[node.identity] ?? node.layoutMetadata
         append(metadata.prependedToolbarItemContributions, to: toolbar)
         if !metadata.directToolbarItemContributions.isEmpty
@@ -196,6 +203,7 @@ private struct RealizedContributions {
       var nextIndex = 0
       var changed = false
       var refoldPalette = false
+      var navigationKeys: Set<ObjectIdentifier> = []
     }
     var parents: [Frame] = []
     var frame = Frame(children: root.children)
@@ -216,7 +224,13 @@ private struct RealizedContributions {
         // The child setter refolds preferences. Keep the node's declarations
         // and the original consumption of unrelated preference keys.
         var preferences = node.preferenceValues
-        node.children = frame.children
+        if frame.navigationKeys.isEmpty {
+          node.children = frame.children
+        } else {
+          frame.navigationKeys = node.replaceChildren(
+            frame.children, refoldingPreferenceKeys: frame.navigationKeys)
+          preferences = node.preferenceValues
+        }
         if frame.refoldPalette {
           preferences[PaletteCommandsPreferenceKey.self] =
             node.preferenceValues[PaletteCommandsPreferenceKey.self]
@@ -233,7 +247,23 @@ private struct RealizedContributions {
         frame.refoldPalette = true
         frame.changed = true
       }
-      if let updated = reconcileHost(node) {
+      // A stack waits for its own surface, including any inner host. A
+      // changed surface needs placement before a toolbar can collect from it.
+      if let resume = node.navigationHost?.resume, let surface = node.children.first {
+        let updated = resume(surface, node)
+        if updated.children.first?.identity != surface.identity
+          || navigationLabels[node.identity] != updated.semanticMetadata.accessibilityLabel
+          || node.semanticMetadata.accessibilityControl
+            != updated.semanticMetadata.accessibilityControl
+        {
+          requiresRelayout = true
+        }
+        frame.navigationKeys.formUnion(node.preferenceValues.keyIdentifiers)
+        frame.navigationKeys.formUnion(updated.preferenceValues.keyIdentifiers)
+        frame.changed = true
+        node = updated
+      }
+      if !requiresRelayout || frame.navigationKeys.isEmpty, let updated = reconcileHost(node) {
         requiresRelayout = requiresRelayout || !updated.isEquivalentForPlacement(to: node)
         frame.changed = frame.changed || updated != node
         node = updated
@@ -248,6 +278,7 @@ private struct RealizedContributions {
         previous.children[previous.nextIndex - 1] = node
         previous.changed = true
         previous.refoldPalette = previous.refoldPalette || frame.refoldPalette
+        previous.navigationKeys.formUnion(frame.navigationKeys)
       }
       frame = previous
     }

@@ -154,8 +154,9 @@ extension ResolvedNode {
     layoutMetadata.prependedToolbarItemContributions
   }
 
-  package mutating func prependDirectToolbarItemContribution(_ item: ToolbarItemConfig) {
-    let items = [item] + prependedToolbarItemContributions
+  package mutating func setNavigationTitleContribution(_ item: ToolbarItemConfig?) {
+    guard item != nil || !prependedToolbarItemContributions.isEmpty else { return }
+    let items = item.map { [$0] } ?? []
     layoutMetadata = layoutMetadata.settingLayoutValue(
       DirectToolbarItemContributions(items: items),
       for: prependedToolbarItemContributionsMetadataKey,
