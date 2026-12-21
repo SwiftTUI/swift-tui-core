@@ -75,6 +75,17 @@ extension RunLoop {
     timestamp: MonotonicInstant = .now(),
     sample: PointerSampleMetadata = .init()
   ) {
+    if button == .primary,
+      let target = routingSemanticSnapshot.outsideDismissal(at: location),
+      let dismiss = renderer.outsidePressDismissAction(for: target)
+    {
+      pointerInteraction.reset()
+      setPressedIdentity(nil)
+      let generation = schedulerInvalidationRequestGeneration()
+      dismiss()
+      requestDispatchBackstopInvalidation(schedulerInvalidationGenerationBeforeDispatch: generation)
+      return
+    }
     let hitTarget = hitTarget(at: location)
 
     guard let hitTarget else {

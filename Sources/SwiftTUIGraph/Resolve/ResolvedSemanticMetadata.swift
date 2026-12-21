@@ -720,6 +720,7 @@ package struct AccessibilityStructure: Equatable, Sendable {
   package var isVirtual = false
   package var parent: Identity? = nil
   package var keepsVirtualChildren = false
+  package var isPassivePresentation = false
   package var navigationCategories: [String] = []
   package var tabs: [AccessibilityTabMetadata]? = nil
   package var expansion: AccessibilityExpansionMetadata? = nil

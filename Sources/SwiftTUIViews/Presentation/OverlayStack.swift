@@ -7,6 +7,7 @@ package struct OverlayStackEntry: Sendable {
   package var kindName: String
   package var modalPolicy: PortalModalPolicy
   package var enablementPolicy: PresentationEnablementPolicy
+  package var isPassive: Bool
   package var acceptsEscape: Bool
   package var dismiss: (@MainActor @Sendable () -> Void)?
   package var onDismiss: (@MainActor @Sendable () -> Void)?
@@ -23,6 +24,7 @@ package struct OverlayStackEntry: Sendable {
     ordering: PortalOrdering,
     kindName: String,
     modalPolicy: PortalModalPolicy,
+    isPassive: Bool = false,
     acceptsEscape: Bool,
     dismiss: (@MainActor @Sendable () -> Void)?,
     onDismiss: (@MainActor @Sendable () -> Void)? = nil,
@@ -36,6 +38,7 @@ package struct OverlayStackEntry: Sendable {
     self.kindName = kindName
     self.modalPolicy = modalPolicy
     self.enablementPolicy = enablementPolicy
+    self.isPassive = isPassive
     self.acceptsEscape = acceptsEscape
     self.dismiss = dismiss
     self.onDismiss = onDismiss
@@ -171,7 +174,7 @@ private struct OverlayStackOverlayHost: PrimitiveView, IterativeResolvableView {
     return resolveSequentially(Array(entries.enumerated())) { index, entry in
       let entryContext = context.child(
         component: entry.id.component
-      )
+      ).stampingPresentationTransaction(from: entry.portalEntryID?.sourceIdentity)
       return resolveNodeWork(
         OverlayStackEntryHost(
           entry: entry,
@@ -238,7 +241,10 @@ private struct OverlayStackEntryHost: PrimitiveView, IterativeResolvableView {
           invalidationScope: .fullSurfaceDiff
         ),
         semanticMetadata: .init(
-          interactionAvailability: interactionBlocked ? .disabled(reason: .modalOverlay) : .enabled
+          sealsFocusDescendants: entry.isPassive,
+          interactionAvailability: interactionBlocked
+            ? .disabled(reason: .modalOverlay)
+            : entry.isPassive ? .disabled(reason: .authorRequested) : .enabled
         )
       )
       if entry.modalPolicy == .nonModal, let source = entry.portalEntryID?.sourceIdentity {
@@ -266,6 +272,10 @@ private struct OverlayStackEntryHost: PrimitiveView, IterativeResolvableView {
       entryNode.declarationOwnerEdge = entry.declarationOwnerEdge(
         placementRoot: context.structuralPath
       )
+      if let source = entry.portalEntryID?.sourceIdentity {
+        entryNode.declarationOwnerEdge?.triggerIdentity =
+          context.presentationTriggerObserver?.emitterIdentitiesBySource[source]
+      }
 
       return [
         entryNode

@@ -216,6 +216,8 @@ package struct RemovalEntry: Sendable {
   /// cached), the controller falls back to the resolved-level
   /// injection path — see ``applyInterpolations(to:at:)``.
   package var placedSnapshot: PlacedNode? = nil
+  /// Stationary presentation chrome around an exiting content root.
+  package var stationarySurface: Boxed<PlacedNode>? = nil
   /// Set when the departing subtree carries a matched-geometry instance
   /// whose key swapped to a live counterpart on the removal frame. The exit
   /// overlay then travels to the counterpart's rect while its transition

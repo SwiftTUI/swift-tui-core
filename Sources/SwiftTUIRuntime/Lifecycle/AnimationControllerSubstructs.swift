@@ -29,6 +29,7 @@ extension AnimationController {
     /// a departed owner makes them part of the orphan-completion prune.
     package var realizedSampleOwners: [Identity: Identity] = [:]
     var rowTransitions = RealizedRowTransitions()
+    var presentations = PresentationTransitionIndex()
     /// Per-slot rings of values written under `Transaction.tracksVelocity`,
     /// seeding the next `.animate(spring)` on the same slot (plan
     /// 2026-08-25-002 T4). Lives here so the frame-head draft's samples ride
@@ -71,6 +72,7 @@ extension AnimationController {
       realizedSampleTargets.removeAll(keepingCapacity: true)
       realizedSampleOwners.removeAll(keepingCapacity: true)
       rowTransitions = .init()
+      presentations = .init()
       velocitySamplers.removeAll(keepingCapacity: true)
       treeRoot = nil
       placedRoot = nil

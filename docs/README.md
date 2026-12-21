@@ -55,6 +55,7 @@ flowchart TD
 | [ACCESSIBILITY.md](ACCESSIBILITY.md) | Maintainer notes on the semantic substrate: how one snapshot feeds each consumer. See the SwiftTUIViews API reference for individual modifiers. |
 | [RULES.md](RULES.md) | The rules that this repository enforces: each rule, its reason, and the gate that refuses a violation. |
 | [TEXT-EDITING.md](TEXT-EDITING.md) | Edit a wrapped document, bind selection and shortcuts, add a toolbar, and use search, undo, paste and writing tools. |
+| [PRESENTATION.md](PRESENTATION.md) | Place a panel, keep an editor alive during layout changes and choose between the general modifier and a specialized helper. |
 | [PUBLIC-API.md](PUBLIC-API.md) | The public surface policy and inventory: what is canonical, what is package-only, and what was removed. |
 | [COMPATIBILITY.md](COMPATIBILITY.md) | What stays compatible between releases, and for which contracts. |
 | [MIGRATION-0.21.md](MIGRATION-0.21.md) | What changes for an app that moves from 0.20 to 0.21. |

@@ -78,6 +78,7 @@ package struct PlacedRemovalOverlaySnapshot: Sendable {
   package var parentIdentity: Identity
   package var childIndex: Int
   package var snapshot: PlacedNode
+  package var stationarySurface: Boxed<PlacedNode>?
   package var modifiers: TransitionModifiers
   /// The matched-geometry travel applied inside the overlay: the departing
   /// matched node's delta (and interpolated size) from its frozen rect
@@ -88,12 +89,14 @@ package struct PlacedRemovalOverlaySnapshot: Sendable {
     parentIdentity: Identity,
     childIndex: Int,
     snapshot: PlacedNode,
+    stationarySurface: Boxed<PlacedNode>? = nil,
     modifiers: TransitionModifiers,
     matchedGeometryOffset: PlacedAnimationOverlayOffset? = nil
   ) {
     self.parentIdentity = parentIdentity
     self.childIndex = childIndex
     self.snapshot = snapshot
+    self.stationarySurface = stationarySurface
     self.modifiers = modifiers
     self.matchedGeometryOffset = matchedGeometryOffset
   }
@@ -203,6 +206,10 @@ package func applyPlacedAnimationOverlaySnapshot(
       }
       if let scale = modifiers.scale {
         applyScale(scale, to: &clone)
+      }
+      if var surface = removal.stationarySurface?.value {
+        markTransient(&surface, replacingContentWith: clone)
+        clone = surface
       }
       injections[removal.parentIdentity, default: []].append(
         (childIndex: removal.childIndex, snapshot: clone)
@@ -414,11 +421,18 @@ private func applyPlacedOverlayModifiers(
   }
 }
 
-private func markTransient(_ node: inout PlacedNode) {
+private func markTransient(
+  _ node: inout PlacedNode, replacingContentWith content: PlacedNode? = nil
+) {
+  if let content, node.identity == content.identity {
+    // The sampled content has already been marked by applyPlacedOverlayModifiers.
+    node = content
+    return
+  }
   node.isTransient = true
   var children = node.children
   for i in children.indices {
-    markTransient(&children[i])
+    markTransient(&children[i], replacingContentWith: content)
   }
   node.children = children
 }

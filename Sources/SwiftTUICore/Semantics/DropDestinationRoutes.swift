@@ -31,8 +31,8 @@ package struct DropDestinationRoutes: Equatable, Sendable {
     }
   }
 
-  package func path(at point: Point) -> [Identity] {
-    targets.last { $0.contains(point) }?.path ?? []
+  package func path(at point: Point, startingAt offset: Int = 0) -> [Identity] {
+    targets.dropFirst(offset).last { $0.contains(point) }?.path ?? []
   }
 
   package func path(for focus: Identity?) -> [Identity] {

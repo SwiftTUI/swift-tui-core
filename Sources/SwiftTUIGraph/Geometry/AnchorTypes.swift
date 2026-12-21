@@ -181,6 +181,7 @@ package final class GeometryResolutionDiagnosticsRecorder: Sendable {
 package struct PlacedFrameTable: Equatable, Sendable {
   package private(set) var framesByNodeID: [ViewNodeID: CellRect]
   package private(set) var framesByIdentity: [Identity: CellRect]
+  private var clippingIdentities: Set<Identity> = []
   package private(set) var namedCoordinateSpaces: [NamedCoordinateSpace: CellRect]
   package private(set) var namedCoordinateSpaceIdentities: [NamedCoordinateSpace: Identity]
   package let diagnosticsRecorder: GeometryResolutionDiagnosticsRecorder?
@@ -205,6 +206,7 @@ package struct PlacedFrameTable: Equatable, Sendable {
   ) -> Bool {
     lhs.framesByNodeID == rhs.framesByNodeID
       && lhs.framesByIdentity == rhs.framesByIdentity
+      && lhs.clippingIdentities == rhs.clippingIdentities
       && lhs.namedCoordinateSpaces == rhs.namedCoordinateSpaces
       && lhs.namedCoordinateSpaceIdentities == rhs.namedCoordinateSpaceIdentities
   }
@@ -217,12 +219,18 @@ package struct PlacedFrameTable: Equatable, Sendable {
     viewNodeID: ViewNodeID? = nil,
     identity: Identity,
     bounds: CellRect,
+    clipsToBounds: Bool = false,
     namedCoordinateSpace: NamedCoordinateSpace?
   ) {
     if let viewNodeID {
       framesByNodeID[viewNodeID] = bounds
     }
-    framesByIdentity[identity] = bounds
+    let previous = framesByIdentity.updateValue(bounds, forKey: identity)
+    if clipsToBounds {
+      clippingIdentities.insert(identity)
+    } else if previous != nil {
+      clippingIdentities.remove(identity)
+    }
 
     if let namedCoordinateSpace {
       if let existingIdentity = namedCoordinateSpaceIdentities[namedCoordinateSpace],
@@ -270,6 +278,23 @@ package struct PlacedFrameTable: Equatable, Sendable {
     return union
   }
 
+  /// Retain the full frame for unit-space attachments and clip the resolved
+  /// anchor separately. Scrolling a source halfway out of view must not move
+  /// its center point to the center of the remaining visible part.
+  package func visibleSource(
+    for identity: Identity, in viewport: CellRect
+  ) -> (frame: CellRect, visible: CellRect)? {
+    guard let frame = renderedFrame(for: identity),
+      var visible = frame.intersection(viewport)
+    else { return nil }
+    for clip in clippingIdentities where identity.isDescendant(of: clip) {
+      guard let bounds = framesByIdentity[clip], let clipped = visible.intersection(bounds)
+      else { return nil }
+      visible = clipped
+    }
+    return (frame, visible)
+  }
+
   package func frame(
     for payload: AnchorPayload
   ) -> CellRect? {
@@ -291,6 +316,7 @@ package struct PlacedFrameTable: Equatable, Sendable {
         viewNodeID: entry.viewNodeID,
         identity: entry.identity,
         bounds: translated(entry.bounds, by: fragment.translation),
+        clipsToBounds: entry.clipsToBounds,
         namedCoordinateSpace: entry.namedCoordinateSpace
       )
       count += 1
@@ -316,17 +342,20 @@ package struct PlacedFrameTableEntry: Equatable, Sendable {
   package var viewNodeID: ViewNodeID?
   package var identity: Identity
   package var bounds: CellRect
+  package var clipsToBounds: Bool
   package var namedCoordinateSpace: NamedCoordinateSpace?
 
   package init(
     viewNodeID: ViewNodeID? = nil,
     identity: Identity,
     bounds: CellRect,
+    clipsToBounds: Bool = false,
     namedCoordinateSpace: NamedCoordinateSpace?
   ) {
     self.viewNodeID = viewNodeID
     self.identity = identity
     self.bounds = bounds
+    self.clipsToBounds = clipsToBounds
     self.namedCoordinateSpace = namedCoordinateSpace
   }
 }

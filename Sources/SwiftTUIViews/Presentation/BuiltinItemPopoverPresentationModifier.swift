@@ -7,6 +7,7 @@ package struct BuiltinItemPopoverPresentationModifier<
   package var item: Binding<Item?>
   package var attachmentAnchor: PopoverAttachmentAnchor
   package var arrowEdge: Edge?
+  package var transition: AnyTransition? = nil
   package var popoverContent: @MainActor (Item) -> PopoverContent
   package var popoverContentStateOwnerScope: StateOwnerScope?
   package var dismissStateOwnerScope: StateOwnerScope?
@@ -20,6 +21,7 @@ package struct BuiltinItemPopoverPresentationModifier<
     let itemBinding = item
     let attachmentAnchor = attachmentAnchor
     let arrowEdge = arrowEdge
+    let transition = transition
     let popoverContent = popoverContent
     let popoverContentStateOwnerScope = popoverContentStateOwnerScope
     let dismissStateOwnerScope = dismissStateOwnerScope
@@ -48,6 +50,7 @@ package struct BuiltinItemPopoverPresentationModifier<
         arrowEdge: arrowEdge,
         modalPolicy: .disablesBaseInteraction,
         resolvedStyle: resolvedStyle,
+        transition: transition,
         contentPayloads: withStateOwnerScope(popoverContentStateOwnerScope) {
           portalDeclaredBuilderChildren(from: popoverContent(currentItem))
         },
@@ -74,6 +77,7 @@ package struct PopoverTipModifier<Tip: PopoverTip>: IterativePrimitiveViewModifi
   package var isPresented: Binding<Bool>?
   package var attachmentAnchor: PopoverAttachmentAnchor
   package var arrowEdge: Edge?
+  package var transition: AnyTransition? = nil
   package var action: @MainActor @Sendable (PopoverTipAction) -> Void
   package var actionStateOwnerScope: StateOwnerScope?
   package var dismissStateOwnerScope: StateOwnerScope?
@@ -109,6 +113,7 @@ package struct PopoverTipModifier<Tip: PopoverTip>: IterativePrimitiveViewModifi
     let isPresented = isPresented
     let attachmentAnchor = attachmentAnchor
     let arrowEdge = arrowEdge
+    let transition = transition
     let action = action
     let actionStateOwnerScope = actionStateOwnerScope
     let dismissStateOwnerScope = dismissStateOwnerScope
@@ -174,6 +179,7 @@ package struct PopoverTipModifier<Tip: PopoverTip>: IterativePrimitiveViewModifi
         arrowEdge: arrowEdge,
         modalPolicy: tipActions.isEmpty ? .nonModal : .disablesBaseInteraction,
         resolvedStyle: resolvedStyle,
+        transition: transition,
         contentPayloads: portalDeclaredBuilderChildren(
           from: PopoverTipContent(
             title: tip.title,
@@ -247,10 +253,12 @@ package struct HostedPopoverPresentation: View {
     PopoverPlacementLayout(
       sourceIdentity: item.sourceIdentity,
       attachmentAnchor: item.attachmentAnchor,
-      arrowEdge: item.arrowEdge
+      arrowEdge: item.arrowEdge,
+      passive: item.modalPolicy == .nonModal
     ) {
       PortalSurfaceRoot(item: item.surfaceItem)
-        .fixedSize(horizontal: true, vertical: true)
+        .clipped()
+        .presentationPanelTransition(item.surfaceItem.surface.transition)
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
   }
@@ -260,6 +268,7 @@ private struct PopoverPlacementLayout: Layout {
   var sourceIdentity: Identity
   var attachmentAnchor: PopoverAttachmentAnchor
   var arrowEdge: Edge?
+  var passive: Bool
 
   func sizeThatFits(
     proposal: ProposedViewSize,
@@ -282,31 +291,17 @@ private struct PopoverPlacementLayout: Layout {
       return
     }
 
-    let surfaceSize = surface.sizeThatFits(.unspecified)
-    let container = CellRect(
-      origin: bounds.origin,
-      size: LayoutSize(
-        width: max(0, bounds.size.width),
-        height: max(0, bounds.size.height)
-      )
-    )
-    // Read the rendered extent after the source has been placed, including
-    // offsets on its descendants. The default nil placement reuse signature
-    // ensures a moving anchor is consulted on every placement pass.
-    let source = attachmentAnchor.attachmentRect(
-      in: surface.renderedFrame(for: sourceIdentity) ?? fallbackSourceFrame(in: container))
-    let origin = popoverOrigin(
-      for: surfaceSize,
-      source: source,
-      in: container,
-      preferredEdge: arrowEdge
-    )
-
+    let width = min(surface.sizeThatFits(.unspecified).width, max(0, bounds.size.width))
+    let height = min(
+      surface.sizeThatFits(.init(width: width, height: nil)).height, max(0, bounds.size.height))
+    let size = CellSize(width: width, height: height)
+    let origin = presentationSourceOrigin(
+      for: size, source: surface.visibleSource(for: sourceIdentity, in: bounds),
+      anchor: attachmentAnchor, in: bounds, preferredEdge: arrowEdge, gap: 1, passive: passive)
+    let placed = origin == nil ? CellSize.zero : size
     surface.place(
-      at: origin,
-      anchor: .topLeading,
-      proposal: .init(width: surfaceSize.width, height: surfaceSize.height)
-    )
+      at: origin ?? .zero, proposal: .init(width: placed.width, height: placed.height),
+      exactSize: placed)
   }
 }
 
@@ -318,6 +313,7 @@ func popoverPresentationItem(
   arrowEdge: Edge?,
   modalPolicy: PortalModalPolicy,
   resolvedStyle: ResolvedAnchoredSurfaceStyle,
+  transition: AnyTransition? = nil,
   contentPayloads: [PortalAttachmentPayload],
   dismiss: @escaping @MainActor @Sendable () -> Void,
   onDismiss: (@MainActor @Sendable () -> Void)? = nil
@@ -326,9 +322,11 @@ func popoverPresentationItem(
     id: id,
     title: "",
     surface: PreparedPortalSurface { _, _ in
-      anchoredSurfacePresentation(
+      var surface = anchoredSurfacePresentation(
         resolvedStyle, accessibilityRole: .popover,
         createsFocusScope: modalPolicy == .disablesBaseInteraction)
+      surface.transition = transition
+      return surface
     },
     actionPayloads: [],
     messagePayloads: [],
@@ -363,140 +361,6 @@ func popoverDeclarationValue(
   )
 }
 
-private func popoverOrigin(
-  for surfaceSize: LayoutSize,
-  source: CellRect,
-  in container: CellRect,
-  preferredEdge: Edge?
-) -> LayoutPoint {
-  let candidates = edgeCandidates(preferredEdge)
-  for edge in candidates {
-    let origin = candidateOrigin(
-      edge: edge,
-      surfaceSize: surfaceSize,
-      source: source,
-      in: container
-    )
-    if contains(surfaceSize, at: origin, in: container) {
-      return origin
-    }
-  }
-
-  return clampedOrigin(
-    LayoutPoint(
-      x: container.origin.x + max(0, (container.size.width - surfaceSize.width) / 2),
-      y: container.origin.y + max(0, (container.size.height - surfaceSize.height) / 2)
-    ),
-    surfaceSize: surfaceSize,
-    in: container
-  )
-}
-
-private func edgeCandidates(
-  _ preferredEdge: Edge?
-) -> [Edge] {
-  let automatic: [Edge] = [.trailing, .bottom, .leading, .top]
-  guard let preferredEdge else {
-    return automatic
-  }
-
-  var candidates = [preferredEdge, oppositeEdge(preferredEdge)]
-  for edge in automatic where !candidates.contains(edge) {
-    candidates.append(edge)
-  }
-  return candidates
-}
-
-private func candidateOrigin(
-  edge: Edge,
-  surfaceSize: LayoutSize,
-  source: CellRect,
-  in container: CellRect
-) -> LayoutPoint {
-  let gap = 1
-  var origin: LayoutPoint
-  switch edge {
-  case .top:
-    origin = LayoutPoint(
-      x: source.origin.x + (source.size.width - surfaceSize.width) / 2,
-      y: source.origin.y - surfaceSize.height - gap
-    )
-    origin.x = clampedCrossAxis(origin.x, length: surfaceSize.width, in: container.horizontalRange)
-  case .bottom:
-    origin = LayoutPoint(
-      x: source.origin.x + (source.size.width - surfaceSize.width) / 2,
-      y: source.maxY + gap
-    )
-    origin.x = clampedCrossAxis(origin.x, length: surfaceSize.width, in: container.horizontalRange)
-  case .leading:
-    origin = LayoutPoint(
-      x: source.origin.x - surfaceSize.width - gap,
-      y: source.origin.y + (source.size.height - surfaceSize.height) / 2
-    )
-    origin.y = clampedCrossAxis(origin.y, length: surfaceSize.height, in: container.verticalRange)
-  case .trailing:
-    origin = LayoutPoint(
-      x: source.maxX + gap,
-      y: source.origin.y + (source.size.height - surfaceSize.height) / 2
-    )
-    origin.y = clampedCrossAxis(origin.y, length: surfaceSize.height, in: container.verticalRange)
-  }
-  return origin
-}
-
-private func contains(
-  _ size: LayoutSize,
-  at origin: LayoutPoint,
-  in container: CellRect
-) -> Bool {
-  origin.x >= container.origin.x
-    && origin.y >= container.origin.y
-    && origin.x + size.width <= container.maxX
-    && origin.y + size.height <= container.maxY
-}
-
-private func clampedOrigin(
-  _ origin: LayoutPoint,
-  surfaceSize: LayoutSize,
-  in container: CellRect
-) -> LayoutPoint {
-  LayoutPoint(
-    x: clampedCrossAxis(origin.x, length: surfaceSize.width, in: container.horizontalRange),
-    y: clampedCrossAxis(origin.y, length: surfaceSize.height, in: container.verticalRange)
-  )
-}
-
-private func clampedCrossAxis(
-  _ value: Int,
-  length: Int,
-  in range: ClosedRange<Int>
-) -> Int {
-  min(max(value, range.lowerBound), max(range.lowerBound, range.upperBound - max(0, length)))
-}
-
-private func fallbackSourceFrame(
-  in container: CellRect
-) -> CellRect {
-  CellRect(
-    origin: CellPoint(
-      x: container.origin.x + container.size.width / 2,
-      y: container.origin.y + container.size.height / 2
-    ),
-    size: CellSize(width: 1, height: 1)
-  )
-}
-
-private func oppositeEdge(
-  _ edge: Edge
-) -> Edge {
-  switch edge {
-  case .top: .bottom
-  case .bottom: .top
-  case .leading: .trailing
-  case .trailing: .leading
-  }
-}
-
 private func resolvedLength(
   _ dimension: ProposedDimension,
   fallback: Int
@@ -506,15 +370,5 @@ private func resolvedLength(
     max(0, value)
   case .infinity, .unspecified:
     max(0, fallback)
-  }
-}
-
-extension CellRect {
-  fileprivate var horizontalRange: ClosedRange<Int> {
-    origin.x...max(origin.x, maxX)
-  }
-
-  fileprivate var verticalRange: ClosedRange<Int> {
-    origin.y...max(origin.y, maxY)
   }
 }

@@ -399,6 +399,7 @@ extension PlacedFrameTableEntry {
   init(_ node: PlacedNode) {
     self.init(
       viewNodeID: node.viewNodeID, identity: node.identity, bounds: node.bounds,
+      clipsToBounds: node.drawMetadata.clipsToBounds,
       namedCoordinateSpace: node.semanticMetadata.namedCoordinateSpace)
   }
 }

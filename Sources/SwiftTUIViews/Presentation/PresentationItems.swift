@@ -13,10 +13,12 @@ package struct PreparedPortalSurface: Sendable {
 package struct PortalSurfacePresentation: Sendable {
   package var alignment: Alignment
   package var backdropOpacity: Double
+  package var transition: AnyTransition?
   package var hostInsets: EdgeInsets
   package var isIntrinsic: Bool
   package var accessibilityRole: AccessibilityRole
   package var createsFocusScope: Bool
+  package var inputPolicy: PresentationInputPolicy?
   private var resolveBody:
     @MainActor @Sendable (PromptPresentationItem, ResolveContext) -> ResolveWork<ResolvedNode>
 
@@ -27,6 +29,7 @@ package struct PortalSurfacePresentation: Sendable {
     isIntrinsic: Bool = false,
     accessibilityRole: AccessibilityRole,
     createsFocusScope: Bool = true,
+    inputPolicy: PresentationInputPolicy? = nil,
     @ViewBuilder content: @escaping @MainActor @Sendable (PromptPresentationItem) -> Content
   ) {
     self.alignment = alignment
@@ -35,6 +38,7 @@ package struct PortalSurfacePresentation: Sendable {
     self.isIntrinsic = isIntrinsic
     self.accessibilityRole = accessibilityRole
     self.createsFocusScope = createsFocusScope
+    self.inputPolicy = inputPolicy
     self.resolveBody = { item, context in resolveNodeWork(content(item), in: context) }
   }
 
@@ -61,16 +65,19 @@ package enum PresentationEnablementPolicy: Sendable {
 
 package protocol PortalPresentationItem: Identifiable, Sendable where ID == PortalEntryID {
   var portalEntryID: PortalEntryID { get }
+  var inputPolicy: PresentationInputPolicy? { get }
   var enablementPolicy: PresentationEnablementPolicy { get }
   var entryDismissObserver: (@MainActor @Sendable () -> Void)? { get }
 }
 
 extension PortalPresentationItem {
   package var id: PortalEntryID { portalEntryID }
+  package var inputPolicy: PresentationInputPolicy? { nil }
   package var enablementPolicy: PresentationEnablementPolicy { .inheritsPresenter }
 }
 
 package struct PromptPresentationItem: PortalPresentationItem {
+  package var inputPolicy: PresentationInputPolicy? { surface.inputPolicy }
   package var enablementPolicy: PresentationEnablementPolicy
   package var portalEntryID: PortalEntryID
   package var title: String
@@ -293,6 +300,7 @@ package struct ToastPresentationItem: PortalPresentationItem {
   /// composed the active stack.
   package var style: AnyToastStyle
   package var duration: Double?
+  package var transition: AnyTransition?
   package var sourceEnvironmentValues: EnvironmentValues?
   package var dismiss: @MainActor @Sendable () -> Void
   package var onDismiss: (@MainActor @Sendable () -> Void)?
@@ -310,6 +318,7 @@ package struct ToastPresentationItem: PortalPresentationItem {
     contentPayloads: [PortalAttachmentPayload],
     style: AnyToastStyle,
     duration: Double?,
+    transition: AnyTransition? = nil,
     sourceEnvironmentValues: EnvironmentValues? = nil,
     dismiss: @escaping @MainActor @Sendable () -> Void,
     onDismiss: (@MainActor @Sendable () -> Void)? = nil
@@ -318,6 +327,7 @@ package struct ToastPresentationItem: PortalPresentationItem {
     self.contentPayloads = contentPayloads
     self.style = style
     self.duration = duration
+    self.transition = transition
     self.sourceEnvironmentValues = sourceEnvironmentValues
     self.dismiss = dismiss
     self.onDismiss = onDismiss

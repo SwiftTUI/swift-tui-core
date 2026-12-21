@@ -22,7 +22,7 @@ extension SemanticExtractor {
     var stack = [node]
     var triggerRect: CellRect?
     while let child = stack.popLast() {
-      if child.isTransient || child.semanticMetadata.accessibilityHidden { continue }
+      if child.isExcludedFromAccessibility { continue }
       if child.semanticMetadata.accessibilityStructure?.disclosureContent?
         .controlIdentity.strippingEntityOccurrences == original.identity
       {

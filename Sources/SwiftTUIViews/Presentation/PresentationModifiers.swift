@@ -127,7 +127,8 @@ public struct BuiltinSheetPresentationModifier<SheetContent: View>: IterativePri
 
       return .init(
         declarations: [
-          .init(backgroundIdentity: backgroundIdentity) { registry in
+          .init(backgroundIdentity: backgroundIdentity, presenterValues: spec.presenterValues) {
+            registry in
             spec.reconcile(
               registry,
               backgroundIdentity,
@@ -273,6 +274,11 @@ package struct BuiltinItemSheetPresentationModifier<
         },
         dismiss: { [itemBinding, dismissStateOwnerScope, dismissInvalidator, triggerIdentity] in
           withStateOwnerScope(dismissStateOwnerScope) {
+            // A captured dismissal can run after selection has changed, even before
+            // the next frame has replaced the outgoing surface.
+            guard spec.presenterValues == nil || itemBinding.wrappedValue?.id == selectedID else {
+              return
+            }
             itemBinding.wrappedValue = nil
           }
           requestPresentationDismissReconcile(
@@ -285,7 +291,8 @@ package struct BuiltinItemSheetPresentationModifier<
 
       return .init(
         declarations: [
-          .init(backgroundIdentity: backgroundIdentity) { registry in
+          .init(backgroundIdentity: backgroundIdentity, presenterValues: spec.presenterValues) {
+            registry in
             spec.reconcile(registry, backgroundIdentity, presentationItem)
           }
         ]
@@ -356,6 +363,7 @@ package struct MenuStylePresentationModifier<MenuContent: View>: IterativePrimit
 @_documentation(visibility: internal)
 public struct BuiltinPaletteSheetPresentationModifier: IterativePrimitiveViewModifier {
   package let title: String
+  package let transition: AnyTransition?
   package let isPresented: Binding<Bool>
   package let sheetContentStateOwnerScope: StateOwnerScope?
   package let dismissStateOwnerScope: StateOwnerScope?
@@ -364,6 +372,7 @@ public struct BuiltinPaletteSheetPresentationModifier: IterativePrimitiveViewMod
 
   package init(
     title: String,
+    transition: AnyTransition? = nil,
     isPresented: Binding<Bool>,
     sheetContentStateOwnerScope: StateOwnerScope?,
     dismissStateOwnerScope: StateOwnerScope?,
@@ -371,6 +380,7 @@ public struct BuiltinPaletteSheetPresentationModifier: IterativePrimitiveViewMod
     onDismissStateOwnerScope: StateOwnerScope?
   ) {
     self.title = title
+    self.transition = transition
     self.isPresented = isPresented
     self.sheetContentStateOwnerScope = sheetContentStateOwnerScope
     self.dismissStateOwnerScope = dismissStateOwnerScope
@@ -387,7 +397,7 @@ public struct BuiltinPaletteSheetPresentationModifier: IterativePrimitiveViewMod
       onDismiss,
       stateOwnerScope: onDismissStateOwnerScope
     )
-    let spec = palettePromptPresentationSpec()
+    let spec = palettePromptPresentationSpec(transition: transition)
     // Read while closed too, so a retained declaration observes style changes
     // before its next opening. The body itself resolves only when presented.
     let style = context.environmentValues.paletteStyle
@@ -479,9 +489,20 @@ extension View {
     isPresented: Binding<Bool>,
     onDismiss: (@MainActor @Sendable () -> Void)? = nil
   ) -> some View {
+    paletteSheet(title, isPresented: isPresented, transition: nil, onDismiss: onDismiss)
+  }
+
+  /// Presents the collected commands with an explicit transition on the dropdown.
+  @MainActor
+  public func paletteSheet<S: StringProtocol>(
+    _ title: S,
+    isPresented: Binding<Bool>,
+    transition: AnyTransition?,
+    onDismiss: (@MainActor @Sendable () -> Void)? = nil
+  ) -> some View {
     modifier(
       BuiltinPaletteSheetPresentationModifier(
-        title: String(title),
+        title: String(title), transition: transition,
         isPresented: isPresented,
         sheetContentStateOwnerScope: makePortalAttachmentStateOwnerScope(),
         dismissStateOwnerScope: makePortalAttachmentStateOwnerScope(),

@@ -12,11 +12,29 @@ extension View {
     arrowEdge: Edge? = nil,
     @ViewBuilder content popoverContent: () -> PopoverContent
   ) -> some View {
+    popover(
+      isPresented: isPresented, transition: nil, onDismiss: onDismiss,
+      attachmentAnchor: attachmentAnchor, arrowEdge: arrowEdge, content: popoverContent)
+  }
+
+  /// Presents a compact popover attached to this view.
+  ///
+  /// The transition applies to the anchored surface when it opens or closes.
+  /// Repositioning an existing surface does not replay the transition.
+  public func popover<PopoverContent: View>(
+    isPresented: Binding<Bool>,
+    transition: AnyTransition?,
+    onDismiss: (@MainActor @Sendable () -> Void)? = nil,
+    attachmentAnchor: PopoverAttachmentAnchor = .rect(.bounds),
+    arrowEdge: Edge? = nil,
+    @ViewBuilder content popoverContent: () -> PopoverContent
+  ) -> some View {
     modifier(
       BuiltinPopoverPresentationModifier(
         isPresented: isPresented,
         attachmentAnchor: attachmentAnchor,
         arrowEdge: arrowEdge,
+        transition: transition,
         popoverContent: popoverContent(),
         popoverContentStateOwnerScope: makePortalAttachmentStateOwnerScope(),
         dismissStateOwnerScope: makePortalAttachmentStateOwnerScope(),
@@ -34,11 +52,29 @@ extension View {
     arrowEdge: Edge? = nil,
     @ViewBuilder content popoverContent: @escaping @MainActor (Item) -> PopoverContent
   ) -> some View where Item.ID: Sendable {
+    popover(
+      item: item, transition: nil, onDismiss: onDismiss, attachmentAnchor: attachmentAnchor,
+      arrowEdge: arrowEdge, content: popoverContent)
+  }
+
+  /// Presents a compact popover for the current optional item.
+  ///
+  /// The transition applies to the anchored surface when it opens or closes.
+  /// Repositioning an existing surface does not replay the transition.
+  public func popover<Item: Identifiable & Sendable, PopoverContent: View>(
+    item: Binding<Item?>,
+    transition: AnyTransition?,
+    onDismiss: (@MainActor @Sendable () -> Void)? = nil,
+    attachmentAnchor: PopoverAttachmentAnchor = .rect(.bounds),
+    arrowEdge: Edge? = nil,
+    @ViewBuilder content popoverContent: @escaping @MainActor (Item) -> PopoverContent
+  ) -> some View where Item.ID: Sendable {
     modifier(
       BuiltinItemPopoverPresentationModifier(
         item: item,
         attachmentAnchor: attachmentAnchor,
         arrowEdge: arrowEdge,
+        transition: transition,
         popoverContent: popoverContent,
         popoverContentStateOwnerScope: makePortalAttachmentStateOwnerScope(),
         dismissStateOwnerScope: makePortalAttachmentStateOwnerScope(),
@@ -57,12 +93,31 @@ extension View {
     arrowEdge: Edge? = nil,
     action: @escaping @MainActor @Sendable (PopoverTipAction) -> Void = { _ in }
   ) -> some View {
+    popoverTip(
+      tip, isPresented: isPresented, transition: nil, onDismiss: onDismiss,
+      attachmentAnchor: attachmentAnchor, arrowEdge: arrowEdge, action: action)
+  }
+
+  /// Presents a lightweight tip as a source-attached popover.
+  ///
+  /// The transition applies to the anchored surface when it opens or closes.
+  /// Repositioning an existing surface does not replay the transition.
+  public func popoverTip<Tip: PopoverTip>(
+    _ tip: Tip?,
+    isPresented: Binding<Bool>? = nil,
+    transition: AnyTransition?,
+    onDismiss: (@MainActor @Sendable () -> Void)? = nil,
+    attachmentAnchor: PopoverAttachmentAnchor = .rect(.bounds),
+    arrowEdge: Edge? = nil,
+    action: @escaping @MainActor @Sendable (PopoverTipAction) -> Void = { _ in }
+  ) -> some View {
     modifier(
       PopoverTipModifier(
         tip: tip,
         isPresented: isPresented,
         attachmentAnchor: attachmentAnchor,
         arrowEdge: arrowEdge,
+        transition: transition,
         action: action,
         actionStateOwnerScope: makePortalAttachmentStateOwnerScope(),
         dismissStateOwnerScope: makePortalAttachmentStateOwnerScope(),
@@ -79,6 +134,7 @@ package struct BuiltinPopoverPresentationModifier<PopoverContent: View>:
   package var isPresented: Binding<Bool>
   package var attachmentAnchor: PopoverAttachmentAnchor
   package var arrowEdge: Edge?
+  package var transition: AnyTransition? = nil
   package var popoverContent: PopoverContent
   package var popoverContentStateOwnerScope: StateOwnerScope?
   package var dismissStateOwnerScope: StateOwnerScope?
@@ -95,6 +151,7 @@ package struct BuiltinPopoverPresentationModifier<PopoverContent: View>:
     let isPresented = isPresented
     let attachmentAnchor = attachmentAnchor
     let arrowEdge = arrowEdge
+    let transition = transition
     let popoverContent = popoverContent
     let popoverContentStateOwnerScope = popoverContentStateOwnerScope
     let dismissStateOwnerScope = dismissStateOwnerScope
@@ -120,6 +177,7 @@ package struct BuiltinPopoverPresentationModifier<PopoverContent: View>:
         arrowEdge: arrowEdge,
         modalPolicy: .disablesBaseInteraction,
         resolvedStyle: resolvedStyle,
+        transition: transition,
         contentPayloads: withStateOwnerScope(popoverContentStateOwnerScope) {
           portalDeclaredBuilderChildren(from: popoverContent)
         },

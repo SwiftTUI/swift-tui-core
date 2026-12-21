@@ -1,5 +1,7 @@
 /// Everything one semantic walk collects from a placed tree.
 private struct SemanticCollection {
+  var presentationBoundaries: [PresentationHitBoundary] = []
+  var hiddenPointingTips: Set<PortalEntryID> = []
   var interactionRegions: [InteractionRegion] = []
   var focusRegions: [FocusRegion] = []
   var accessibilityActionRegions: [AccessibilityActionRegion] = []
@@ -139,6 +141,8 @@ package struct SemanticExtractor: Sendable {
       accessibilityNodes: accessibilityExtraction.nodes,
       accessibilityWarnings: accessibilityWarnings
     )
+    snapshot.presentationBoundaries = collection.presentationBoundaries
+    snapshot.hiddenPointingTips = collection.hiddenPointingTips
     snapshot.dropDestinations = collection.dropDestinations
     snapshot.activeModalScopePath = activeAccessibilityModal
     snapshot.mountedModalScopePaths = Set(collection.modalNodes.map(\.scope))
@@ -198,6 +202,19 @@ package struct SemanticExtractor: Sendable {
       }
     }
     let availability = NodeAvailability(of: node, context: context)
+    if node.bounds.isEmpty, let tip = node.layoutMetadata.pointingTip {
+      collection.hiddenPointingTips.insert(tip)
+    }
+    if !context.interactionsDisabledOnChain,
+      let input = node.layoutMetadata.presentationInput, !input.isPassive
+    {
+      collection.presentationBoundaries.append(
+        .init(
+          rect: semanticBounds(for: node), firstHitOrder: order,
+          firstScrollIndex: collection.scrollRoutes.count,
+          firstDropIndex: collection.dropDestinations.targets.count,
+          outsideDismissal: input.outsideDismissal))
+    }
 
     appendAccessibilityActionRegions(
       for: node, context: context, availability: availability, into: &collection)
@@ -639,6 +656,9 @@ extension SemanticExtractor {
       )
     ]
 
+    // Portal entries are paint-ordered siblings. A modeless panel above a
+    // modal participates in that modal's domain even across identity re-roots.
+    var visibleModal: [Identity]?
     while let frame = stack.popLast() {
       // Transient nodes (animation removal overlays) render but do
       // not contribute to semantics, focus, or interaction routing.
@@ -657,10 +677,16 @@ extension SemanticExtractor {
           frame.node.semanticMetadata.focusSectionBoundary
           ? frame.node.identity
           : frame.context.sectionIdentity
-        let nodeModalFocusScopePath =
-          isModalPresentationScope(frame.node.semanticMetadata)
-          ? nodeScopePath
-          : frame.context.modalFocusScopePath
+        let isPanel = frame.node.layoutMetadata.presentationInput != nil
+        let nodeModalFocusScopePath: [Identity]?
+        if isModalPresentationScope(frame.node.semanticMetadata) {
+          nodeModalFocusScopePath = nodeScopePath
+          if !frame.context.interactionsDisabledOnChain { visibleModal = nodeScopePath }
+        } else if isPanel {
+          nodeModalFocusScopePath = frame.context.modalFocusScopePath ?? visibleModal
+        } else {
+          nodeModalFocusScopePath = frame.context.modalFocusScopePath
+        }
         let nodeClipRect = combinedClipRect(
           inherited: frame.context.clipRect,
           next: frame.node.clipBounds
@@ -682,7 +708,8 @@ extension SemanticExtractor {
             transformedExplicitInteractionRect(for: frame.node)
           }
         let pointerClip = combinedClipRect(
-          inherited: frame.context.pointerClipRect, next: ownPointerClip)
+          inherited: frame.context.pointerClipRect,
+          next: isPanel ? frame.node.bounds : ownPointerClip)
         let pointerPaths = frame.context.pointerClipPaths + (explicitPath.map { [$0] } ?? [])
         let nodeContext = VisitContext(
           scopePath: nodeScopePath,

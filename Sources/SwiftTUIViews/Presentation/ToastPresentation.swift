@@ -551,11 +551,27 @@ extension View {
     duration: Double? = 3.0,
     onDismiss: (@MainActor @Sendable () -> Void)? = nil
   ) -> some View {
+    toast(
+      message, isPresented: isPresented, style: style, duration: duration,
+      transition: nil, onDismiss: onDismiss)
+  }
+
+  /// Presents a notification with an explicit transition for the entire row.
+  /// The same removal effect applies to expiry and manual dismissal.
+  public func toast<S: StringProtocol>(
+    _ message: S,
+    isPresented: Binding<Bool>,
+    style: AnyToastStyle = .info,
+    duration: Double? = 3.0,
+    transition: AnyTransition?,
+    onDismiss: (@MainActor @Sendable () -> Void)? = nil
+  ) -> some View {
     modifier(
       ToastModifier(
         isPresented: isPresented,
         style: style,
         duration: duration,
+        transition: transition,
         toastContent: Text(String(message)),
         onDismiss: onDismiss,
         onDismissStateOwnerScope: makePortalAttachmentStateOwnerScope()
@@ -586,10 +602,26 @@ extension View {
     onDismiss: (@MainActor @Sendable () -> Void)? = nil
   ) -> some View {
     toast(
+      message, isPresented: isPresented, style: style, duration: duration,
+      transition: nil, onDismiss: onDismiss)
+  }
+
+  /// Presents a notification with an explicit transition for the entire row.
+  /// The same removal effect applies to expiry and manual dismissal.
+  public func toast<S: StringProtocol, Style: ToastStyle>(
+    _ message: S,
+    isPresented: Binding<Bool>,
+    style: Style,
+    duration: Double? = 3.0,
+    transition: AnyTransition?,
+    onDismiss: (@MainActor @Sendable () -> Void)? = nil
+  ) -> some View {
+    toast(
       message,
       isPresented: isPresented,
       style: AnyToastStyle(style),
       duration: duration,
+      transition: transition,
       onDismiss: onDismiss
     )
   }
@@ -626,11 +658,27 @@ extension View {
     onDismiss: (@MainActor @Sendable () -> Void)? = nil,
     @ViewBuilder content toastContent: () -> ToastContent
   ) -> some View {
+    toast(
+      isPresented: isPresented, style: style, duration: duration,
+      transition: nil, onDismiss: onDismiss, content: toastContent)
+  }
+
+  /// Presents a notification with an explicit transition for the entire row.
+  /// The same removal effect applies to expiry and manual dismissal.
+  public func toast<ToastContent: View>(
+    isPresented: Binding<Bool>,
+    style: AnyToastStyle = .info,
+    duration: Double? = 3.0,
+    transition: AnyTransition?,
+    onDismiss: (@MainActor @Sendable () -> Void)? = nil,
+    @ViewBuilder content toastContent: () -> ToastContent
+  ) -> some View {
     modifier(
       ToastModifier(
         isPresented: isPresented,
         style: style,
         duration: duration,
+        transition: transition,
         toastContent: toastContent(),
         onDismiss: onDismiss,
         onDismissStateOwnerScope: makePortalAttachmentStateOwnerScope()
@@ -662,9 +710,25 @@ extension View {
     @ViewBuilder content toastContent: () -> ToastContent
   ) -> some View {
     toast(
+      isPresented: isPresented, style: style, duration: duration,
+      transition: nil, onDismiss: onDismiss, content: toastContent)
+  }
+
+  /// Presents a notification with an explicit transition for the entire row.
+  /// The same removal effect applies to expiry and manual dismissal.
+  public func toast<ToastContent: View, Style: ToastStyle>(
+    isPresented: Binding<Bool>,
+    style: Style,
+    duration: Double? = 3.0,
+    transition: AnyTransition?,
+    onDismiss: (@MainActor @Sendable () -> Void)? = nil,
+    @ViewBuilder content toastContent: () -> ToastContent
+  ) -> some View {
+    toast(
       isPresented: isPresented,
       style: AnyToastStyle(style),
       duration: duration,
+      transition: transition,
       onDismiss: onDismiss,
       content: toastContent
     )
@@ -679,6 +743,7 @@ public struct ToastModifier<ToastContent: View>: IterativePrimitiveViewModifier 
   var isPresented: Binding<Bool>
   var style: AnyToastStyle
   var duration: Double?
+  var transition: AnyTransition? = nil
   var toastContent: ToastContent
   var dismissStateOwnerScope: StateOwnerScope? = makePortalAttachmentStateOwnerScope()
   var onDismiss: (@MainActor @Sendable () -> Void)? = nil
@@ -721,6 +786,7 @@ public struct ToastModifier<ToastContent: View>: IterativePrimitiveViewModifier 
         contentPayloads: portalDeclaredBuilderChildren(from: toastContent),
         style: style,
         duration: duration,
+        transition: transition,
         sourceEnvironmentValues: context.environmentValues,
         dismiss: { [isPresented, dismissStateOwnerScope, dismissInvalidator, backgroundIdentity] in
           withStateOwnerScope(dismissStateOwnerScope) {
@@ -831,6 +897,7 @@ private struct ToastPresentationView: View {
       maxHeight: .finite(resolvedStyle.maxHeight),
       alignment: .leading
     )
+    .presentationPanelTransition(item.transition)
     .accessibilityElement(children: .combine)
     .accessibilityRole(.status)
     .accessibilityLiveRegion(.polite)
@@ -884,12 +951,24 @@ private struct ToastSourceEnvironmentView: PrimitiveView, IterativeResolvableVie
   func makeResolveWork(in context: ResolveContext) -> ResolveWork<[ResolvedNode]> {
     let sourceContext =
       item.sourceEnvironmentValues.map(context.replacingEnvironmentValues) ?? context
-    let rowContext = sourceContext.settingEnvironment(
-      \.dismissAction, to: DismissAction(presentation: item.id, handler: item.dismiss))
+    let rowContext = sourceContext.stampingPresentationTransaction(from: item.id.sourceIdentity)
+      .settingEnvironment(
+        \.dismissAction, to: DismissAction(presentation: item.id, handler: item.dismiss))
     return resolveNodeWork(
       ToastPresentationView(item: item, stackIndex: stackIndex, stackCount: stackCount),
       in: rowContext
-    ).map { [$0] }
+    ).map { resolved in
+      var row = resolved
+      // A visible notice joins the modal beneath it for assistive review.
+      // Passive rows publish no pointer boundary and never claim Escape.
+      row.layoutMetadata.setPresentationInput(.init(isPassive: true, outsideDismissal: nil))
+      row.semanticMetadata.sealsFocusDescendants = true
+      row.semanticMetadata.accessibilityStructure?.isPassivePresentation = true
+      // Each row owns a binding even though all messages share one entry.
+      row.declarationOwnerEdge = item.id.declarationOwnerEdge(
+        placementRoot: context.structuralPath)
+      return [row]
+    }
   }
 }
 

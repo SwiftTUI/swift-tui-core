@@ -13,8 +13,10 @@ package struct HostedPromptPresentation: View {
         Rectangle()
           .fill(.background.opacity(item.surface.backdropOpacity))
           .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+          .presentationBackdropTransition(item.surface.transition)
       }
       PortalSurfaceRoot(item: item)
+        .presentationPanelTransition(item.surface.transition)
         .padding(item.surface.hostInsets)
         .fixedSize(horizontal: item.surface.isIntrinsic, vertical: item.surface.isIntrinsic)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: item.surface.alignment)
@@ -34,21 +36,34 @@ private struct PortalSurfaceContents: PrimitiveView, IterativeResolvableView {
   func makeResolveWork(in context: ResolveContext) -> ResolveWork<[ResolvedNode]> {
     item.surface.resolveWork(item, in: context).map { completed in
       var node = completed
-      if [.sheet, .confirmationDialog, .alert, .popover].contains(item.surface.accessibilityRole) {
-        installAccessibilityFocusActions(on: &node)
-        let previous = node.semanticMetadata.accessibilityControl
-        node.semanticMetadata.accessibilityControl = .init(
-          actions: (previous?.actions ?? []) + [.custom], customActions: ["Dismiss"])
-        let intake = HandlerDescriptorIntake(context: context)
-        intake.composeAccessibilityAction(identity: node.identity, preservingExisting: false) {
-          action in
-          guard action == .custom("Dismiss") else { return nil }
-          item.dismiss()
-          return .changed
-        }
+      if item.id.token.kind == .popoverTip && !item.surface.createsFocusScope {
+        node.layoutMetadata = node.layoutMetadata.trackingPointingTip(item.id)
+      }
+      if item.inputPolicy == nil,
+        [.sheet, .confirmationDialog, .alert, .popover].contains(item.surface.accessibilityRole)
+      {
+        installPresentationAccessibility(on: &node, in: context, dismiss: item.dismiss)
       }
       return [node]
     }
+  }
+}
+
+@MainActor
+func installPresentationAccessibility(
+  on node: inout ResolvedNode, in context: ResolveContext,
+  dismiss: (@MainActor @Sendable () -> Void)?
+) {
+  installAccessibilityFocusActions(on: &node)
+  guard let dismiss else { return }
+  let previous = node.semanticMetadata.accessibilityControl
+  node.semanticMetadata.accessibilityControl = .init(
+    actions: (previous?.actions ?? []) + [.custom], customActions: ["Dismiss"])
+  let intake = HandlerDescriptorIntake(context: context)
+  intake.composeAccessibilityAction(identity: node.identity, preservingExisting: false) { action in
+    guard action == .custom("Dismiss") else { return nil }
+    dismiss()
+    return .changed
   }
 }
 
@@ -56,6 +71,7 @@ private struct PortalSurfaceContents: PrimitiveView, IterativeResolvableView {
 struct PromptActionPortalSurface: View {
   let item: PromptPresentationItem
   let resolvedStyle: ResolvedPromptSurfaceStyle
+  let compactHeight: Bool
 
   var body: some View {
     BorderedPortalSurface(
@@ -68,7 +84,7 @@ struct PromptActionPortalSurface: View {
                 PortalAttachmentGroupView(
                   kindName: .presentationMessage, payloads: item.messagePayloads)
               }
-              .padding(.init(horizontal: 1, vertical: 1))
+              .padding(.init(horizontal: 1, vertical: compactHeight ? 0 : 1))
             }
           }
         }
@@ -78,13 +94,13 @@ struct PromptActionPortalSurface: View {
           idealHeight: .finite(resolvedStyle.scrollIdealHeight),
           maxHeight: .finite(resolvedStyle.scrollMaximumHeight),
           alignment: .topLeading)
-        HStack(spacing: 1) {
+        PromptActionsLayout {
           // Every action dismisses its prompt after it runs, as in SwiftUI.
           PortalAttachmentSequenceView(
             payloads: item.actionPayloads, fixedSizeChildren: true,
             promptActionDismissal: item.actionDismissal)
         }
-        .fixedSize()
+        .fixedSize(horizontal: false, vertical: true)
         .padding(.init(horizontal: 1, vertical: 0))
       }.padding(resolvedStyle.contentInsets),
       backgroundStyle: resolvedStyle.backgroundStyle,
@@ -94,6 +110,31 @@ struct PromptActionPortalSurface: View {
       maximumWidth: resolvedStyle.maximumWidth
     )
     .semanticMetadata(item.semanticMetadata)
+  }
+}
+
+/// Measure one set of controls so a resize keeps their focus and identity.
+private struct PromptActionsLayout: Layout {
+  private let row = HStackLayout(spacing: 1)
+  private let column = VStackLayout(alignment: .leading, spacing: 0)
+
+  func sizeThatFits(
+    proposal: ProposedViewSize, subviews: LayoutSubviews, cache: inout Void
+  ) -> LayoutSize {
+    let ideal = row.sizeThatFits(proposal: .unspecified, subviews: subviews, cache: &cache)
+    guard case .finite(let width) = proposal.width, ideal.width > width else { return ideal }
+    return column.sizeThatFits(proposal: proposal, subviews: subviews, cache: &cache)
+  }
+
+  func placeSubviews(
+    in bounds: LayoutRect, proposal: ProposedViewSize, subviews: LayoutSubviews, cache: inout Void
+  ) {
+    let ideal = row.sizeThatFits(proposal: .unspecified, subviews: subviews, cache: &cache)
+    if ideal.width > bounds.size.width {
+      column.placeSubviews(in: bounds, proposal: proposal, subviews: subviews, cache: &cache)
+    } else {
+      row.placeSubviews(in: bounds, proposal: proposal, subviews: subviews, cache: &cache)
+    }
   }
 }
 

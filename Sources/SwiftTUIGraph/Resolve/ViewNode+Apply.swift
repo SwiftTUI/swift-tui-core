@@ -185,6 +185,7 @@ extension ViewNode {
     committed.entityIdentity = resolved.entityIdentity
     committed.entityStructuralPath = resolved.entityStructuralPath
     committed.declarationOwnerEdge = resolved.declarationOwnerEdge
+    committed.presentationTransitionRole = resolved.presentationTransitionRole
     committed.typeDiscriminator = resolved.typeDiscriminator
   }
 

@@ -349,6 +349,11 @@ the command to release the shortcut. Bare function keys are supported.
   Apply `.toolbarStyle` to the host. Neither toolbar nor palette creates a
   focus group. Use `.focusScope()` to group stops and
   `.focusScope(containment: .sealed)` to suppress all stops in a subtree.
+- Use [`presentation`](PRESENTATION.md) for a panel that changes placement,
+  paint or interaction while open. `PresentationLayout` positions it against
+  the viewport, a region or its source. `PresentationBackdrop`,
+  `PresentationInteraction` and `PresentationDismissalTriggers` control the
+  rest of the scene and how the user can close the panel.
 - Boolean and optional-item presentation state is owned by
   the presenter. `onDismiss` observes committed teardown after the entry has
   left the rendered tree.

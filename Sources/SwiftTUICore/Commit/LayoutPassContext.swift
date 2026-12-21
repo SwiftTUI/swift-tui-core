@@ -498,6 +498,7 @@ package final class LayoutPassContext: Sendable {
     viewNodeID: ViewNodeID? = nil,
     identity: Identity,
     bounds: CellRect,
+    clipsToBounds: Bool = false,
     namedCoordinateSpace: NamedCoordinateSpace?
   ) {
     state.withLock {
@@ -505,6 +506,7 @@ package final class LayoutPassContext: Sendable {
         viewNodeID: viewNodeID,
         identity: identity,
         bounds: bounds,
+        clipsToBounds: clipsToBounds,
         namedCoordinateSpace: namedCoordinateSpace
       )
     }
@@ -520,6 +522,7 @@ package final class LayoutPassContext: Sendable {
           viewNodeID: current.viewNodeID,
           identity: current.identity,
           bounds: current.bounds,
+          clipsToBounds: current.drawMetadata.clipsToBounds,
           namedCoordinateSpace: current.semanticMetadata.namedCoordinateSpace
         )
         work.append(contentsOf: current.children.reversed())

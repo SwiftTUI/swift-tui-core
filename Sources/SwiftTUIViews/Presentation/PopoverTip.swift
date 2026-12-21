@@ -20,6 +20,10 @@ public struct PopoverTipAction: Identifiable, Equatable, Sendable {
 }
 
 /// A small, source-attached guidance item for ``View/popoverTip(_:isPresented:onDismiss:attachmentAnchor:arrowEdge:action:)``.
+///
+/// A tip without actions waits for space beside its visible source. If a tip
+/// has actions, it can detach and center when no edge fits. Moving or scrolling
+/// the source does not change eligibility or count as a dismissal.
 public protocol PopoverTip: Identifiable, Sendable where ID: Sendable {
   @MainActor
   var title: Text { get }

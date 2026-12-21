@@ -197,6 +197,53 @@ struct TeardownReachabilityBaselineTests {
     #expect(graph.debugTeardownCoherenceViolation() == nil)
   }
 
+  @Test(
+    "Replaying concurrent departures keeps cancellation and disappearance order",
+    arguments: [TeardownDebugWorkReason.entityRoutedRemoval, .departedNavigationSurface])
+  func stableTeardownOrder(reason: TeardownDebugWorkReason) {
+    let graph = ViewGraph()
+    let root = testIdentity("Root")
+    _ = graph.runFrame(applying: ResolvedNode(identity: root, kind: .root))
+
+    // Each timed toast is a keyed row with a task. Clearing a stack in one
+    // update schedules all its rows in the same teardown barrier.
+    graph.beginFrame()
+    var rowIDs: [ViewNodeID] = []
+    var cancellations: [LifecycleCommitEntry] = []
+    var disappearances: [LifecycleCommitEntry] = []
+    for index in 0..<6 {
+      let key = "Row-\(index)"
+      let identity = testIdentity(key)
+      let row = graph.beginEvaluation(identity: identity, invalidator: nil)
+      var resolved = ResolvedNode(identity: identity, kind: .view(.init("Row")))
+      if reason == .entityRoutedRemoval { resolved.entityIdentity = EntityIdentity(key) }
+      let task = TaskDescriptor(id: key, priority: .medium)
+      resolved.lifecycleMetadata = .init(disappearHandlerIDs: [key], tasks: [task])
+      cancellations.append(
+        .init(
+          viewNodeID: row.viewNodeID, identity: identity, operation: .taskCancel(task)))
+      disappearances.append(
+        .init(
+          identity: identity, operation: .disappear(handlerIDs: [.legacy(key)])))
+      _ = graph.finishEvaluation(row, resolved: resolved, accessedStateSlots: 0)
+      rowIDs.append(row.viewNodeID)
+    }
+
+    let candidate = graph.resolvedTree(rootIdentity: root)
+    graph.beginFrame()
+    graph.recordReusedSubtree(candidate, invalidator: nil)
+    for id in rowIDs.reversed() { graph.debugEnqueueTeardownWork(reason, nodeID: id) }
+    let checkpoint = graph.makeCheckpoint()
+    let preview = graph.previewLifecycleEventPlan(
+      rootIdentity: root, resolved: candidate, placed: nil)
+    graph.restoreCheckpoint(checkpoint)
+    let committed = graph.finalizeFrame(rootIdentity: root, resolved: candidate, placed: nil)
+
+    #expect(preview.events == committed)
+    #expect(committed == cancellations + disappearances)
+    #expect(graph.debugTeardownCoherenceViolation() == nil)
+  }
+
   @Test("preview teardown mutations roll back across the total graph checkpoint")
   func previewTeardownMutationsRollBackAcrossTheTotalGraphCheckpoint() throws {
     let graph = ViewGraph()

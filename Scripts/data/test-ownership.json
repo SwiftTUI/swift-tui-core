@@ -1690,6 +1690,10 @@
       "category": "runtime-integration",
       "reason": "Exercises the composed renderer, run loop, host, or a runtime-backed fixture."
     },
+    "Tests/SwiftTUIRuntimeTests/PresenterDefinedSurfaceTests.swift": {
+      "category": "runtime-integration",
+      "reason": "Checks presenter-defined layout changes, lifetime, dismissal and surface paint in the runtime."
+    },
     "Tests/SwiftTUIRuntimeTests/PresentationFocusBoundaryTests.swift": {
       "category": "runtime-integration",
       "reason": "Focus isolation across presented content and its presenter."
@@ -2458,6 +2462,18 @@
       "category": "runtime-integration",
       "reason": "Exercises the composed renderer, run loop, host, or a runtime-backed fixture."
     },
+    "Tests/SwiftTUIRuntimeTests/PresentationFeedbackTests.swift": {
+      "category": "runtime-integration",
+      "reason": "Verifies stacked feedback, task ownership and modal routing through the run loop."
+    },
+    "Tests/SwiftTUIRuntimeTests/PresentationLayoutTests.swift": {
+      "category": "runtime-integration",
+      "reason": "Verifies container and source geometry in the renderer and live portal."
+    },
+    "Tests/SwiftTUIRuntimeTests/PresentationMotionTests.swift": {
+      "category": "runtime-integration",
+      "reason": "Samples presentation and live-content transitions through the run loop and virtual clock."
+    },
     "Tests/SwiftTUIRuntimeTests/PresentationOverlayCoexistenceTests.swift": {
       "category": "runtime-integration",
       "reason": "Exercises the composed renderer, run loop, host, or a runtime-backed fixture."
@@ -2465,6 +2481,14 @@
     "Tests/SwiftTUIRuntimeTests/PresentationPortalForceQueueTests.swift": {
       "category": "runtime-integration",
       "reason": "Exercises the composed renderer, run loop, host, or a runtime-backed fixture."
+    },
+    "Tests/SwiftTUIRuntimeTests/PresentationInteractionTests.swift": {
+      "category": "runtime-integration",
+      "reason": "Exercises focus, dismissal and input routing across live presentation policies."
+    },
+    "Tests/SwiftTUIRuntimeTests/PresentationPromptTests.swift": {
+      "category": "runtime-integration",
+      "reason": "Verifies prompt queue ordering, action dispatch and assistive dismissal over a live editor."
     },
     "Tests/SwiftTUIRuntimeTests/PresentationRouteSuppressionTests.swift": {
       "category": "runtime-integration",

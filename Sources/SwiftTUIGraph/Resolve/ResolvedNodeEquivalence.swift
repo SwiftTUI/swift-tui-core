@@ -233,6 +233,7 @@ extension ResolvedNode {
           || lhs[i].entityIdentity != rhs[i].entityIdentity
           || lhs[i].entityStructuralPath != rhs[i].entityStructuralPath
           || lhs[i].declarationOwnerEdge != rhs[i].declarationOwnerEdge
+          || lhs[i].presentationTransitionRole != rhs[i].presentationTransitionRole
           || lhs[i].layoutBehavior != rhs[i].layoutBehavior
           || lhs[i].drawMetadata != rhs[i].drawMetadata
           || lhs[i].drawEffects != rhs[i].drawEffects
@@ -303,6 +304,7 @@ extension ResolvedNode {
         lhs.entityIdentity == rhs.entityIdentity,
         lhs.entityStructuralPath == rhs.entityStructuralPath,
         lhs.declarationOwnerEdge == rhs.declarationOwnerEdge,
+        lhs.presentationTransitionRole == rhs.presentationTransitionRole,
         lhs.kind == rhs.kind,
         Self.typeDiscriminatorsCompatible(lhs.typeDiscriminator, rhs.typeDiscriminator),
         lhs.environmentSnapshot == rhs.environmentSnapshot,
@@ -377,6 +379,9 @@ extension ResolvedNode {
       }
       if lhs.declarationOwnerEdge != rhs.declarationOwnerEdge {
         return diverged("declarationOwnerEdge")
+      }
+      if lhs.presentationTransitionRole != rhs.presentationTransitionRole {
+        return diverged("presentationTransitionRole")
       }
       if lhs.kind != rhs.kind { return diverged("kind") }
       if !Self.typeDiscriminatorsCompatible(lhs.typeDiscriminator, rhs.typeDiscriminator) {
@@ -497,6 +502,7 @@ extension ResolvedNode {
       lhs.entityIdentity == rhs.entityIdentity,
       lhs.entityStructuralPath == rhs.entityStructuralPath,
       lhs.declarationOwnerEdge == rhs.declarationOwnerEdge,
+      lhs.presentationTransitionRole == rhs.presentationTransitionRole,
       lhs.kind == rhs.kind,
       Self.typeDiscriminatorsCompatible(lhs.typeDiscriminator, rhs.typeDiscriminator),
       lhs.children.count == rhs.children.count,

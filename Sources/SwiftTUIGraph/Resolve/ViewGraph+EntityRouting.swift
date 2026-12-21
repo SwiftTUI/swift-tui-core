@@ -335,7 +335,9 @@ extension ViewGraph {
     while !teardownBarrierWork.nodeIDs(for: .entityRoutedRemoval).isEmpty {
       let pendingNodeIDs = teardownBarrierWork.nodeIDs(for: .entityRoutedRemoval)
       consumeTeardownWork(.entityRoutedRemoval, for: pendingNodeIDs)
-      for viewNodeID in pendingNodeIDs {
+      // Preview and commit each rebuild this set from the same checkpoint.
+      // Retiring siblings appends ordered task cancellations and disappearances.
+      for viewNodeID in pendingNodeIDs.sorted() {
         guard let node = nodeIfExists(for: viewNodeID),
           node.committed.entityIdentity != nil
         else {
