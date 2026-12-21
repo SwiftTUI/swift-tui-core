@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+## [1.0.0-alpha.6] - 2026-12-21
+
+Use `.presentation` to place a view against its container or source, or
+fill the screen. Change layout while the panel is open to keep the same
+editor, focus and draft. Choose the backdrop, interaction and transition
+independently. Existing sheet, cover, popover and prompt helpers remain
+available. See [Presenting a view](docs/PRESENTATION.md) for examples.
+
 ## [1.0.0-alpha.5] - 2026-12-21
 
 Declare keyboard shortcuts with `Scene.keyCommands`. Scene-wide focused values

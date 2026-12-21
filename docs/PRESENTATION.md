@@ -157,9 +157,9 @@ actions and dismissal callbacks follow logical removal, even during a visual exi
 
 ## Migrating an existing application
 
-These APIs describe this checkout of Core. They require a launcher that exports
-a Core version containing `PresentationLayout`. Core releases through
-1.0.0-alpha.5 predate the modifier. Keep existing helper calls on those releases.
+Use Core `1.0.0-alpha.6` directly or select launcher `1.0.0-alpha.5`, which
+includes it. Core releases through `1.0.0-alpha.5` predate the modifier.
+Keep existing helper calls on those releases.
 
 | Existing declaration | What to keep or change |
 | --- | --- |
