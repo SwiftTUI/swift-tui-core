@@ -1032,29 +1032,45 @@ extension TransitionBodyRemovalTests {
     }
   }
 
-  @Test("a body that places content inside a view that resolves during layout snaps, and says so")
+  @Test("a body that places content in a GeometryReader uses its reconciled boundary")
   func contentInsideLayoutRealizedStructure() throws {
     let probe = try RemovalProbe(named: "geometry") { step in
       VStack(alignment: .leading, spacing: 0) {
         Text("TITLE")
-        if step == 0 { Text("PRESENT").transition(RemovalInGeometry()) }
+        if step == 0 {
+          Text("PRESENT").foregroundStyle(Color.white).transition(RemovalInGeometry())
+        }
       }
     }
     defer { probe.shutdown() }
-    try probe.run { _ in
+    try probe.run { start in
+      @MainActor func brightness() -> Double {
+        let surface = probe.harness.runLoop.renderer.frameTailRenderer
+          .retainedInput(invalidatedIdentities: []).previousRasterSurface
+        return surface?.cells[1][0].style?.foregroundColor?.red ?? -1
+      }
+      let full = brightness()
       #expect(probe.line(1) == "PRESENT")
       try probe.set(1, animation: Self.transactionAnimation)
-      // The content is somewhere inside the GeometryReader, which the
-      // resolved tree does not show. Drawing the body around the wrong thing
-      // would be worse than not drawing it.
-      #expect(probe.line(1) == "", "\(probe.frame)")
-      #expect(probe.removingCount == 0)
-      #expect(probe.activeAnimationCount == 0)
+      #expect(probe.line(1) == "PRESENT")
+      #expect(probe.removingCount == 1)
+      #expect(probe.activeAnimationCount > 0)
+      try probe.advance(to: start.advanced(by: .milliseconds(400)))
+      let halfway = brightness()
+      #expect(halfway > 0 && halfway < full)
+      #expect(probe.line(1) == "PRESENT")
       try probe.settle()
-      let issues = probe.log.issues.filter { $0.code == "transition.removalContentNotFound" }
-      #expect(issues.count == 1, "\(probe.log.issues)")
-      #expect(issues.first?.message.contains("RemovalInGeometry") == true)
-      #expect(probe.log.issues.count == 1, "\(probe.log.issues)")
+      #expect(probe.removingCount == 0)
+      #expect(probe.line(1) == "")
+      try probe.set(0, animation: Self.transactionAnimation)
+      let inserted = probe.clock.now
+      try probe.advance(to: inserted.advanced(by: .milliseconds(400)))
+      #expect(probe.line(1) == "PRESENT")
+      #expect(abs(brightness() - halfway) < 0.001)
+      try probe.settle()
+      #expect(brightness() == full)
+      #expect(probe.log.completions.count == 2)
+      #expect(probe.log.issues.isEmpty)
     }
   }
 
@@ -1614,7 +1630,7 @@ extension TransitionBodyRemovalTests {
     return nil
   }
 
-  @Test("a mixed transition whose body cannot be drawn plays its effects and says so")
+  @Test("a mixed transition recovers the reader boundary and plays the fade once")
   func mixedTransitionWithoutADrawableBody() throws {
     let probe = try RemovalProbe(named: "mixed-geometry") { step in
       VStack(alignment: .leading, spacing: 0) {
@@ -1627,8 +1643,7 @@ extension TransitionBodyRemovalTests {
     defer { probe.shutdown() }
     try probe.run { start in
       try probe.set(1, animation: Self.transactionAnimation)
-      // The effect channel fades the frozen view, as it did before bodies
-      // played on removal. No animation of the body runs.
+      // The effect channel owns the combined opacity at the root.
       #expect(probe.removingCount == 1)
       #expect(probe.activeAnimationCount == 0)
       #expect(probe.line(1) == "PRESENT", "\(probe.frame)")
@@ -1636,8 +1651,7 @@ extension TransitionBodyRemovalTests {
       try probe.step()
       #expect(probe.removingCount == 0)
       #expect(probe.line(1) == "", "\(probe.frame)")
-      let issues = probe.log.issues.filter { $0.code == "transition.removalContentNotFound" }
-      #expect(issues.count == 1, "\(probe.log.issues)")
+      #expect(probe.log.issues.isEmpty)
     }
   }
 

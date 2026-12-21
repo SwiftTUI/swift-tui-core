@@ -50,6 +50,12 @@ package struct TransitionBodyRegistration: Sendable {
   /// transition is attached to.
   package var identity: Identity { context.identity }
 
+  /// During head resolution a GeometryReader has no children. Match only
+  /// this body's boundary types once the layout pass has supplied them.
+  package func boundaries(in root: ResolvedNode) -> [Identity] {
+    transitionContentBoundaryIdentities(in: [root], boundaryTypes: box.boundaryTypes)
+  }
+
   /// The custom transition types of the body, for diagnostics.
   package var transitionTypeDescription: String {
     box.transitionTypeNames.joined(separator: " + ")

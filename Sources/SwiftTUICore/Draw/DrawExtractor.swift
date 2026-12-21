@@ -408,10 +408,13 @@ extension DrawExtractor {
         )
       )
     case .richText(let payload):
+      let roll = projection.drawMetadata.textRoll.flatMap { $0.rich == payload ? $0 : nil }
       commands.append(
         .richText(
           bounds: bounds,
-          payload: fadedRichTextPayload(payload, effectiveOpacity: effectiveOpacity),
+          payload: fadedRichTextPayload(
+            roll?.runsForDrawing(in: bounds.size) ?? payload,
+            effectiveOpacity: effectiveOpacity * (roll?.runOpacity ?? 1)),
           lineLimit: projection.layoutMetadata.lineLimit,
           truncationMode: projection.layoutMetadata.textTruncationMode ?? .tail,
           wrappingStrategy: projection.layoutMetadata.textWrappingStrategy ?? .wordBoundary

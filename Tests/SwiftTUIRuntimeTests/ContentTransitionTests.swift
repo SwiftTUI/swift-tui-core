@@ -33,6 +33,76 @@ struct ContentTransitionTests {
   private static let bumpLabel = "bump"
   private static let duration: Duration = .milliseconds(600)
 
+  @Test("rich labels preserve phase styles, including a colour-only run change")
+  func richOpacity() throws {
+    let harness = try RunLoopTestHarness(size: .init(width: 26, height: 5)) {
+      StyledTransitionScene(animated: true)
+    }
+    defer { harness.shutdown() }
+    for forward in [true, false] {
+      let before = harness.frame.cells
+      try harness.press(KeyPress(.character("t")))
+      let atWrite = harness.frame.cells
+      #expect(atWrite[1][0].style == before[1][0].style)
+      #expect(atWrite[0][0].style?.emphasis.contains(.bold) == true)
+      _ = try harness.advance(by: .milliseconds(66))
+      let outgoing = harness.frame.cells
+      #expect(outgoing[0][6].character == (forward ? "P" : "R"))
+      #expect(outgoing[0][0].style?.emphasis.contains(.bold) == true)
+      #expect(outgoing[1][0].style?.foregroundColor != before[1][0].style?.foregroundColor)
+      _ = try harness.advance(by: .milliseconds(66))
+      let incoming = harness.frame.cells
+      #expect(incoming[0][6].character == (forward ? "R" : "P"))
+      #expect(incoming[0][0].style?.emphasis.contains(.bold) == true)
+      #expect(incoming[1][0].style?.foregroundColor != outgoing[1][0].style?.foregroundColor)
+      _ = try harness.advance(by: .milliseconds(99))
+      let end = harness.frame.cells
+      #expect(end[1][0].style?.foregroundColor != incoming[1][0].style?.foregroundColor)
+      #expect(end[1][0].style?.foregroundColor == end[2][0].style?.foregroundColor)
+      #expect(harness.lines[0].hasPrefix(forward ? "Space Resume" : "Space Pause"))
+      #expect(harness.nextWake == nil)
+    }
+  }
+
+  @Test("a live reader samples foreground with its sibling and keeps its width")
+  func readerForeground() throws {
+    let harness = try RunLoopTestHarness(size: .init(width: 26, height: 5)) {
+      StyledTransitionScene(animated: true)
+    }
+    defer { harness.shutdown() }
+    let blue = harness.frame.cells[2][0].style?.foregroundColor
+    try harness.press(KeyPress(.character("t")))
+    #expect(
+      harness.frame.cells[3][0].style?.foregroundColor
+        == harness.frame.cells[2][0].style?.foregroundColor)
+    _ = try harness.advance(by: .milliseconds(99))
+    let mid = harness.frame.cells[2][0].style?.foregroundColor
+    #expect(mid != blue)
+    #expect(harness.frame.cells[3][0].style?.foregroundColor == mid)
+    _ = try harness.advance(by: .milliseconds(132))
+    let red = harness.frame.cells[2][0].style?.foregroundColor
+    #expect(red != mid && red != blue)
+    #expect(harness.frame.cells[3][0].style?.foregroundColor == red)
+    try harness.resize(to: .init(width: 18, height: 5))
+    #expect(harness.lines[3] == String(repeating: "-", count: 18))
+  }
+
+  @Test(
+    "unanimated and reduced motion writes cut rich content and reader colour",
+    arguments: [false, true])
+  func styledImmediate(reduced: Bool) throws {
+    let harness = try RunLoopTestHarness(
+      size: .init(width: 26, height: 5), motion: reduced ? .reduced : .normal
+    ) { StyledTransitionScene(animated: reduced) }
+    defer { harness.shutdown() }
+    try harness.press(KeyPress(.character("t")))
+    let cells = harness.frame.cells
+    #expect(harness.lines[0].hasPrefix("Space Resume"))
+    #expect(cells[1][0].style?.foregroundColor == cells[2][0].style?.foregroundColor)
+    #expect(cells[3][0].style?.foregroundColor == cells[2][0].style?.foregroundColor)
+    #expect(harness.nextWake == nil)
+  }
+
   // MARK: - numericText
 
   @Test("numericText rolls only the changed column and lands on the new string")
@@ -314,6 +384,34 @@ private struct RollFixture: View {
         } else {
           showsTarget = true
         }
+      }
+    }
+  }
+}
+
+private struct StyledTransitionScene: View {
+  let animated: Bool
+  @State private var changed = false
+
+  var body: some View {
+    let label = changed ? "Resume" : "Pause"
+    let colour = changed ? Color.red : .blue
+    VStack(alignment: .leading, spacing: 0) {
+      Text("\(Text("Space").bold()) \(label)").contentTransition(.opacity)
+      // Resolved strong and emphasis runs as supplied by a Markdown renderer.
+      Text("\(Text("strong").bold().foregroundStyle(colour)) \(Text("em").italic())")
+        .contentTransition(.opacity)
+      Text("sibling").foregroundStyle(colour)
+      GeometryReader { proxy in
+        Text(String(repeating: "-", count: proxy.size.width)).foregroundStyle(colour)
+      }.frame(height: 1)
+      Text("toggle").focusable().onKeyPress(.character("t")) { _ in
+        if animated {
+          withAnimation(.linear(duration: .milliseconds(200))) { changed.toggle() }
+        } else {
+          changed.toggle()
+        }
+        return .handled
       }
     }
   }

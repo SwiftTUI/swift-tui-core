@@ -43,10 +43,12 @@ struct DefaultRendererFrameTailCoordinator: Sendable {
   @MainActor
   private func prepareAnimationOverlaySnapshot(
     draft: FrameHeadDraft,
-    layout: FrameTailLayoutOutput
+    layout: FrameTailLayoutOutput,
+    reconciled: ResolvedNode
   ) -> (placed: PlacedNode, overlay: PlacedAnimationOverlaySnapshot) {
     let placed = layout.baselinePlaced
     let animationController = draft.animationDraft.controller
+    animationController.captureTransitionLayout(reconciled)
     let samples = animationController.processRealizedSamples(
       in: placed,
       transactionPlan: .init(
@@ -64,6 +66,7 @@ struct DefaultRendererFrameTailCoordinator: Sendable {
     animationOverlaySnapshot.placements = samples.placements
     animationOverlaySnapshot.textRolls = samples.textRolls
     animationOverlaySnapshot.tintStyles = samples.tintStyles
+    animationOverlaySnapshot.foregroundStyles = samples.foregroundStyles
     animationOverlaySnapshot.opacities = samples.opacities
     animationOverlaySnapshot.rowOffsets = samples.offsets
     return (placed, animationOverlaySnapshot)
@@ -86,7 +89,8 @@ struct DefaultRendererFrameTailCoordinator: Sendable {
     Self.recordLayoutShadowDivergenceIfCaught(layout.layoutShadow)
     let (placed, animationOverlaySnapshot) = prepareAnimationOverlaySnapshot(
       draft: draft,
-      layout: layout
+      layout: layout,
+      reconciled: reconciledTailLayout.input.canonicalResolved
     )
     var tail = frameTailRenderer.renderRaster(
       reconciledTailLayout.input,
@@ -301,7 +305,8 @@ struct DefaultRendererFrameTailCoordinator: Sendable {
     Self.recordLayoutShadowDivergenceIfCaught(layout.layoutShadow)
     let (placed, animationOverlaySnapshot) = prepareAnimationOverlaySnapshot(
       draft: draft,
-      layout: layout
+      layout: layout,
+      reconciled: layoutStage.frameTailInput.canonicalResolved
     )
     let suspensionHooks = frameTailRenderer.renderSuspensionHooksSnapshot()
     let rasterSuspensionStart = draft.clock?.now

@@ -344,7 +344,17 @@ struct DefaultRendererFrameHeadCoordinator {
   ) {
     let viewGraph = viewGraph
     let owners = animationController.beginValueSiteFrame(at: frameInstant) { viewNodeID in
-      viewGraph.nodeForViewNodeID(viewNodeID).map { viewGraph.stateReaderIdentity(of: $0) }
+      viewGraph.nodeForViewNodeID(viewNodeID).map { node in
+        // The reader resolves the whole subtree in layout. Invalidating a
+        // child directly would also evaluate it against last frame's proxy.
+        var owner = node
+        var ancestor = node.parent
+        while let parent = ancestor {
+          if parent.committed.layoutRealizedContent != nil { owner = parent }
+          ancestor = parent.parent
+        }
+        return viewGraph.stateReaderIdentity(of: owner)
+      }
     }
     guard !owners.isEmpty, !owners.isSubset(of: resolveInputs.invalidatedIdentities) else {
       return

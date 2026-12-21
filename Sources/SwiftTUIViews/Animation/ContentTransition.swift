@@ -33,7 +33,9 @@ public struct ContentTransition: Hashable, Sendable {
   public static let identity = ContentTransition(storage: .identity)
 
   /// The old string dims out to the midpoint of the animation, then the new
-  /// string dims in.
+  /// string dims in. Styled text keeps each phase's run colours and emphasis,
+  /// even when just the styles change. Both phases draw in the new bounds.
+  /// Plain strings with different glyph layouts fade in at the new width.
   public static let opacity = ContentTransition(storage: .opacity)
 
   /// Changed digit columns count toward their new digit; other changed

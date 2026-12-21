@@ -36,6 +36,12 @@ extension AnimationController {
     /// the checkpoint that publishes to the live controller; pruned with
     /// departed identities.
     package var velocitySamplers: [AnimationKey: SlotVelocitySampler] = [:]
+    /// Children created after the head are already mounted when the graph
+    /// first carries them into a later head.
+    var readerChildren: Set<Identity> = []
+    /// Last reconciled output for transition content authored in a reader.
+    /// Keep it separate from the head baseline used by structural diffing.
+    var transitionLayoutRoot: ResolvedNode?
     package var treeRoot: ResolvedNode?
     package var placedRoot: PlacedNode?
     package var matchedGeometryBounds: [MatchedGeometryKey: CellRect] = [:]
@@ -74,6 +80,8 @@ extension AnimationController {
       rowTransitions = .init()
       presentations = .init()
       velocitySamplers.removeAll(keepingCapacity: true)
+      readerChildren.removeAll(keepingCapacity: true)
+      transitionLayoutRoot = nil
       treeRoot = nil
       placedRoot = nil
       matchedGeometryBounds.removeAll(keepingCapacity: true)
@@ -380,11 +388,35 @@ extension AnimationController {
       }
     }
 
+    /// Compare registrations with the live controller at the draft boundary.
+    /// The previous maps are removal inputs and may already have been retired.
+    package func matches(_ other: Self) -> Bool {
+      identitiesByNodeID == other.identitiesByNodeID
+        && declaringNodeIDsByNodeID == other.declaringNodeIDsByNodeID
+        && byNodeID.count == other.byNodeID.count
+        && byNodeID.allSatisfy { nodeID, transition in
+          other.byNodeID[nodeID]?.registrationToken === transition.registrationToken
+        }
+    }
+
     /// Drops the registrations of the nodes that are not in `liveNodeIDs`.
     package mutating func pruneDepartedNodes(liveNodeIDs: Set<ViewNodeID>) {
       byNodeID = byNodeID.filter { viewNodeID, _ in liveNodeIDs.contains(viewNodeID) }
       identitiesByNodeID = identitiesByNodeID.filter { viewNodeID, _ in
         liveNodeIDs.contains(viewNodeID)
+      }
+      // A planned exit owns its own snapshot. Retaining a replaced closure
+      // until another frame would keep its captures alive in an idle scene.
+      for (id, old) in previousByNodeID {
+        if let current = byNodeID[id], previousIdentitiesByNodeID[id] == identitiesByNodeID[id] {
+          // Rebuilding a body can recreate the registration at the same site.
+          if current.registrationToken !== old.registrationToken {
+            previousByNodeID[id] = current
+          }
+        } else {
+          previousByNodeID.removeValue(forKey: id)
+          previousIdentitiesByNodeID.removeValue(forKey: id)
+        }
       }
       if !declaringNodeIDsByNodeID.isEmpty {
         declaringNodeIDsByNodeID = declaringNodeIDsByNodeID.filter { viewNodeID, _ in

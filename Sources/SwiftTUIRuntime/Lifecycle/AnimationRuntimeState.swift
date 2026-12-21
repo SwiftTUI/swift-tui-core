@@ -61,6 +61,8 @@ package struct ActiveAnimation: Sendable {
   /// The per-kind payload.  Selects how this animation is sampled
   /// and applied to the tree.
   package var kind: AnimationKind
+  /// An insertion can use the same opacity or layout slot as ordinary paint.
+  package var isTransitionInsertion = false
   package var animationBox: AnimationBox
   /// The runtime entity (``ViewNodeID``) this animation belongs to, captured at
   /// registration when the keying ``Identity`` still resolved to this node.

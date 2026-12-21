@@ -830,6 +830,82 @@ struct OffscreenFrameElisionRuntimeTests {
     }
   }
 
+  @Test("idle transitions do not require a head for clipped ticks", arguments: [false, true])
+  func idleRegistrationDeadline(registered: Bool) async throws {
+    let terminalSize = CellSize(width: 20, height: 2)
+    let rootIdentity = testIdentity("ElisionNoRestartTrap", "Root")
+    let terminal = ElisionProbeTerminalHost(surfaceSize: terminalSize)
+    let scheduler = FrameScheduler()
+    let scene = SceneStateStore(initialState: 0, invalidationIdentities: [rootIdentity])
+    let runLoop = RunLoop(
+      rootIdentity: rootIdentity,
+      host: terminal,
+      terminalInputReader: ElisionEmptyInputReader(),
+      signalReader: nil,
+      scheduler: scheduler,
+      sceneStateStore: scene,
+      focusTracker: FocusTracker(
+        invalidationIdentities: [rootIdentity]
+      ),
+      environmentValues: {
+        var values = EnvironmentValues()
+        values.terminalAppearance = terminal.appearance
+        values.terminalSize = terminalSize
+        return values
+      }(),
+      proposal: .init(width: terminalSize.width, height: terminalSize.height),
+      viewBuilder: { step, _ in
+        OffscreenAnimatedProbe(registered: registered, revealed: step > 0)
+      }
+    )
+    let clock = VirtualFrameClock(MonotonicInstant.now())
+    runLoop.frameClock = { [clock] in clock.now }
+    runLoop.frameSink = AnimatorFrameDiagnosticSink()
+    let controller = runLoop.renderer.internalAnimationController
+    try await withAnimationSinks(controller) {
+      scheduler.requestInvalidation(of: [rootIdentity])
+      var frames = 0
+      try runLoop.renderPendingFramesSync(acquiredFrames: &frames)
+      runLoop.renderer.enableSelectiveEvaluation()
+      while scheduler.hasPendingFrame(at: clock.now) {
+        try runLoop.renderPendingFramesSync(acquiredFrames: &frames)
+      }
+      let initial = controller.debugStateSnapshot()
+      #expect(initial.transitionNodeIDs.isEmpty == !registered)
+      let before = terminal.presentCount
+      var heads = 0
+      for _ in 0..<30 {
+        scheduler.requestDeadline(clock.advance(by: .milliseconds(33)))
+        _ = try await runLoop.renderPendingFramesAsync(acquiredFrames: &frames, eventPump: nil)
+        if runLoop.renderer.elidedFrameTimings.headTotal != nil { heads += 1 }
+      }
+      #expect(heads == 0)
+      #expect(terminal.presentCount == before)
+      #expect(controller.lastTickResult.nextDeadline == clock.now.advanced(by: .milliseconds(33)))
+      #expect(!controller.lastTickResult.redrawIdentities.isEmpty)
+      #expect(scheduler.nextWakeInstant(after: clock.now) != nil)
+      let after = controller.debugStateSnapshot()
+      #expect(initial.transitionNodeIDs == after.transitionNodeIDs)
+      #expect(initial.previousTransitionNodeIDs == after.previousTransitionNodeIDs)
+      scene.replace(with: 1)
+      scheduler.requestInvalidation(of: [rootIdentity])
+      _ = try await runLoop.renderPendingFramesAsync(acquiredFrames: &frames, eventPump: nil)
+      #expect(terminal.presentCount > before)
+      let visible = controller.debugStateSnapshot()
+      #expect(visible.transitionNodeIDs.isEmpty)
+      #expect(visible.previousTransitionNodeIDs.isEmpty)
+      #expect(terminal.lastSurface?.lines.joined().contains("chasing") == true)
+      // The border advanced for 990 ms of its 3000 ms cycle while clipped.
+      var nodes = [try #require(visible.previousPlacedRoot)]
+      var phase: Double?
+      while let node = nodes.popLast() {
+        if case .border(_, _, _, _, .some, let value, _) = node.layoutBehavior { phase = value }
+        nodes.append(contentsOf: node.children)
+      }
+      #expect(abs((phase ?? -1) - 0.33) < 0.0001)
+    }
+  }
+
   // MARK: - Outstanding-proposal guard (hosted resize freeze)
 
   /// The hosted-resize freeze guard: a deadline-only tick that arrives while
@@ -1987,12 +2063,21 @@ private final class StageReachFlags {
 /// reaches `drawnIdentities`. Mirrors the recipe in
 /// `AnimationTickVisibilityTests`; the animation is started from `onAppear`.
 private struct OffscreenAnimatedProbe: View {
+  var registered = false
+  var revealed = false
   @State private var phase: Double = 0
 
   var body: some View {
     ScrollView {
       VStack(alignment: .leading, spacing: 0) {
-        ForEach(0..<50, id: \.self) { _ in
+        if !revealed {
+          if registered {
+            Text("stationary").transition(.opacity)
+          } else {
+            Text("stationary")
+          }
+        }
+        ForEach(0..<(revealed ? 0 : 50), id: \.self) { _ in
           Text("filler")
         }
         Text("chasing")

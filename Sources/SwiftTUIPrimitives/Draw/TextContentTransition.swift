@@ -49,7 +49,7 @@ package struct TextRollColumn: Equatable, Sendable {
 /// ``rolling(to:progress:)`` rather than the generic `animatableData`
 /// arithmetic, so the sampled value carries both strings.
 ///
-/// Equality is on `previous`, `text`, and `phase` only: a change in the
+/// Equality includes the styled runs but excludes transition options: a change in the
 /// transition's `value:` or direction with an unchanged string must not
 /// start a roll.
 package struct TextRollValue: Sendable, Animatable {
@@ -57,6 +57,8 @@ package struct TextRollValue: Sendable, Animatable {
   package var previous: String?
   /// The string being displayed (at rest) or rolled toward (in flight).
   package var text: String
+  package var rich: RichTextPayload?
+  package var previousRich: RichTextPayload?
   package var transition: TextContentTransition
   /// The resolved direction of this roll.
   package var countsDown: Bool
@@ -77,6 +79,49 @@ package struct TextRollValue: Sendable, Animatable {
     self.phase = phase
   }
 
+  package init?(payload: DrawPayload, transition: TextContentTransition) {
+    switch payload {
+    case .text(let text):
+      self.init(text: text, transition: transition)
+    case .richText(let runs) where transition.kind == .opacity:
+      self.init(text: runs.visibleText, transition: transition)
+      rich = runs
+    default:
+      return nil
+    }
+  }
+
+  /// Layout and semantics always belong to the target. The outgoing runs
+  /// draw inside those bounds, with the target's wrapping and truncation.
+  package var displayedRuns: RichTextPayload? {
+    if isRolling, phase < 0.5, let previousRich { return previousRich }
+    return rich
+  }
+
+  /// A narrower single row must clip the last word of the outgoing
+  /// label. Rewrapping it would move the entire word below the row.
+  package func runsForDrawing(in size: CellSize) -> RichTextPayload? {
+    guard isRolling, phase < 0.5, let previousRich, size.height == 1 else { return displayedRuns }
+    var columns = size.width
+    var runs: [RichTextRun] = []
+    for var run in previousRich.runs {
+      let prefix = run.text.prefix { character in
+        columns -= cellWidth(of: character)
+        return columns >= 0 && !character.isNewline
+      }
+      let clipped = prefix.endIndex != run.text.endIndex
+      run.text = String(prefix)
+      runs.append(run)
+      if clipped { break }
+    }
+    return RichTextPayload(runs: runs)
+  }
+
+  package var runOpacity: Double {
+    guard isRolling else { return 1 }
+    return previousRich == nil ? phase : abs(1 - 2 * phase)
+  }
+
   package var animatableData: Double {
     get { phase }
     set { phase = newValue }
@@ -93,7 +138,8 @@ package struct TextRollValue: Sendable, Animatable {
   /// screen instead of jumping back to the original string.
   package func rolling(to target: TextRollValue, progress: Double) -> TextRollValue {
     var result = target
-    result.previous = isRolling ? renderedText : text
+    result.previousRich = displayedRuns
+    result.previous = displayedRuns?.visibleText ?? (isRolling ? renderedText : text)
     result.countsDown = resolvedDirection(to: target)
     result.phase = progress.isFinite ? min(max(progress, 0), 1) : 1
     return result
@@ -237,5 +283,6 @@ package struct TextRollValue: Sendable, Animatable {
 extension TextRollValue: Equatable {
   package static func == (lhs: TextRollValue, rhs: TextRollValue) -> Bool {
     lhs.previous == rhs.previous && lhs.text == rhs.text && lhs.phase == rhs.phase
+      && lhs.rich == rhs.rich && lhs.previousRich == rhs.previousRich
   }
 }

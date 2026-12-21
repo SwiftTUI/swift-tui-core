@@ -1,6 +1,8 @@
+import Foundation
 import Synchronization
 import Testing
 
+@_spi(Testing) @testable import SwiftTUICore
 @testable import SwiftTUIRuntime
 @testable import SwiftTUIViews
 
@@ -51,6 +53,55 @@ import Testing
 @Suite("FrameTailOverlayApplyHook", .serialized)
 @MainActor
 struct FrameTailOverlayApplyHookTests {
+  @Test("every overlay channel traverses a deep chain on a 512 KiB worker")
+  func deepOverlayChain() async {
+    let leaf = testIdentity("overlay", "leaf")
+    let ancestor = testIdentity("overlay", "ancestor")
+    let bounds = CellRect(origin: .zero, size: .init(width: 8, height: 2))
+    let result = await withCheckedContinuation { continuation in
+      let worker = Thread {
+        var chain = PlacedNode(identity: leaf, bounds: bounds)
+        for _ in 0..<2048 {
+          chain = PlacedNode(identity: ancestor, bounds: bounds, children: [chain])
+        }
+        let roll = TextRollValue(text: "x", transition: .init(kind: .opacity))
+        var snapshot = PlacedAnimationOverlaySnapshot(
+          removalOverlays: [
+            .init(
+              parentIdentity: leaf, childIndex: 0, snapshot: chain,
+              modifiers: .init(opacity: 0.5, offsetX: 1))
+          ],
+          insertionOffsets: [.init(identity: ancestor, dx: 2, dy: 0)],
+          insertionScales: [.init(identity: ancestor, scale: 0.5, anchor: .topLeading)],
+          matchedGeometryOffsets: [.init(identity: leaf, dx: 3, dy: 0)],
+          adoptionOffsets: [.init(identity: ancestor, dx: 1, dy: 0)],
+          textRolls: [leaf: roll],
+          tintStyles: [leaf: AnyShapeStyle(Color.red)])
+        applyPlacedAnimationOverlaySnapshot(snapshot, to: &chain)
+        snapshot.removalOverlays[0].snapshot.flattenForRelease()
+        var node = chain
+        for _ in 0..<2048 {
+          guard let next = node.children.first else { break }
+          node = next
+        }
+        let painted =
+          node.drawMetadata.textRoll == roll
+          && node.environmentSnapshot.style.tintStyle == AnyShapeStyle(Color.red)
+        let position = node.bounds.origin.x
+        let width = chain.bounds.size.width
+        let opacity = node.children.first?.drawMetadata.baseStyle.explicitOpacity
+        while let next = node.children.first { node = next }
+        chain.flattenForRelease()
+        continuation.resume(
+          returning: painted && position == 6 && width == 4
+            && opacity == 0.5 && node.isTransient)
+      }
+      worker.stackSize = 512 << 10
+      worker.start()
+    }
+    #expect(result)
+  }
+
   @Test("beforeOverlayApply fires on the frame tail, before beforeRaster")
   func beforeOverlayApplyFiresBeforeRaster() async {
     let renderer = DefaultRenderer()

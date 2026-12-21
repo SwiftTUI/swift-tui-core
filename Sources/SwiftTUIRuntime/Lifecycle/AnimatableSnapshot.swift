@@ -128,12 +128,10 @@ package struct AnimatableSnapshot: Sendable {
     // A `Text` that resolved with a content transition: the at-rest roll
     // value carries the string so a string change starts a roll. Nodes
     // without the stamp (the default `.identity`) have no slot and cut.
-    if case .text(let content) = node.drawPayload,
-      let transition = node.drawMetadata.contentTransition
+    if let transition = node.drawMetadata.contentTransition,
+      let roll = TextRollValue(payload: node.drawPayload, transition: transition)
     {
-      snapshot[.textRoll] = AnyAnimatable(
-        TextRollValue(text: content, transition: transition)
-      )
+      snapshot[.textRoll] = AnyAnimatable(roll)
     }
 
     // Layout-derived slots.

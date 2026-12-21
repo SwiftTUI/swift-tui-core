@@ -373,6 +373,63 @@ struct TransitionIdleFrameDeadlineTests {
 struct TransitionIdleFrameDeadlineControllerTests {
   private static let proposal = ProposedSize(width: .finite(24), height: .finite(3))
 
+  @Test("a draft blocks only changes to a registration, including replacement at one node")
+  func registrationChangesBlockDrops() {
+    let controller = AnimationController()
+    let id = ViewNodeID(rawValue: 7)
+    let identity = testIdentity("idle", "leaf")
+    func draft(_ transition: AnyTransition?) -> AnimationFrameDraft {
+      let draft = controller.makeFrameDraft()
+      draft.controller.beginTransitionCollection()
+      if let transition {
+        draft.controller.registerTransition(for: identity, viewNodeID: id, transition: transition)
+      }
+      draft.controller.finishTransitionCollection()
+      return draft
+    }
+    let added = draft(.opacity)
+    #expect(added.frameDropEligibilityBlockers.contains(.animationTransition))
+    added.commit()
+    #expect(controller.frameDropEligibilityBlockers.isEmpty)
+    let same = draft(.opacity)
+    #expect(same.frameDropEligibilityBlockers.isEmpty)
+    same.discard()
+    for changed in [AnyTransition.scale, nil] {
+      let replacement = draft(changed)
+      #expect(replacement.frameDropEligibilityBlockers.contains(.animationTransition))
+      replacement.discard()
+      #expect(controller.debugStateSnapshot().transitionNodeIDs == [id])
+    }
+  }
+
+  @Test("an idle departure releases captured objects without another frame")
+  func releaseOnDeparture() {
+    let renderer = DefaultRenderer()
+    let root = testIdentity("ReleaseTransition", "Root")
+    final class Payload: Sendable {}
+    weak var weakPayload: Payload?
+    do {
+      let payload = Payload()
+      weakPayload = payload
+      let transition = AnyTransition(
+        insertion: { [payload] in withExtendedLifetime(payload) { .identity } },
+        removal: { [payload] in withExtendedLifetime(payload) { .identity } })
+      _ = renderer.render(
+        IdlePresenceProbe(shown: true, transition: transition),
+        context: ResolveContext(identity: root), proposal: Self.proposal)
+    }
+    #expect(weakPayload != nil)
+    _ = renderer.render(
+      IdlePresenceProbe(shown: false, transition: .identity),
+      context: ResolveContext(identity: root), proposal: Self.proposal)
+    let state = renderer.internalAnimationController.debugStateSnapshot()
+    #expect(state.previousTransitionNodeIDs.isEmpty)
+    #expect(state.previousTransitionIdentities.isEmpty)
+    #expect(state.transitionNodeIDs.isEmpty)
+    #expect(weakPayload == nil)
+    #expect(!renderer.internalAnimationController.requiresContinuedAnimationFrames)
+  }
+
   @Test("a transition registered in every registration map needs no continued frames")
   func registrationAloneNeedsNoFrames() {
     let controller = AnimationController()
@@ -452,12 +509,17 @@ struct TransitionIdleFrameDeadlineControllerTests {
     #expect(controller.lastTickResult.hasPendingWork)
     #expect(controller.requiresContinuedAnimationFrames)
 
+    #expect(controller.frameDropEligibilityBlockers.contains(.animationTransition))
+    #expect(controller.preFrameHeadOffscreenPropertyAnimationRedrawIdentities == nil)
+
     // The removal puts an overlay in the controller.
     _ = renderer.render(
       IdlePresenceProbe(shown: false, transition: transition),
       context: ResolveContext(identity: rootIdentity, transaction: animate),
       proposal: Self.proposal)
     #expect(!controller.debugStateSnapshot().removingNodeIDs.isEmpty)
+    #expect(controller.debugStateSnapshot().previousTransitionNodeIDs.isEmpty)
+    #expect(controller.frameDropEligibilityBlockers.contains(.animationTransition))
     #expect(controller.lastTickResult.hasPendingWork)
     #expect(controller.requiresContinuedAnimationFrames)
   }

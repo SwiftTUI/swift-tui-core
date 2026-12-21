@@ -1894,6 +1894,11 @@ struct AsyncFrameTailRenderingTests {
     try await supersedeVisualFrame(disjointReaders: disjointReaders, resize: false)
   }
 
+  @Test("a stationary transition permits a drop and replay of independent invalidations")
+  func idleTransitionAllowsReplay() async throws {
+    try await supersedeVisualFrame(disjointReaders: true, resize: false, idleTransition: true)
+  }
+
   @Test("the presented-progress guard commits a superseded resize before the next frame")
   func supersededResizeCommitsWithProgressGuard() async throws {
     try await PresentedProgressGuardConfiguration.$override.withValue(true) {
@@ -1901,7 +1906,9 @@ struct AsyncFrameTailRenderingTests {
     }
   }
 
-  private func supersedeVisualFrame(disjointReaders: Bool, resize: Bool) async throws {
+  private func supersedeVisualFrame(
+    disjointReaders: Bool, resize: Bool, idleTransition: Bool = false
+  ) async throws {
     let rootIdentity = testIdentity("AsyncCompletedVisualOnlyDropRoot")
     let gate = AsyncFrameTailBlockingGate()
     let renderer = DefaultRenderer()
@@ -1935,7 +1942,8 @@ struct AsyncFrameTailRenderingTests {
       focusTracker: FocusTracker(invalidationIdentities: [rootIdentity]),
       proposal: resize ? nil : terminal.proposal,
       viewBuilder: { value, _ in
-        DropReaderScene(value: value, bindings: disjointReaders ? writes : nil)
+        DropReaderScene(
+          value: value, bindings: disjointReaders ? writes : nil, idleTransition: idleTransition)
       }
     )
     runLoop.frameSink = TSVFileSink(path: diagnosticsURL.path)
@@ -2033,6 +2041,7 @@ struct AsyncFrameTailRenderingTests {
         row["tail_job_state"] == "dropped_completed"
           && row["stale_frame_policy"] == "drop_completed_visual_only"
           && row["drop_decision"] == "drop_visual_only"
+          && row["drop_blockers"]?.contains("animationTransition") != true
           && row["drop_generation"] != nil
           && row["newest_desired_at_drop"] != nil
           && row["drop_reconciliation_mode"] == "empty_visual_only"
@@ -3801,9 +3810,11 @@ private final class DropReaderBindings {
 private struct DropReaderScene: View {
   let value: Int
   let bindings: DropReaderBindings?
+  let idleTransition: Bool
   var body: some View {
     if let bindings {
       VStack {
+        if idleTransition { Text("stationary").transition(.opacity) }
         DropReader(name: "left", bind: { bindings.left = $0 })
         DropReader(name: "right", bind: { bindings.right = $0 })
       }

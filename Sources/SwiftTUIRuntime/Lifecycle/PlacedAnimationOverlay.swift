@@ -38,6 +38,7 @@ package struct PlacedAnimationOverlaySnapshot: Sendable {
   package var placements: [Identity: CellPlacementContext] = [:]
   package var opacities: [Identity: Double] = [:]
   package var rowOffsets: [Identity: PlacedAnimationOverlayOffset] = [:]
+  package var foregroundStyles: [Identity: AnyShapeStyle] = [:]
   package var tintStyles: [Identity: AnyShapeStyle]
 
   package init(
@@ -70,7 +71,8 @@ package struct PlacedAnimationOverlaySnapshot: Sendable {
       || !insertionScales.isEmpty
       || !matchedGeometryOffsets.isEmpty
       || textRolls.values.contains(where: \.isRolling)
-      || !tintStyles.isEmpty || !opacities.isEmpty || !rowOffsets.isEmpty
+      || !foregroundStyles.isEmpty || !tintStyles.isEmpty || !opacities.isEmpty
+      || !rowOffsets.isEmpty
   }
 }
 
@@ -139,17 +141,65 @@ package struct PlacedAnimationOverlayScale: Sendable {
   }
 }
 
+/// Rebuild on the heap so frame-tail workers use constant call-stack space.
+/// A nil child context keeps the entire subtree. Write children back together
+/// so PlacedNode recomputes its subtree aggregates only once per parent.
+private func editPlacedTree<State>(
+  _ root: inout PlacedNode, state: State,
+  enter: (inout PlacedNode, State) -> State?,
+  leave: (inout PlacedNode) -> Void = { _ in }
+) {
+  // Drain each old child array on descent. An edited subtree can be the
+  // last owner of a deep chain, and releasing the array all at once would
+  // recurse even though the walk itself uses a worklist.
+  var parents: [(node: PlacedNode, state: State, remaining: [PlacedNode], edited: [PlacedNode])] =
+    []
+  var current = root
+  root.children = []
+  var inherited = state
+  while true {
+    if let childState = enter(&current, inherited), !current.children.isEmpty {
+      var remaining = Array(current.children.reversed())
+      var edited: [PlacedNode] = []
+      edited.reserveCapacity(remaining.count)
+      current.children = []
+      let next = remaining.removeLast()
+      parents.append((current, childState, remaining, edited))
+      current = next
+      inherited = childState
+      continue
+    }
+    leave(&current)
+    while let index = parents.indices.last {
+      parents[index].edited.append(current)
+      if let next = parents[index].remaining.popLast() {
+        current = next
+        inherited = parents[index].state
+        break
+      }
+      let parent = parents.removeLast()
+      current = parent.node
+      current.children = parent.edited
+      leave(&current)
+    }
+    if parents.isEmpty {
+      root = current
+      return
+    }
+  }
+}
+
 package func applyPlacedAnimationOverlaySnapshot(
   _ snapshot: PlacedAnimationOverlaySnapshot,
   to tree: inout PlacedNode
 ) {
   if !snapshot.rowOffsets.isEmpty {
-    tree = translatePlacedNodesByIdentity(tree: tree, offsets: snapshot.rowOffsets)
+    translatePlacedNodes(tree: &tree, offsets: snapshot.rowOffsets)
   }
   if !snapshot.textRolls.isEmpty || !snapshot.tintStyles.isEmpty || !snapshot.placements.isEmpty
-    || !snapshot.opacities.isEmpty
+    || !snapshot.foregroundStyles.isEmpty || !snapshot.opacities.isEmpty
   {
-    func applyPaint(to node: inout PlacedNode) {
+    editPlacedTree(&tree, state: ()) { node, _ in
       if let placement = snapshot.placements[node.identity], node.drawEffects.hasPlacement {
         node.drawEffects.ordered = node.drawEffects.ordered.map { effect in
           guard case .cellLayer(let pass) = effect, case .placement(let make) = pass.shader.program
@@ -163,20 +213,22 @@ package func applyPlacedAnimationOverlaySnapshot(
       if let roll = snapshot.textRolls[node.identity] {
         node.drawMetadata.textRoll = roll
       }
+      if let foreground = snapshot.foregroundStyles[node.identity] {
+        node.drawMetadata.baseStyle.foregroundStyle = foreground
+      }
       if let tint = snapshot.tintStyles[node.identity] {
         node.environmentSnapshot.style.tintStyle = tint
       }
-      for index in node.children.indices { applyPaint(to: &node.children[index]) }
+      return ()
     }
-    applyPaint(to: &tree)
   }
   // Adoption first: every later channel's offset is a delta relative to a
   // node's own rect, so a traveling exit overlay or a live insertion offset
   // on an adopted node composes on top of the adopted rect additively.
   let adoptionOffsets = overlayOffsetMap(snapshot.adoptionOffsets)
   if !adoptionOffsets.isEmpty {
-    tree = translatePlacedNodesByIdentity(
-      tree: tree,
+    translatePlacedNodes(
+      tree: &tree,
       offsets: adoptionOffsets
     )
   }
@@ -199,8 +251,8 @@ package func applyPlacedAnimationOverlaySnapshot(
         // The departing matched node follows the same placed-level path as
         // the live counterpart (translate, then bounds-and-clip resize), so
         // the two rects coincide at every progress while they cross-fade.
-        clone = translatePlacedNodesByIdentity(
-          tree: clone,
+        translatePlacedNodes(
+          tree: &clone,
           offsets: [travel.identity: travel]
         )
       }
@@ -215,29 +267,29 @@ package func applyPlacedAnimationOverlaySnapshot(
         (childIndex: removal.childIndex, snapshot: clone)
       )
     }
-    tree = injectPlacedOverlays(tree: tree, injections: injections)
+    injectPlacedOverlays(tree: &tree, injections: injections)
   }
 
   let insertionOffsets = overlayOffsetMap(snapshot.insertionOffsets)
   if !insertionOffsets.isEmpty {
-    tree = translatePlacedNodesByIdentity(
-      tree: tree,
+    translatePlacedNodes(
+      tree: &tree,
       offsets: insertionOffsets
     )
   }
 
   let matchedGeometryOffsets = overlayOffsetMap(snapshot.matchedGeometryOffsets)
   if !matchedGeometryOffsets.isEmpty {
-    tree = translatePlacedNodesByIdentity(
-      tree: tree,
+    translatePlacedNodes(
+      tree: &tree,
       offsets: matchedGeometryOffsets,
       offsetsAreAbsolute: true
     )
   }
 
   if !snapshot.insertionScales.isEmpty {
-    tree = scalePlacedNodesByIdentity(
-      tree: tree,
+    scalePlacedNodesByIdentity(
+      tree: &tree,
       scales: snapshot.insertionScales
     )
   }
@@ -262,9 +314,19 @@ package func translatePlacedNodesByIdentity(
   offsets: [Identity: PlacedAnimationOverlayOffset],
   offsetsAreAbsolute: Bool = false
 ) -> PlacedNode {
-  func walk(_ original: PlacedNode, dx: Int, dy: Int, applied: Set<Identity>) -> PlacedNode {
-    var node = original
-    var applied = applied
+  var result = tree
+  translatePlacedNodes(tree: &result, offsets: offsets, offsetsAreAbsolute: offsetsAreAbsolute)
+  return result
+}
+
+private func translatePlacedNodes(
+  tree: inout PlacedNode,
+  offsets: [Identity: PlacedAnimationOverlayOffset],
+  offsetsAreAbsolute: Bool = false
+) {
+  editPlacedTree(&tree, state: (0, 0, Set<Identity>())) { node, state in
+    let (dx, dy, ancestors) = state
+    var applied = ancestors
     var inheritedDX = dx
     var inheritedDY = dy
     if let delta = offsets[node.identity], applied.insert(node.identity).inserted {
@@ -277,12 +339,8 @@ package func translatePlacedNodesByIdentity(
         resizeBounds(&node, to: size)
       }
     }
-    node.children = node.children.map {
-      walk($0, dx: inheritedDX, dy: inheritedDY, applied: applied)
-    }
-    return node
+    return (inheritedDX, inheritedDY, applied)
   }
-  return walk(tree, dx: 0, dy: 0, applied: [])
 }
 
 /// Resizes a matched-geometry node to its interpolated size at the placed
@@ -307,32 +365,19 @@ private func resizeBounds(
 }
 
 private func scalePlacedNodesByIdentity(
-  tree: PlacedNode,
+  tree: inout PlacedNode,
   scales: [PlacedAnimationOverlayScale]
-) -> PlacedNode {
-  var result = tree
+) {
   for scale in scales {
-    result = scalePlacedNodeByIdentity(tree: result, scale: scale)
+    editPlacedTree(&tree, state: ()) { candidate, _ in
+      guard candidate.identity == scale.identity else { return () }
+      applyScale(
+        TransitionScaleEffect(scale: scale.scale, anchor: scale.anchor),
+        to: &candidate
+      )
+      return nil
+    }
   }
-  return result
-}
-
-private func scalePlacedNodeByIdentity(
-  tree: PlacedNode,
-  scale: PlacedAnimationOverlayScale
-) -> PlacedNode {
-  var node = tree
-  if node.identity == scale.identity {
-    applyScale(
-      TransitionScaleEffect(scale: scale.scale, anchor: scale.anchor),
-      to: &node
-    )
-    return node
-  }
-  node.children = node.children.map { child in
-    scalePlacedNodeByIdentity(tree: child, scale: scale)
-  }
-  return node
 }
 
 private func applyScale(
@@ -381,27 +426,26 @@ private func resizeCoextensive(
   from original: CellRect,
   to target: CellRect
 ) {
-  node.bounds = target
-  let widthDelta = SaturatingConversion.subtracting(target.size.width, original.size.width)
-  let heightDelta = SaturatingConversion.subtracting(target.size.height, original.size.height)
-  node.contentBounds = CellRect(
-    origin: node.contentBounds.origin,
-    size: CellSize(
-      width: max(SaturatingConversion.adding(node.contentBounds.size.width, widthDelta), 0),
-      height: max(SaturatingConversion.adding(node.contentBounds.size.height, heightDelta), 0)
+  editPlacedTree(&node, state: ()) { node, _ in
+    guard node.bounds == original else { return nil }
+    node.bounds = target
+    let widthDelta = SaturatingConversion.subtracting(target.size.width, original.size.width)
+    let heightDelta = SaturatingConversion.subtracting(target.size.height, original.size.height)
+    node.contentBounds = CellRect(
+      origin: node.contentBounds.origin,
+      size: CellSize(
+        width: max(SaturatingConversion.adding(node.contentBounds.size.width, widthDelta), 0),
+        height: max(SaturatingConversion.adding(node.contentBounds.size.height, heightDelta), 0)
+      )
     )
-  )
-  node.drawMetadata.clipsToBounds = true
-  if let clip = node.clipBounds {
-    node.clipBounds = clip.intersection(target) ?? CellRect(origin: target.origin, size: .zero)
-  } else {
-    node.clipBounds = target
+    node.drawMetadata.clipsToBounds = true
+    if let clip = node.clipBounds {
+      node.clipBounds = clip.intersection(target) ?? CellRect(origin: target.origin, size: .zero)
+    } else {
+      node.clipBounds = target
+    }
+    return ()
   }
-  var children = node.children
-  for index in children.indices where children[index].bounds == original {
-    resizeCoextensive(&children[index], from: original, to: target)
-  }
-  node.children = children
 }
 
 private func applyPlacedOverlayModifiers(
@@ -424,17 +468,15 @@ private func applyPlacedOverlayModifiers(
 private func markTransient(
   _ node: inout PlacedNode, replacingContentWith content: PlacedNode? = nil
 ) {
-  if let content, node.identity == content.identity {
-    // The sampled content has already been marked by applyPlacedOverlayModifiers.
-    node = content
-    return
+  editPlacedTree(&node, state: ()) { node, _ in
+    if let content, node.identity == content.identity {
+      // The sampled content was marked by applyPlacedOverlayModifiers.
+      node = content
+      return nil
+    }
+    node.isTransient = true
+    return ()
   }
-  node.isTransient = true
-  var children = node.children
-  for i in children.indices {
-    markTransient(&children[i], replacingContentWith: content)
-  }
-  node.children = children
 }
 
 /// Applies the overlay fade at the subtree root only: draw extraction
@@ -465,34 +507,29 @@ func translateBounds(
       x: SaturatingConversion.adding(point.x, delta.x),
       y: SaturatingConversion.adding(point.y, delta.y))
   }
-  node.bounds = CellRect(origin: translated(node.bounds.origin), size: node.bounds.size)
-  node.contentBounds = CellRect(
-    origin: translated(node.contentBounds.origin), size: node.contentBounds.size)
-  if let clip = node.clipBounds {
-    node.clipBounds = CellRect(origin: translated(clip.origin), size: clip.size)
+  editPlacedTree(&node, state: ()) { node, _ in
+    node.bounds = CellRect(origin: translated(node.bounds.origin), size: node.bounds.size)
+    node.contentBounds = CellRect(
+      origin: translated(node.contentBounds.origin), size: node.contentBounds.size)
+    if let clip = node.clipBounds {
+      node.clipBounds = CellRect(origin: translated(clip.origin), size: clip.size)
+    }
+    return ()
   }
-  var children = node.children
-  for i in children.indices {
-    translateBounds(&children[i], dx: dx, dy: dy)
-  }
-  node.children = children
 }
 
 private func injectPlacedOverlays(
-  tree: PlacedNode,
+  tree: inout PlacedNode,
   injections: [Identity: [(childIndex: Int, snapshot: PlacedNode)]]
-) -> PlacedNode {
-  var node = tree
-  var children = node.children.map { child in
-    injectPlacedOverlays(tree: child, injections: injections)
-  }
-  if let injectionsForNode = injections[node.identity] {
+) {
+  editPlacedTree(&tree, state: (), enter: { _, _ in () }) { node in
+    guard let injectionsForNode = injections[node.identity] else { return }
+    var children = node.children
     let sorted = injectionsForNode.sorted { $0.childIndex < $1.childIndex }
     for injection in sorted {
       let insertIndex = min(injection.childIndex, children.count)
       children.insert(injection.snapshot, at: insertIndex)
     }
+    node.children = children
   }
-  node.children = children
-  return node
 }

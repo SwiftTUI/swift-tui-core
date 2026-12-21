@@ -405,12 +405,13 @@ package enum AnimationPropertyValueApplication {
       // toward; a payload that moved on under an unanimated write keeps its
       // plain draw. The sampled end value (phase 1) clears the decoration.
       guard let roll = value.unwrap(as: TextRollValue.self),
-        case .text(let content) = node.drawPayload
+        let target = TextRollValue(payload: node.drawPayload, transition: roll.transition)
       else {
         return
       }
       var drawMetadata = node.drawMetadata
-      drawMetadata.textRoll = roll.isRolling && roll.text == content ? roll : nil
+      drawMetadata.textRoll =
+        roll.isRolling && roll.text == target.text && roll.rich == target.rich ? roll : nil
       node.drawMetadata = drawMetadata
     }
   }

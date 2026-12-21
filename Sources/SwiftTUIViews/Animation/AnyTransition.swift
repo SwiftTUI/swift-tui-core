@@ -153,6 +153,11 @@ package enum TransitionAnimationOverride: Sendable, Equatable {
 /// animate an insertion: the effects as before, and the body from the
 /// modifier values of its ``TransitionPhase/willAppear`` phase.
 public struct AnyTransition: Sendable {
+  // A copy of a declaration preserves its token. Rebuilding a closure or a
+  // body registration can change its captures, even on the same graph node.
+  package final class RegistrationToken: Sendable {}
+  package let registrationToken = RegistrationToken()
+
   package let insertionModifiers: @Sendable () -> TransitionModifiers
   package let removalModifiers: @Sendable () -> TransitionModifiers
   /// The body channel: the erased bodies of the custom ``Transition`` values

@@ -208,6 +208,28 @@ struct AnimatableValueAnimationTests {
 
   // MARK: - Interruption
 
+  @Test("a retarget draws the new sample on the frame of the write")
+  func retargetColumn() throws {
+    let probe = try AnimatableValueProbe(named: "retarget-column") { progress, log in
+      Text("X").modifier(ColumnShift(progress: progress, log: log))
+    }
+    defer { probe.shutdown() }
+    try probe.run { _ in
+      try probe.set(1, animation: Self.linear)
+      let before = try #require(try probe.steps(12).last)
+      let turn = try probe.set(0, animation: Self.linear, atNextWake: true)
+      let after = try #require(try probe.step())
+      for (frame, spaces) in zip([before, turn, after], [12, 13, 12]) {
+        let level = try #require(frame.values.last)
+        #expect(Int((level * 24).rounded()) == spaces)
+        #expect(frame.line(0) == String(repeating: " ", count: spaces) + "X")
+        #expect(frame.propertyAnimations == 0)
+      }
+      _ = try probe.runToEnd()
+      #expect(probe.log.completions == 2)
+    }
+  }
+
   @Test("a linear animation retargeted in flight continues from its current sample")
   func linearRetargetContinues() throws {
     let probe = try AnimatableValueProbe(named: "retarget-linear") { progress, log in
@@ -617,6 +639,21 @@ private struct ProgressFade: ViewModifier, Animatable {
     let _ = log.values.append(progress)
     // Never fully transparent, so the content can be read and clicked.
     content.opacity(0.25 + 0.75 * max(0, min(1, progress)))
+  }
+}
+
+private struct ColumnShift: ViewModifier, Animatable {
+  var progress: Double
+  let log: AnimatableValueLog
+
+  nonisolated var animatableData: Double {
+    get { progress }
+    set { progress = newValue }
+  }
+
+  func body(content: Content) -> some View {
+    let _ = log.values.append(progress)
+    content.padding(.leading, Int((24 * progress).rounded()))
   }
 }
 

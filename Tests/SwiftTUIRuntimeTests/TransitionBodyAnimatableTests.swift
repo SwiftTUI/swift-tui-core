@@ -1540,25 +1540,40 @@ struct TransitionBodyAnimatableTests {
     }
   }
 
-  @Test("a conformer inside a GeometryReader of the live tree animates while its host runs again")
-  func liveLayoutRealizedConformerAnimates() throws {
+  @Test("a live gauge draws one full-brightness sample per tick", arguments: [false, true])
+  func liveLayoutRealizedConformerAnimates(reader: Bool) throws {
     let probe = try AnimatableValueProbe(named: "live-geometry", showsSibling: false) {
       level, log in
-      GeometryReader { _ in
-        TraceGauge(level: level, log: log)
+      if reader {
+        GeometryReader { _ in
+          TraceGauge(level: level, log: log).foregroundStyle(Color.white)
+        }.frame(width: 12, height: 1)
+      } else {
+        TraceGauge(level: level, log: log).foregroundStyle(Color.white).frame(
+          width: 12, height: 1, alignment: .leading)
       }
-      .frame(width: 12, height: 1)
     }
     defer { probe.shutdown() }
     try probe.run { _ in
-      // The content of the reader resolves while it lays out, after the frame
-      // head. Its site still has a record that lasts as long as the view: the
-      // host runs again on every tick, and the animation goes on.
-      let frames = try probe.animate(to: 1, Self.linear)
-      let values = frames.flatMap(\.values)
-      #expect(values.contains { $0 > 0.2 && $0 < 0.8 }, "\(values)")
-      #expect(values == values.sorted(), "\(values)")
-      #expect(values.last == 1, "\(values)")
+      var frames = [try probe.set(1, animation: Self.linear)]
+      while let frame = try probe.step(), frames.count < 32 {
+        frames.append(frame)
+        let expected = min(1, Double(frame.milliseconds) / 800)
+        let keys = probe.controller.debugStateSnapshot().activeAnimationKeys
+        #expect(keys.allSatisfy { $0.isValue })
+        #expect(frame.propertyAnimations == 0)
+        #expect(frame.values.count == 1)
+        #expect(abs((frame.values.first ?? -1) - expected) < 0.00001)
+        #expect(frame.line(0) == String(repeating: "#", count: traceGaugeWidth(expected)))
+        if !frame.line(0).isEmpty {
+          let surface = probe.harness.runLoop.renderer.frameTailRenderer
+            .retainedInput(invalidatedIdentities: []).previousRasterSurface
+          #expect(surface?.cells[0][0].style?.foregroundColor == Color.white)
+        }
+      }
+      #expect(frames.count == 26)
+      #expect(frames.last?.milliseconds == 825)
+      #expect(frames.last?.values == [1])
       #expect(probe.log.completions == 1)
       #expect(probe.controller.valueSiteCount == 1)
       #expect(probe.controller.activeValueAnimationCount == 0)

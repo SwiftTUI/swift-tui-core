@@ -309,7 +309,10 @@ enum AnimationTransitionBodyRemoval {
     // The content of each boundary the host registered that lies under this
     // root. A body with several roots has the boundaries of all of them.
     var frozenContents: [RemovalFrozenContent] = []
-    for boundaryIdentity in registration.boundaryIdentities {
+    let boundaries =
+      frozenRoot.customLayoutFallbackSummary.layoutRealizedContentCount > 0
+      ? registration.boundaries(in: frozenRoot) : registration.boundaryIdentities
+    for boundaryIdentity in boundaries {
       guard
         let boundary = AnimationTreeQueries.findResolvedSubtree(
           in: frozenRoot, identity: boundaryIdentity),
@@ -322,9 +325,8 @@ enum AnimationTransitionBodyRemoval {
       frozenContents.append(
         RemovalFrozenContent(boundary: boundary, content: content, placed: placed))
     }
-    // A body that places `content` inside a view that resolves during layout
-    // has no registered boundary: the content is somewhere in that view, and
-    // nothing here can tell where.
+    // A reader supplied its boundary during layout. An indexed container
+    // can still omit it, for example when the content row is off screen.
     if frozenContents.isEmpty, registration.boundaryIdentities.isEmpty,
       containsLayoutRealizedStructure(frozenRoot)
     {

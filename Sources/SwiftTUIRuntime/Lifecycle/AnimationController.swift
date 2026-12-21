@@ -11,7 +11,7 @@ package final class AnimationController: Sendable {
   /// Snapshots and topology captured at the end of the previous frame.
   private var previousFrame = PreviousFrameState()
   /// `.transition()` registration maps (current / previous / pending).
-  private var transitions = TransitionRegistry()
+  fileprivate var transitions = TransitionRegistry()
   /// `withAnimation` batch ref-count bookkeeping (counts + empty-batch drains).
   private var batchCompletion = BatchCompletionState()
   /// Frame-head transaction bookkeeping (open flag + deferred completions).
@@ -406,6 +406,13 @@ package final class AnimationController: Sendable {
     let carried = completionLedger.concurrentRegistrations(since: baseline.completionLedger)
     restore(draftController.makeCheckpoint())
     completionLedger.reapply(carried)
+  }
+
+  package func captureTransitionLayout(_ reconciled: ResolvedNode) {
+    previousFrame.transitionLayoutRoot =
+      reconciled.customLayoutFallbackSummary.layoutRealizedContentCount > 0
+        && transitionsByNodeID.values.contains { $0.bodyRegistration != nil }
+      ? reconciled : nil
   }
 
   /// Stores a snapshot of the placed tree at the end of the frame so
@@ -1079,17 +1086,17 @@ package final class AnimationController: Sendable {
     guard !activeAnimations.isEmpty else { return nil }
     guard removingNodes.isEmpty else { return nil }
     guard pendingEmptyBatchCompletions.isEmpty else { return nil }
+    // A deadline-only tick changes no declarations. Keep the committed
+    // registry intact for the next resolve, including a later removal.
     guard previousFrame.rowTransitions.entries.isEmpty,
-      transitionsByNodeID.isEmpty,
-      previousTransitionsByNodeID.isEmpty,
-      pendingTransitionsByNodeID.isEmpty
+      transitions.unconfirmedNodeIDs.isEmpty
     else {
       return nil
     }
     guard
       activeAnimations.values.allSatisfy({ animation in
         if case .treeSlot = animation.kind {
-          return true
+          return !animation.isTransitionInsertion
         }
         return false
       })
@@ -1368,11 +1375,10 @@ package final class AnimationController: Sendable {
     {
       blockers.insert(.animationCompletion)
     }
-    if !transitionsByNodeID.isEmpty || !previousTransitionsByNodeID.isEmpty
-      || !pendingTransitionsByNodeID.isEmpty || !removingNodes.isEmpty
-      || activeAnimations.keys.contains(where: { key in
+    if !removingNodes.isEmpty || !transitions.unconfirmedNodeIDs.isEmpty
+      || activeAnimations.contains(where: { key, animation in
         if case .treeSlot = key.scope {
-          return false
+          return animation.isTransitionInsertion
         }
         return true
       })
@@ -2519,7 +2525,9 @@ package final class AnimationController: Sendable {
       }
     }
     if authoredTransition == nil {
-      guard previousTreeRoot != nil, census.parents[identity] != nil else { return nil }
+      guard previousTreeRoot != nil, census.parents[identity] != nil,
+        !previousFrame.readerChildren.contains(identity)
+      else { return nil }
     }
     let transition = authoredTransition ?? .opacity
     // Reparent suppression: a newly-inserted Identity whose ViewNodeID was
@@ -3044,6 +3052,7 @@ package final class AnimationController: Sendable {
           from: effectiveFrom,
           to: AnyAnimatable(target)
         ),
+        isTransitionInsertion: true,
         animationBox: box,
         ownerViewNodeID: viewNodeID,
         resolvedIdentity: identity,
@@ -3126,6 +3135,7 @@ package final class AnimationController: Sendable {
         request: .animate(box),
         batchID: batchID,
         tracksVelocity: false,
+        isTransitionInsertion: true,
         timestamp: timestamp
       )
     }
@@ -3318,7 +3328,9 @@ package final class AnimationController: Sendable {
       switch AnimationTransitionBodyRemoval.plan(
         of: registration,
         rootIdentity: identity,
-        frozenResolved: subtree,
+        frozenResolved: previousFrame.transitionLayoutRoot.flatMap {
+          AnimationTreeQueries.findResolvedSubtree(in: $0, identity: injectionTarget)
+        } ?? subtree,
         frozenPlaced: placedSnapshot,
         previousSnapshots: previousSnapshots,
         hasEffectChannel: effects != .identity,
@@ -4004,6 +4016,7 @@ package final class AnimationController: Sendable {
     request: AnimationRequest,
     batchID: AnimationBatchID?,
     tracksVelocity: Bool,
+    isTransitionInsertion: Bool = false,
     styleIntents: [AnimatableSlot: ScopedStyleAnimationIntent] = [:],
     timestamp: MonotonicInstant
   ) {
@@ -4013,6 +4026,13 @@ package final class AnimationController: Sendable {
     slots.formUnion(current.values.keys)
 
     for slot in slots {
+      // A previously realized paint slot belongs to layout. Diffing the
+      // graph's stale copy here would restart it a frame after the write.
+      if !isTransitionInsertion, !previousFrame.realizedSampleTargets.isEmpty,
+        previousFrame.realizedSampleTargets[AnimationKey(identity: identity, slot: slot)] != nil
+      {
+        continue
+      }
       let intent = styleIntents[slot]
       enqueueSlotChangeIfNeeded(
         identity: identity,
@@ -4023,6 +4043,7 @@ package final class AnimationController: Sendable {
         request: intent.map { $0.request == .inherit ? request : $0.request } ?? request,
         batchID: intent?.batchID ?? batchID,
         tracksVelocity: tracksVelocity,
+        isTransitionInsertion: isTransitionInsertion,
         timestamp: timestamp
       )
     }
@@ -4037,6 +4058,7 @@ package final class AnimationController: Sendable {
     request: AnimationRequest,
     batchID: AnimationBatchID?,
     tracksVelocity: Bool,
+    isTransitionInsertion: Bool = false,
     timestamp: MonotonicInstant
   ) {
     // No change → nothing to do, except for the data of an `Animatable`
@@ -4110,6 +4132,7 @@ package final class AnimationController: Sendable {
       retainBatch(batchID)
       activeAnimations[key] = ActiveAnimation(
         kind: .treeSlot(from: effectiveFrom, to: current),
+        isTransitionInsertion: isTransitionInsertion,
         animationBox: box,
         ownerViewNodeID: viewNodeID,
         startTime: timestamp,
@@ -4574,6 +4597,7 @@ package final class AnimationController: Sendable {
     at timestamp: MonotonicInstant, surfaceSize: CellSize? = nil
   ) -> (
     textRolls: [Identity: TextRollValue], tintStyles: [Identity: AnyShapeStyle],
+    foregroundStyles: [Identity: AnyShapeStyle],
     placements: [Identity: CellPlacementContext],
     opacities: [Identity: Double], offsets: [Identity: PlacedAnimationOverlayOffset]
   ) {
@@ -4586,17 +4610,26 @@ package final class AnimationController: Sendable {
     var rowEntries: [Identity: RealizedRowTransitions.Entry] = [:]
     var indexedHosts: [Identity: Identity] = [:]
     var indexedNodeHosts: [ViewNodeID: Identity] = [:]
-    var pending: [(PlacedNode, Identity?, CellPlacementParent?)] = [(placed, nil, nil)]
-    while let (node, inheritedOwner, parent) = pending.popLast() {
+    var readerChildren: Set<Identity> = []
+    var pending: [(PlacedNode, Identity?, CellPlacementParent?, Bool)] = [(placed, nil, nil, false)]
+    while let (node, inheritedOwner, parent, insideReader) = pending.popLast() {
       guard !node.isTransient else { continue }
-      let isResolved = previousIdentities.contains(node.identity)
+      // A reader's preserved children are the previous layout's snapshot.
+      // Its current paint is available only after the reader runs again.
+      let isResolved = !insideReader && previousIdentities.contains(node.identity)
       let owner = isResolved ? node.identity : inheritedOwner
       let space = CellPlacementParent(
         identity: node.identity, nodeID: node.viewNodeID,
         origin: node.bounds.origin)
-      pending.append(contentsOf: node.children.map { ($0, owner, space) })
+      let reader = node.kind == .view(.geometryReader)
+      if reader { readerChildren.formUnion(node.children.map(\.identity)) }
+      pending.append(contentsOf: node.children.map { ($0, owner, space, insideReader || reader) })
       var values: [AnimatableSlot: AnyAnimatable] = [:]
       if !isResolved {
+        if insideReader, let owner, !valueSites.lateKeys.isEmpty {
+          indexedHosts[node.identity] = owner
+          if let nodeID = node.viewNodeID { indexedNodeHosts[nodeID] = owner }
+        }
         if let owner, previousFrame.rowTransitions.hosts[owner] != nil {
           rowNodes.insert(node.identity)
           if !valueSites.indexedKeys.isEmpty {
@@ -4615,6 +4648,13 @@ package final class AnimationController: Sendable {
             }
           }
         }
+        if node.drawPayload != .none,
+          let foreground = AnimatableSnapshot.extractAnimatableShapeStyle(
+            from: node.drawMetadata.baseStyle.foregroundStyle
+              ?? node.environmentSnapshot.style.foregroundStyle)
+        {
+          values[.foregroundShapeStyle] = foreground
+        }
         if let opacity = node.drawMetadata.baseStyle.explicitOpacity {
           values[.opacity] = AnyAnimatable(opacity)
         }
@@ -4630,10 +4670,10 @@ package final class AnimationController: Sendable {
             viewport: surfaceSize ?? placed.bounds.size,
             current: node.bounds.relative(to: parent?.origin ?? .zero)))
       }
-      if case .text(let text) = node.drawPayload,
-        let transition = node.drawMetadata.contentTransition
+      if let transition = node.drawMetadata.contentTransition,
+        let roll = TextRollValue(payload: node.drawPayload, transition: transition)
       {
-        values[.textRoll] = AnyAnimatable(TextRollValue(text: text, transition: transition))
+        values[.textRoll] = AnyAnimatable(roll)
       }
       if node.drawPayload != .none,
         let tint = AnimatableSnapshot.extractAnimatableShapeStyle(
@@ -4674,8 +4714,13 @@ package final class AnimationController: Sendable {
             scope.request == .inherit ? frameTransaction.animationRequest : scope.request
           transaction.animationBatchID = scope.batchID ?? frameTransaction.animationBatchID
         }
-        if slot == .tintShapeStyle,
-          let intent = transaction.customValues[ObjectIdentifier(ScopedTintStyleAnimationKey.self)]?
+        let styleKey =
+          slot == .foregroundShapeStyle
+          ? ObjectIdentifier(ScopedForegroundStyleAnimationKey.self)
+          : ObjectIdentifier(ScopedTintStyleAnimationKey.self)
+        if slot == .tintShapeStyle
+          || (slot == .foregroundShapeStyle && node.drawMetadata.baseStyle.foregroundStyle == nil),
+          let intent = transaction.customValues[styleKey]?
             .unwrap(as: ScopedStyleAnimationIntent.self), intent.isScoped
         {
           if intent.request != .inherit { transaction.animationRequest = intent.request }
@@ -4716,14 +4761,16 @@ package final class AnimationController: Sendable {
     // A row's body already read its interpolated data while layout was
     // realizing the row. Enroll its target for lifetime and scheduling only.
     // A flattened body can be placed under its owner's node stamp alone.
-    for key in valueSites.indexedKeys {
+    for key in valueSites.lateKeys.union(valueSites.indexedKeys) {
       if let host = indexedHosts[key.identity]
         ?? valueSites.ownerNodeIDs[key].flatMap({ indexedNodeHosts[$0] }),
         let target = valueSites.targets[key]
       {
         targets[key] = target
         owners[key.identity] = host
-      } else {
+      } else if valueSites.indexedKeys.contains(key)
+        || previousFrame.realizedSampleTargets[key] != nil
+      {
         valueSites.indexedKeys.remove(key)
         valueSites.lateKeys.remove(key)
         valueSites.targets.removeValue(forKey: key)
@@ -4744,6 +4791,7 @@ package final class AnimationController: Sendable {
         releaseBatch(entry.batchID, logicalAlreadyReleased: entry.isLogicallyReleased)
       }
     }
+    previousFrame.readerChildren = readerChildren
     previousFrame.realizedSampleTargets = targets
     previousFrame.realizedSampleOwners = owners
 
@@ -4789,6 +4837,7 @@ package final class AnimationController: Sendable {
     }
     var rolls: [Identity: TextRollValue] = [:]
     var tints: [Identity: AnyShapeStyle] = [:]
+    var foregrounds: [Identity: AnyShapeStyle] = [:]
     var placements: [Identity: CellPlacementContext] = [:]
     var opacities: [Identity: Double] = [:]
     var offsets: [Identity: PlacedAnimationOverlayOffset] = [:]
@@ -4817,13 +4866,17 @@ package final class AnimationController: Sendable {
         }
       } else if key.scope == .treeSlot(.textRoll) {
         rolls[key.identity] = sample.unwrap(as: TextRollValue.self)
+      } else if key.scope == .treeSlot(.foregroundShapeStyle) {
+        if sample != targets[key] {
+          foregrounds[key.identity] = AnimationPropertyValueApplication.unwrapShapeStyle(sample)
+        }
       } else if let tint = AnimationPropertyValueApplication.unwrapShapeStyle(sample),
         tint != baselineTints[key.identity]
       {
         tints[key.identity] = tint
       }
     }
-    return (rolls, tints, placements, opacities, offsets)
+    return (rolls, tints, foregrounds, placements, opacities, offsets)
   }
 
   private func retainBatch(_ batchID: AnimationBatchID?) {
@@ -5452,7 +5505,11 @@ package final class AnimationFrameDraft {
   }
 
   package var frameDropEligibilityBlockers: Set<FrameDropEligibility.Blocker> {
-    controller.frameDropEligibilityBlockers
+    var blockers = controller.frameDropEligibilityBlockers
+    if !controller.transitions.matches(transactionCheckpoint.transitions) {
+      blockers.insert(.animationTransition)
+    }
+    return blockers
   }
 
   package func commit() {

@@ -126,12 +126,15 @@ public struct Text: PrimitiveView, ResolvableView {
     if stampedDrawMetadata.strikethroughStyle == nil, !strikethroughExplicitlyCleared {
       stampedDrawMetadata.strikethroughStyle = decorations.strikethrough
     }
-    // A plain string with a non-identity content transition records it on
-    // the node: the animation controller reads the stamp to start a roll,
-    // and the frame tail cannot read the environment. Rich content keeps
-    // its per-run styling and cuts.
-    if case .plain = storage, let contentTransition = ambientContentTransition(in: context) {
-      stampedDrawMetadata.contentTransition = contentTransition
+    // Whole-content opacity preserves styled runs. Digit rolls operate on
+    // plain columns, where substituting a character cannot split a style.
+    if let transition = ambientContentTransition(in: context) {
+      switch storage {
+      case .plain: stampedDrawMetadata.contentTransition = transition
+      case .rich where transition.kind == .opacity:
+        stampedDrawMetadata.contentTransition = transition
+      case .rich: break
+      }
     }
     let node = ResolvedNode(
       identity: context.identity,

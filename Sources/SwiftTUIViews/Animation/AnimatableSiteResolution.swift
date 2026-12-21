@@ -122,8 +122,9 @@ package enum AnimatableSiteResolver {
     // describes this tick, including the tick that reaches the target.
     // Leave the write frame alone: its sample is the origin, and other
     // properties changed by the write can animate independently.
-    if context.propagated.authoredTransactionOverride.isAuthored,
-      case .animate(let box) = context.transaction.animationRequest,
+    // A retarget can carry a fresh ambient request on the same frame
+    // that advances the old sample. Its output is already interpolated.
+    if case .animate(let box) = context.transaction.animationRequest,
       sink.advancesSample(at: request.site)
     {
       // Consume the inherited request without authoring a disable. An
