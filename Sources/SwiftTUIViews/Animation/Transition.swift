@@ -47,6 +47,11 @@ public import SwiftTUICore
 /// modifier value interpolates to. ``AnyTransition/modifier(active:identity:)``
 /// is the short form for one such modifier.
 ///
+/// Only sites at the same identity and position with the same data type
+/// share samples. If either phase lacks a site or the types differ, each
+/// body uses its own authored data. Other matching sites keep animating.
+/// No sample from a replaced type is forwarded to the new one.
+///
 /// SwiftTUI ends the life of the view when its removal starts: that frame
 /// cancels its tasks, runs `onDisappear` and drops its state, where SwiftUI
 /// waits for the removal to end. The removal then draws the view as it was
@@ -73,6 +78,33 @@ public protocol Transition: Sendable {
   /// view state: a `@State` property in a view the body adds reads its
   /// initial value there, and no lifecycle handler, task or action of the
   /// result ever runs.
+  ///
+  /// Treat the phase as input to drawing. The calls are not lifecycle
+  /// events. SwiftTUI first builds the live identity tree, then evaluates
+  /// ``TransitionPhase/willAppear`` if the insertion plays. A body with
+  /// animatable data can run again with the starting sample on that frame.
+  /// A change that snaps needs only the identity body on insertion
+  /// and no body on removal. SwiftUI on macOS can evaluate the active
+  /// phases even on a plain write and can evaluate `willAppear` first.
+  ///
+  /// During removal, SwiftTUI proposes the last on-screen size to the body
+  /// so constrained text keeps its wrapping. Reserve space in the identity
+  /// phase for extra views or place them in an overlay. The frozen content
+  /// keeps its environment. A new foreground or tint can still change at
+  /// draw time, while other environment writes such as `underline` cannot
+  /// change that content. Omitting a style does not clear its frozen value.
+  ///
+  /// An outer opacity multiplies the body's opacity. Outer clips and draw
+  /// effects follow the body's own. The body keeps any surface, layout or
+  /// matched-geometry metadata it changes between phases. Otherwise the
+  /// outer value survives. Wrap the transition in a container if both
+  /// levels must control the same metadata.
+  ///
+  /// Views added by the removal body are drawing only, including controls.
+  /// They cannot regain focus, run tasks or receive input after dismissal.
+  /// To preserve a value in the drawing, capture it in the transition
+  /// while the view is mounted. A diagnostic for ignored handlers is
+  /// best-effort and does not determine whether they run.
   ///
   /// - Parameters:
   ///   - content: A stand-in for the view the transition is applied to. Place

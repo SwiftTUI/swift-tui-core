@@ -20,6 +20,13 @@ extension View {
   /// the view is rendered as a non-semantic overlay; it does not
   /// participate in layout, focus, semantics, or interaction.
   ///
+  /// A transaction modifier on this view can change its insertion. On
+  /// removal it is no longer evaluated. The change that removes it uses
+  /// the current transaction of the nearest surviving ancestor, subject
+  /// to any request specific to the departing branch. Attach timing to
+  /// the transition itself to select a curve for both directions.
+  /// SwiftUI on macOS can ignore the local modifier on insertion as well.
+  ///
   /// In a data-backed list or table, a visible row with a stable ID can
   /// fade when a data edit adds or removes that ID. A conditional child
   /// inside a visible lazy row can also play its own transition. Scrolling

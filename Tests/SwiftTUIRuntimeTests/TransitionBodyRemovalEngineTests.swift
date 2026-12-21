@@ -243,6 +243,30 @@ struct TransitionBodyRemovalEngineTests {
     #expect(registration.rootStamps.count == 1)
   }
 
+  @Test("phase-specific metadata wins collisions while unchanged fields inherit outer stamps")
+  func outerMetadataCollisions() {
+    let base = ResolvedNode(identity: testIdentity("transition", "stamps"), kind: .view(.text))
+    let stamps = TransitionBodyRootStamps(base)
+    var live = base
+    live.surfaceComposition.stableKey = "outer"
+    live.layoutMetadata.layoutPriority = 4
+    live.matchedGeometry = .init(key: .init(id: "outer"))
+    var unchanged = base
+    AnimationTransitionBodyRemoval.carryOuterStamps(onto: &unchanged, onScreen: live, body: stamps)
+    #expect(unchanged.surfaceComposition == live.surfaceComposition)
+    #expect(unchanged.layoutMetadata == live.layoutMetadata)
+    #expect(unchanged.matchedGeometry == live.matchedGeometry)
+
+    var phase = base
+    phase.surfaceComposition.stableKey = "body"
+    phase.layoutMetadata.layoutPriority = 2
+    phase.matchedGeometry = .init(key: .init(id: "body"))
+    AnimationTransitionBodyRemoval.carryOuterStamps(onto: &phase, onScreen: live, body: stamps)
+    #expect(phase.surfaceComposition.stableKey == "body")
+    #expect(phase.layoutMetadata.layoutPriority == 2)
+    #expect(phase.matchedGeometry?.key == .init(id: "body"))
+  }
+
   @Test("the transition issue codes keep their wire values")
   func issueCodes() {
     #expect(RuntimeIssue.Code.Transition.phaseOnlyView.rawValue == "transition.phaseOnlyView")

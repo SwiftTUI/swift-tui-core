@@ -110,6 +110,64 @@ struct TransitionBodyAnimatableEngineTests {
     }
   }
 
+  @Test("a missing or differently typed phase keeps its own data beside a compatible site")
+  func unmatchedPhaseData() throws {
+    for missing in [false, true] {
+      let probe = try AnimatableValueProbe(named: "fallback-\(missing)", showsSibling: false) {
+        shown, log in
+        if shown > 0.5 {
+          Text("PRESENT").transition(FallbackSites(log: log, missing: missing))
+        }
+      }
+      defer { probe.shutdown() }
+      try probe.run { _ in
+        _ = try probe.set(1, animation: Self.linear)
+        let controller = probe.controller
+        let registration = try #require(
+          controller.debugStateSnapshot().transitionIdentities.compactMap {
+            controller.transitionBodyRegistration(forIdentity: $0)
+          }.first)
+        // A structural branch normally rebases a view's identity. Check
+        // that the test really changes type at one identity and ordinal.
+        let identity = TransitionBodyValueSink()
+        _ = registration.resolve(phase: .identity, valueSink: identity)
+        let scalar = try #require(
+          identity.sites.first { key in
+            identity.phaseData[key] == AnimationController.boxedAnimatableData(3.0)
+          })
+        for phase in [TransitionPhase.willAppear, .didDisappear] {
+          let sink = TransitionBodyValueSink()
+          _ = registration.resolve(phase: phase, valueSink: sink)
+          if missing {
+            #expect(sink.phaseData[scalar] == nil)
+          } else {
+            #expect(
+              sink.phaseData[scalar]
+                == AnimationController.boxedAnimatableData(
+                  AnimatablePair(7.0, 9.0)))
+          }
+        }
+        for removing in [false, true] {
+          if removing { _ = try probe.set(0, animation: Self.linear) }
+          let mid = try probe.advance(toMilliseconds: 400)
+          #expect(abs((mid.values.last ?? -1) - 0.5) < 1e-9)
+          #expect(controller.activeValueAnimationCount == 1)
+          #expect(!controller.debugStateSnapshot().activeAnimationKeys.contains(scalar))
+          #expect(mid.frame.contains("PRESENT"))
+          if !removing { #expect(mid.frame.contains("###")) }
+          if removing && !missing { #expect(mid.frame.contains("PAIR")) }
+          _ = try probe.runToEnd()
+          #expect(controller.activeValueAnimationCount == 0)
+        }
+        #expect(Set(probe.log.secondary) == (missing ? [3.0] : [3.0, 7.0, 9.0]))
+        #expect(controller.valueSiteCount == 0)
+        #expect(controller.debugStateSnapshot().removingNodeIDs.isEmpty)
+        #expect(controller.debugStateSnapshot().activeAnimationKeys.isEmpty)
+        #expect(probe.log.completions == 2)
+      }
+    }
+  }
+
   // MARK: - The frame head's decision
 
   @Test("the frame head starts the sites of an inserted body and the injection stage reads it")
@@ -676,6 +734,54 @@ private struct SiteBar: View, Animatable {
   var body: some View {
     let _ = log.secondary.append(level)
     Text(String(repeating: "#", count: max(0, min(4, Int((level * 4).rounded())))))
+  }
+}
+
+/// Forward both conformers at the same identity, with no conditional
+/// container introducing different structural names for its branches.
+private struct FallbackData: PrimitiveView, IterativeResolvableView {
+  let phase: TransitionPhase
+  let missing: Bool
+  let log: AnimatableValueLog
+
+  func makeResolveWork(in context: ResolveContext) -> ResolveWork<[ResolvedNode]> {
+    if phase.isIdentity {
+      return ScalarData(log: log).resolveElementsWork(in: context)
+    }
+    if missing { return .value([]) }
+    return PairData(log: log).resolveElementsWork(in: context)
+  }
+}
+
+private struct ScalarData: View, Animatable {
+  let log: AnimatableValueLog
+  nonisolated var animatableData: Double = 3
+
+  var body: some View {
+    let _ = log.secondary.append(animatableData)
+    Text("###")
+  }
+}
+
+private struct PairData: View, Animatable {
+  let log: AnimatableValueLog
+  nonisolated var animatableData = AnimatablePair(7.0, 9.0)
+
+  var body: some View {
+    let _ = log.secondary.append(contentsOf: [animatableData.first, animatableData.second])
+    Text("PAIR")
+  }
+}
+
+private struct FallbackSites: Transition {
+  let log: AnimatableValueLog
+  let missing: Bool
+
+  func body(content: Content, phase: TransitionPhase) -> some View {
+    HStack(spacing: 0) {
+      content.modifier(SiteFade(progress: phase.isIdentity ? 1 : 0, log: log))
+      FallbackData(phase: phase, missing: missing, log: log).frame(width: 6)
+    }
   }
 }
 

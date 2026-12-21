@@ -1209,6 +1209,40 @@ struct TransitionBodyAnimatableTests {
     }
   }
 
+  @Test("transition phase order follows the live tree, independently of modifier samples")
+  func orderedPhaseCalls() throws {
+    for mode in ["plain", "disabled", "animated"] {
+      let trace = PhaseTrace()
+      let probe = try AnimatableValueProbe(named: "calls-\(mode)", showsSibling: false) {
+        shown, log in
+        if shown > 0.5 {
+          Text("PRESENT").transition(CountedShift(log: log, trace: trace))
+        }
+      }
+      defer { probe.shutdown() }
+      try probe.run { _ in
+        let animation = mode == "animated" ? Self.linear : nil
+        let frame = try probe.set(1, animation: animation, disabling: mode == "disabled")
+        if animation == nil {
+          #expect(trace.calls == [.identity])
+          #expect(frame.line(0) == "PRESENT")
+        } else {
+          #expect(trace.calls.prefix(3) == [.identity, .willAppear, .identity])
+          _ = try probe.runToEnd()
+        }
+        trace.calls.removeAll()
+        let removed = try probe.set(0, animation: animation, disabling: mode == "disabled")
+        if animation == nil {
+          #expect(trace.calls.isEmpty)
+          #expect(!removed.frame.contains("PRESENT"))
+        } else {
+          #expect(trace.calls == [.didDisappear])
+          _ = try probe.runToEnd()
+        }
+      }
+    }
+  }
+
   @Test("each phase of a body with a site is evaluated once for each frame that needs it")
   func phasesAreEvaluatedOncePerFrame() throws {
     let probe = try AnimatableValueProbe(named: "phases", showsSibling: false) { shown, log in
@@ -2340,11 +2374,18 @@ private struct ShiftAndFade: Transition {
   }
 }
 
+@MainActor
+private final class PhaseTrace {
+  var calls: [TransitionPhase] = []
+}
+
 /// `ShiftIn`, counting the evaluations of its body by phase.
 private struct CountedShift: Transition {
   let log: AnimatableValueLog
+  var trace: PhaseTrace? = nil
 
   func body(content: Content, phase: TransitionPhase) -> some View {
+    let _ = trace?.calls.append(phase)
     let _ = log.count(
       phase == .willAppear ? "willAppear" : phase == .didDisappear ? "didDisappear" : "identity")
     content.modifier(TraceShift(progress: phase.isIdentity ? 1 : 0, log: log))

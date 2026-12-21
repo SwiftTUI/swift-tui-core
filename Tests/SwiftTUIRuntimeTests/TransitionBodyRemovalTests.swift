@@ -246,6 +246,69 @@ extension TransitionBodyRemovalTests {
     #expect(opacities.count == 4 && opacities == opacities.sorted(by: >), "\(opacities)")
   }
 
+  @Test("the removal body fits added siblings into its original proposal")
+  func addedViewsShareTheFrozenProposal() throws {
+    let frames = try RemovalBodyFrames.removal(
+      of: Text("PRESENT").transition(RemovalCrowded()), at: [0, 400, 800])
+    for frame in frames.dropLast() {
+      let root = try #require(frame.overlayRoots.first)
+      let sibling = try #require(frame.transientText("EXTRA"))
+      #expect(root.bounds.size.width == 7)
+      #expect(sibling.size.width < 5)
+      #expect(frame.transientText("PRESENT")?.size.width == 7)
+    }
+    #expect(frames.last?.overlayRoots.isEmpty == true)
+  }
+
+  @Test("a departing transaction modifier can change insertion only")
+  func departingTransactionTiming() throws {
+    for mode in ["plain", "localShort", "localOff", "parentShort", "parentOff"] {
+      let probe = try RemovalProbe(named: "timing-\(mode)") { step in
+        VStack(alignment: .leading, spacing: 0) {
+          Text("STAYS")
+          if step == 1 {
+            Text("PRESENT").transition(.opacity).transaction {
+              if mode == "localShort" { $0.animation = .linear(duration: .milliseconds(400)) }
+              if mode == "localOff" { $0.animation = nil }
+            }
+          }
+        }
+        .transaction {
+          if mode == "parentShort" { $0.animation = .linear(duration: .milliseconds(400)) }
+          if mode == "parentOff" { $0.animation = nil }
+        }
+      }
+      defer { probe.shutdown() }
+      try probe.run { start in
+        try probe.set(1, animation: Self.transactionAnimation, completion: "entry")
+        let inserts = mode.hasSuffix("Off") ? 0 : mode.hasSuffix("Short") ? 400 : 800
+        if inserts > 0 {
+          #expect(!probe.frame.contains("PRESENT"))
+          try probe.advance(to: start.advanced(by: .milliseconds(inserts - 1)))
+          #expect(probe.activeAnimationCount == 1, "\(mode)")
+          try probe.advance(to: start.advanced(by: .milliseconds(inserts)))
+        }
+        #expect(probe.frame.contains("PRESENT"), "\(mode)")
+        #expect(probe.activeAnimationCount == 0, "\(mode)")
+        try probe.settle()
+        let exit = probe.clock.now
+        try probe.set(0, animation: Self.transactionAnimation, completion: "exit")
+        let removes = mode == "parentOff" ? 0 : mode == "parentShort" ? 400 : 800
+        if removes > 0 {
+          try probe.advance(to: exit.advanced(by: .milliseconds(removes / 2)))
+          #expect(probe.frame.contains("PRESENT"), "\(mode)")
+          #expect(probe.removingCount == 1, "\(mode)")
+          #expect(!probe.log.completions.contains("exit"))
+          try probe.advance(to: exit.advanced(by: .milliseconds(removes)))
+        }
+        #expect(!probe.frame.contains("PRESENT"), "\(mode)")
+        #expect(probe.removingCount == 0, "\(mode)")
+        try probe.settle()
+        #expect(probe.log.completions == ["entry", "exit"], "\(mode)")
+      }
+    }
+  }
+
   @Test("modifiers applied outside the transition stay on the departing view")
   func modifiersOutsideTheTransitionAreKept() throws {
     let view = Text(Self.letters).foregroundStyle(Color.white)
@@ -1783,6 +1846,15 @@ private struct RemovalBadgeBefore: Transition {
     HStack(spacing: 0) {
       content.opacity(phase.isIdentity ? 1 : 0.5)
       if phase.isIdentity { Text("BADGE") }
+    }
+  }
+}
+
+private struct RemovalCrowded: Transition {
+  func body(content: Content, phase: TransitionPhase) -> some View {
+    HStack(spacing: 0) {
+      content.opacity(phase.isIdentity ? 1 : 0.5).layoutPriority(1)
+      if phase == .didDisappear { Text("EXTRA") }
     }
   }
 }
