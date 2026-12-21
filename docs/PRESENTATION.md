@@ -155,6 +155,33 @@ Opening with `withAnimation` does not animate a later Escape. Explicit
 suppression and reduced motion settle immediately. Input, tasks, accessible
 actions and dismissal callbacks follow logical removal, even during a visual exit.
 
+The same opt-in applies to `sheet`, `paletteSheet`, `fullScreenCover`, `alert`,
+`confirmationDialog` and `toast`. Attach timing to the transition to include
+prompt actions, Escape and automatic dismissal.
+
+```swift
+let fade = AnyTransition.opacity.animation(.linear(duration: .milliseconds(200)))
+
+Button("Review") { reviewing = true }
+  .alert("Save changes?", isPresented: $reviewing, transition: fade) {
+    Button("Save") { save() }
+  } message: {
+    Text("The file has changed.")
+  }
+  .toast("Saved", isPresented: $saved, duration: 2, transition: fade)
+```
+
+A prompt or sheet fades its configured dimming in place on the panel's timing.
+A palette stays pinned to the top and a cover fills the viewport at rest.
+Closing during entry or reopening during exit continues from the visible sample.
+A queued prompt starts its transition when it becomes visible.
+
+Each toast owns its transition and deadline. A whole-toast transition also
+moves older notices between their measured rows as the toast enters or leaves.
+A content-only transition affects the message inside the toast. Without a
+panel effect, stack changes are immediate. Changing row positions preserves
+the surviving notices' tasks and dismissal callbacks.
+
 ## Migrating an existing application
 
 Use Core `1.0.0-alpha.6` directly or select launcher `1.0.0-alpha.5`, which

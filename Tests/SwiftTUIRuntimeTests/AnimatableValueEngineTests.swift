@@ -210,6 +210,29 @@ struct AnimatableValueEngineTests {
     #expect(pull(1) == 1)
   }
 
+  @Test("A new owner at the same value site cannot read the last owner's sample")
+  func replacingValueOwner() {
+    let controller = AnimationController()
+    let box = controller.register(Self.linear)
+    let site = AnimatableValueSite(identity: testIdentity("same-path"), ordinal: 0)
+    func pull(_ value: Double, owner: ViewNodeID) -> Double {
+      controller.presentedAnimatableData(
+        for: value, at: site, ownerNodeID: owner, transaction: Self.animated(box),
+        reducesMotion: false)
+    }
+    let first = ViewNodeID(rawValue: 1)
+    let second = ViewNodeID(rawValue: 2)
+    _ = controller.beginValueSiteFrame(at: Self.instant(0))
+    #expect(pull(0, owner: first) == 0)
+    #expect(pull(1, owner: first) == 0)
+    _ = controller.beginValueSiteFrame(at: Self.instant(400))
+    #expect(abs(pull(1, owner: first) - 0.5) < 1e-9)
+    #expect(pull(1, owner: second) == 1)
+    #expect(controller.activeValueAnimationCount == 0)
+    #expect(controller.valueAnimationSample(at: site) == nil)
+    #expect(controller.valueSiteCount == 1)
+  }
+
   @Test("a change without an animation ends the animation in flight")
   func pullWithoutAnAnimationSnaps() {
     let controller = AnimationController()

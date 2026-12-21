@@ -104,6 +104,68 @@ struct AnimatableValueAnimationTests {
     }
   }
 
+  @Test(
+    "A live move keeps the sample and completion, a replacement starts fresh",
+    arguments: [false, true])
+  func movingValue(replace: Bool) throws {
+    let movement = ValueMoveLog()
+    let probe = try AnimatableValueProbe(named: "movement") { level, _ in
+      ValueMoveScene(level: level, movement: movement, replace: replace)
+    }
+    defer { probe.shutdown() }
+    try probe.run { _ in
+      let controller = probe.controller
+      try probe.set(1, animation: Self.linear)
+      _ = try probe.advance(toMilliseconds: 400)
+      let before = try #require(movement.samples.last)
+      #expect(abs(before.value - 0.5) < 1e-9)
+      let original = controller.debugStateSnapshot()
+      let old = try #require(original.activeAnimationKeys.first { $0.isValue })
+      #expect(old.identity.lastComponent == .explicitID("gauge"))
+      #expect(original.batchRefCounts.count == 1)
+      movement.samples.removeAll()
+
+      let right = try #require(movement.right)
+      right.wrappedValue = true
+      _ = try probe.harness.render()
+      let after = try #require(movement.samples.last)
+      let moved = controller.debugStateSnapshot()
+      let destination = try #require(
+        moved.previousIdentities.first {
+          !controller.valueSites(forIdentity: $0).isEmpty
+        })
+      #expect(destination != old.identity)
+      #expect(destination.lastComponent == .explicitID(replace ? "new" : "gauge"))
+      #expect(controller.valueSites(forIdentity: old.identity).isEmpty)
+      #expect(controller.valueSiteCount == 1)
+      #expect((before.owner != after.owner) == replace)
+      #expect(probe.log.completions == 0)
+      if replace {
+        #expect(after.value == 1)
+        #expect(moved.activeAnimationKeys.isEmpty)
+        #expect(moved.batchRefCounts.isEmpty)
+      } else {
+        #expect(abs(after.value - before.value) < 1e-9)
+        #expect(
+          moved.activeAnimationKeys == [AnimationKey(identity: destination, scope: old.scope)])
+        #expect(moved.batchRefCounts == original.batchRefCounts)
+      }
+
+      _ = try probe.advance(toMilliseconds: 600)
+      let later = try #require(movement.samples.last)
+      #expect(abs(later.value - (replace ? 1 : 0.75)) < 1e-9)
+      #expect(probe.log.completions == 0)
+      _ = try probe.advance(toMilliseconds: 800)
+      #expect(movement.samples.last?.value == 1)
+      #expect(probe.log.completions == (replace ? 0 : 1))
+      let finished = controller.debugStateSnapshot()
+      #expect(finished.activeAnimationKeys.isEmpty)
+      #expect(finished.completionClosureBatchIDs.isEmpty)
+      #expect(finished.batchRefCounts.isEmpty)
+      #expect(try probe.runToEnd().isEmpty)
+    }
+  }
+
   @Test("a spring delivers values beyond its target to a modifier and to a view")
   func springOvershoots() throws {
     for site in ["modifier", "view"] {
@@ -1162,4 +1224,55 @@ private struct PlainChildWriteView: View {
     let _ = { binding.dimmed = $dimmed }()
     Text("CHILD").opacity(dimmed ? 0.2 : 1)
   }
+}
+
+@MainActor
+private final class ValueMoveLog {
+  var right: Binding<Bool>?
+  var samples: [(owner: ViewNodeID, value: Double)] = []
+}
+
+private struct MovingValueGauge: View, Animatable {
+  var level: Double
+  let movement: ValueMoveLog
+  nonisolated var animatableData: Double {
+    get { level }
+    set { level = newValue }
+  }
+
+  var body: some View {
+    let _ = record()
+    Text("Value \(Int((level * 100).rounded()))")
+  }
+
+  private func record() {
+    if let current = ViewNodeContext.current {
+      movement.samples.append((current.viewNodeID, level))
+    }
+  }
+}
+
+private struct ValueMoveScene: View {
+  var level: Double
+  let movement: ValueMoveLog
+  let replace: Bool
+  @State private var right = false
+
+  var body: some View {
+    let _ = capture()
+    HStack {
+      VStack {
+        Text("L")
+        if !right { MovingValueGauge(level: level, movement: movement).id("gauge") }
+      }
+      VStack {
+        Text("R")
+        if right {
+          MovingValueGauge(level: level, movement: movement).id(replace ? "new" : "gauge")
+        }
+      }
+    }
+  }
+
+  private func capture() { movement.right = $right }
 }

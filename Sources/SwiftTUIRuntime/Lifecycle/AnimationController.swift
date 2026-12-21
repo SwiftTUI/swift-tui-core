@@ -560,6 +560,7 @@ package final class AnimationController: Sendable {
       timestamp: timestamp,
       surfaceSize: surfaceSize,
       adoption: adoption,
+      toastRows: previousFrame.presentations.toastRows,
       removalsWithAnimatingBody: removalsWithAnimatingBody,
       removalBodySnapshot: { viewNodeID, entry in
         guard var body = entry.body, let frozen = entry.placedSnapshot else { return nil }
@@ -648,6 +649,16 @@ package final class AnimationController: Sendable {
       AnimationTreeQueries.collectMatchedGeometryEntries(presented, into: &entries)
       for entry in entries where entry.config.isSource {
         previousMatchedGeometryBounds[entry.config.key] = entry.bounds
+      }
+    }
+    // An interruption starts at the last painted row, not the final layout
+    // beneath it. This state lives on the draft until the frame commits.
+    previousFrame.presentations.toastOffsets.removeAll(keepingCapacity: true)
+    if !previousFrame.presentations.toastRows.isEmpty {
+      for offset in result.snapshot.matchedGeometryOffsets
+      where previousFrame.presentations.toastRows.contains(offset.identity) {
+        previousFrame.presentations.toastOffsets[offset.identity] = .init(
+          x: offset.dx, y: offset.dy)
       }
     }
     return result.snapshot
@@ -1677,6 +1688,7 @@ package final class AnimationController: Sendable {
       endRemovalBodyAnimations(of: body)
     }
     planRemovals(in: diff, matchedDestinationsByKey: matchedDestinationsByKey)
+    moveSurvivingToasts(in: diff)
 
     // Prune transition registrations for nodes that are no longer
     // in the live tree. Their registration was already copied into
@@ -1933,6 +1945,69 @@ package final class AnimationController: Sendable {
       )
     }
     return matchedGeometryPlans.destinationIdentityByKey
+  }
+
+  /// Stack reflow follows the panel that entered or left, including an exit
+  /// initiated by a deadline. Use its actual selected curve, so suppression,
+  /// asymmetric effects and a missing request stay immediate. Movement is a
+  /// placed translation only. The surviving rows keep their owners and tasks.
+  private func moveSurvivingToasts(in diff: ResolvedTreeDiff) {
+    let previous = previousFrame.presentations
+    let current = diff.presentations
+    guard !previous.toastRows.isEmpty, !current.toastRows.isEmpty,
+      previous.toastRows != current.toastRows, let previousPlacedRoot
+    else { return }
+    let old = Set(previous.toastRows)
+    let new = Set(current.toastRows)
+    var timings: [Identity: (AnimationBox, AnimationBatchID?)] = [:]
+    for (key, entry) in activeAnimations where entry.startTime == diff.timestamp {
+      guard let target = current.selectedTarget(key.identity), target.role == .panel,
+        new.contains(target.owner), !old.contains(target.owner)
+      else { continue }
+      timings[target.owner] = (entry.animationBox, entry.batchID)
+    }
+    for entry in removingNodes.values where entry.startTime == diff.timestamp {
+      guard let target = previous.selectedTarget(entry.identity), target.role == .panel,
+        old.contains(target.owner), !new.contains(target.owner), let box = entry.animationBox
+      else { continue }
+      timings[target.owner] = (box, entry.completionBatchID)
+    }
+
+    // Only rows above a changed item can move. Prefer the nearest changed
+    // row below a survivor and an arrival over a simultaneous departure.
+    var timingBySurvivor: [Identity: (AnimationBox, AnimationBatchID?)] = [:]
+    var affected: Set<Identity> = []
+    for (rows, others) in [(previous.toastRows, new), (current.toastRows, old)] {
+      var timing: (AnimationBox, AnimationBatchID?)?
+      var changedBelow = false
+      for row in rows.reversed() {
+        if !others.contains(row) {
+          timing = timings[row] ?? timing
+          changedBelow = true
+        } else if changedBelow {
+          affected.insert(row)
+          if let timing { timingBySurvivor[row] = timing }
+        }
+      }
+    }
+    for row in affected {
+      let key = AnimationKey(identity: row, scope: .matchedGeometry)
+      if let outgoing = activeAnimations.removeValue(forKey: key) {
+        releaseBatch(outgoing.batchID, logicalAlreadyReleased: outgoing.isLogicallyReleased)
+        pruneCompletedAnimationRegistrations([outgoing.animationBox])
+      }
+      guard let (box, batchID) = timingBySurvivor[row],
+        var bounds = AnimationTreeQueries.findBounds(in: previousPlacedRoot, identity: row)
+      else { continue }
+      if let offset = previous.toastOffsets[row] {
+        bounds.origin.x = SaturatingConversion.adding(bounds.origin.x, offset.x)
+        bounds.origin.y = SaturatingConversion.adding(bounds.origin.y, offset.y)
+      }
+      retainBatch(batchID)
+      activeAnimations[key] = ActiveAnimation(
+        kind: .matchedGeometry(fromBounds: bounds, properties: .position, anchor: .center),
+        animationBox: box, startTime: diff.timestamp, batchID: batchID)
+    }
   }
 
   /// Process insertions: kick off willAppear -> identity animations.
@@ -5616,6 +5691,47 @@ extension AnimationController: AnimatableValueSink {
       && !valueSites.freshKeys.contains(key)
   }
 
+  /// A graph owner may keep its lifetime while its resolve path changes
+  /// (for example an explicitly identified view moving between parents).
+  /// Move the unique in-flight site at this position before reading the
+  /// sample. The curve, start instant and batch stay intact. A removal owns
+  /// its own samples and a site already seen this frame is a sibling.
+  private func followValueOwner(_ owner: ViewNodeID, to key: AnimationKey) {
+    guard !removalOwnsValue(at: key) else { return }
+    if let previous = valueSites.ownerNodeIDs[key], previous != owner {
+      // The path has been reused. The incoming owner starts with its own
+      // data, even when both views animate the same underlying data type.
+      releaseDepartedAnimations([key])
+      valueSites.targets.removeValue(forKey: key)
+      valueSites.samples.removeValue(forKey: key)
+      valueSites.previousSamples.removeValue(forKey: key)
+      slotVelocitySamplers.removeValue(forKey: key)
+    }
+    guard valueSites.targets[key] == nil, activeAnimations[key] == nil,
+      !valueSites.samples.isEmpty,
+      !valueSites.headIsResolving || previousLiveNodeIDs.contains(owner)
+    else { return }
+    var source: AnimationKey?
+    for old in valueSites.samples.keys
+    where old.scope == key.scope && valueSites.ownerNodeIDs[old] == owner
+      && !valueSites.headResolvedKeys.contains(old) && !removalOwnsValue(at: old)
+    {
+      guard source == nil else { return }
+      source = old
+    }
+    guard let old = source, let animation = activeAnimations.removeValue(forKey: old) else {
+      return
+    }
+    activeAnimations[key] = animation
+    valueSites.targets[key] = valueSites.targets.removeValue(forKey: old)
+    valueSites.samples[key] = valueSites.samples.removeValue(forKey: old)
+    valueSites.previousSamples[key] = valueSites.previousSamples.removeValue(forKey: old)
+    valueSites.ownerNodeIDs.removeValue(forKey: old)
+    valueSites.lateKeys.remove(old)
+    valueSites.indexedKeys.remove(old)
+    slotVelocitySamplers[key] = slotVelocitySamplers.removeValue(forKey: old)
+  }
+
   /// The resolver's entry: boxes the site's data so it interpolates like
   /// every other animated value, and unboxes what the site presents.
   package func presentedAnimatableData<Data: VectorArithmetic>(
@@ -5628,6 +5744,7 @@ extension AnimationController: AnimatableValueSink {
     let key = AnimationKey(site: site)
     if let ownerNodeID {
       if valueSites.ownerNodeIDs[key] != ownerNodeID {
+        followValueOwner(ownerNodeID, to: key)
         valueSites.ownerNodeIDs[key] = ownerNodeID
       }
     } else if valueSites.ownerNodeIDs[key] != nil {

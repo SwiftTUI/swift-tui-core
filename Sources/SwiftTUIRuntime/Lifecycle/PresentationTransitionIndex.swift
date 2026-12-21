@@ -15,6 +15,10 @@ struct PresentationTransitionIndex: Sendable {
   private var panels: Set<Identity> = []
   private var targets: [Identity: Target] = [:]
   private var readers: [Identity: Identity] = [:]
+  /// Toast declarations share a single overlay. Their traversal order is the
+  /// stack's layout order, with the newest notice at the bottom.
+  private(set) var toastRows: [Identity] = []
+  var toastOffsets: [Identity: CellPoint] = [:]
 
   mutating func record(_ node: ResolvedNode, parents: [Identity: Identity]) {
     if node.structuralEdgeRole == .detachedOverlayEntry || node.declarationOwnerEdge != nil {
@@ -22,6 +26,7 @@ struct PresentationTransitionIndex: Sendable {
       owners.insert(node.identity)
       if let source = node.declarationOwnerEdge {
         readers[node.identity] = source.triggerIdentity ?? source.sourceIdentity
+        if case .toast = source.token { toastRows.append(node.identity) }
       }
     }
     if node.structuralEdgeRole == .detachedOverlayHost

@@ -1,3 +1,4 @@
+@_spi(Testing) import SwiftTUITestSupport
 import Testing
 
 @_spi(Testing) @testable import SwiftTUICore
@@ -103,5 +104,127 @@ struct TextFieldStyleStateTests {
         }
       }
     }
+  }
+}
+
+@MainActor
+private final class FieldFocusLog {
+  var changes: [Int?] = []
+}
+
+private struct TransientField: View {
+  @Environment(\.isFocused) private var hasFocus
+
+  var body: some View {
+    TextField("Temporary", text: .constant("V")).disabled(hasFocus)
+  }
+}
+
+private struct AnimatedFocusMarker: TextFieldStyle, Equatable {
+  func makeBody(configuration: TextFieldStyleConfiguration) -> some View {
+    HStack(spacing: 0) {
+      RoundedBorderTextFieldStyle().makeBody(configuration: configuration)
+      Text("K").foregroundStyle(configuration.isFocused ? Color.white : Color.black)
+        .animation(.linear(duration: .milliseconds(200)), value: configuration.isFocused)
+    }
+  }
+}
+
+private struct FocusPaintFields: View {
+  let log: FieldFocusLog
+  let animated: Bool
+  let framed: Bool
+  let transient: Bool
+  @FocusState private var focus: Int?
+
+  private var timing: Animation { .linear(duration: .milliseconds(200)) }
+
+  @ViewBuilder
+  private func field(_ text: String, index: Int) -> some View {
+    let field = TextField(text, text: .constant(text))
+      .focused($focus, equals: index)
+      .onSubmit { withAnimation(timing) { focus = 2 } }
+      .textFieldStyle(
+        index == 1 && animated
+          ? AnyTextFieldStyle(AnimatedFocusMarker())
+          : (framed ? .roundedBorder : .automatic))
+    if framed { field.frame(width: 20) } else { field }
+  }
+
+  var body: some View {
+    let content = VStack(spacing: 0) {
+      field("ABC", index: 1)
+      if transient {
+        TransientField().focused($focus, equals: 3)
+      }
+      field("DEF", index: 2)
+      Text("X").foregroundStyle(focus == 1 ? Color.white : .black)
+    }
+    .onChange(of: focus) { _, next in log.changes.append(next) }
+    if animated { content.animation(timing, value: focus) } else { content }
+  }
+}
+
+extension TextFieldStyleStateTests {
+  @Test(
+    "Focus changes the border stroke immediately while authored foreground animates",
+    arguments: [false, true], [false, true])
+  func focusPaint(framed: Bool, animated: Bool) throws {
+    let log = FieldFocusLog()
+    let h = try RunLoopTestHarness(size: .init(width: 30, height: 10)) {
+      FocusPaintFields(log: log, animated: animated, framed: framed, transient: false)
+    }
+    defer { h.shutdown() }
+    func foreground(_ character: Character) throws -> Color {
+      try #require(
+        h.frame.cells.joined().first { $0.character == character }?.style?.foregroundColor)
+    }
+    try h.advance(by: .milliseconds(264))
+    let first = try foreground("B")
+    let second = try foreground("E")
+    log.changes = []
+    for key in [KeyPress(.tab), KeyPress(.tab, modifiers: .shift), KeyPress(.return)] {
+      let start = try foreground("X").red
+      let end = 1 - start
+      let animates = animated || key.key == .return
+      try h.press(key)
+      let focusedText = end == 1 ? "┃ABC" : "┃DEF"
+      #expect(h.lines.contains { $0.contains(focusedText) })
+      #expect(try foreground("X").red == (animates ? start : end))
+      try h.advance(by: .milliseconds(99))
+      let mid = try foreground("X").red
+      if animates {
+        #expect(mid > 0 && mid < 1)
+      } else {
+        #expect(mid == end)
+      }
+      if animated {
+        let styleSample = try foreground("K").red
+        #expect(styleSample > 0 && styleSample < 1)
+      }
+      #expect(try foreground("B") == first)
+      #expect(try foreground("E") == second)
+      try h.advance(by: .milliseconds(165))
+      #expect(try foreground("X").red == end)
+      #expect(h.nextWake == nil)
+    }
+    #expect(log.changes == [2, 1, 2])
+  }
+
+  @Test("A traversal skips a field disabled by focus without publishing a provisional value")
+  func skippedField() throws {
+    let log = FieldFocusLog()
+    let h = try RunLoopTestHarness(size: .init(width: 30, height: 12)) {
+      FocusPaintFields(log: log, animated: true, framed: false, transient: true)
+    }
+    defer { h.shutdown() }
+    try h.advance(by: .milliseconds(264))
+    log.changes = []
+    try h.press(.init(.tab))
+    try h.advance(by: .milliseconds(264))
+    #expect(log.changes == [2])
+    try h.press(.init(.tab, modifiers: .shift))
+    try h.advance(by: .milliseconds(264))
+    #expect(log.changes == [2, 1])
   }
 }

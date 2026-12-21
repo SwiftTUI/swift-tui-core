@@ -460,8 +460,15 @@ public struct PlainTextFieldStyle: Sendable, TextFieldStyle {
 ///
 /// The field content is padded by one cell in each direction, filled with the
 /// chrome background, and overlaid with an inset rounded border that is stroked
-/// heavy while the focus effect is active. The authored label is stacked above
-/// the box when ``TextFieldStyleConfiguration/showsLabel`` is true, and the body
+/// heavy while the focus effect is active. The stroke weight and caret change
+/// immediately on focus. The built-in field keeps the text and outline colors
+/// steady for contrast. A custom style can animate a color by keying
+/// `.animation(_:value:)` to `configuration.isFocused`. Keyboard traversal updates
+/// that configuration before it publishes the final focus binding, so an outer
+/// animation keyed to the binding alone can miss the style's change.
+///
+/// The authored label sits above the box when
+/// ``TextFieldStyleConfiguration/showsLabel`` is true. The body
 /// reserves a minimum height of three cells plus one more for that label.
 public struct RoundedBorderTextFieldStyle: Sendable, TextFieldStyle {
   /// Creates the style.
