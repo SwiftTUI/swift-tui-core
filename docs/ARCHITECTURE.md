@@ -998,7 +998,17 @@ the frame's animation controller, through `AnimatableValueSink`
 body evaluates with. The controller keeps the last target of each site and a
 value animation per site in flight. The frame head samples each value
 animation once, before resolve, and adds its owner to the frame's
-invalidation set, so only that body runs again. A shape that conforms to
+invalidation set, so only that body runs again.
+
+An explicitly identified view can move between parents and keep its graph
+node. When its resolve path changes, the controller carries the unique
+in-flight sample at the same ordinal on that node to the new path, along
+with its curve, start time and completion. Sites already resolved elsewhere
+in the frame and sites owned by a removal stay where they are. A replacement
+node starts with its own target, even at a reused path. A departing animation
+that was the last member of its batch drops its completion.
+
+A shape that conforms to
 `Animatable` does not go through resolve: its modifier records the shape's
 data beside the geometry (`SwiftTUIPrimitives/Animation/AnimatableShapeValue.swift`),
 the data is an animated slot of the node, and each sample is turned back into

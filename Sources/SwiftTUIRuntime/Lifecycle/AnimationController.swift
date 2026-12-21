@@ -5621,6 +5621,47 @@ extension AnimationController: AnimatableValueSink {
       && !valueSites.freshKeys.contains(key)
   }
 
+  /// A graph owner may keep its lifetime while its resolve path changes
+  /// (for example an explicitly identified view moving between parents).
+  /// Move the unique in-flight site at this position before reading the
+  /// sample. The curve, start instant and batch stay intact. A removal owns
+  /// its own samples and a site already seen this frame is a sibling.
+  private func followValueOwner(_ owner: ViewNodeID, to key: AnimationKey) {
+    guard !removalOwnsValue(at: key) else { return }
+    if let previous = valueSites.ownerNodeIDs[key], previous != owner {
+      // The path has been reused. The incoming owner starts with its own
+      // data, even when both views animate the same underlying data type.
+      releaseDepartedAnimations([key])
+      valueSites.targets.removeValue(forKey: key)
+      valueSites.samples.removeValue(forKey: key)
+      valueSites.previousSamples.removeValue(forKey: key)
+      slotVelocitySamplers.removeValue(forKey: key)
+    }
+    guard valueSites.targets[key] == nil, activeAnimations[key] == nil,
+      !valueSites.samples.isEmpty,
+      !valueSites.headIsResolving || previousLiveNodeIDs.contains(owner)
+    else { return }
+    var source: AnimationKey?
+    for old in valueSites.samples.keys
+    where old.scope == key.scope && valueSites.ownerNodeIDs[old] == owner
+      && !valueSites.headResolvedKeys.contains(old) && !removalOwnsValue(at: old)
+    {
+      guard source == nil else { return }
+      source = old
+    }
+    guard let old = source, let animation = activeAnimations.removeValue(forKey: old) else {
+      return
+    }
+    activeAnimations[key] = animation
+    valueSites.targets[key] = valueSites.targets.removeValue(forKey: old)
+    valueSites.samples[key] = valueSites.samples.removeValue(forKey: old)
+    valueSites.previousSamples[key] = valueSites.previousSamples.removeValue(forKey: old)
+    valueSites.ownerNodeIDs.removeValue(forKey: old)
+    valueSites.lateKeys.remove(old)
+    valueSites.indexedKeys.remove(old)
+    slotVelocitySamplers[key] = slotVelocitySamplers.removeValue(forKey: old)
+  }
+
   /// The resolver's entry: boxes the site's data so it interpolates like
   /// every other animated value, and unboxes what the site presents.
   package func presentedAnimatableData<Data: VectorArithmetic>(
@@ -5633,6 +5674,7 @@ extension AnimationController: AnimatableValueSink {
     let key = AnimationKey(site: site)
     if let ownerNodeID {
       if valueSites.ownerNodeIDs[key] != ownerNodeID {
+        followValueOwner(ownerNodeID, to: key)
         valueSites.ownerNodeIDs[key] = ownerNodeID
       }
     } else if valueSites.ownerNodeIDs[key] != nil {

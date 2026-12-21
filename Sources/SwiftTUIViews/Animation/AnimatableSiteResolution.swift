@@ -118,6 +118,26 @@ package enum AnimatableSiteResolver {
       transaction: context.transaction,
       reducesMotion: context.environmentValues.renderingReduceMotion
     )
+    // Pull the data before asking about the preceding sample. A live
+    // owner can move to this path on the current pull.
+    let presented: V
+    switch kind {
+    case .none:
+      return (view, bodyContext)
+    case .view:
+      guard let animatable = view as? any Animatable,
+        let result = request.presenting(animatable) as? V
+      else {
+        return (view, bodyContext)
+      }
+      presented = result
+    case .modifier:
+      guard var forwarding = view as? any AnimatableModifierForwarding else {
+        return (view, bodyContext)
+      }
+      forwarding.replaceForwardedAnimatableModifier { request.presenting($0) }
+      presented = (forwarding as? V) ?? view
+    }
     // Only the site consumes the enclosing curve. Its output already
     // describes this tick, including the tick that reaches the target.
     // Leave the write frame alone: its sample is the origin, and other
@@ -135,23 +155,7 @@ package enum AnimatableSiteResolver {
       bodyContext.transaction.customValues[ObjectIdentifier(SampledBodyScope.self)] =
         AnyHashableSendable(SampledBodyScope(modifier: modifier, animation: box))
     }
-    switch kind {
-    case .none:
-      return (view, bodyContext)
-    case .view:
-      guard let animatable = view as? any Animatable,
-        let presented = request.presenting(animatable) as? V
-      else {
-        return (view, bodyContext)
-      }
-      return (presented, bodyContext)
-    case .modifier:
-      guard var forwarding = view as? any AnimatableModifierForwarding else {
-        return (view, bodyContext)
-      }
-      forwarding.replaceForwardedAnimatableModifier { request.presenting($0) }
-      return ((forwarding as? V) ?? view, bodyContext)
-    }
+    return (presented, bodyContext)
   }
 
   /// The node that evaluates the site resolving in `context`: the node
