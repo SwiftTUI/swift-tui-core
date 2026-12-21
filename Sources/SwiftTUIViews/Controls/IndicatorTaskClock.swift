@@ -15,9 +15,9 @@ package enum IndicatorTaskClock {
   @MainActor
   static func run(every interval: Duration, tick: @escaping @MainActor () -> Void) async {
     if let driver {
-      let owner = currentImperativeStateOwnerScopeSnapshot()
+      let dispatch = HandlerDescriptorIntake.DeferredDispatch.authored()
       await driver.run(every: interval) {
-        withImperativeStateOwnerScope(owner, tick)
+        dispatch(tick)
       }
       return
     }
