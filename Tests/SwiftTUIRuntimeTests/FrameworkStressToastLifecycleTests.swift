@@ -1093,7 +1093,7 @@ extension FrameworkStressToastLifecycleTests {
     // push a toast attachment identity into the modal restoration path.
     let harness = try StressRuntimeHarness(
       rootIdentity: testIdentity("ToastLifecycle022"),
-      size: .init(width: 66, height: 12)
+      size: .init(width: 66, height: 12), keyCommands: fixtureCommands
     ) {
       ToastLifecycle022Root()
     }
@@ -1125,15 +1125,20 @@ private struct ToastLifecycle022Root: View {
   @State private var isPresented = false
 
   var body: some View {
-    Panel(id: "toast-lifecycle-022-panel") {
+    Group {
       VStack(alignment: .leading, spacing: 0) {
         Button("Focus Target 022") {}
         Button("Toggle Focus Toast 022") { isPresented.toggle() }
       }
     }
-    .keyCommand("Toggle Focus Toast 022", key: .character("t"), modifiers: .ctrl) {
-      isPresented.toggle()
-    }
+    .focusedSceneValue(
+      \.fixtureCommands,
+      [
+        KeyCommand("Toggle Focus Toast 022", key: .character("t"), modifiers: .ctrl) {
+          isPresented.toggle()
+        }
+      ]
+    )
     .toast("focus neutral toast", isPresented: $isPresented, duration: nil)
   }
 }

@@ -93,14 +93,15 @@ extension RunLoop {
     return nil
   }
 
-  /// Accumulated focus/scroll convergence state threaded through single-pass
-  /// focus-sync (the at-most-one eager re-render) and into the shared
-  /// post-acquisition body.
+  /// A layout-realized presentation and focus adoption each have one
+  /// independent eager pass, shared by the synchronous and async drivers.
   package struct FocusSyncConvergenceState {
-    var rerenderedForFocusSync = false
+    var reconciledLatePortal: Identity?
+    var isRerender: Bool { reconciledLatePortal != nil || didEagerFocusLocationRerender }
     var focusGraphChanged = false
     var focusBindingChanged = false
-    var focusedValuesChanged = false
+    var changedFocusedDependencies: Set<ObjectIdentifier> = []
+    var focusedValuesChanged: Bool { !changedFocusedDependencies.isEmpty }
     var scrollPositionChanged = false
     /// Whether the one deterministic eager re-render that applies a focus-location
     /// change to the committed frame has already run this frame. Caps eager
@@ -132,12 +133,10 @@ extension RunLoop {
     }
   }
 
-  /// Result of processing one rendered tree in single-pass focus-sync: whether
-  /// the runtime must run the one eager focus-location re-render, or (when it
-  /// must not) commit the rendered tree as-is.
+  /// The next step after processing a renderer commit.
   package enum FocusSyncIterationOutcome {
-    /// A focus-location change needs the single eager re-render to land on the
-    /// committed frame.
+    /// Reconcile the presentation portal or apply a focus-location change
+    /// before presenting the frame.
     case rerender
     /// Nothing further to render this frame; commit it. (A pure focused-value
     /// change schedules precise reader invalidation for the next frame.)
@@ -216,7 +215,8 @@ extension RunLoop {
     var armedArrivalDefault = false
     var focusStateChanged = false
     var accessibilityFocusChanged = false
-    var focusedValuesChanged = false
+    var changedFocusedDependencies: Set<ObjectIdentifier> = []
+    var focusedValuesChanged: Bool { !changedFocusedDependencies.isEmpty }
     var scrollPositionChanged = false
     /// Data collections whose registered interaction band no longer covers
     /// the rows this frame's layout shows.
@@ -241,15 +241,30 @@ extension RunLoop {
     }
   }
 
-  /// Shared body of single-pass focus-sync. Applies the side effects that must
-  /// run for every rendered tree (snapshot publication, gesture pruning,
-  /// pointer-hover mode, pointer-capture release, focus/scroll/focused-value
-  /// sync) and folds the resulting change flags into `convergence`. Returns
-  /// whether the runtime must run the one eager focus-location re-render.
+  /// Reconcile late presentations before installing input routes, pruning
+  /// gestures and synchronizing pointer, focus and scroll state.
   package func processFocusSyncIteration(
     _ renderedArtifacts: FrameArtifacts,
     convergence: inout FocusSyncConvergenceState
   ) throws -> FocusSyncIterationOutcome {
+    // Layout can install a trigger after the portal composed. Do not
+    // relocate focus or install input routes from this intermediate tree.
+    // Recompose at most once, leaving the ordinary focus pass available
+    // to adopt or restore focus on the resulting modal hierarchy.
+    if let portal = convergence.reconciledLatePortal {
+      // A new nested declaration may still need the portal on a focus
+      // pass. Otherwise clear the consumed invalidation so a focus-only
+      // pass stays selective.
+      if renderedArtifacts.latePresentationPortal == nil {
+        convergence.midFrameRelocationInvalidations.remove(portal)
+      }
+    } else if let portal = renderedArtifacts.latePresentationPortal {
+      convergence.reconciledLatePortal = portal
+      convergence.midFrameRelocationInvalidations.insert(portal)
+      carryCommittedLifecycleForward(
+        renderedArtifacts.commitEffects.lifecycle, into: &convergence.lifecycleCarryForward)
+      return .rerender
+    }
     let snapshot = renderedArtifacts.semanticSnapshot
     let previous = PreviousFrameSemantics(
       modalFocusScopePath: activeModalFocusScopePath(
@@ -271,7 +286,6 @@ extension RunLoop {
     if canRecoverFocusedGeometry, revealFocusDisplacedByGeometry(in: snapshot, previous: previous) {
       convergence.scrollPositionChanged = true
       convergence.didEagerFocusLocationRerender = true
-      convergence.rerenderedForFocusSync = true
       convergence.midFrameRelocationInvalidations.formUnion(
         schedulerPendingInvalidations().subtracting(convergence.pendingInvalidationsAtPassStart))
       carryCommittedLifecycleForward(
@@ -295,7 +309,13 @@ extension RunLoop {
         route.collectionInteractionBandIsStale ? route.identity : nil
       }
     }
-    return settleFocusSync(changes, for: renderedArtifacts, convergence: &convergence)
+    let outcome = settleFocusSync(changes, for: renderedArtifacts, convergence: &convergence)
+    if case .converged = outcome, let portal = renderedArtifacts.latePresentationPortal {
+      // A newly opened overlay can itself contain a layout-realized
+      // presentation. If no pass remains, give it a scheduled frame.
+      scheduler.requestInvalidation(of: [portal])
+    }
+    return outcome
   }
 
   // MARK: - Pointer interactions
@@ -585,13 +605,17 @@ extension RunLoop {
     changes.focusStateChanged = liveFocusBindingRegistry.sync(
       actualFocusedIdentity: focusTracker.currentFocusIdentity
     )
+    let virtual = virtualEditorForFocusedValues(in: snapshot)
+    focusedValuesIdentity = virtual?.identity ?? focusTracker.currentFocusIdentity
     let resolvedFocusedValues = liveFocusedValuesRegistry.focusedValues(
-      for: focusTracker.currentFocusIdentity,
-      in: renderedArtifacts.resolvedTree
+      for: focusedValuesIdentity, in: renderedArtifacts.resolvedTree,
+      activeModalRoot: snapshot.activeModalScopePath?.last,
+      ownerIdentity: virtual?.ownerIdentity ?? focusTracker.currentFocusOwnerIdentity
     )
     // Equality decides invalidation; the current publication always replaces
     // its closures, including equal values re-created by a live publisher.
-    changes.focusedValuesChanged = !resolvedFocusedValues.focusSyncEquals(currentFocusedValues)
+    changes.changedFocusedDependencies = resolvedFocusedValues.changedDependencies(
+      from: currentFocusedValues)
     currentFocusedValues = resolvedFocusedValues
     changes.scrollPositionChanged = liveScrollPositionRegistry.sync(
       focusedIdentity: focusTracker.currentFocusIdentity,
@@ -603,6 +627,20 @@ extension RunLoop {
     // The frame's scroll registrations are current now — retire any fling
     // whose route re-registered a different authored binding this frame.
     reconcileScrollMomentumBindings()
+  }
+
+  /// A second input can arrive after Tab but before the next presentation.
+  /// Use the last committed publishers with the newly selected route then.
+  package func effectiveFocusedValues(virtual: FocusRegion? = nil) -> FocusedValues {
+    let identity =
+      virtual?.identity ?? pendingKeyFocus?.identity ?? focusTracker.currentFocusIdentity
+    guard identity != focusedValuesIdentity,
+      let root = renderer.viewGraph.committedRootSnapshotIfAvailable()
+    else { return currentFocusedValues }
+    return liveFocusedValuesRegistry.focusedValues(
+      for: identity, in: root, activeModalRoot: routingSemanticSnapshot.activeModalScopePath?.last,
+      ownerIdentity: virtual?.ownerIdentity ?? pendingKeyFocus?.ownerIdentity
+        ?? focusTracker.currentFocusOwnerIdentity)
   }
 
   // MARK: - Convergence
@@ -618,8 +656,7 @@ extension RunLoop {
     convergence.focusGraphChanged = convergence.focusGraphChanged || changes.focusChanged
     convergence.focusBindingChanged =
       convergence.focusBindingChanged || changes.focusBindingChanged
-    convergence.focusedValuesChanged =
-      convergence.focusedValuesChanged || changes.focusedValuesChanged
+    convergence.changedFocusedDependencies.formUnion(changes.changedFocusedDependencies)
     convergence.scrollPositionChanged =
       convergence.scrollPositionChanged || changes.scrollPositionChanged
 
@@ -646,7 +683,6 @@ extension RunLoop {
       || previousFrameFocusIdentity != focusTracker.currentFocusIdentity
     if focusLocationChanged, !convergence.didEagerFocusLocationRerender {
       convergence.didEagerFocusLocationRerender = true
-      convergence.rerenderedForFocusSync = true
       convergence.midFrameRelocationInvalidations.formUnion(
         schedulerPendingInvalidations().subtracting(
           convergence.pendingInvalidationsAtPassStart
@@ -656,7 +692,7 @@ extension RunLoop {
     }
 
     if changes.focusedValuesChanged {
-      invalidateFocusedValueReaders()
+      invalidateFocusedValueReaders(for: changes.changedFocusedDependencies)
     }
     return .converged
   }
@@ -673,8 +709,8 @@ extension RunLoop {
   /// The dependency index persists across reuse, so a reader reused since its
   /// last resolve is still found and never left stale. An empty set means
   /// nothing reads the focused value, so there is nothing to invalidate.
-  private func invalidateFocusedValueReaders() {
-    let focusedValueReaders = renderer.focusedValuesDependentIdentities()
+  private func invalidateFocusedValueReaders(for changed: Set<ObjectIdentifier>) {
+    let focusedValueReaders = renderer.focusedValuesDependentIdentities(for: changed)
     if !focusedValueReaders.isEmpty {
       scheduler.requestInvalidation(of: focusedValueReaders)
     }

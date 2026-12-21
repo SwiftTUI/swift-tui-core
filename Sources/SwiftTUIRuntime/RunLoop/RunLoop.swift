@@ -41,7 +41,8 @@ public final class RunLoop<State: Equatable & Sendable, Content: View>:
   package let liveTerminationRegistry = TerminationRegistry()
   package let liveLifecycleRegistry = LifecycleRegistry()
   package let liveTaskRegistry = TaskRegistry()
-  package let liveCommandRegistry = CommandRegistry()
+  package var sceneKeyCommandBuilders: [SceneKeyCommandBuilder] = []
+  package var sceneKeyCommands = ResolvedSceneKeyCommands()
   package let liveDropDestinationRegistry = DropDestinationRegistry()
   package let lifecycleCoordinator = LifecycleCoordinator()
   package var progressProbe: RunLoopProgressProbe?
@@ -113,6 +114,7 @@ public final class RunLoop<State: Equatable & Sendable, Content: View>:
   /// ``processFocusSyncIteration(_:convergence:)``.
   package var pendingClickFocusRestore: PendingClickFocusRestore?
   package var currentFocusedValues = FocusedValues()
+  var focusedValuesIdentity: Identity?
   package var previousPreferenceObservations: [PreferenceObservationRegistrationSnapshot] = []
   /// The control that a pointer holds down. A key sets no pressed identity:
   /// Return and Space run the focused control's action and press nothing.

@@ -677,10 +677,9 @@ struct ViewGraphTests {
       portalRootIdentity: portalRootIdentity
     )
     let staleBodyDescendant = bodyIdentity.child(.named("StaleResolvedLeaf"))
-    let binding = KeyBinding(key: .character("p"), modifiers: .ctrl)
     let namespace = MatchedGeometryNamespace(0)
-    let originalCommandCounter = RegistrationCounter()
-    let updatedCommandCounter = RegistrationCounter()
+    let originalDropCounter = RegistrationCounter()
+    let updatedDropCounter = RegistrationCounter()
     let actionCounter = RegistrationCounter()
     let lifecycleCounter = RegistrationCounter()
 
@@ -688,9 +687,8 @@ struct ViewGraphTests {
       graph: graph,
       portalRootIdentity: portalRootIdentity,
       bodyIdentity: bodyIdentity,
-      binding: binding,
-      commandDescription: "Original",
-      commandCounter: originalCommandCounter,
+      dropDescription: "Original",
+      dropCounter: originalDropCounter,
       actionCounter: actionCounter,
       lifecycleCounter: lifecycleCounter,
       namespace: namespace
@@ -715,9 +713,8 @@ struct ViewGraphTests {
       recordPortalRuntimeRegistrations(
         on: bodyNode,
         identity: bodyIdentity,
-        binding: binding,
-        commandDescription: "Updated",
-        commandCounter: updatedCommandCounter,
+        dropDescription: "Updated",
+        dropCounter: updatedDropCounter,
         actionCounter: actionCounter,
         lifecycleCounter: lifecycleCounter,
         namespace: namespace
@@ -780,19 +777,14 @@ struct ViewGraphTests {
         == testPortalTaskDescriptor(for: bodyIdentity)
     )
     #expect(
-      liveRegistrations.commandRegistry?
-        .keyCommand(at: bodyIdentity, matching: binding)?
-        .description == "Updated"
-    )
-    #expect(
-      liveRegistrations.commandRegistry?.dispatch(
-        key: binding,
+      liveRegistrations.dropDestinationRegistry?.dispatch(
+        paths: [DroppedPath("/Updated")],
         along: [portalRootIdentity, bodyIdentity]
       ) == true
     )
     #expect(liveRegistrations.actionRegistry?.dispatch(identity: bodyIdentity) == true)
-    #expect(updatedCommandCounter.count == 1)
-    #expect(originalCommandCounter.count == 0)
+    #expect(updatedDropCounter.count == 1)
+    #expect(originalDropCounter.count == 0)
     #expect(actionCounter.count == 1)
     #expect(lifecycleCounter.count == 0)
   }
@@ -1275,32 +1267,16 @@ struct ViewGraphTests {
     #expect(unrelatedEvaluations == 0)
   }
 
-  @Test("runtime registration restore includes command and drop handlers")
-  func runtimeRegistrationRestoreIncludesCommandAndDropHandlers() {
+  @Test("runtime registration restore includes drop handlers")
+  func runtimeRegistrationRestoreIncludesDropHandlers() {
     let graph = ViewGraph()
     let rootIdentity = testIdentity("Root")
     let childIdentity = testIdentity("Root", "Child")
-    let binding = KeyBinding(key: .character("s"), modifiers: .ctrl)
-    let commandCounter = RegistrationCounter()
     let dropCounter = RegistrationCounter()
 
     graph.beginFrame()
     let rootNode = graph.beginEvaluation(identity: rootIdentity, invalidator: nil)
     let childNode = graph.beginEvaluation(identity: childIdentity, invalidator: nil)
-    childNode.recordCommandRegistration(
-      CommandRegistrySnapshot(
-        keyCommandsByScope: [
-          childIdentity: [
-            binding: RegisteredKeyCommand(
-              binding: binding,
-              description: "Save",
-              isEnabled: true,
-              action: { commandCounter.increment() }
-            )
-          ]
-        ]
-      )
-    )
     childNode.recordDropDestinationRegistration(
       DropDestinationRegistrySnapshot(
         handlersByScope: [
@@ -1328,10 +1304,8 @@ struct ViewGraphTests {
       accessedStateSlots: 0
     )
     let snapshot = graph.resolvedTree(rootIdentity: rootIdentity)
-    let commandRegistry = CommandRegistry()
     let dropDestinationRegistry = DropDestinationRegistry()
     let registrations = RuntimeRegistrationSet(
-      commandRegistry: commandRegistry,
       dropDestinationRegistry: dropDestinationRegistry
     )
 
@@ -1340,8 +1314,6 @@ struct ViewGraphTests {
       into: registrations
     )
 
-    #expect(commandRegistry.dispatch(key: binding, along: [rootIdentity, childIdentity]))
-    #expect(commandCounter.count == 1)
     #expect(
       dropDestinationRegistry.dispatch(
         paths: [DroppedPath("/tmp/example")],
@@ -1351,15 +1323,13 @@ struct ViewGraphTests {
     #expect(dropCounter.count == 1)
   }
 
-  @Test("runtime registration restore includes same-structural-path command and drop handlers")
-  func runtimeRegistrationRestoreIncludesSameStructuralPathCommandAndDropHandlers() {
+  @Test("runtime registration restore includes same-structural-path drop handlers")
+  func runtimeRegistrationRestoreIncludesSameStructuralPathDropHandlers() {
     let graph = ViewGraph()
     let rootIdentity = testIdentity("Root")
     let targetIdentity = testIdentity("Root", "Target")
     let contributorIdentity = testIdentity("Root", "Contributor")
     let structuralPath = StructuralPath(identity: testIdentity("Root", "Slot"))
-    let binding = KeyBinding(key: .character("a"), modifiers: .ctrl)
-    let commandCounter = RegistrationCounter()
     let dropCounter = RegistrationCounter()
 
     graph.beginFrame()
@@ -1375,20 +1345,6 @@ struct ViewGraphTests {
       accessedStateSlots: 0
     )
     let contributorNode = graph.beginEvaluation(identity: contributorIdentity, invalidator: nil)
-    contributorNode.recordCommandRegistration(
-      CommandRegistrySnapshot(
-        keyCommandsByScope: [
-          contributorIdentity: [
-            binding: RegisteredKeyCommand(
-              binding: binding,
-              description: "Contributor",
-              isEnabled: true,
-              action: { commandCounter.increment() }
-            )
-          ]
-        ]
-      )
-    )
     contributorNode.recordDropDestinationRegistration(
       DropDestinationRegistrySnapshot(
         handlersByScope: [
@@ -1432,19 +1388,6 @@ struct ViewGraphTests {
     )
 
     #expect(
-      registrations.commandRegistry?.keyCommand(
-        at: contributorIdentity,
-        matching: binding
-      ) != nil
-    )
-    #expect(
-      registrations.commandRegistry?.dispatch(
-        key: binding,
-        along: [rootIdentity, contributorIdentity]
-      ) == true
-    )
-    #expect(commandCounter.count == 1)
-    #expect(
       registrations.dropDestinationRegistry?.dispatch(
         paths: [DroppedPath("/tmp/contributor.txt")],
         along: [rootIdentity, contributorIdentity]
@@ -1459,17 +1402,14 @@ struct ViewGraphTests {
     let rootIdentity = testIdentity("Root")
     let targetIdentity = testIdentity("Root", "Target")
     let contributorIdentity = testIdentity("Root", "Contributor")
-    let originalBinding = KeyBinding(key: .character("o"), modifiers: .ctrl)
-    let draftBinding = KeyBinding(key: .character("d"), modifiers: .ctrl)
     let originalCounter = RegistrationCounter()
     let draftCounter = RegistrationCounter()
 
-    seedStructuralPathContributorCommandGraph(
+    seedStructuralPathContributorDropGraph(
       graph: graph,
       rootIdentity: rootIdentity,
       targetIdentity: targetIdentity,
       contributorIdentity: contributorIdentity,
-      binding: originalBinding,
       description: "Original",
       counter: originalCounter
     )
@@ -1478,21 +1418,15 @@ struct ViewGraphTests {
 
     let liveRegistrations = RuntimeRegistrationSet.scratch()
     graph.restoreCurrentFrameRuntimeRegistrations(into: liveRegistrations)
-    #expect(
-      liveRegistrations.commandRegistry?.keyCommand(
-        at: contributorIdentity,
-        matching: originalBinding
-      ) != nil
-    )
+    #expect(liveRegistrations.dropDestinationRegistry?.hasHandler(at: contributorIdentity) == true)
 
     let registrationDraft = FrameHeadRegistrationDraft()
-    registrationDraft.draftRegistrations.commandRegistry?.registerKeyCommand(
-      at: contributorIdentity,
-      binding: draftBinding,
-      description: "Draft",
-      isEnabled: true
-    ) {
+    registrationDraft.draftRegistrations.dropDestinationRegistry?.register(
+      at: contributorIdentity
+    ) { paths in
+      guard paths == [DroppedPath("/Draft")] else { return false }
       draftCounter.increment()
+      return true
     }
     let graphDraft = ViewGraphFrameDraft(
       liveRegistrations: liveRegistrations,
@@ -1502,14 +1436,13 @@ struct ViewGraphTests {
     graphDraft.commitRuntimeRegistrations(from: graph)
 
     #expect(
-      liveRegistrations.commandRegistry?.keyCommand(
-        at: contributorIdentity,
-        matching: draftBinding
-      ) == nil
+      liveRegistrations.dropDestinationRegistry?.dispatch(
+        paths: [DroppedPath("/Draft")], along: [contributorIdentity]
+      ) == false
     )
     #expect(
-      liveRegistrations.commandRegistry?.dispatch(
-        key: originalBinding,
+      liveRegistrations.dropDestinationRegistry?.dispatch(
+        paths: [DroppedPath("/Original")],
         along: [rootIdentity, contributorIdentity]
       ) == true
     )
@@ -1530,11 +1463,10 @@ struct ViewGraphTests {
       testIdentity("Root", "PaddingA"),
       testIdentity("Root", "PaddingB"),
     ]
-    seedCommandGraph(
+    seedDropGraph(
       graph: graph,
       rootIdentity: rootIdentity,
       childIdentity: childIdentity,
-      binding: KeyBinding(key: .character("x"), modifiers: .ctrl),
       description: "Original",
       counter: RegistrationCounter(),
       paddingSiblingIdentities: paddingIdentities
@@ -1583,16 +1515,13 @@ struct ViewGraphTests {
     let graph = ViewGraph()
     let rootIdentity = testIdentity("Root")
     let childIdentity = testIdentity("Root", "Child")
-    let originalBinding = KeyBinding(key: .character("o"), modifiers: .ctrl)
-    let draftBinding = KeyBinding(key: .character("d"), modifiers: .ctrl)
     let originalCounter = RegistrationCounter()
     let draftCounter = RegistrationCounter()
 
-    seedCommandGraph(
+    seedDropGraph(
       graph: graph,
       rootIdentity: rootIdentity,
       childIdentity: childIdentity,
-      binding: originalBinding,
       description: "Original",
       counter: originalCounter
     )
@@ -1608,10 +1537,9 @@ struct ViewGraphTests {
 
     graph.beginFrame()
     let childNode = graph.beginEvaluation(identity: childIdentity, invalidator: nil)
-    childNode.recordCommandRegistration(
-      commandSnapshot(
+    childNode.recordDropDestinationRegistration(
+      dropSnapshot(
         identity: childIdentity,
-        binding: draftBinding,
         description: "Draft",
         counter: draftCounter
       )
@@ -1629,14 +1557,13 @@ struct ViewGraphTests {
     graphDraft.discard(from: graph)
 
     #expect(
-      liveRegistrations.commandRegistry?.keyCommand(
-        at: childIdentity,
-        matching: draftBinding
-      ) == nil
+      liveRegistrations.dropDestinationRegistry?.dispatch(
+        paths: [DroppedPath("/Draft")], along: [childIdentity]
+      ) == false
     )
     #expect(
-      liveRegistrations.commandRegistry?.dispatch(
-        key: originalBinding,
+      liveRegistrations.dropDestinationRegistry?.dispatch(
+        paths: [DroppedPath("/Original")],
         along: [rootIdentity, childIdentity]
       ) == true
     )
@@ -1645,35 +1572,26 @@ struct ViewGraphTests {
     let restoredRegistrations = RuntimeRegistrationSet.scratch()
     graph.restoreCurrentFrameRuntimeRegistrations(into: restoredRegistrations)
     #expect(
-      restoredRegistrations.commandRegistry?.keyCommand(
-        at: childIdentity,
-        matching: draftBinding
-      ) == nil
+      restoredRegistrations.dropDestinationRegistry?.dispatch(
+        paths: [DroppedPath("/Draft")], along: [childIdentity]
+      ) == false
     )
-    #expect(
-      restoredRegistrations.commandRegistry?.keyCommand(
-        at: childIdentity,
-        matching: originalBinding
-      ) != nil
-    )
+    #expect(restoredRegistrations.dropDestinationRegistry?.hasHandler(at: childIdentity) == true)
     #expect(draftCounter.count == 0)
   }
 
-  @Test("checkpoint restore reverts command registration changes")
-  func checkpointRestoreRevertsCommandRegistrationChanges() {
+  @Test("checkpoint restore reverts drop registration changes")
+  func checkpointRestoreRevertsDropDestinationRegistrationChanges() {
     let graph = ViewGraph()
     let rootIdentity = testIdentity("Root")
     let childIdentity = testIdentity("Root", "Child")
-    let originalBinding = KeyBinding(key: .character("o"), modifiers: .ctrl)
-    let draftBinding = KeyBinding(key: .character("d"), modifiers: .ctrl)
     let originalCounter = RegistrationCounter()
     let draftCounter = RegistrationCounter()
 
-    seedCommandGraph(
+    seedDropGraph(
       graph: graph,
       rootIdentity: rootIdentity,
       childIdentity: childIdentity,
-      binding: originalBinding,
       description: "Original",
       counter: originalCounter
     )
@@ -1681,10 +1599,9 @@ struct ViewGraphTests {
 
     graph.beginFrame()
     let childNode = graph.beginEvaluation(identity: childIdentity, invalidator: nil)
-    childNode.recordCommandRegistration(
-      commandSnapshot(
+    childNode.recordDropDestinationRegistration(
+      dropSnapshot(
         identity: childIdentity,
-        binding: draftBinding,
         description: "Draft",
         counter: draftCounter
       )
@@ -1704,21 +1621,15 @@ struct ViewGraphTests {
       into: registrations
     )
 
+    #expect(registrations.dropDestinationRegistry?.hasHandler(at: childIdentity) == true)
     #expect(
-      registrations.commandRegistry?.keyCommand(
-        at: childIdentity,
-        matching: originalBinding
-      ) != nil
+      registrations.dropDestinationRegistry?.dispatch(
+        paths: [DroppedPath("/Draft")], along: [childIdentity]
+      ) == false
     )
     #expect(
-      registrations.commandRegistry?.keyCommand(
-        at: childIdentity,
-        matching: draftBinding
-      ) == nil
-    )
-    #expect(
-      registrations.commandRegistry?.dispatch(
-        key: originalBinding,
+      registrations.dropDestinationRegistry?.dispatch(
+        paths: [DroppedPath("/Original")],
         along: [rootIdentity, childIdentity]
       ) == true
     )
@@ -1733,17 +1644,14 @@ struct ViewGraphTests {
     let targetIdentity = testIdentity("Root", "Target")
     let contributorIdentity = testIdentity("Root", "Contributor")
     let structuralPath = StructuralPath(identity: testIdentity("Root", "Slot"))
-    let originalBinding = KeyBinding(key: .character("o"), modifiers: .ctrl)
-    let draftBinding = KeyBinding(key: .character("d"), modifiers: .ctrl)
     let originalCounter = RegistrationCounter()
     let draftCounter = RegistrationCounter()
 
-    seedStructuralPathContributorCommandGraph(
+    seedStructuralPathContributorDropGraph(
       graph: graph,
       rootIdentity: rootIdentity,
       targetIdentity: targetIdentity,
       contributorIdentity: contributorIdentity,
-      binding: originalBinding,
       description: "Original",
       counter: originalCounter
     )
@@ -1751,10 +1659,9 @@ struct ViewGraphTests {
 
     graph.beginFrame()
     let contributorNode = graph.beginEvaluation(identity: contributorIdentity, invalidator: nil)
-    contributorNode.recordCommandRegistration(
-      commandSnapshot(
+    contributorNode.recordDropDestinationRegistration(
+      dropSnapshot(
         identity: contributorIdentity,
-        binding: draftBinding,
         description: "Draft",
         counter: draftCounter
       )
@@ -1778,21 +1685,15 @@ struct ViewGraphTests {
       into: registrations
     )
 
+    #expect(registrations.dropDestinationRegistry?.hasHandler(at: contributorIdentity) == true)
     #expect(
-      registrations.commandRegistry?.keyCommand(
-        at: contributorIdentity,
-        matching: originalBinding
-      ) != nil
+      registrations.dropDestinationRegistry?.dispatch(
+        paths: [DroppedPath("/Draft")], along: [contributorIdentity]
+      ) == false
     )
     #expect(
-      registrations.commandRegistry?.keyCommand(
-        at: contributorIdentity,
-        matching: draftBinding
-      ) == nil
-    )
-    #expect(
-      registrations.commandRegistry?.dispatch(
-        key: originalBinding,
+      registrations.dropDestinationRegistry?.dispatch(
+        paths: [DroppedPath("/Original")],
         along: [rootIdentity, contributorIdentity]
       ) == true
     )
@@ -1863,32 +1764,27 @@ private final class RegistrationCounter {
 }
 
 @MainActor
-private func commandSnapshot(
+private func dropSnapshot(
   identity: Identity,
-  binding: KeyBinding,
   description: String,
   counter: RegistrationCounter
-) -> CommandRegistrySnapshot {
-  CommandRegistrySnapshot(
-    keyCommandsByScope: [
-      identity: [
-        binding: RegisteredKeyCommand(
-          binding: binding,
-          description: description,
-          isEnabled: true,
-          action: { counter.increment() }
-        )
-      ]
+) -> DropDestinationRegistrySnapshot {
+  DropDestinationRegistrySnapshot(
+    handlersByScope: [
+      identity: { paths, _ in
+        guard paths == [DroppedPath("/" + description)] else { return false }
+        counter.increment()
+        return true
+      }
     ]
   )
 }
 
 @MainActor
-private func seedCommandGraph(
+private func seedDropGraph(
   graph: ViewGraph,
   rootIdentity: Identity,
   childIdentity: Identity,
-  binding: KeyBinding,
   description: String,
   counter: RegistrationCounter,
   paddingSiblingIdentities: [Identity] = []
@@ -1896,10 +1792,9 @@ private func seedCommandGraph(
   graph.beginFrame()
   let rootNode = graph.beginEvaluation(identity: rootIdentity, invalidator: nil)
   let childNode = graph.beginEvaluation(identity: childIdentity, invalidator: nil)
-  childNode.recordCommandRegistration(
-    commandSnapshot(
+  childNode.recordDropDestinationRegistration(
+    dropSnapshot(
       identity: childIdentity,
-      binding: binding,
       description: description,
       counter: counter
     )
@@ -2096,9 +1991,8 @@ private func seedPortalRegistrationGraph(
   graph: ViewGraph,
   portalRootIdentity: Identity,
   bodyIdentity: Identity,
-  binding: KeyBinding,
-  commandDescription: String,
-  commandCounter: RegistrationCounter,
+  dropDescription: String,
+  dropCounter: RegistrationCounter,
   actionCounter: RegistrationCounter,
   lifecycleCounter: RegistrationCounter,
   namespace: MatchedGeometryNamespace
@@ -2112,9 +2006,8 @@ private func seedPortalRegistrationGraph(
   recordPortalRuntimeRegistrations(
     on: bodyNode,
     identity: bodyIdentity,
-    binding: binding,
-    commandDescription: commandDescription,
-    commandCounter: commandCounter,
+    dropDescription: dropDescription,
+    dropCounter: dropCounter,
     actionCounter: actionCounter,
     lifecycleCounter: lifecycleCounter,
     namespace: namespace
@@ -2125,9 +2018,8 @@ private func seedPortalRegistrationGraph(
 private func recordPortalRuntimeRegistrations(
   on node: ViewNode,
   identity: Identity,
-  binding: KeyBinding,
-  commandDescription: String,
-  commandCounter: RegistrationCounter,
+  dropDescription: String,
+  dropCounter: RegistrationCounter,
   actionCounter: RegistrationCounter,
   lifecycleCounter: RegistrationCounter,
   namespace: MatchedGeometryNamespace
@@ -2178,12 +2070,11 @@ private func recordPortalRuntimeRegistrations(
       operation: {}
     )
   )
-  node.recordCommandRegistration(
-    commandSnapshot(
+  node.recordDropDestinationRegistration(
+    dropSnapshot(
       identity: identity,
-      binding: binding,
-      description: commandDescription,
-      counter: commandCounter
+      description: dropDescription,
+      counter: dropCounter
     )
   )
 }
@@ -2195,12 +2086,11 @@ private func testPortalTaskDescriptor(
 }
 
 @MainActor
-private func seedStructuralPathContributorCommandGraph(
+private func seedStructuralPathContributorDropGraph(
   graph: ViewGraph,
   rootIdentity: Identity,
   targetIdentity: Identity,
   contributorIdentity: Identity,
-  binding: KeyBinding,
   description: String,
   counter: RegistrationCounter
 ) {
@@ -2219,10 +2109,9 @@ private func seedStructuralPathContributorCommandGraph(
     accessedStateSlots: 0
   )
   let contributorNode = graph.beginEvaluation(identity: contributorIdentity, invalidator: nil)
-  contributorNode.recordCommandRegistration(
-    commandSnapshot(
+  contributorNode.recordDropDestinationRegistration(
+    dropSnapshot(
       identity: contributorIdentity,
-      binding: binding,
       description: description,
       counter: counter
     )

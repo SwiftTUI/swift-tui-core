@@ -50,15 +50,13 @@ struct ControlStyleAPIRemovalTests {
 
   @Test("toolbars declare style-free and take their style from the environment")
   func toolbarsAreStyleFree() {
-    _ = Panel(id: "scope") { Text("content") }
-      .toolbar()
+    _ = ToolbarView { Text("content") }
       .toolbarStyle(.defaultBottom)
-    _ = Panel(id: "scope") { Text("content") }
-      .toolbar()
+    _ = ToolbarView { Text("content") }
       .toolbarStyle(AnyToolbarStyle.defaultTop)
     // An ancestor may set it too, since the host reads the nearest value.
     _ = VStack {
-      Panel(id: "scope") { Text("content") }.toolbar()
+      ToolbarView { Text("content") }
     }
     .toolbarStyle(.defaultTop)
   }

@@ -2,7 +2,7 @@
 import Testing
 
 @_spi(Testing) @testable import SwiftTUICore
-@testable import SwiftTUIRuntime
+@_spi(Testing) @testable import SwiftTUIRuntime
 @testable import SwiftTUIViews
 
 /// A toolbar scope above a lazy `TabView` absorbs one item the shell declares
@@ -141,6 +141,13 @@ private final class ToolbarStripItemSetHarness {
       viewBuilder: { _, _ in ToolbarStripItemSetShell(log: log) }
     )
     focusTracker.invalidator = scheduler
+    runLoop.installKeyCommands { values in
+      if let show = values.toolbarSetPalette {
+        KeyCommand("Command palette", key: .character("k"), modifiers: .ctrl) {
+          show.wrappedValue = true
+        }
+      }
+    }
     runLoop.renderMode = mode
 
     let harness = ToolbarStripItemSetHarness(
@@ -252,24 +259,19 @@ private struct ToolbarStripItemSetShell: View {
   @State private var showsPalette = false
 
   var body: some View {
-    ToolbarStripItemSetShellContent(selection: $selection, log: log)
-      .toolbarItem(
-        .init(
-          title: "Palette",
-          action: { log.record("palette") }
+    ToolbarView {
+      ToolbarStripItemSetShellContent(selection: $selection, log: log)
+        .toolbarItem(
+          .init(
+            title: "Palette",
+            action: { log.record("palette") }
+          )
         )
-      )
-      .panel(id: "toolbar-strip-item-set")
-      .keyCommand(
-        "Command palette",
-        key: .character("k"),
-        modifiers: .ctrl,
-        action: { showsPalette = true }
-      )
-      .paletteCommand(name: "Home", action: { selection = 0 })
-      .paletteCommand(name: "Counter", action: { selection = 1 })
-      .toolbar().toolbarStyle(.defaultBottom)
+        .paletteCommand(name: "Home", action: { selection = 0 })
+        .paletteCommand(name: "Counter", action: { selection = 1 })
+    }.toolbarStyle(.defaultBottom)
       .paletteSheet("Command palette", isPresented: $showsPalette)
+      .focusedSceneValue(\.toolbarSetPalette, $showsPalette)
   }
 }
 
@@ -354,5 +356,14 @@ private final class ToolbarStripItemSetRecordingHost: TerminalHost {
       updates.notify()
     }
     return .init(bytesWritten: 0, linesTouched: 0, cellsChanged: 0, strategy: .fullRepaint)
+  }
+}
+
+private enum PaletteOpenBindingKey: FocusedValueKey { typealias Value = Binding<Bool> }
+
+extension FocusedValues {
+  fileprivate var toolbarSetPalette: Binding<Bool>? {
+    get { self[PaletteOpenBindingKey.self] }
+    set { self[PaletteOpenBindingKey.self] = newValue }
   }
 }

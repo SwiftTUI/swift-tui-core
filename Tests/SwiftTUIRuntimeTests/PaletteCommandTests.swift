@@ -9,7 +9,7 @@ import Testing
 struct PaletteCommandTests {
   @Test("duplicate labels have distinct structural contribution identities")
   func duplicateIdentities() {
-    let view = Panel(id: "editor") { EmptyView() }
+    let view = EmptyView()
       .paletteCommand(name: "Same", description: "Same", action: {})
       .paletteCommand(name: "Same", description: "Same", action: {})
     let resolved = Resolver().resolve(
@@ -22,7 +22,7 @@ struct PaletteCommandTests {
   @Test("renaming commands preserves their contribution identities")
   func renamedIdentities() {
     func commands(_ name: String) -> [ActivePaletteCommand] {
-      let view = Panel(id: "editor") { EmptyView() }
+      let view = EmptyView()
         .paletteCommand(name: name, description: name, action: {})
         .paletteCommand(name: "Other", action: {})
       return Resolver().resolve(AnyView(view), in: .init(identity: testIdentity("Contributions")))
@@ -34,12 +34,12 @@ struct PaletteCommandTests {
   @Test("changing a contribution's conditional branch changes its identity")
   func branchIdentity() {
     func commands(_ firstBranch: Bool) -> [ActivePaletteCommand] {
-      let view = Panel(id: "editor") {
+      let view = Group {
         if firstBranch {
-          Panel(id: "same") { Text("Base") }
+          Text("Base")
             .paletteCommand(name: "Same", action: {})
         } else {
-          Panel(id: "same") { Text("Base") }
+          Text("Base")
             .paletteCommand(name: "Same", action: {})
         }
       }
@@ -53,7 +53,7 @@ struct PaletteCommandTests {
 
   @Test("paletteCommand contributes a value to PaletteCommandsPreferenceKey")
   func paletteCommandContributes() {
-    let view = Panel(id: "editor") { EmptyView() }
+    let view = EmptyView()
       .paletteCommand(name: "Toggle theme", action: {})
 
     let resolved = Resolver().resolve(
@@ -70,7 +70,7 @@ struct PaletteCommandTests {
 
   @Test("paletteCommand description survives the contribution")
   func paletteCommandPreservesDescription() {
-    let view = Panel(id: "editor") { EmptyView() }
+    let view = EmptyView()
       .paletteCommand(
         name: "Toggle theme",
         description: "Switch between light and dark",
@@ -88,7 +88,7 @@ struct PaletteCommandTests {
 
   @Test("Disabled paletteCommand is contributed but marked disabled")
   func paletteCommandDisabled() {
-    let view = Panel(id: "editor") { EmptyView() }
+    let view = EmptyView()
       .paletteCommand(
         name: "Delete all",
         isEnabled: false,
@@ -106,7 +106,7 @@ struct PaletteCommandTests {
 
   @Test("Multiple paletteCommands accumulate in declaration order")
   func paletteCommandsAccumulate() {
-    let view = Panel(id: "editor") { EmptyView() }
+    let view = EmptyView()
       .paletteCommand(name: "Command A", action: {})
       .paletteCommand(name: "Command B", action: {})
 
@@ -125,7 +125,7 @@ struct PaletteCommandTests {
   @Test("paletteCommand action survives wrapping; invoking it fires the user action")
   func paletteCommandActionWrappedSafely() {
     let fired = PaletteActionFiredBox()
-    let view = Panel(id: "editor") { EmptyView() }
+    let view = EmptyView()
       .paletteCommand(name: "Trigger", action: { fired.value = true })
 
     let resolved = Resolver().resolve(

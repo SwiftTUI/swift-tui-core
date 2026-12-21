@@ -284,6 +284,12 @@ package struct PresentationCoordinatorDeclaration: Sendable {
   /// identity and not this one; only a toast, which has no trigger leaf,
   /// invalidates its background.
   package var backgroundIdentity: Identity
+  /// An item replacement can change the active presentation without
+  /// changing the identity of the view declaring it.
+  package var selectedItemID: AnyID?
+  /// A new payload for the same ID keeps its lifetime but refreshes its
+  /// content. Only whole-slot bindings can certify that write.
+  package var selectedItemWrite: StateValueIdentity?
   /// Construction-time mint — see ``PresentationDeclarationGenerationMint``.
   package var mintGeneration: UInt64
   /// The presenting declaration's inherited environment, captured when the

@@ -216,7 +216,7 @@ struct AdversarialSetDRuntimeIssueModeTests {
     _ = RuntimeIssueMailbox.drain()
     defer { _ = RuntimeIssueMailbox.drain() }
     let panel =
-      Panel(id: "setD173d") {
+      ToolbarView {
         GeometryReader { proxy in
           Text("body \(proxy.size.height)")
             .toolbarItem(
@@ -225,7 +225,7 @@ struct AdversarialSetDRuntimeIssueModeTests {
                 icon: nil, position: .bottom, isEnabled: true, action: {}))
         }
       }
-      .toolbar().toolbarStyle(DefaultBottomToolbarStyle())
+      .toolbarStyle(DefaultBottomToolbarStyle())
       .frame(width: 30, height: 6)
     RuntimeIssueMailbox.record(
       RuntimeIssue(

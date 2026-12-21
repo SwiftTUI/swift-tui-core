@@ -623,8 +623,6 @@ extension ModifiedContent: Identifiable where Content: Identifiable {
   }
 }
 
-extension ModifiedContent: ActionScope where Content: ActionScope {}
-
 extension ModifiedContent: Equatable where Content: Equatable, Modifier: Equatable {
   public static func == (
     lhs: ModifiedContent<Content, Modifier>,

@@ -1,4 +1,4 @@
-import SwiftTUITestSupport
+@_spi(Testing) import SwiftTUITestSupport
 import Testing
 
 @testable import SwiftTUICore
@@ -7,6 +7,23 @@ import Testing
 
 @MainActor
 struct PaletteStyleRuntimeTests {
+  @Test("A command discovered by geometry tracks its current action after a resize")
+  func layoutDiscoveredActivation() throws {
+    let probe = PaletteJourneyProbe()
+    let harness = try RunLoopTestHarness(size: .init(width: 64, height: 24)) {
+      GeometryReader { geometry in
+        Text("Base")
+          .paletteCommand(name: "Use current width") { probe.activations = geometry.size.width }
+      }
+      .paletteSheet("Commands", isPresented: .constant(true))
+    }
+    defer { harness.shutdown() }
+    try #require(harness.lines.contains { $0.contains("Use current width") })
+    try harness.resize(to: .init(width: 65, height: 20))
+    try harness.press(KeyPress(.return))
+    #expect(probe.activations == 65)
+  }
+
   @Test(
     "palette styles preserve activation, dismissal, focus, and command lifetime",
     arguments: 0..<3, [false, true])
@@ -94,7 +111,7 @@ struct PaletteStyleRuntimeTests {
     let renderer = DefaultRenderer()
     let context = ResolveContext(identity: testIdentity("PaletteSourceLifetime"))
     _ = renderer.render(
-      Panel(id: "commands") { EmptyView() }
+      EmptyView()
         .paletteCommand(name: "Run", action: { probe.activations += 1 })
         .paletteSheet("Commands", isPresented: .constant(true))
         .paletteStyle(PaletteJourneyStyle(probe: probe)),
@@ -115,7 +132,7 @@ struct PaletteStyleRuntimeTests {
   @Test("duplicate command routes report misuse and activate only once")
   func duplicateRoutes() throws {
     let fixture = DefaultRenderer().render(
-      Panel(id: "commands") { EmptyView() }
+      EmptyView()
         .paletteCommand(name: "Run command", action: {})
         .paletteSheet("Commands", isPresented: .constant(true))
         .paletteStyle(PaletteJourneyStyle(probe: .init(), duplicateRoutes: true)),
@@ -141,7 +158,7 @@ struct PaletteStyleRuntimeTests {
     let harness = try StressRuntimeHarness(
       rootIdentity: testIdentity("DuplicatePaletteLabels"), size: .init(width: 64, height: 24)
     ) {
-      Panel(id: "commands") { EmptyView() }
+      EmptyView()
         .paletteCommand(name: "Same", description: "Same", action: { probe.selected = 1 })
         .paletteCommand(name: "Same", description: "Same", action: { probe.selected = 2 })
         .paletteSheet("Commands", isPresented: .constant(true))
@@ -231,7 +248,6 @@ private struct PaletteJourney: View {
   @State private var counter = 0
   var body: some View {
     Button("Open palette") { presented = true }.id(paletteLaunchID)
-      .panel(id: "commands")
       .paletteCommand(
         name: "Run command",
         action: {
@@ -293,9 +309,9 @@ private struct PaletteSelectionJourney: View {
   @State private var label = "Command"
   @State private var items = [1, 2, 3]
   var body: some View {
-    Panel(id: "commands") {
+    Group {
       ForEach(items, id: \.self) { item in
-        Panel(id: item) { EmptyView() }
+        EmptyView()
           .paletteCommand(name: "\(label) \(item)", action: { probe.selected = item })
       }
     }
@@ -310,9 +326,9 @@ private struct PaletteSelectionJourney: View {
 private struct PaletteRankingJourney: View {
   let names: [String]
   var body: some View {
-    Panel(id: "commands") {
+    Group {
       ForEach(Array(names.enumerated()), id: \.offset) { pair in
-        Panel(id: pair.offset) { EmptyView() }
+        EmptyView()
           .paletteCommand(name: pair.element, action: {})
       }
     }.paletteSheet("Commands", isPresented: .constant(true))

@@ -2,6 +2,19 @@
 
 ## [Unreleased]
 
+## [1.0.0-alpha.5] - 2026-12-21
+
+Declare keyboard shortcuts with `Scene.keyCommands`. Scene-wide focused values
+remain available when focus moves, and a focused editor can override them.
+Use `ToolbarView` for toolbar items and `.paletteSheet` for palette commands.
+These hosts collect contributions without creating a focus scope. Apply
+`.dropDestination` to the receiving view. This replaces `ActionScope`, `Panel`,
+`.panel`, the zero-argument `.toolbar()` and view-level `.keyCommand`.
+
+Terminal and browser launches share one native scene host. Sheets declared in
+a geometry reader appear on the triggering frame and refresh when the bound
+item changes without changing identity.
+
 ## [1.0.0-alpha.4] - 2026-12-19
 
 On Linux the terminal host, PTY diagnostics, profiling and WebHost now use

@@ -11,7 +11,7 @@ struct TerminalHostTests {
   @Test("dropdown presentations render content without title or close chrome")
   func dropdownPresentationsRenderContentWithoutTitleOrCloseChrome() throws {
     let artifacts = DefaultRenderer().render(
-      Panel(id: "PaletteHost") {
+      Group {
         Text("Workspace")
       }
       .paletteSheet("Command palette", isPresented: .constant(true)),
@@ -34,7 +34,7 @@ struct TerminalHostTests {
   @Test("the default palette body publishes a focusable filter region")
   func defaultPaletteBodyPublishesFocusableFilterRegion() throws {
     let artifacts = DefaultRenderer().render(
-      Panel(id: "PaletteHost") {
+      Group {
         Text("Workspace")
       }
       .paletteSheet("Command palette", isPresented: .constant(true)),
@@ -740,7 +740,7 @@ private struct FilteredPaletteSemanticFixture: View {
   let probe: FilteredPaletteSemanticProbe
 
   var body: some View {
-    Panel(id: "palette-source") {
+    Group {
       Text("Workspace")
     }
     .paletteCommand(name: "Counter", description: "Switch to counter") {
@@ -749,7 +749,6 @@ private struct FilteredPaletteSemanticFixture: View {
     .paletteCommand(name: "Images") {
       probe.selection = "Images"
     }
-    .panel(id: "palette-host")
     .paletteSheet("Command palette", isPresented: .constant(true))
   }
 }
@@ -1014,12 +1013,11 @@ struct PaletteAppearFixture: View {
   let probe: PaletteAppearProbe?
 
   var body: some View {
-    let host = Panel(id: "palette-appear-source") {
+    let host = Group {
       Text("Workspace")
     }
     .paletteCommand(name: "Alpha") {}
     .paletteCommand(name: "Beta") {}
-    .panel(id: "palette-appear-host")
     // The palette reads its style where the sheet is declared, so the style
     // goes outside the declaration.
     let sheet = host.paletteSheet("Command palette", isPresented: model.binding)

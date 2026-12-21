@@ -367,19 +367,19 @@ struct AdversarialSetBLayoutTests {
     #expect(padded.rasterSurface.lines == [fourSpaces], "padded \(padded.rasterSurface.lines)")
   }
 
-  // A nested panel that hosts a bottom toolbar is flexible on both axes, so inside an HStack
+  // A nested bottom toolbar is flexible on both axes, so inside an HStack
   // it must take the row's surplus width and the full proposed height, pinning its strip to
   // the last row.
   @Test func setB019NestedBottomToolbarFillsItsHStackSurplus() {
     let frame = DefaultRenderer().render(
       HStack(spacing: 0) {
         Text("Side")
-        Panel(id: "nested") {
+        ToolbarView {
           Text("Content").toolbarItem(
             .init(
               title: "Save", icon: nil, position: .bottom,
               isEnabled: true, action: {}))
-        }.toolbar().toolbarStyle(DefaultBottomToolbarStyle())
+        }.toolbarStyle(DefaultBottomToolbarStyle())
       },
       context: .init(identity: testIdentity("SetBLayout", "setB019")),
       proposal: .init(width: 24, height: 6)
@@ -388,11 +388,11 @@ struct AdversarialSetBLayoutTests {
     #expect(lines.count == 6, "\(lines)")
     #expect(lines.last?.contains("Save") == true, "\(lines)")
     #expect(frame.measuredTree.measuredSize == CellSize(width: 24, height: 6))
-    let panelBounds = frame.placedTree.children.last?.bounds
+    let hostBounds = frame.placedTree.children.last?.bounds
     #expect(
-      panelBounds
+      hostBounds
         == CellRect(origin: CellPoint(x: 4, y: 0), size: CellSize(width: 20, height: 6)),
-      "panel \(String(describing: panelBounds))")
+      "host \(String(describing: hostBounds))")
   }
 
   // The 14ba359a shape without TextField or List: a bordered row whose only flexible child is

@@ -45,6 +45,9 @@ package final class StressRuntimeHarness<Content: View> {
     // dirty frontier. Pass `false` only for a scenario that measures a full
     // root evaluation on purpose.
     selectiveEvaluation: Bool = true,
+    @KeyCommandsBuilder keyCommands: @escaping @MainActor (FocusedValues) -> KeyCommandSet = { _ in
+      KeyCommandsBuilder.buildBlock()
+    },
     @ViewBuilder content: @escaping () -> Content
   ) throws {
     let terminal = StressRecordingHost(
@@ -65,6 +68,7 @@ package final class StressRuntimeHarness<Content: View> {
       viewBuilder: { _, _ in content() }
     )
     focusTracker.invalidator = scheduler
+    runLoop.sceneKeyCommandBuilders = [keyCommands]
     self.terminal = terminal
     self.runLoop = runLoop
     self.rootIdentity = rootIdentity
@@ -175,11 +179,7 @@ package final class StressRuntimeHarness<Content: View> {
   }
 
   package var keyCommandRegistrationCount: Int {
-    runLoop.liveCommandRegistry.snapshot().keyCommandsByScope.values.reduce(0) {
-      count,
-      commands in
-      count + commands.count
-    }
+    runLoop.sceneKeyCommands.bindings.count
   }
 
   package var dropDestinationRegistrationCount: Int {

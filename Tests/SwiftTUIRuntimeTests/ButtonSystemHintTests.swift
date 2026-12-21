@@ -140,7 +140,7 @@ struct ButtonSystemHintTests {
 
   @Test("Toolbar item carries the systemHint through to its rendered button")
   func toolbarItemPropagatesSystemHint() {
-    let panel = Panel(id: "outer") {
+    let panel = ToolbarView {
       Text("body")
         .toolbarItem(
           ToolbarItemConfig(
@@ -150,7 +150,7 @@ struct ButtonSystemHintTests {
           )
         )
     }
-    .toolbar().toolbarStyle(DefaultTopToolbarStyle())
+    .toolbarStyle(DefaultTopToolbarStyle())
 
     var env = EnvironmentValues()
     env.terminalSize = CellSize(width: surfaceWidth, height: 6)

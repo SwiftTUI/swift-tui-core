@@ -147,23 +147,6 @@ enum RegistrationKindDriver {
         value: 0,
         action: { _ in }
       )
-    case .command:
-      let binding = KeyBinding(key: .character("r"), modifiers: [.ctrl])
-      node.recordCommandRegistration(
-        CommandRegistrySnapshot(
-          keyCommandsByScope: [
-            identity: [
-              binding: RegisteredKeyCommand(
-                binding: binding,
-                description: "probe",
-                isEnabled: true,
-                action: {}
-              )
-            ]
-          ],
-          ownersByScope: [identity: .current(identity: identity)]
-        )
-      )
     case .dropDestination:
       node.recordDropDestinationRegistration(
         DropDestinationRegistrySnapshot(

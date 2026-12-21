@@ -2,7 +2,7 @@ import Foundation
 import Testing
 
 @_spi(Testing) @testable import SwiftTUICore
-@testable import SwiftTUIRuntime
+@_spi(Testing) @testable import SwiftTUIRuntime
 @testable import SwiftTUIViews
 
 // Coexisting presentation-portal overlay entries (gallery presentation-lab
@@ -468,7 +468,6 @@ private struct LabMirrorTab: View {
       Spacer(minLength: 0)
     }
     .padding(2)
-    .panel(id: "presentation-lab")
     .paletteCommand(
       name: "Presentation Lab Sample Action",
       action: {
@@ -666,14 +665,18 @@ private struct TipDismissTabFixture: View {
       }
       .tabViewStyle(.literalTabs)
     }
-    .panel(id: "tip-dismiss-tab-fixture")
-    .keyCommand(
-      "Toggle Tab",
-      key: .character("t"),
-      modifiers: .ctrl,
-      action: {
-        selectedTab = selectedTab == "lab" ? "other" : "lab"
-      }
+    .focusedSceneValue(
+      \.fixtureCommands,
+      [
+        KeyCommand(
+          "Toggle Tab",
+          key: .character("t"),
+          modifiers: .ctrl,
+          action: {
+            selectedTab = selectedTab == "lab" ? "other" : "lab"
+          }
+        )
+      ]
     )
     .frame(width: 72, height: 24, alignment: .topLeading)
   }
@@ -780,6 +783,7 @@ private final class CoexistenceHarness<Content: View> {
       proposal: .init(width: size.width, height: size.height),
       viewBuilder: { _, _ in content() }
     )
+    runLoop.installKeyCommands(fixtureCommands)
     focusTracker.invalidator = scheduler
     self.terminal = terminal
     self.runLoop = runLoop

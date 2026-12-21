@@ -2,7 +2,7 @@
 import Testing
 
 @testable import SwiftTUICore
-@testable import SwiftTUIRuntime
+@_spi(Testing) @testable import SwiftTUIRuntime
 @testable import SwiftTUIViews
 
 /// Event-dispatch backstop invalidations: the coarse root sweep after a
@@ -184,13 +184,16 @@ private struct KeyCommandNarrowingRoot: View {
       }
       FlagLeaf(flag: $flag)
     }
-    .panel(id: "key-command-narrowing")
-    .keyCommand(
-      "Toggle flag",
-      key: .character("k"),
-      modifiers: .ctrl,
-      action: { flag = true }
-    )
+    .focusedSceneValue(
+      \.fixtureCommands,
+      [
+        KeyCommand(
+          "Toggle flag",
+          key: .character("k"),
+          modifiers: .ctrl,
+          action: { flag = true }
+        )
+      ])
   }
 }
 
@@ -204,13 +207,16 @@ private struct UntrackedKeyCommandRoot: View {
 
   var body: some View {
     Text("count: \(box.value)")
-      .panel(id: "untracked-key-command")
-      .keyCommand(
-        "Bump",
-        key: .character("b"),
-        modifiers: .ctrl,
-        action: { box.value += 1 }
-      )
+      .focusedSceneValue(
+        \.fixtureCommands,
+        [
+          KeyCommand(
+            "Bump",
+            key: .character("b"),
+            modifiers: .ctrl,
+            action: { box.value += 1 }
+          )
+        ])
   }
 }
 
@@ -223,12 +229,16 @@ private struct SheetBackgroundRoot: View {
       BackgroundEvaluationProbe(counter: backgroundCounter)
       Text("background body")
     }
-    .panel(id: "sheet-background")
-    .keyCommand(
-      "Open sheet",
-      key: .character("o"),
-      modifiers: .ctrl,
-      action: { showSheet = true }
+    .focusedSceneValue(
+      \.fixtureCommands,
+      [
+        KeyCommand(
+          "Open sheet",
+          key: .character("o"),
+          modifiers: .ctrl,
+          action: { showSheet = true }
+        )
+      ]
     )
     .sheet("Backstop Sheet", isPresented: $showSheet) {
       Text("sheet content")
@@ -291,6 +301,7 @@ private final class DispatchBackstopHarness<Root: View> {
       proposal: .init(width: terminalSize.width, height: terminalSize.height),
       viewBuilder: { _, _ in viewBuilder(counter) }
     )
+    runLoop.installKeyCommands(fixtureCommands)
     runLoop.installFocusTrackerInvalidator()
     runLoop.frameClock = { .now().advanced(by: .seconds(3600)) }
     self.terminal = terminal

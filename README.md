@@ -18,7 +18,7 @@ The 1.0.0 alpha requires Swift 6.4. Pin this version exactly. Package boundaries
 and APIs can change between alphas.
 
 ```swift
-.package(url: "https://github.com/SwiftTUI/swift-tui-core.git", exact: "1.0.0-alpha.4")
+.package(url: "https://github.com/SwiftTUI/swift-tui-core.git", exact: "1.0.0-alpha.5")
 ```
 
 Add the appropriate product to the target.
@@ -39,8 +39,8 @@ Add the appropriate product to the target.
 | `SwiftTUITestSupport` | Drive rendering and virtual time in tests |
 
 `SwiftTUITerminalHost` connects the launcher to terminal sessions. Its Launch SPI
-is for the launcher. For application startup on macOS 26, pin the launcher to
-`1.0.0-alpha.2`. It resolves this core version automatically.
+is for the launcher. For application startup, launcher `1.0.0-alpha.4`
+selects Core `1.0.0-alpha.5` automatically.
 The runtime depends on Swift Collections 1.7.5. The library graph has no dependency on
 Swift Argument Parser.
 

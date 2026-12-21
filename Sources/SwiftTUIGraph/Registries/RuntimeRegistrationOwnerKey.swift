@@ -68,7 +68,6 @@ package enum RuntimeRegistrationOwnerFamily: CaseIterable, Hashable, Sendable {
   case gesture
   case gestureState
   case task
-  case command
   case dropDestination
   case scrollPosition
 }
@@ -83,7 +82,6 @@ extension RuntimeRegistrationKind {
     case .gesture: .gesture
     case .gestureState: .gestureState
     case .task: .task
-    case .command: .command
     case .dropDestination: .dropDestination
     case .scrollPosition: .scrollPosition
     case .defaultFocus, .focusBinding, .focusedValues, .lifecycle,

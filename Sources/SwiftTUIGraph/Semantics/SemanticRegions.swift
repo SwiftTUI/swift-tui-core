@@ -32,7 +32,7 @@ package struct CompositeFocusOwner: Equatable, Sendable {
 ///
 /// | Field | What it groups | Who reads it |
 /// | --- | --- | --- |
-/// | `scopePath` | The focus scopes around the region, outermost first. | Key commands and drops walk it. A directional move prefers the longest common path, and focus that lost its region stays in the deepest scope that is left. Default focus looks for its scope in it. |
+/// | `scopePath` | The focus scopes around the region, outermost first. | A directional move prefers the longest common path, and focus that lost its region stays in the deepest scope that is left. Default focus looks for its scope in it. |
 /// | `sectionIdentity` | The innermost `focusSection()` around the region. A collection row outside a section has its collection here. | A directional move takes a region of the same section first. Focus that lost its region goes to the same section first. |
 /// | `compositeTraversalOwner` | The rows of one control that are one stop for Tab. | Tab and Shift-Tab leave the control instead of visiting its other rows. |
 /// | `modalFocusScopePath` | The innermost modal presentation around the region, as its scope path. | A key press stops there on its way outward. Focus is saved when the path changes, and an accessibility focus request must be inside it. |

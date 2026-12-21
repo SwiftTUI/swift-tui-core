@@ -3,7 +3,6 @@
 package enum InteractiveHandlerResolutionFamily: String, CaseIterable, Sendable {
   case action
   case key
-  case command
   case drop
   case gesture
 
@@ -11,7 +10,6 @@ package enum InteractiveHandlerResolutionFamily: String, CaseIterable, Sendable 
     switch self {
     case .action: .handlerResolutionAction
     case .key: .handlerResolutionKey
-    case .command: .handlerResolutionCommand
     case .drop: .handlerResolutionDrop
     case .gesture: .handlerResolutionGesture
     }
@@ -21,7 +19,7 @@ package enum InteractiveHandlerResolutionFamily: String, CaseIterable, Sendable 
 /// Checks the committed tree's handler bookkeeping against the just-published
 /// runtime registries.
 ///
-/// The walk is deliberately iterative and shared by lifecycle plus all five
+/// The walk is deliberately iterative and shared by lifecycle plus all four
 /// interactive families. Each family retains an independent four-finding
 /// budget, so a noisy missing registry cannot hide another family's first
 /// evidence. An absent optional registry means that family is outside the
@@ -131,14 +129,6 @@ package enum CommittedHandlerResolutionOracle {
           || keyHandlerRegistry.hasPasteHandler(identity: identity)
       }
     }
-    if let commandRegistry = registrations.commandRegistry {
-      collectMissingIdentities(
-        inventory.commandScopes,
-        into: &findings.command
-      ) { identity in
-        commandRegistry.hasCommands(at: identity)
-      }
-    }
     if let dropDestinationRegistry = registrations.dropDestinationRegistry {
       collectMissingIdentities(
         inventory.dropScopes,
@@ -191,7 +181,6 @@ package enum CommittedHandlerResolutionOracle {
     var lifecycle: [String] = []
     var action: [String] = []
     var key: [String] = []
-    var command: [String] = []
     var drop: [String] = []
     var gesture: [String] = []
 
@@ -199,7 +188,6 @@ package enum CommittedHandlerResolutionOracle {
       [
         (.action, action),
         (.key, key),
-        (.command, command),
         (.drop, drop),
         (.gesture, gesture),
       ]
@@ -209,7 +197,6 @@ package enum CommittedHandlerResolutionOracle {
       lifecycle.count == maximumFindingsPerFamily
         && action.count == maximumFindingsPerFamily
         && key.count == maximumFindingsPerFamily
-        && command.count == maximumFindingsPerFamily
         && drop.count == maximumFindingsPerFamily
         && gesture.count == maximumFindingsPerFamily
     }

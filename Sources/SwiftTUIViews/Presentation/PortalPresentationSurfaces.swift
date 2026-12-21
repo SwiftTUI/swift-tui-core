@@ -23,10 +23,9 @@ package struct HostedPromptPresentation: View {
   }
 }
 
-/// Keeps the presentation's action scope independent of its visual surface.
-package struct PortalSurfaceRoot: View, ActionScope {
+/// Keeps the presentation’s root separate from its styled content.
+package struct PortalSurfaceRoot: View {
   package var item: PromptPresentationItem
-  package nonisolated var id: PortalEntryID { item.id }
   package var body: some View { PortalSurfaceContents(item: item) }
 }
 

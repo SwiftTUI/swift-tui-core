@@ -18,7 +18,6 @@ package enum RuntimeRegistrationKind: CaseIterable, Sendable {
   case lifecycle
   case task
   case preferenceObservation
-  case command
   case dropDestination
 }
 
@@ -66,7 +65,6 @@ package struct RuntimeRegistrationRestoreContext: Sendable {
 package struct RegistrationFingerprintKey: Hashable, Sendable, CustomStringConvertible {
   package enum Family: String, CaseIterable, Sendable {
     case action
-    case command
     case defaultFocusCandidate
     case defaultFocusScope
     case dropDestination

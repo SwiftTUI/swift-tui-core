@@ -1013,10 +1013,9 @@ public final class DefaultRenderer {
   /// focused-value reader attribution recorded during resolve. Single-pass
   /// focus-sync invalidates exactly these on a pure focused-value change so the
   /// readers re-resolve next frame while sibling subtrees stay reused.
-  package func focusedValuesDependentIdentities() -> Set<Identity> {
-    viewGraph.environmentDependentIdentities(
-      for: EnvironmentValues.focusedValuesDependencyKeys
-    )
+  package func focusedValuesDependentIdentities(for changed: Set<ObjectIdentifier>) -> Set<Identity>
+  {
+    viewGraph.environmentDependentIdentities(for: changed)
   }
 
   package func visitedIdentitySnapshot() -> Set<Identity> {

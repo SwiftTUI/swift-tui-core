@@ -105,7 +105,8 @@ struct ControlGroupRelocationTests {
     let probe = ControlGroupRelocationProbe()
     let harness = try StressRuntimeHarness(
       rootIdentity: testIdentity("GroupRelocation"),
-      size: .init(width: 60, height: 16), selectiveEvaluation: selective
+      size: .init(width: 60, height: 16), selectiveEvaluation: selective,
+      keyCommands: fixtureCommands
     ) {
       ControlGroupRelocationFixture(vertical: vertical, probe: probe)
     }
@@ -190,10 +191,13 @@ private struct ControlGroupRelocationFixture: View {
       .controlGroupStyle(
         compact ? AnyControlGroupStyle.compactMenu : vertical ? .vertical : .horizontal)
     }
-    .panel(id: "group-relocation")
-    .keyCommand("Change layout", key: .character("g"), modifiers: .ctrl) {
-      compact.toggle()
-    }
+    .focusedSceneValue(
+      \.fixtureCommands,
+      [
+        KeyCommand("Change layout", key: .character("g"), modifiers: .ctrl) {
+          compact.toggle()
+        }
+      ])
   }
 }
 

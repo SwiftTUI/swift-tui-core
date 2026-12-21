@@ -34,7 +34,7 @@ import SwiftTUICore
 //   site is the fallback for registrations that resolve outside an authoring
 //   pass. Used by controls such as Toggle.
 // - `preferringSnapshot:` — a public-API capture wins over the resolve-time
-//   ambient. Lifecycle and key-command modifiers use this when their action
+//   ambient. Lifecycle and drop modifiers use this when their action
 //   closes over the enclosing body's dynamic properties; a lower registration
 //   node is not that storage owner and may retire independently.
 
@@ -316,29 +316,6 @@ package struct HandlerDescriptorIntake {
       handler: { request in
         withImperativeStateOwnerScope(scope) {
           handler(request)
-        }
-      }
-    )
-  }
-
-  // MARK: Command family
-
-  package func registerKeyCommand(
-    at scope: Identity,
-    binding: KeyBinding,
-    description: String,
-    isEnabled: Bool,
-    action: @escaping @MainActor @Sendable () -> Void
-  ) {
-    let dispatchScope = dispatchScope
-    context.draftCommandRegistry?.registerKeyCommand(
-      at: scope,
-      binding: binding,
-      description: description,
-      isEnabled: isEnabled,
-      action: {
-        withImperativeStateOwnerScope(dispatchScope) {
-          action()
         }
       }
     )

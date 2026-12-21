@@ -12,7 +12,7 @@ struct BoundedReconciliationTests {
   @Test("Late-preference reconciliation converges within the documented bound")
   func reconciliationConvergesWithinBound() {
     let panel =
-      Panel(id: "outer") {
+      ToolbarView {
         GeometryReader { proxy in
           Text("body \(proxy.size.width)x\(proxy.size.height)")
             .toolbarItem(
@@ -28,7 +28,7 @@ struct BoundedReconciliationTests {
             )
         }
       }
-      .toolbar().toolbarStyle(DefaultBottomToolbarStyle())
+      .toolbarStyle(DefaultBottomToolbarStyle())
       .frame(width: 30, height: 6)
 
     let artifacts = DefaultRenderer().render(
@@ -50,7 +50,7 @@ struct BoundedReconciliationTests {
   @Test("Bound exhaustion commits the final layout-dependent realization")
   func boundExhaustionCommitsFinalLayoutDependentRealization() {
     let panel =
-      Panel(id: "oscillating") {
+      ToolbarView {
         GeometryReader { proxy in
           let isEvenHeight = proxy.size.height % 2 == 0
           Text("body-height-\(proxy.size.height)")
@@ -62,7 +62,7 @@ struct BoundedReconciliationTests {
             )
         }
       }
-      .toolbar().toolbarStyle(OscillatingHeightToolbarStyle())
+      .toolbarStyle(OscillatingHeightToolbarStyle())
       .frame(width: 30, height: 4)
 
     let artifacts = DefaultRenderer().render(

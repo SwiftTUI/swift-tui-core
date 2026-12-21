@@ -9,6 +9,27 @@ extension LayoutEngine {
       return []
     }
 
+    // Empty declarations can carry non-layout contributions. Keep the
+    // child indices aligned with placement and negotiate gaps only between
+    // consecutive children that actually participate in layout.
+    let empty = ObjectIdentifier(SynthesizedEmptyViewMarker.self)
+    if children.contains(where: { $0.typeDiscriminator == empty }) {
+      var gaps = Array(repeating: 0, count: children.count - 1)
+      var previous: Int?
+      for index in children.indices where children[index].typeDiscriminator != empty {
+        if let previous {
+          gaps[previous] =
+            spacingOverride
+            ?? preferredSpacingDistance(
+              from: effectiveSpacing(for: children[previous], passContext: passContext),
+              to: effectiveSpacing(for: children[index], passContext: passContext),
+              axis: axis)
+        }
+        previous = index
+      }
+      return gaps
+    }
+
     if let spacingOverride {
       return Array(repeating: spacingOverride, count: children.count - 1)
     }

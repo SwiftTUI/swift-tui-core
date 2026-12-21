@@ -339,7 +339,7 @@ private final class ResolveWorkRecorder: FrameDiagnosticSink {
 }
 
 /// The perf fixture's shape at test scale: a trigger button above a static
-/// grid, wrapped in a panel, presenting a command palette
+/// grid presenting a command palette
 /// (`SheetOpenLatencyScenario` is the release-lane twin).
 private struct PaletteClosePinRoot: View {
   let rowCount: Int
@@ -359,7 +359,6 @@ private struct PaletteClosePinRoot: View {
       }
     }
     .padding(1)
-    .panel(id: "palette-close-pin-host")
     .paletteSheet("Palette", isPresented: $paletteShown)
   }
 }

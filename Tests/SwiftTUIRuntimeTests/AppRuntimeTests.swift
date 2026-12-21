@@ -1350,8 +1350,8 @@ struct AppRuntimeTests {
     #expect(lastFrame.contains("Focus: NamespaceDefaultFocusWindow/Second"))
   }
 
-  @Test("FocusedBinding reads binding values published through focusedSceneValue")
-  func focusedBindingTracksFocusedSceneValue() {
+  @Test("FocusedBinding reads binding values published through focusedValue")
+  func focusedBindingTracksFocusedValue() {
     let registry = FocusedValuesRegistry()
     let view = FocusedBindingWindow()
 
@@ -1830,30 +1830,30 @@ private struct GalleryLikeFocusContextTab: View {
   @FocusedBinding(\.galleryLikeFocusedTitle) private var focusedTitle
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 1) {
-      Text("Focus Context header")
-      GroupBox("Fields") {
-        VStack(alignment: .leading, spacing: 1) {
-          TextField("First title", text: $firstTitle)
-            .focusedValue(\.galleryLikeFocusedTitle, $firstTitle)
-          TextField("Second title", text: $secondTitle)
-            .focusedValue(\.galleryLikeFocusedTitle, $secondTitle)
+    ToolbarView {
+      VStack(alignment: .leading, spacing: 1) {
+        Text("Focus Context header")
+        GroupBox("Fields") {
+          VStack(alignment: .leading, spacing: 1) {
+            TextField("First title", text: $firstTitle)
+              .focusedValue(\.galleryLikeFocusedTitle, $firstTitle)
+            TextField("Second title", text: $secondTitle)
+              .focusedValue(\.galleryLikeFocusedTitle, $secondTitle)
+          }
         }
-      }
-      GroupBox("Consumer") {
-        Button("Mark focused reviewed") {
-          guard let binding = $focusedTitle else { return }
-          binding.wrappedValue = "\(binding.wrappedValue) reviewed"
+        GroupBox("Consumer") {
+          Button("Mark focused reviewed") {
+            guard let binding = $focusedTitle else { return }
+            binding.wrappedValue = "\(binding.wrappedValue) reviewed"
+          }
+          .disabled($focusedTitle == nil)
         }
-        .disabled($focusedTitle == nil)
+        Spacer(minLength: 0)
       }
-      Spacer(minLength: 0)
-    }
-    .padding(2)
-    .toolbarItem(.init(title: "Mark Focused", action: {}))
-    .panel(id: "gallery-like-focus-context")
-    .toolbar().toolbarStyle(.defaultBottom)
-    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+      .padding(2)
+      .toolbarItem(.init(title: "Mark Focused", action: {}))
+    }.toolbarStyle(.defaultBottom)
+      .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
   }
 }
 
@@ -2174,10 +2174,10 @@ private struct FocusedBindingWindow: View {
       Text("Focused number: \(focusedNumber.map(String.init) ?? "none")")
       Button("First \(first)") {}
         .id(testIdentity("FocusedBindingWindow", "First"))
-        .focusedSceneValue(\.focusedNumber, $first)
+        .focusedValue(\.focusedNumber, $first)
       Button("Second \(second)") {}
         .id(testIdentity("FocusedBindingWindow", "Second"))
-        .focusedSceneValue(\.focusedNumber, $second)
+        .focusedValue(\.focusedNumber, $second)
     }
   }
 }

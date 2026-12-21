@@ -15,7 +15,7 @@ import SwiftTUICore
 @MainActor
 package enum LiveFocusedValuesRegistry {
   private static var providersByScope: [StateGraphScopeID: @MainActor () -> FocusedValues?] = [:]
-  private static var overrideFocusedValues: FocusedValues?
+  private(set) static var overrideFocusedValues: FocusedValues?
 
   /// Records the live provider for `scope`, sweeping entries whose provider
   /// has died (returns `nil`). Idempotent — a run loop re-registers under the

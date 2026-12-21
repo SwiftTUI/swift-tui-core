@@ -7,7 +7,18 @@ package struct ActivePaletteCommand: Sendable {
   package let name: String
   package let description: String?
   package let isEnabled: Bool
-  package let action: @MainActor @Sendable () -> Void
+  // Detect a fresh callback even when the command's visible fields are
+  // unchanged. Kept on the immutable frame snapshot, never a live registry.
+  final class Activation: Sendable {
+    let callback: @MainActor @Sendable () -> Void
+
+    init(_ callback: @escaping @MainActor @Sendable () -> Void) {
+      self.callback = callback
+    }
+  }
+
+  let activation: Activation
+  package var action: @MainActor @Sendable () -> Void { activation.callback }
 
   package init(
     identity: Identity,
@@ -20,16 +31,40 @@ package struct ActivePaletteCommand: Sendable {
     self.name = name
     self.description = description
     self.isEnabled = isEnabled
-    self.action = action
+    self.activation = Activation(action)
   }
 }
 
-/// Preference key that accumulates `paletteCommand` contributions from
-/// every descendant in a scope's subtree. Consumed and cleared at the
-/// nearest `ActionScope` host with a `.paletteSheet(...)` modifier
-/// (i.e. the `ActionScope`-scoped overload), which passes command data to its
-/// style. Mirrors
-/// `ToolbarItemsPreferenceKey`.
+/// The direct contributions survive a refold of an ancestor's preferences.
+/// Callback identity has no bearing on layout or placement reuse.
+struct PaletteContributions: Sendable, Equatable {
+  var commands: [ActivePaletteCommand]
+
+  static func == (lhs: Self, rhs: Self) -> Bool {
+    lhs.commands.elementsEqual(rhs.commands) {
+      $0.identity == $1.identity && $0.name == $1.name && $0.description == $1.description
+        && $0.isEnabled == $1.isEnabled
+    }
+  }
+}
+
+extension LayoutMetadata {
+  var directPaletteCommands: [ActivePaletteCommand] {
+    layoutValue(for: ObjectIdentifier(PaletteContributions.self), as: PaletteContributions.self)?
+      .commands ?? []
+  }
+
+  mutating func appendPaletteCommand(_ command: ActivePaletteCommand) {
+    var commands = directPaletteCommands
+    commands.append(command)
+    self = settingLayoutValue(
+      PaletteContributions(commands: commands), for: ObjectIdentifier(PaletteContributions.self),
+      debugName: "palette-commands", debugValue: commands.map(\.name).joined(separator: "|"))
+  }
+}
+
+/// Appends commands in declaration order. The nearest palette sheet
+/// absorbs them even while its presentation is closed.
 package enum PaletteCommandsPreferenceKey: PreferenceKey {
   package static var defaultValue: [ActivePaletteCommand] { [] }
 
@@ -41,17 +76,15 @@ package enum PaletteCommandsPreferenceKey: PreferenceKey {
   }
 }
 
-extension ActionScope where Self: View & Sendable {
-  /// Declares a searchable, consumer-invocable command. Contributions
-  /// bubble up to the nearest enclosing `.paletteSheet(...)` (an
-  /// `ActionScope`), which absorbs them and supplies its palette style.
+extension View {
+  /// Contributes a searchable command to the nearest enclosing palette sheet.
   @MainActor
   public func paletteCommand(
     name: String,
     description: String? = nil,
     isEnabled: Bool = true,
     action: @escaping @MainActor @Sendable () -> Void
-  ) -> some View & ActionScope & Sendable {
+  ) -> ModifiedContent<Self, PaletteCommandRegistrationModifier> {
     modifier(
       PaletteCommandRegistrationModifier(
         name: name,
@@ -89,23 +122,27 @@ public struct PaletteCommandRegistrationModifier: IterativePrimitiveViewModifier
     content: ModifierResolveInputs<Content>,
     in context: ResolveContext
   ) -> ResolveWork<[ResolvedNode]> {
-    // Each modifier is a contribution site. Give its base a structural child
-    // edge so repeated modifiers on the same chain have distinct identities
-    // without deriving identity from labels or mutable preference cardinality.
-    return content.resolveWork(in: context.child(component: .named("PaletteCommandContent"))).map {
-      completed in
+    // The modifier decorates the original node. Moving its base to a new
+    // graph edge without mounting a matching wrapper disconnects controls
+    // from their owning state and leaves explicit-ID subtrees unreachable.
+    return content.resolveWork(in: context).map { completed in
       var node = completed
       let intake = HandlerDescriptorIntake(
         context: context,
         preferringSnapshot: stateOwnerScope
       )
+      // Only modifiers on this node contribute to its local ordinal.
+      // Descendant commands, labels and the reduced preference cannot shift it.
+      let site = context.identity.child(
+        .indexed("PaletteCommand", index: node.layoutMetadata.directPaletteCommands.count))
       let contribution = ActivePaletteCommand(
-        identity: context.identity,
+        identity: site,
         name: name,
         description: description,
         isEnabled: isEnabled && context.environmentValues.isEnabled,
         action: intake.wrappingSendable(action)
       )
+      node.layoutMetadata.appendPaletteCommand(contribution)
       node.preferenceValues.merge(
         PaletteCommandsPreferenceKey.self,
         value: [contribution]

@@ -12,28 +12,24 @@ struct CommittedHandlerInventoryTests {
     let inventory = CommittedHandlerInventory(
       actionIdentities: [beta, alpha, beta],
       keyHandlerIdentities: [beta, alpha, beta],
-      commandScopes: [beta, alpha, beta],
       dropScopes: [beta, alpha, beta],
       gestureRouteIdentities: [beta, alpha, beta]
     )
 
     #expect(inventory.actionIdentities == [alpha, beta])
     #expect(inventory.keyHandlerIdentities == [alpha, beta])
-    #expect(inventory.commandScopes == [alpha, beta])
     #expect(inventory.dropScopes == [alpha, beta])
     #expect(inventory.gestureRouteIdentities == [alpha, beta])
     #expect(CommittedHandlerInventory() == .init())
   }
 
-  @Test("apply stamps all five families from NodeHandlers")
-  func applyStampsAllFiveFamilies() {
+  @Test("apply stamps all view handler families from NodeHandlers")
+  func applyStampsAllViewHandlerFamilies() {
     let root = testIdentity("Root")
     let actionAlpha = testIdentity("Root", "ActionAlpha")
     let actionBeta = testIdentity("Root", "ActionBeta")
     let pasteKey = testIdentity("Root", "KeyPaste")
     let pressKey = testIdentity("Root", "KeyPress")
-    let commandScope = testIdentity("Root", "Command")
-    let emptyCommandScope = testIdentity("Root", "EmptyCommand")
     let dropScope = testIdentity("Root", "Drop")
     let gesture = testIdentity("Root", "Gesture")
     let pointerOnly = testIdentity("Root", "PointerOnly")
@@ -53,15 +49,6 @@ struct CommittedHandlerInventoryTests {
       )
       node.recordKeyPressHandlerRegistration(identity: pressKey, ordinal: 0) { _ in false }
       node.recordPasteHandlerRegistration(identity: pasteKey, ordinal: 0) { _ in false }
-      node.recordCommandRegistration(
-        commandSnapshot(scope: commandScope)
-      )
-      node.recordCommandRegistration(
-        CommandRegistrySnapshot(
-          keyCommandsByScope: [emptyCommandScope: [:]],
-          ownersByScope: [emptyCommandScope: .current(identity: emptyCommandScope)]
-        )
-      )
       node.recordDropDestinationRegistration(
         DropDestinationRegistrySnapshot(
           handlersByScope: [dropScope: { _, _ in false }],
@@ -99,7 +86,6 @@ struct CommittedHandlerInventoryTests {
     let inventory = node.snapshot().handlerInventory
     #expect(inventory.actionIdentities == [actionAlpha, actionBeta])
     #expect(inventory.keyHandlerIdentities == [pasteKey, pressKey])
-    #expect(inventory.commandScopes == [commandScope])
     #expect(inventory.dropScopes == [dropScope])
     #expect(inventory.gestureRouteIdentities == [gesture])
   }
@@ -312,22 +298,5 @@ struct CommittedHandlerInventoryTests {
     case .divergent, .geometryReusable:
       Issue.record("handler inventory must be invisible to placement equivalence")
     }
-  }
-
-  private func commandSnapshot(scope: Identity) -> CommandRegistrySnapshot {
-    let binding = KeyBinding(key: .character("i"), modifiers: [.ctrl])
-    return CommandRegistrySnapshot(
-      keyCommandsByScope: [
-        scope: [
-          binding: RegisteredKeyCommand(
-            binding: binding,
-            description: "inventory probe",
-            isEnabled: true,
-            action: {}
-          )
-        ]
-      ],
-      ownersByScope: [scope: .current(identity: scope)]
-    )
   }
 }

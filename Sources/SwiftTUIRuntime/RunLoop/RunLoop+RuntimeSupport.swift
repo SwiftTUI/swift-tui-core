@@ -30,7 +30,6 @@ extension RunLoop {
       lifecycleRegistry: liveLifecycleRegistry,
       taskRegistry: liveTaskRegistry,
       preferenceObservationRegistry: livePreferenceObservationRegistry,
-      commandRegistry: liveCommandRegistry,
       dropDestinationRegistry: liveDropDestinationRegistry
     )
   }

@@ -1,14 +1,6 @@
 /// A type-erased `Hashable & Sendable` identity.
 ///
-/// Used as the `ID` type for scopes with framework-derived identities.
-/// One example is the pseudonymous `Panel` variant from `.panel()` without an explicit identifier.
-///
-/// Consumers supply their own `Hashable & Sendable` values through
-/// `.panel(id:)` rather than constructing `AnyID` directly.
-///
-/// The initializer is `package`-scoped: framework code constructs
-/// `AnyID` from derived identities, while consumers supply their own
-/// `Hashable & Sendable` values through `.panel(id:)`.
+/// The framework derives opaque identities for containers such as navigation stacks.
 // `AnyID` is intentionally distinct from `AnyHashableSendable`. They both wrap
 // Hashable & Sendable values, but `AnyHashableSendable` exposes `unwrap` for
 // animation-value access; `AnyID` is an opaque identity tag with no unwrap

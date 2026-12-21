@@ -533,38 +533,6 @@ extension PreferenceObservationRegistry: RuntimeRegistry {
   }
 }
 
-extension CommandRegistry: RuntimeRegistry {
-  package static var kind: RuntimeRegistrationKind { .command }
-
-  package var activeFrameDropEligibilityBlocker: FrameDropBlocker? {
-    snapshot().isEmpty ? nil : .handlerInstallations
-  }
-
-  package func reset(context: RuntimeRegistrationLifetimeContext) {
-    reset()
-  }
-
-  package func removeSubtrees(
-    rootedAt roots: [Identity],
-    context: RuntimeRegistrationLifetimeContext
-  ) {
-    removeSubtrees(rootedAt: roots)
-  }
-
-  package func restore(
-    from handlers: NodeHandlers,
-    context: RuntimeRegistrationRestoreContext
-  ) {
-    restore(handlers.command)
-  }
-
-  package func fingerprint(into builder: inout RuntimeRegistrationFingerprintBuilder) {
-    for (identity, bindings) in snapshot().keyCommandsByScope {
-      builder.add(.command, .identity(identity), count: bindings.count)
-    }
-  }
-}
-
 extension DropDestinationRegistry: RuntimeRegistry {
   package static var kind: RuntimeRegistrationKind { .dropDestination }
 

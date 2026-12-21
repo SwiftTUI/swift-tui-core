@@ -268,10 +268,6 @@ public struct ResolveContext: Equatable, Sendable {
     get { propagated.draftPreferenceObservationRegistry }
     set { propagated.draftPreferenceObservationRegistry = newValue }
   }
-  package var draftCommandRegistry: CommandRegistry? {
-    get { propagated.draftCommandRegistry }
-    set { propagated.draftCommandRegistry = newValue }
-  }
   package var draftDropDestinationRegistry: DropDestinationRegistry? {
     get { propagated.draftDropDestinationRegistry }
     set { propagated.draftDropDestinationRegistry = newValue }
@@ -354,7 +350,6 @@ public struct ResolveContext: Equatable, Sendable {
       lifecycleRegistry: draftLifecycleRegistry,
       taskRegistry: draftTaskRegistry,
       preferenceObservationRegistry: draftPreferenceObservationRegistry,
-      commandRegistry: draftCommandRegistry,
       dropDestinationRegistry: draftDropDestinationRegistry
     )
   }
@@ -377,7 +372,6 @@ public struct ResolveContext: Equatable, Sendable {
     replaced.draftLifecycleRegistry = registrations.lifecycleRegistry
     replaced.draftTaskRegistry = registrations.taskRegistry
     replaced.draftPreferenceObservationRegistry = registrations.preferenceObservationRegistry
-    replaced.draftCommandRegistry = registrations.commandRegistry
     replaced.draftDropDestinationRegistry = registrations.dropDestinationRegistry
     return replaced
   }
@@ -888,7 +882,6 @@ extension ResolveContext {
     /// contract as `liveScrollPositionRegistry`.
     package var liveGestureRegistry: GestureRegistry?
     package var draftPreferenceObservationRegistry: PreferenceObservationRegistry?
-    package var draftCommandRegistry: CommandRegistry?
     package var draftDropDestinationRegistry: DropDestinationRegistry?
     package var invalidationProxy: ResolveInvalidationProxy?
     package var observationBridge: ObservationBridge?
@@ -991,7 +984,6 @@ extension ResolveContext {
       draftFocusedValuesRegistry: FocusedValuesRegistry? = nil,
       draftScrollPositionRegistry: ScrollPositionRegistry? = nil,
       draftPreferenceObservationRegistry: PreferenceObservationRegistry? = nil,
-      draftCommandRegistry: CommandRegistry? = nil,
       draftDropDestinationRegistry: DropDestinationRegistry? = nil,
       invalidationProxy: ResolveInvalidationProxy? = nil,
       observationBridge: ObservationBridge? = nil,
@@ -1019,7 +1011,6 @@ extension ResolveContext {
       self.draftFocusedValuesRegistry = draftFocusedValuesRegistry
       self.draftScrollPositionRegistry = draftScrollPositionRegistry
       self.draftPreferenceObservationRegistry = draftPreferenceObservationRegistry
-      self.draftCommandRegistry = draftCommandRegistry
       self.draftDropDestinationRegistry = draftDropDestinationRegistry
       self.invalidationProxy = invalidationProxy
       self.observationBridge = observationBridge
@@ -1180,7 +1171,6 @@ extension ResolveContext {
       && lhs.draftKeyHandlerRegistry == rhs.draftKeyHandlerRegistry
       && lhs.draftLifecycleRegistry == rhs.draftLifecycleRegistry
       && lhs.draftTaskRegistry == rhs.draftTaskRegistry
-      && lhs.draftCommandRegistry == rhs.draftCommandRegistry
       && lhs.draftDropDestinationRegistry == rhs.draftDropDestinationRegistry
       && lhs.observationBridge == rhs.observationBridge
       && lhs.suppressesStructuralLifecycle == rhs.suppressesStructuralLifecycle

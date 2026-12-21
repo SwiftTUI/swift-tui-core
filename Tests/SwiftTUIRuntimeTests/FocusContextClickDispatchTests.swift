@@ -174,7 +174,7 @@ extension FocusedValues {
 }
 
 // The gallery Focus Context page shape, including its (since removed) nested
-// panel + bottom toolbar inside the gallery's own toolbar scope: the nesting
+// bottom toolbar inside the gallery's own toolbar: the nesting
 // must not perturb focused-value dispatch either.
 private struct GalleryLikeClickTab: View {
   var movesFocus = false
@@ -184,36 +184,36 @@ private struct GalleryLikeClickTab: View {
   @FocusedBinding(\.clickDispatchTitle) private var focusedTitle
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 1) {
-      Text("Focused title: \(focusedTitle ?? "none")")
-      TextField("First title", text: $firstTitle)
-        .id(ClickDispatchIDs.firstTitle)
-        .focusedValue(\.clickDispatchTitle, $firstTitle)
-      TextField("Second title", text: $secondTitle)
-        .id(ClickDispatchIDs.secondTitle)
-        .focused($focus, equals: ClickDispatchIDs.secondTitle)
-        .focusedValue(\.clickDispatchTitle, $secondTitle)
-      Button("Third control") {}
-        .id(ClickDispatchIDs.third)
-        .focused($focus, equals: ClickDispatchIDs.third)
-      Text("Authored focus: \(focus == ClickDispatchIDs.third ? "third" : "other")")
-      Button("Mark focused reviewed") {
-        if movesFocus {
-          focus = ClickDispatchIDs.third
-          return
+    ToolbarView {
+      VStack(alignment: .leading, spacing: 1) {
+        Text("Focused title: \(focusedTitle ?? "none")")
+        TextField("First title", text: $firstTitle)
+          .id(ClickDispatchIDs.firstTitle)
+          .focusedValue(\.clickDispatchTitle, $firstTitle)
+        TextField("Second title", text: $secondTitle)
+          .id(ClickDispatchIDs.secondTitle)
+          .focused($focus, equals: ClickDispatchIDs.secondTitle)
+          .focusedValue(\.clickDispatchTitle, $secondTitle)
+        Button("Third control") {}
+          .id(ClickDispatchIDs.third)
+          .focused($focus, equals: ClickDispatchIDs.third)
+        Text("Authored focus: \(focus == ClickDispatchIDs.third ? "third" : "other")")
+        Button("Mark focused reviewed") {
+          if movesFocus {
+            focus = ClickDispatchIDs.third
+            return
+          }
+          guard let binding = $focusedTitle else { return }
+          binding.wrappedValue = "\(binding.wrappedValue) reviewed"
         }
-        guard let binding = $focusedTitle else { return }
-        binding.wrappedValue = "\(binding.wrappedValue) reviewed"
+        .id(ClickDispatchIDs.review)
+        .disabled($focusedTitle == nil)
+        Spacer(minLength: 0)
       }
-      .id(ClickDispatchIDs.review)
-      .disabled($focusedTitle == nil)
-      Spacer(minLength: 0)
-    }
-    .padding(1)
-    .toolbarItem(.init(title: "Mark Focused", action: {}))
-    .panel(id: "click-dispatch-focus-context")
-    .toolbar().toolbarStyle(.defaultBottom)
-    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+      .padding(1)
+      .toolbarItem(.init(title: "Mark Focused", action: {}))
+    }.toolbarStyle(.defaultBottom)
+      .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
   }
 }
 
@@ -222,18 +222,18 @@ private struct GalleryLikeClickRoot: View {
   @State private var selection = "focus"
 
   var body: some View {
-    TabView(selection: $selection) {
-      Tab("Focus Context", value: "focus") {
-        GalleryLikeClickTab(movesFocus: movesFocus)
+    ToolbarView {
+      TabView(selection: $selection) {
+        Tab("Focus Context", value: "focus") {
+          GalleryLikeClickTab(movesFocus: movesFocus)
+        }
+        Tab("Other", value: "other") {
+          Text("Other content")
+        }
       }
-      Tab("Other", value: "other") {
-        Text("Other content")
-      }
-    }
-    .tabViewStyle(.literalTabs)
-    .toolbarItem(.init(title: "⌃K Palette", action: {}))
-    .panel(id: "click-dispatch-gallery")
-    .toolbar().toolbarStyle(.defaultBottom)
+      .tabViewStyle(.literalTabs)
+      .toolbarItem(.init(title: "⌃K Palette", action: {}))
+    }.toolbarStyle(.defaultBottom)
   }
 }
 

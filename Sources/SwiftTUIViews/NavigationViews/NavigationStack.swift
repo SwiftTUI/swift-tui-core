@@ -5,9 +5,8 @@ public import SwiftTUICore
 /// `NavigationStack` has no built-in chrome. It renders the root content when
 /// its path and destination bindings are inactive, and renders the topmost
 /// destination declared by that data otherwise.
-public struct NavigationStack<Root: View>: PrimitiveView, ActionScope, IterativeResolvableView {
-  /// The framework-derived identity used by the stack's `ActionScope`
-  /// conformance.
+public struct NavigationStack<Root: View>: PrimitiveView, Identifiable, IterativeResolvableView {
+  /// The framework-derived identity of this stack.
   ///
   /// Stack lifetime and navigation identity follow structural view identity.
   /// Callers do not supply an identifier to the initializer.
@@ -90,11 +89,8 @@ public struct NavigationStack<Root: View>: PrimitiveView, ActionScope, Iterative
             )
           }
 
-          // A NavigationStack is a command host (Role A): a focus scope, not a focus
-          // target. Tab passes through to the focusable item leaves of the visible
-          // destination; the stack itself is never a Tab stop.
-          var metadata = focusStructureMetadata(scopeBoundary: true)
-          metadata.isCommandHost = true
+          // Keep focus in the visible surface without adding a Tab stop.
+          let metadata = focusStructureMetadata(scopeBoundary: true)
 
           var visibleContent = resolution.visibleNode
           visibleContent.semanticMetadata.isAccessibilityContent = true
@@ -108,6 +104,10 @@ public struct NavigationStack<Root: View>: PrimitiveView, ActionScope, Iterative
           )
 
           var preferences = resolution.accumulatedPreferences
+          // Covered destinations stay alive for navigation and state. Their
+          // controls cannot contribute commands or items to the visible surface.
+          preferences[ToolbarItemsPreferenceKey.self] = []
+          preferences[PaletteCommandsPreferenceKey.self] = []
           preferences.merge(resolution.visibleNode.preferenceValues)
           preferences[NavigationDestinationDeclarationPreferenceKey.self] = .init()
           preferences[NavigationValueDestinationPreferenceKey.self] = .init()
@@ -734,14 +734,8 @@ private func navigationDepthLimitIssue(identity: Identity) -> RuntimeIssue {
   )
 }
 
-private struct NavigationDestinationSurface: PrimitiveView, ActionScope, IterativeResolvableView {
-  typealias ID = Identity
-
+private struct NavigationDestinationSurface: PrimitiveView, IterativeResolvableView {
   var instance: NavigationDestinationInstance
-
-  nonisolated var id: Identity {
-    instance.identity
-  }
 
   func makeResolveWork(in context: ResolveContext) -> ResolveWork<[ResolvedNode]> {
     let contentContext = context.child(component: .named("Content"))
@@ -749,11 +743,7 @@ private struct NavigationDestinationSurface: PrimitiveView, ActionScope, Iterati
         \.dismissAction,
         to: DismissAction(presentation: instance.identity, handler: instance.dismiss))
     return instance.payload.resolveWork(in: contentContext).map { payloadNode in
-      // A pushed navigation destination is a command host (Role A): a focus scope,
-      // not a focus target. Tab passes through to the destination's item leaves.
-      var metadata = focusStructureMetadata(scopeBoundary: true)
-      metadata.isCommandHost = true
-
+      let metadata = focusStructureMetadata(scopeBoundary: true)
       return [
         ResolvedNode(
           identity: context.identity,

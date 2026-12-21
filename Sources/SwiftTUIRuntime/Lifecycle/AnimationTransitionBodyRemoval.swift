@@ -885,7 +885,7 @@ enum AnimationTransitionBodyRemoval {
     }
     let handlers = node.handlerInventory
     return !handlers.actionIdentities.isEmpty || !handlers.keyHandlerIdentities.isEmpty
-      || !handlers.commandScopes.isEmpty || !handlers.dropScopes.isEmpty
+      || !handlers.dropScopes.isEmpty
       || !handlers.gestureRouteIdentities.isEmpty
   }
 

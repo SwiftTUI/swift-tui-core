@@ -155,9 +155,9 @@ private struct PaletteViewportFixture: View {
   @State private var isPresented = true
 
   var body: some View {
-    Panel(id: "commands") {
+    Group {
       ForEach(0..<commandCount, id: \.self) { index in
-        Panel(id: index) { EmptyView() }
+        EmptyView()
           .paletteCommand(name: commandName(index), action: { probe.activated.append(index) })
       }
     }

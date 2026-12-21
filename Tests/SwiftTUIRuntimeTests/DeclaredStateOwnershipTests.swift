@@ -433,12 +433,12 @@ private struct PaletteOwnershipShell: View {
   @State private var showsPalette = false
 
   var body: some View {
-    Text("shell page")
-      .toolbarItem(.init(title: "Palette", action: { showsPalette = true }))
-      .panel(id: "palette-ownership")
-      .paletteCommand(name: "Alpha", action: {})
-      .paletteCommand(name: "Bravo", action: {})
-      .toolbar().toolbarStyle(.defaultBottom)
+    ToolbarView {
+      Text("shell page")
+        .toolbarItem(.init(title: "Palette", action: { showsPalette = true }))
+        .paletteCommand(name: "Alpha", action: {})
+        .paletteCommand(name: "Bravo", action: {})
+    }.toolbarStyle(.defaultBottom)
       .paletteSheet("Command palette", isPresented: $showsPalette)
   }
 }

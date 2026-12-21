@@ -43,7 +43,7 @@ private enum LatePreferenceReconciliationStep {
 /// layout-realized content before semantics, draw, raster, and commit.
 struct LatePreferenceReconciliationStage {
   /// Runs one reconcile with the frame's own graph live, or returns `nil` to
-  /// skip it. See ``reconcileLatePreferenceConsumers(in:onFrameGraph:)``.
+  /// skip it. See ``reconcileLatePreferenceConsumers(in:placed:onFrameGraph:)``.
   typealias FrameGraphScope =
     @MainActor (() -> LatePreferenceReconciliationOutput) -> LatePreferenceReconciliationOutput?
 
@@ -71,9 +71,9 @@ struct LatePreferenceReconciliationStage {
 
   @MainActor
   private func reconcileConsumers(
-    in resolved: ResolvedNode
+    in resolved: ResolvedNode, placed: PlacedNode
   ) -> LatePreferenceReconciliationOutput {
-    reconcileLatePreferenceConsumers(in: resolved, onFrameGraph: onFrameGraph)
+    reconcileLatePreferenceConsumers(in: resolved, placed: placed, onFrameGraph: onFrameGraph)
   }
 
   @MainActor
@@ -208,7 +208,7 @@ struct LatePreferenceReconciliationStage {
     let realizations = input.layoutPassContext.layoutDependentRealizationsByIdentity
     let canonicalRealized = input.canonicalResolved.applyingLayoutDependentRealizations(
       realizations)
-    let reconciliation = reconcileConsumers(in: canonicalRealized)
+    let reconciliation = reconcileConsumers(in: canonicalRealized, placed: layout.baselinePlaced)
     let sampled = projectSampledTree(reconciliation.resolved)
     let runtimeIssues = layoutRuntimeIssues(input: input, resolved: sampled)
 
@@ -256,7 +256,7 @@ struct LatePreferenceReconciliationStage {
     let realized = input.canonicalResolved.applyingLayoutDependentRealizations(
       input.layoutPassContext.layoutDependentRealizationsByIdentity
     )
-    let reconciliation = reconcileConsumers(in: realized)
+    let reconciliation = reconcileConsumers(in: realized, placed: layout.baselinePlaced)
     let sampled = projectSampledTree(reconciliation.resolved)
     if !reconciliation.requiresRelayout {
       var finalInput = input
@@ -296,7 +296,7 @@ struct LatePreferenceReconciliationStage {
     let realized = input.canonicalResolved.applyingLayoutDependentRealizations(
       input.layoutPassContext.layoutDependentRealizationsByIdentity
     )
-    let reconciliation = reconcileConsumers(in: realized)
+    let reconciliation = reconcileConsumers(in: realized, placed: layout.baselinePlaced)
     let sampled = projectSampledTree(reconciliation.resolved)
     if !reconciliation.requiresRelayout {
       var finalInput = input
@@ -341,7 +341,7 @@ struct LatePreferenceReconciliationStage {
     let realized = input.canonicalResolved.applyingLayoutDependentRealizations(
       input.layoutPassContext.layoutDependentRealizationsByIdentity
     )
-    let reconciliation = reconcileConsumers(in: realized)
+    let reconciliation = reconcileConsumers(in: realized, placed: layout.baselinePlaced)
     let sampled = projectSampledTree(reconciliation.resolved)
     var finalInput = input
     finalInput.canonicalResolved = reconciliation.resolved
@@ -454,7 +454,7 @@ private func rootRuntimeIssues(
     severity: .warning,
     code: .Toolbar.unhostedItems, origin: .app,
     message:
-      "\(unhostedToolbarItems.count) toolbar item(s) reached the scene root without an enclosing `.toolbar()` on an `ActionScope`; the item(s) were not rendered.\(titleSummary)",
+      "\(unhostedToolbarItems.count) toolbar item(s) reached the scene root without an enclosing `ToolbarView`. The item(s) were not rendered.\(titleSummary)",
     identity: sourceIdentity
   )
   if !issues.contains(unhostedIssue) {

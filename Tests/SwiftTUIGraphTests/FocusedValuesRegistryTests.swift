@@ -17,7 +17,7 @@ private enum SecondaryFocusedValueKey: FocusedValueKey {
 /// really does restore over a live same-identity entry, so the two paths must
 /// share one semantic: union the descendant sets, merge the values with the
 /// incoming entry winning per key (the direction `register` uses), and never
-/// grow a duplicate registration for one identity.
+/// grow a duplicate registration for one identity and publication kind.
 @MainActor
 @Suite("FocusedValuesRegistry")
 struct FocusedValuesRegistryTests {
@@ -63,6 +63,23 @@ struct FocusedValuesRegistryTests {
       merged.values[SecondaryFocusedValueKey.self] == "live-only",
       "keys absent from the incoming entry survive the merge"
     )
+  }
+
+  @Test("one node can restore a local override and a scene default for the same key")
+  func sameIdentityRestoresBothPublicationKinds() {
+    let registry = FocusedValuesRegistry()
+    let identity = testIdentity("Root", "Pane")
+    registry.register(identity: identity, values: values("local"))
+    registry.register(identity: identity, values: values("scene"), isSceneValue: true)
+    let saved = registry.snapshot()
+    registry.reset()
+    registry.restore(saved)
+    registry.restore(saved)
+    #expect(registry.snapshot().count == 2)
+    #expect(registry.focusedValues(for: nil)[PrimaryFocusedValueKey.self] == "scene")
+    #expect(registry.focusedValues(for: identity)[PrimaryFocusedValueKey.self] == "local")
+    registry.removeSubtrees(rootedAt: [identity])
+    #expect(registry.focusedValues(for: identity)[PrimaryFocusedValueKey.self] == nil)
   }
 
   @Test("restore into an empty registry appends every snapshot entry")

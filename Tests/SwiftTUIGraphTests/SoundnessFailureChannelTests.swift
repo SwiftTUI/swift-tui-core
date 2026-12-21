@@ -35,7 +35,6 @@ struct SoundnessFailureChannelTests {
     "committed-handler-resolution",
     "handler-resolution-action",
     "handler-resolution-key",
-    "handler-resolution-command",
     "handler-resolution-drop",
     "handler-resolution-gesture",
     "action-dispatch-miss",
@@ -171,10 +170,6 @@ struct SoundnessFailureChannelTests {
     )
     SoundnessProbeConfiguration.recordInteractiveHandlerResolutionViolation(
       family: .key,
-      detail: "test"
-    )
-    SoundnessProbeConfiguration.recordInteractiveHandlerResolutionViolation(
-      family: .command,
       detail: "test"
     )
     SoundnessProbeConfiguration.recordInteractiveHandlerResolutionViolation(
@@ -329,7 +324,6 @@ private struct ProbeState {
   let committedHandlerResolutionViolationCount: Int
   let actionResolutionViolationCount: Int
   let keyHandlerResolutionViolationCount: Int
-  let commandScopeResolutionViolationCount: Int
   let dropScopeResolutionViolationCount: Int
   let gestureRouteResolutionViolationCount: Int
   let actionDispatchMissCount: Int
@@ -377,8 +371,6 @@ private struct ProbeState {
         SoundnessProbeConfiguration.actionResolutionViolationCount,
       keyHandlerResolutionViolationCount:
         SoundnessProbeConfiguration.keyHandlerResolutionViolationCount,
-      commandScopeResolutionViolationCount:
-        SoundnessProbeConfiguration.commandScopeResolutionViolationCount,
       dropScopeResolutionViolationCount:
         SoundnessProbeConfiguration.dropScopeResolutionViolationCount,
       gestureRouteResolutionViolationCount:
@@ -435,8 +427,6 @@ private struct ProbeState {
       actionResolutionViolationCount
     SoundnessProbeConfiguration.keyHandlerResolutionViolationCount =
       keyHandlerResolutionViolationCount
-    SoundnessProbeConfiguration.commandScopeResolutionViolationCount =
-      commandScopeResolutionViolationCount
     SoundnessProbeConfiguration.dropScopeResolutionViolationCount =
       dropScopeResolutionViolationCount
     SoundnessProbeConfiguration.gestureRouteResolutionViolationCount =

@@ -77,7 +77,16 @@ package struct PromptPresentationItem: PortalPresentationItem {
   package var surface: PortalSurfacePresentation
   package var actionPayloads: [PortalAttachmentPayload]
   package var messagePayloads: [PortalAttachmentPayload]
-  package var contentPayloads: [PortalAttachmentPayload]
+  private let declaredContent: [PortalAttachmentPayload]
+  private let itemContent: (@MainActor @Sendable () -> [PortalAttachmentPayload])?
+
+  /// The mounted surface reads its item while evaluating its body. Registry
+  /// reconciliation and dismissal queries must not run the content builder.
+  @MainActor
+  package var contentPayloads: [PortalAttachmentPayload] {
+    itemContent?() ?? declaredContent
+  }
+
   package var dismiss: @MainActor @Sendable () -> Void
   package var onDismiss: (@MainActor @Sendable () -> Void)?
   /// The dismissal an alert's or confirmation dialog's action row applies
@@ -102,7 +111,8 @@ package struct PromptPresentationItem: PortalPresentationItem {
     surface: PreparedPortalSurface,
     actionPayloads: [PortalAttachmentPayload],
     messagePayloads: [PortalAttachmentPayload],
-    contentPayloads: [PortalAttachmentPayload],
+    contentPayloads: [PortalAttachmentPayload] = [],
+    itemContent: (@MainActor @Sendable () -> [PortalAttachmentPayload])? = nil,
     dismiss: @escaping @MainActor @Sendable () -> Void,
     onDismiss: (@MainActor @Sendable () -> Void)? = nil,
     actionDismissal: PromptActionDismissal? = nil
@@ -115,7 +125,8 @@ package struct PromptPresentationItem: PortalPresentationItem {
       actionPayloads.contains { $0.hasDeclaredContent })
     self.actionPayloads = actionPayloads
     self.messagePayloads = messagePayloads
-    self.contentPayloads = contentPayloads
+    self.declaredContent = contentPayloads
+    self.itemContent = itemContent
     self.dismiss = dismiss
     self.onDismiss = onDismiss
     self.actionDismissal = actionDismissal
@@ -157,7 +168,7 @@ package struct PromptActionDismissal: Sendable, Equatable {
     source = {
       Source(
         activation: isPresented.wrappedValue ? AnyID(true) : nil,
-        writeIdentity: Self.writeIdentity(of: isPresented))
+        writeIdentity: presentationWriteIdentity(of: isPresented))
     }
     self.dismiss = dismiss
   }
@@ -173,19 +184,9 @@ package struct PromptActionDismissal: Sendable, Equatable {
     source = {
       Source(
         activation: item.wrappedValue.map { AnyID($0.id) },
-        writeIdentity: Self.writeIdentity(of: item))
+        writeIdentity: presentationWriteIdentity(of: item))
     }
     self.dismiss = dismiss
-  }
-
-  /// Only a whole storage slot can identify a write to this presentation.
-  /// An element or member inherits its owner's currency, which also changes
-  /// when an action writes a sibling. Its activation is checked directly.
-  @MainActor private static func writeIdentity<Value>(of binding: Binding<Value>)
-    -> StateValueIdentity?
-  {
-    guard let source = binding.bindingSourceID, source == source.derivationRoot else { return nil }
-    return binding.valueIdentity?()
   }
 
   /// Runs `action`, then dismisses the prompt unless the action changed it.
@@ -230,6 +231,15 @@ package struct PromptActionDismissal: Sendable, Equatable {
   package static func == (lhs: Self, rhs: Self) -> Bool {
     lhs.portalEntryID.hasSameAttachment(as: rhs.portalEntryID)
   }
+}
+
+/// Only a whole storage slot can identify a write to this presentation.
+/// An element or member inherits its owner's currency, which also changes
+/// when an action writes a sibling. Its activation is checked directly.
+@MainActor
+func presentationWriteIdentity<Value>(of binding: Binding<Value>) -> StateValueIdentity? {
+  guard let source = binding.bindingSourceID, source == source.derivationRoot else { return nil }
+  return binding.valueIdentity?()
 }
 
 private enum PromptActionDismissalKey: EnvironmentKey, UnattributedEnvironmentKey {

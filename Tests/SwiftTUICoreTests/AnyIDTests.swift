@@ -4,7 +4,7 @@ import Testing
 @testable import SwiftTUIGraph
 
 @Suite
-struct ActionScopeTests {
+struct AnyIDTests {
   @Test("AnyID wraps Hashable & Sendable values and round-trips equality")
   func anyIDRoundTrip() {
     let a = AnyID(42)

@@ -91,7 +91,7 @@ struct DataDrivenPresentationTests {
     ) {
       Text("Toast")
     }
-    _ = Panel(id: "data-driven-palette") { Text("Root") }
+    _ = Text("Root")
       .paletteSheet("Palette", isPresented: presented, onDismiss: {})
   }
 
@@ -588,7 +588,6 @@ private struct DataDrivenPaletteFixture: View {
 
   var body: some View {
     Button("Present Palette") { presented = true }
-      .panel(id: "data-driven-palette-fixture")
       .paletteSheet(
         "Palette",
         isPresented: $presented,

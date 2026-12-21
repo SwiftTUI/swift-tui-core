@@ -417,16 +417,16 @@ private struct StaleBaselineToolbarProbe: View {
   let value: Int
 
   var body: some View {
-    StaleBaselinePassthroughLayout {
+    ToolbarView {
       StaleBaselinePassthroughLayout {
         StaleBaselinePassthroughLayout {
-          Text("value \(value)")
+          StaleBaselinePassthroughLayout {
+            Text("value \(value)")
+          }
         }
       }
+      .toolbarItem(.init(title: "Item \(value)", action: {}))
     }
-    .toolbarItem(.init(title: "Item \(value)", action: {}))
-    .panel(id: "stale-baseline-toolbar")
-    .toolbar()
   }
 }
 

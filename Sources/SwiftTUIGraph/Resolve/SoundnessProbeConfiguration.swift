@@ -32,7 +32,6 @@ package struct SoundnessCounterSnapshot: Sendable, Equatable {
   package var committedHandlerResolutionViolationCount: Int
   package var actionResolutionViolationCount: Int
   package var keyHandlerResolutionViolationCount: Int
-  package var commandScopeResolutionViolationCount: Int
   package var dropScopeResolutionViolationCount: Int
   package var gestureRouteResolutionViolationCount: Int
   package var actionDispatchMissCount: Int
@@ -78,8 +77,6 @@ package struct SoundnessCounterSnapshot: Sendable, Equatable {
         SoundnessProbeConfiguration.actionResolutionViolationCount,
       keyHandlerResolutionViolationCount:
         SoundnessProbeConfiguration.keyHandlerResolutionViolationCount,
-      commandScopeResolutionViolationCount:
-        SoundnessProbeConfiguration.commandScopeResolutionViolationCount,
       dropScopeResolutionViolationCount:
         SoundnessProbeConfiguration.dropScopeResolutionViolationCount,
       gestureRouteResolutionViolationCount:
@@ -208,12 +205,6 @@ package struct SoundnessCounterSnapshot: Sendable, Equatable {
       kind: InteractiveHandlerResolutionFamily.key.traceKind,
       previous: previous.keyHandlerResolutionViolationCount,
       current: keyHandlerResolutionViolationCount,
-      to: &growth
-    )
-    appendGrowth(
-      kind: InteractiveHandlerResolutionFamily.command.traceKind,
-      previous: previous.commandScopeResolutionViolationCount,
-      current: commandScopeResolutionViolationCount,
       to: &growth
     )
     appendGrowth(
@@ -393,7 +384,6 @@ package enum SoundnessProbeConfiguration {
   package static var committedHandlerResolutionViolationCount = 0
   package static var actionResolutionViolationCount = 0
   package static var keyHandlerResolutionViolationCount = 0
-  package static var commandScopeResolutionViolationCount = 0
   package static var dropScopeResolutionViolationCount = 0
   package static var gestureRouteResolutionViolationCount = 0
   package static var actionDispatchMissCount = 0
@@ -571,8 +561,8 @@ package enum SoundnessProbeConfiguration {
   }
 
   /// Records one caught same-identity duplicate registration (F104): a
-  /// single-handler-per-identity family (action, bare key handler, drop
-  /// destination, keyCommand binding) recorded the same key twice within one
+  /// single-handler-per-identity family (action, bare key handler, or drop
+  /// destination) recorded the same key twice within one
   /// capture session, so the second write silently replaced the first.
   /// Last-write-wins is the documented contract, but a duplicate inside one
   /// session means two authored registrations collided on one identity —
@@ -711,7 +701,7 @@ package enum SoundnessProbeConfiguration {
 
   /// Records one interactive registration family named by the committed
   /// artifact but absent from the just-published live registry. These sampled
-  /// findings intentionally remain non-asserting while the five family
+  /// findings intentionally remain non-asserting while the four family
   /// censuses establish their baseline.
   package static func recordInteractiveHandlerResolutionViolation(
     family: InteractiveHandlerResolutionFamily,
@@ -722,8 +712,6 @@ package enum SoundnessProbeConfiguration {
       actionResolutionViolationCount += 1
     case .key:
       keyHandlerResolutionViolationCount += 1
-    case .command:
-      commandScopeResolutionViolationCount += 1
     case .drop:
       dropScopeResolutionViolationCount += 1
     case .gesture:

@@ -21,11 +21,11 @@ func consumerPaletteModifiers() -> some View {
   VStack {
     Text("Plain").paletteStyle(ConsumerPaletteStyle(tag: "generic"))
     Text("Plain").paletteStyle(AnyPaletteStyle.automatic)
-    Panel(id: "generic") { Text("Base") }
+    Text("Base")
+      .paletteSheet("Palette", isPresented: .constant(false))
       .paletteStyle(ConsumerPaletteStyle(tag: "generic"))
+    Text("Base")
       .paletteSheet("Palette", isPresented: .constant(false))
-    Panel(id: "erased") { Text("Base") }
       .paletteStyle(AnyPaletteStyle.automatic)
-      .paletteSheet("Palette", isPresented: .constant(false))
   }
 }

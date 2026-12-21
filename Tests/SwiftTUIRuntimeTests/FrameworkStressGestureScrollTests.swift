@@ -576,7 +576,7 @@ private struct GestureScroll012Fixture: View {
   let drops: GestureScrollBox<Int>
 
   var body: some View {
-    Panel(id: "gesture-scroll-012-panel") {
+    Group {
       Text("Hover drop target")
         .frame(width: 26, height: 1, alignment: .leading)
         .focusable()
@@ -602,7 +602,7 @@ extension FrameworkStressGestureScrollTests {
   @Test("stress gesture scroll 013 stable drop scope uses its current callback")
   func gestureScroll013StableDropScopeUsesCurrentCallback() throws {
     // Hypothesis: snapshot restoration may reinstall the drop closure captured
-    // before a stable Panel scope re-authors its destination.
+    // before a stable view re-authors its destination.
     let destinations = GestureScrollBox<[String]>([])
     let harness = try StressRuntimeHarness(
       rootIdentity: testIdentity("GestureScroll013Root"),
@@ -630,7 +630,7 @@ private struct GestureScroll013Fixture: View {
 
   var body: some View {
     if targetsSecond {
-      Panel(id: "gesture-scroll-013-panel") {
+      Group {
         VStack(alignment: .leading, spacing: 0) {
           Button("Retarget drop") {}
           Text("Current drop target").focusable()
@@ -642,7 +642,7 @@ private struct GestureScroll013Fixture: View {
       }
       .frame(width: 32, height: 5)
     } else {
-      Panel(id: "gesture-scroll-013-panel") {
+      Group {
         VStack(alignment: .leading, spacing: 0) {
           Button("Retarget drop") { targetsSecond = true }
           Text("Current drop target").focusable()
@@ -690,21 +690,17 @@ private struct GestureScroll014Fixture: View {
   @State private var includesInner = true
 
   var body: some View {
-    Panel(id: "gesture-scroll-014-outer") {
+    Group {
       VStack(alignment: .leading, spacing: 0) {
         Button("Remove inner destination") { includesInner = false }
         if includesInner {
-          Panel(id: "gesture-scroll-014-inner") {
-            Text("Nested drop leaf").focusable()
-          }
-          .dropDestination { _ in
-            destinations.value.append("retired-inner")
-            return true
-          }
+          Text("Nested drop leaf").focusable()
+            .dropDestination { _ in
+              destinations.value.append("retired-inner")
+              return true
+            }
         } else {
-          Panel(id: "gesture-scroll-014-inner") {
-            Text("Nested drop leaf").focusable()
-          }
+          Text("Nested drop leaf").focusable()
         }
       }
     }

@@ -369,15 +369,15 @@ struct AdversarialSetAIdentityCurrencyTests {
     let action = ActionRegistry()
     let target = RuntimeRegistrationSet(
       actionRegistry: action, terminationRegistry: TerminationRegistry(),
-      commandRegistry: CommandRegistry())
+      dropDestinationRegistry: DropDestinationRegistry())
     let scratch = RuntimeRegistrationSet.scratch(mirroringMembershipOf: target)
     let scratchAction = try #require(scratch.actionRegistry)
     let scratchTermination = try #require(scratch.terminationRegistry)
-    let scratchCommands = try #require(scratch.commandRegistry)
+    let scratchDrops = try #require(scratch.dropDestinationRegistry)
     #expect(scratch.allRegistries.count == 3)
     #expect(scratchAction !== action)
     #expect(scratchTermination !== target.terminationRegistry)
-    #expect(scratchCommands !== target.commandRegistry)
+    #expect(scratchDrops !== target.dropDestinationRegistry)
     #expect(scratch.targetIdentity != target.targetIdentity)
     let identity = testIdentity("SetA775")
     var dispatches: [String] = []

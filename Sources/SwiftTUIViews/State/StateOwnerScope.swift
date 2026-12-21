@@ -52,7 +52,7 @@ package struct StateOwnerScope {
   /// structural position of a repeated child.
   var viewIdentity: Identity
   /// Structural identity — the authoring "position" in the view tree.
-  /// Identity-deriving modifiers such as `.panel()` read this so they
+  /// Views that derive their identity from the structural path read it so they
   /// can distinguish per-iteration instances inside a `ForEach`. At the
   /// outermost authoring scope this equals `viewIdentity`; container
   /// iteration (e.g. `ForEach`) is the only context that diverges them.

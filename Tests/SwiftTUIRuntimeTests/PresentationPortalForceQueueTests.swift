@@ -545,7 +545,6 @@ private struct SheetStateOwnerProbe: View {
       Button("Open Sheet") {
         isPresented = true
       }
-      .panel(id: "stateOwnerHost")
       // A contentless palette renders the framework's own body, which carries
       // the `@State`/`@FocusState` this probe is about. The absorbed command's
       // name is the body's rendered marker: the caller no longer supplies

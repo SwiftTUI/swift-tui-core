@@ -146,6 +146,7 @@ SwiftTUIRuntime.RetainedValidationCounterSnapshot.validationMeasurementNodes
 SwiftTUIRuntime.RetainedValidationCounterSnapshot.validationPlacedRestamps
 SwiftTUIRuntime.RetainedValidationCounterSnapshot.validationPlacementNodes
 SwiftTUIRuntime.RetainedValidationCounterSnapshot.validationViewportNodes
+SwiftTUIRuntime.RunLoop.installKeyCommands(_:)
 SwiftTUIRuntime.RunLoopProgressEvent
 SwiftTUIRuntime.RunLoopProgressEvent.Kind
 SwiftTUIRuntime.RunLoopProgressEvent.Kind.drainPassEnded
@@ -393,6 +394,7 @@ SwiftTUITestSupport.RunLoopTestHarness.frame
 SwiftTUITestSupport.RunLoopTestHarness.frameCount
 SwiftTUITestSupport.RunLoopTestHarness.init(size:content:)
 SwiftTUITestSupport.RunLoopTestHarness.init(size:expecting:content:)
+SwiftTUITestSupport.RunLoopTestHarness.init(size:expecting:keyCommands:content:)
 SwiftTUITestSupport.RunLoopTestHarness.init(size:motion:expecting:content:)
 SwiftTUITestSupport.RunLoopTestHarness.lines
 SwiftTUITestSupport.RunLoopTestHarness.nextWake

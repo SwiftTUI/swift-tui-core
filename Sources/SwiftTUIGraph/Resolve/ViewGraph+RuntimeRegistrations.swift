@@ -226,8 +226,8 @@ extension ViewGraph {
   ///
   /// 1. Each root's live ViewNode subtree (the original behavior). This reaches
   ///    nodes through the live tree — including registrations whose effective
-  ///    scope identity was re-rooted away from `roots` (e.g. `.keyCommand`
-  ///    scopes) — and keeps the scoped restore byte-identical to a full rebuild
+  ///    scope identity was re-rooted away from `roots` (e.g. a file
+  ///    drop destination) — and keeps the scoped restore byte-identical to a full rebuild
   ///    when no seam is present.
   /// 2. Plus live nodes selected by **identity prefix** that the ViewNode walk
   ///    cannot reach across capture-host island seams (lazy tab bodies,

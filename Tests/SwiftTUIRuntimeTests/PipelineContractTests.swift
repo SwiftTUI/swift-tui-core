@@ -17,7 +17,7 @@ struct PipelineContractTests {
   @Test("T264: synchronous late-preference relayout accounts for every layout pass")
   func latePreferenceWorkIncludesAllPasses() async {
     func root(_ probe: T264RealizationProbe) -> some View {
-      Panel(id: "T264-panel") {
+      ToolbarView {
         GeometryReader { proxy in
           let _ = probe.heights.append(proxy.size.height)
           Text("body \(proxy.size.width)x\(proxy.size.height)")
@@ -28,7 +28,7 @@ struct PipelineContractTests {
                 position: .bottom, isEnabled: true, action: {}))
         }
       }
-      .toolbar().toolbarStyle(DefaultBottomToolbarStyle())
+      .toolbarStyle(DefaultBottomToolbarStyle())
       .frame(width: 30, height: 6)
     }
     let syncProbe = T264RealizationProbe()
@@ -88,8 +88,8 @@ struct PipelineContractTests {
       let scheduler = FrameScheduler()
       let updates = ToolbarTitleUpdates()
       let root = VStack {
-        Panel(id: "ChangingToolbarPanel") { StatefulToolbarItem(updates: updates) }
-          .toolbar().toolbarStyle(DefaultBottomToolbarStyle())
+        ToolbarView { StatefulToolbarItem(updates: updates) }
+          .toolbarStyle(DefaultBottomToolbarStyle())
         LazyVStack {
           ForEach(0..<2) { Text("Row \($0)") }
         }
@@ -142,7 +142,7 @@ struct PipelineContractTests {
 
     @MainActor
     func root() -> some View {
-      PipelineContractCommandView(value: 1)
+      PipelineContractDropView(value: 1)
     }
 
     let syncArtifacts = DefaultRenderer().render(
@@ -346,12 +346,12 @@ struct PipelineContractTests {
     let proposal = ProposedSize(width: 24, height: 3)
 
     let initial = renderer.render(
-      PipelineContractCommandView(value: 1),
+      PipelineContractDropView(value: 1),
       context: .init(identity: rootIdentity),
       proposal: proposal
     )
     let updated = renderer.render(
-      PipelineContractCommandView(value: 2),
+      PipelineContractDropView(value: 2),
       context: .init(identity: rootIdentity),
       proposal: proposal
     )
@@ -543,15 +543,15 @@ struct PipelineContractTests {
 
 }
 
-private struct PipelineContractCommandView: View {
+private struct PipelineContractDropView: View {
   var value: Int
 
   var body: some View {
-    Panel(id: "pipeline-contract-command") {
+    Group {
       Text("value \(value)")
         .focusable(true)
     }
-    .keyCommand("Commit", key: .character("k"), modifiers: .ctrl) {}
+    .dropDestination { _ in true }
   }
 }
 

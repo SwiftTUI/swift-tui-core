@@ -721,7 +721,7 @@ that selection into the coordinator host. No surface-kind or body-mode switch
 crosses the host boundary. Alert and confirmation share PromptStyle; cover and
 popover have independent value-style families. Boolean and item sheet
 declarations both resolve SheetStyle. Coordinators retain focus, modal policy,
-stacking, Escape, action scopes, and committed dismissal observers.
+stacking, Escape, focus isolation and committed dismissal observers.
 Painting and Escape share cross-family visible activation order, and the topmost
 modal suppresses routes in all earlier surfaces. Queued prompts retain FIFO
 admission order; promotion mints a new visible activation ordinal, checkpointed
@@ -758,7 +758,7 @@ Sources/
                        Input (text controls, key presses), Stacks, Layout,
                        State, Focus, Gestures, Collections, Modifiers,
                        NavigationViews, TabViews, Presentation, ScrollView, Shapes,
-                       Animation, Environment, GeometryReading, ActionScopes,
+                       Animation, Environment, GeometryReading, Commands,
                        Support
   SwiftTUIRuntime/     RunLoop, Rendering, Scenes, Terminal, Host, HostWire,
                        Lifecycle, Input, Accessibility, Configuration, Diagnostics,
@@ -833,15 +833,35 @@ measure and place, the `raster` stage runs semantics, draw and raster, and the
 `commit` stage runs commit. [Where the frame tail runs](#where-the-frame-tail-runs)
 says which of these stages can leave the main actor.
 
-The first frame takes two render passes when the tree has a region that can
-take focus. Focus regions come from the placed tree
+The presentation portal normally composes its overlays during resolve.
+A `GeometryReader` can introduce or remove a sheet later, when layout supplies
+its size. The run loop compares the presentation sources and selected item
+IDs before and after layout. For an item bound to a whole state slot, it also
+checks whether that slot received a write. A write to a parent slot cannot
+tell which member changed, and a custom binding may have no slot identity.
+
+An open item sheet or full-screen cover reads the binding when its mounted
+surface builds the content. The getter and builder use the presenter's state
+owner and environment. The graph records the surface as the reader, so it can
+display a new payload for the same ID on the first pass, even before layout
+refreshes the declaration. If the binding is empty or selects a different ID,
+the outgoing surface keeps the item from its own declaration until teardown.
+
+When layout changes a declaration, the run loop gives the portal one more
+pass before focus adoption. Unchanged declarations need no extra pass. If
+the new overlay introduces another presentation during layout and no pass
+remains, the run loop schedules a frame for it. The user doesn't need to send
+another input.
+
+When a region can take focus, the first frame normally takes two render
+passes. Focus regions come from the placed tree
 (`SwiftTUICore/Semantics/Semantics.swift`), so the runtime learns what can take
 focus only after a pass has resolved and laid the tree out. That pass runs with
 no focus. Focus synchronization (`RunLoop/RunLoop+FocusSync.swift`) then adopts
 a region, and the frame runs its single eager focus re-render, so that the
 first presented frame shows the focus and the `@FocusState` values that follow
-it. Only the second pass is presented. The run loop carries the first pass's
-committed lifecycle forward, so each `onAppear` action and each task runs once.
+it. The run loop carries committed lifecycle work forward across these passes,
+so each `onAppear` action and each task runs once.
 The first pass cannot adopt focus itself, because it does not know the region
 when it evaluates a body. Focus goes to the first region of the frame unless a
 default-focus declaration names another. The first region is not always the
@@ -852,6 +872,15 @@ is written after the pass, so the body that reads it must run again.
 both frame drivers and shows what the second pass is for: with the focused
 identity supplied before the first pass, a tree with no `@FocusState` binding
 presents the same frame in one pass.
+
+A view reading `@FocusedValue` or `@FocusedBinding` records the keys its
+projection looks up, including keys that have no publisher yet. The graph's
+reverse index associates those keys with the view across reuse. Focus changes
+bring affected readers into the eager pass. Without a focus move, changed
+values schedule their readers for the next frame. An opaque value can therefore
+refresh its own readers without keeping unrelated readers busy. A reader of
+the whole collection follows every key. The run loop always replaces the
+current values so scene shortcuts use the latest actions.
 
 `Lifecycle/NestedMatchedGeometryPlacement.swift` resolves co-present adoption
 dependencies in displayed coordinates. The placed overlay walk composes nested
@@ -1276,8 +1305,10 @@ uses honest isolation or `Synchronization` primitives.
 - **Host** — a terminal or browser page that shows a committed
   frame. [HOSTS-AND-PLATFORMS.md](HOSTS-AND-PLATFORMS.md) says
   which repository holds the code of each host.
-- **Action scope** — a node in the focus chain that can own key commands,
-  palette commands, and toolbar items (`ActionScope`).
+- **Scene commands** — a window evaluates `KeyCommandsBuilder` with its active
+  focused values and uses the same winning shortcuts for dispatch and browser
+  capture. The nearest toolbar or palette host consumes its own ordered view
+  preferences. Drop destinations use placed geometry and focus ancestry.
 - **Publication** — the act of committing graph-recorded runtime registrations
   to the live dispatch registries after resolve.
 - **Fingerprint** — a registration projection that supports equality. SwiftTUI

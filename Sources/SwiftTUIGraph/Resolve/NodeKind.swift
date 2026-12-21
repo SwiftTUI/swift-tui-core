@@ -49,6 +49,7 @@ package struct ViewKind: Hashable, Sendable, CustomStringConvertible, CustomDebu
   package static let equatableView = Self("EquatableView")
   package static let explicitIdentityHost = Self("ExplicitIdentityHost")
   package static let flexibleFrame = Self("FlexibleFrame")
+  package static let focusScope = Self("FocusScope")
   package static let foreignSurface = Self("ForeignSurface")
   package static let frame = Self("Frame")
   package static let geometryReader = Self("GeometryReader")
@@ -79,7 +80,6 @@ package struct ViewKind: Hashable, Sendable, CustomStringConvertible, CustomDebu
   package static let overlayStackOverlays = Self("OverlayStackOverlays")
   package static let padding = Self("Padding")
   package static let paletteStyleHost = Self("PaletteStyleHost")
-  package static let panel = Self("Panel")
   package static let picker = Self("Picker")
   package static let placeholderContent = Self("PlaceholderContent")
   package static let placeholderRestore = Self("PlaceholderRestore")
@@ -115,6 +115,7 @@ package struct ViewKind: Hashable, Sendable, CustomStringConvertible, CustomDebu
   package static let toolbarContent = Self("ToolbarContent")
   package static let toolbarInset = Self("ToolbarInset")
   package static let toolbarScope = Self("ToolbarScope")
+  package static let toolbarView = Self("ToolbarView")
   /// The boundary a `Transition` body's `content` placement resolves to: one
   /// pass-through node whose single child is the content.
   package static let transitionContent = Self("TransitionContent")
@@ -129,3 +130,7 @@ package struct ViewKind: Hashable, Sendable, CustomStringConvertible, CustomDebu
   package static let zStack = Self("ZStack")
   package static let presentationTrigger = Self("__presentationTrigger")
 }
+
+/// An empty declaration can still own contributions. It takes no space or
+/// stack gap even when it survives declared-child consumption.
+package enum SynthesizedEmptyViewMarker {}

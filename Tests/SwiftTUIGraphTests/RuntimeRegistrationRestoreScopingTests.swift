@@ -815,7 +815,6 @@ struct RuntimeRegistrationRestoreScopingTests {
         .keyHandler,
         .pointerHandler,
         .gesture,
-        .command,
         .dropDestination,
       ] {
         RegistrationKindDriver.record(kind, on: controlNode, identity: controlIdentity)
@@ -2475,22 +2474,6 @@ struct RuntimeRegistrationRestoreScopingTests {
         action: { value in probe.record("preference:\(marker):\(value)") }
       )
 
-      let keyBinding = RuntimeRegistrationProbeValues.keyBinding
-      node.recordCommandRegistration(
-        CommandRegistrySnapshot(
-          keyCommandsByScope: [
-            identity: [
-              keyBinding: RegisteredKeyCommand(
-                binding: keyBinding,
-                description: "command-\(marker)",
-                isEnabled: marker.hasSuffix("1"),
-                action: { probe.record("command:\(marker)") }
-              )
-            ]
-          ],
-          ownersByScope: [identity: .current(identity: identity)]
-        )
-      )
       node.recordDropDestinationRegistration(
         DropDestinationRegistrySnapshot(
           handlersByScope: [
@@ -2653,16 +2636,6 @@ struct RuntimeRegistrationRestoreScopingTests {
         == false
     )
 
-    #expect(
-      commandSummaries(live.commandRegistry?.snapshot() ?? .init())
-        == commandSummaries(fullRebuild.commandRegistry?.snapshot() ?? .init())
-    )
-    let keyBinding = RuntimeRegistrationProbeValues.keyBinding
-    #expect(
-      live.commandRegistry?.dispatch(key: keyBinding, along: [changedIdentity])
-        == fullRebuild.commandRegistry?.dispatch(key: keyBinding, along: [changedIdentity])
-    )
-
     let liveDropScopes = Set(
       (live.dropDestinationRegistry?.snapshot().handlersByScope ?? [:]).keys
     )
@@ -2687,7 +2660,6 @@ struct RuntimeRegistrationRestoreScopingTests {
     #expect(registrations.actionRegistry?.hasHandler(identity: identity) == true)
     #expect(registrations.keyHandlerRegistry?.hasHandler(identity: identity) == true)
     #expect(registrations.keyHandlerRegistry?.hasPasteHandler(identity: identity) == true)
-    #expect(registrations.commandRegistry?.hasCommands(at: identity) == true)
     #expect(registrations.dropDestinationRegistry?.hasHandler(at: identity) == true)
     #expect(registrations.gestureRegistry?.hasRecognizer(for: identity) == true)
     #expect(
@@ -2757,19 +2729,6 @@ struct RuntimeRegistrationRestoreScopingTests {
   ) -> [String] {
     registrations.map(\.handlerID)
   }
-
-  private func commandSummaries(
-    _ snapshot: CommandRegistrySnapshot
-  ) -> [Identity: [KeyBinding: RuntimeRegistrationCommandSummary]] {
-    snapshot.keyCommandsByScope.mapValues { commands in
-      commands.mapValues { command in
-        RuntimeRegistrationCommandSummary(
-          description: command.description,
-          isEnabled: command.isEnabled
-        )
-      }
-    }
-  }
 }
 
 private enum RuntimeRegistrationPathCollisionPreferenceKey: PreferenceKey {
@@ -2787,18 +2746,8 @@ private enum RuntimeRegistrationFocusedValueKey: FocusedValueKey {
   typealias Value = String
 }
 
-private struct RuntimeRegistrationCommandSummary: Equatable {
-  var description: String
-  var isEnabled: Bool
-}
-
 @MainActor
 private enum RuntimeRegistrationProbeValues {
-  static let keyBinding = KeyBinding(
-    key: .character("r"),
-    modifiers: [.ctrl]
-  )
-
   static func scrollOffset(for marker: String) -> RegisteredScrollOffset {
     if marker.hasSuffix("1") {
       return RegisteredScrollOffset(x: 11, y: 101)

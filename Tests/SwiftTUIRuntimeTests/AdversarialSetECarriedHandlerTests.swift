@@ -473,10 +473,9 @@ private struct SetESupersededRoot: View {
     case 120:
       base.popover(isPresented: model.binding) { SetESupersededBody(kind: kind, probe: probe) }
     case 122:
-      Panel(id: "setE122-source") { Text("Workspace") }
+      Text("Workspace")
         .paletteCommand(name: "Alpha") {}
         .paletteCommand(name: "Beta") {}
-        .panel(id: "setE122-host")
         .paletteSheet("Command palette", isPresented: model.binding)
     default:
       base.sheet(isPresented: model.binding) { SetESupersededBody(kind: kind, probe: probe) }

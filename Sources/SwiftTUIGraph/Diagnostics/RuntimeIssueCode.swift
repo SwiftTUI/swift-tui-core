@@ -116,6 +116,7 @@ extension RuntimeIssue {
     }
 
     public enum KeyCommand {
+      public static let duplicateBinding = Code(rawValue: "keyCommand.duplicateBinding")
       public static let modifierlessIgnored = Code(rawValue: "keyCommand.modifierlessIgnored")
       public static let requiresEnhancedKeyboard = Code(
         rawValue: "keyCommand.requiresEnhancedKeyboard")
@@ -157,12 +158,6 @@ extension RuntimeIssue {
         rawValue: "navigation.missingValueDestination")
       public static let multipleActiveDestinations = Code(
         rawValue: "navigation.multipleActiveDestinations")
-    }
-
-    public enum Panel {
-      /// `panel()` was called outside the body of a view, so the panel has no
-      /// identity of its own.
-      public static let missingAuthoringScope = Code(rawValue: "panel.missingAuthoringScope")
     }
 
     public enum Picker {

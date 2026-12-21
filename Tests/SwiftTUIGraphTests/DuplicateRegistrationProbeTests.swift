@@ -3,14 +3,12 @@ import Testing
 @testable import SwiftTUIGraph
 
 /// Locks the duplicate-registration alarm (F104): the single-handler-per-
-/// identity families (action, bare key handler, drop destination, and
-/// keyCommand at binding granularity) silently overwrite on a second same-key
+/// identity families (action, bare key handler and drop destination) overwrite on a second
 /// registration within one capture session. Last-write-wins stays the
 /// contract; these tests pin that the overwrite now raises the
 /// `duplicateRegistrationOverwriteCount` soundness alarm — and, just as
 /// load-bearing, that the designed accumulation shapes (fresh capture
-/// sessions, distinct identities, same-scope different-binding commands) do
-/// NOT raise it.
+/// sessions and distinct identities) do not raise it.
 @MainActor
 @Suite("Duplicate registration probe", .serialized)
 struct DuplicateRegistrationProbeTests {
@@ -203,32 +201,6 @@ struct DuplicateRegistrationProbeTests {
       #expect(
         SoundnessProbeConfiguration.lastViolationDetail?.contains("drop destination") == true
       )
-    }
-  }
-
-  @Test("the keyCommand family never alarms — its live table carries over across frames")
-  func keyCommandFamilyIsDeliberatelyUnchecked() {
-    // The command registry is written eagerly during resolve while its live
-    // table still holds the previous frame's entries, so a same-binding
-    // re-registration is the NORMAL per-frame shape (a trace-enabled gate
-    // run false-positived 91 times on a source-level check). The family is
-    // deliberately unchecked; this pins that neither shape alarms.
-    let registry = CommandRegistry()
-    let scope = testIdentity("Root", "Scope")
-    let binding = KeyBinding(key: .functionKey(1), modifiers: [])
-    withArmedProbe {
-      let before = alarmCount
-      registry.registerKeyCommand(
-        at: scope, binding: binding, description: "first", isEnabled: true, action: {}
-      )
-      registry.registerKeyCommand(
-        at: scope, binding: binding, description: "replacement", isEnabled: true, action: {}
-      )
-      registry.registerKeyCommand(
-        at: scope, binding: KeyBinding(key: .functionKey(2), modifiers: []),
-        description: "second", isEnabled: true, action: {}
-      )
-      #expect(alarmCount == before)
     }
   }
 
