@@ -38,7 +38,7 @@ extension FrameworkStressTabCommandTests {
     // activating a different tab after the declarations rotate in place.
     let harness = try StressRuntimeHarness(
       rootIdentity: testIdentity("StressTC001", "Root"),
-      size: .init(width: 56, height: 10)
+      size: .init(width: 56, height: 10), keyCommands: fixtureCommands
     ) {
       StressTC001Fixture()
     }
@@ -62,7 +62,7 @@ private struct StressTC001Fixture: View {
   @State private var selection = "a"
 
   var body: some View {
-    Panel(id: "stress-tc-001-panel") {
+    Group {
       VStack(alignment: .leading, spacing: 0) {
         Text("selection \(selection)")
         TabView(selection: $selection) {
@@ -79,9 +79,14 @@ private struct StressTC001Fixture: View {
         .id(Self.tabsIdentity)
       }
     }
-    .keyCommand("Rotate tabs", key: .character("r"), modifiers: .ctrl) {
-      rotated = true
-    }
+    .focusedSceneValue(
+      \.fixtureCommands,
+      [
+        KeyCommand("Rotate tabs", key: .character("r"), modifiers: .ctrl) {
+          rotated = true
+        }
+      ]
+    )
     .frame(width: 54, height: 8, alignment: .topLeading)
   }
 
@@ -101,7 +106,7 @@ extension FrameworkStressTabCommandTests {
     // may jump back to selection instead of retaining the departed tab's slot.
     let harness = try StressRuntimeHarness(
       rootIdentity: testIdentity("StressTC002", "Root"),
-      size: .init(width: 56, height: 10)
+      size: .init(width: 56, height: 10), keyCommands: fixtureCommands
     ) {
       StressTC002Fixture()
     }
@@ -125,7 +130,7 @@ private struct StressTC002Fixture: View {
   @State private var selection = "a"
 
   var body: some View {
-    Panel(id: "stress-tc-002-panel") {
+    Group {
       TabView(selection: $selection) {
         Tab("A", value: "a") { Text("A body selected") }
         if includesB {
@@ -135,9 +140,14 @@ private struct StressTC002Fixture: View {
       }
       .id(Self.tabsIdentity)
     }
-    .keyCommand("Remove B", key: .character("x"), modifiers: .ctrl) {
-      includesB = false
-    }
+    .focusedSceneValue(
+      \.fixtureCommands,
+      [
+        KeyCommand("Remove B", key: .character("x"), modifiers: .ctrl) {
+          includesB = false
+        }
+      ]
+    )
     .frame(width: 54, height: 8, alignment: .topLeading)
   }
 }
@@ -245,7 +255,7 @@ extension FrameworkStressTabCommandTests {
     // parked on B may discard the stored tag or restore an obsolete action.
     let harness = try StressRuntimeHarness(
       rootIdentity: testIdentity("StressTC005", "Root"),
-      size: .init(width: 60, height: 11)
+      size: .init(width: 60, height: 11), keyCommands: fixtureCommands
     ) {
       StressTC005Fixture()
     }
@@ -269,7 +279,7 @@ private struct StressTC005Fixture: View {
   @State private var selection = "a"
 
   var body: some View {
-    Panel(id: "stress-tc-005-panel") {
+    Group {
       TabView(selection: $selection) {
         Tab("A", value: "a") { Text("A content after style replacement") }
         Tab("B", value: "b") { Text("B content after style replacement") }
@@ -278,9 +288,14 @@ private struct StressTC005Fixture: View {
       .tabViewStyle(usesPowerline ? .powerline : .literalTabs)
       .id(Self.tabsIdentity)
     }
-    .keyCommand("Replace style", key: .character("s"), modifiers: .ctrl) {
-      usesPowerline = true
-    }
+    .focusedSceneValue(
+      \.fixtureCommands,
+      [
+        KeyCommand("Replace style", key: .character("s"), modifiers: .ctrl) {
+          usesPowerline = true
+        }
+      ]
+    )
     .frame(width: 58, height: 9, alignment: .topLeading)
   }
 }
@@ -294,7 +309,7 @@ extension FrameworkStressTabCommandTests {
     // style with no overflow surface, reopening when literal tabs return.
     let harness = try StressRuntimeHarness(
       rootIdentity: testIdentity("StressTC006", "Root"),
-      size: .init(width: 24, height: 10)
+      size: .init(width: 24, height: 10), keyCommands: fixtureCommands
     ) {
       StressTC006Fixture()
     }
@@ -324,7 +339,7 @@ private struct StressTC006Fixture: View {
   @State private var selection = "one"
 
   var body: some View {
-    Panel(id: "stress-tc-006-panel") {
+    Group {
       TabView(selection: $selection) {
         Tab("One", value: "one") { Text("One content") }
         Tab("Two", value: "two") { Text("Two content") }
@@ -334,9 +349,14 @@ private struct StressTC006Fixture: View {
       .tabViewStyle(usesLiteral ? .literalTabs : .underline)
       .id(Self.tabsIdentity)
     }
-    .keyCommand("Toggle style", key: .character("s"), modifiers: .ctrl) {
-      usesLiteral.toggle()
-    }
+    .focusedSceneValue(
+      \.fixtureCommands,
+      [
+        KeyCommand("Toggle style", key: .character("s"), modifiers: .ctrl) {
+          usesLiteral.toggle()
+        }
+      ]
+    )
     .frame(width: 24, height: 10, alignment: .topLeading)
   }
 }
@@ -350,7 +370,7 @@ extension FrameworkStressTabCommandTests {
     // option closures while the menu labels redraw in the new hidden order.
     let harness = try StressRuntimeHarness(
       rootIdentity: testIdentity("StressTC007", "Root"),
-      size: .init(width: 24, height: 11)
+      size: .init(width: 24, height: 11), keyCommands: fixtureCommands
     ) {
       StressTC007Fixture()
     }
@@ -371,7 +391,7 @@ private struct StressTC007Fixture: View {
   @State private var selection = "one"
 
   var body: some View {
-    Panel(id: "stress-tc-007-panel") {
+    Group {
       TabView(selection: $selection) {
         Tab("One", value: "one") { Text("One active content") }
         Tab("Two", value: "two") { Text("Two active content") }
@@ -386,9 +406,14 @@ private struct StressTC007Fixture: View {
       .tabViewStyle(.literalTabs)
       .id(testIdentity("StressTC007", "Tabs"))
     }
-    .keyCommand("Reverse hidden tabs", key: .character("r"), modifiers: .ctrl) {
-      reversed = true
-    }
+    .focusedSceneValue(
+      \.fixtureCommands,
+      [
+        KeyCommand("Reverse hidden tabs", key: .character("r"), modifiers: .ctrl) {
+          reversed = true
+        }
+      ]
+    )
     .frame(width: 24, height: 11, alignment: .topLeading)
   }
 }
@@ -402,7 +427,7 @@ extension FrameworkStressTabCommandTests {
     // keep the departed content or choose the first declaration before filtering.
     let harness = try StressRuntimeHarness(
       rootIdentity: testIdentity("StressTC008", "Root"),
-      size: .init(width: 58, height: 10)
+      size: .init(width: 58, height: 10), keyCommands: fixtureCommands
     ) {
       StressTC008Fixture()
     }
@@ -424,7 +449,7 @@ private struct StressTC008Fixture: View {
   @State private var selection = "b"
 
   var body: some View {
-    Panel(id: "stress-tc-008-panel") {
+    Group {
       VStack(alignment: .leading, spacing: 0) {
         Text("includes B \(includesB)")
         TabView(selection: $selection) {
@@ -437,9 +462,14 @@ private struct StressTC008Fixture: View {
         .id(testIdentity("StressTC008", "Tabs"))
       }
     }
-    .keyCommand("Remove selected", key: .character("x"), modifiers: .ctrl) {
-      includesB = false
-    }
+    .focusedSceneValue(
+      \.fixtureCommands,
+      [
+        KeyCommand("Remove selected", key: .character("x"), modifiers: .ctrl) {
+          includesB = false
+        }
+      ]
+    )
     .frame(width: 56, height: 8, alignment: .topLeading)
   }
 }
@@ -484,7 +514,7 @@ private struct StressTC009Fixture: View {
   @State private var atBottom = false
 
   var body: some View {
-    Panel(id: "stress-tc-009-panel") {
+    ToolbarView {
       VStack(alignment: .leading, spacing: 0) {
         Text("Body anchor")
         Button("Move toolbar") {
@@ -497,7 +527,7 @@ private struct StressTC009Fixture: View {
         )
       }
     }
-    .toolbar().toolbarStyle(StressTC009ToolbarStyle(placement: atBottom ? .bottom : .top))
+    .toolbarStyle(StressTC009ToolbarStyle(placement: atBottom ? .bottom : .top))
     .frame(width: 56, height: 8, alignment: .topLeading)
   }
 }
@@ -531,7 +561,7 @@ private struct StressTC010Fixture: View {
   @State private var hasPrefix = false
 
   var body: some View {
-    Panel(id: "stress-tc-010-panel") {
+    ToolbarView {
       VStack(alignment: .leading, spacing: 0) {
         Button("Insert first tool") {
           hasPrefix = true
@@ -543,7 +573,7 @@ private struct StressTC010Fixture: View {
         source("C", marker: "c")
       }
     }
-    .toolbar().toolbarStyle(DefaultTopToolbarStyle())
+    .toolbarStyle(DefaultTopToolbarStyle())
     .frame(width: 62, height: 8, alignment: .topLeading)
   }
 
@@ -587,7 +617,7 @@ private struct StressTC011Fixture: View {
   @State private var hasPrefix = true
 
   var body: some View {
-    Panel(id: "stress-tc-011-panel") {
+    ToolbarView {
       VStack(alignment: .leading, spacing: 0) {
         Button("Remove first tool") {
           hasPrefix = false
@@ -599,7 +629,7 @@ private struct StressTC011Fixture: View {
         source("C", marker: "c")
       }
     }
-    .toolbar().toolbarStyle(DefaultTopToolbarStyle())
+    .toolbarStyle(DefaultTopToolbarStyle())
     .frame(width: 62, height: 8, alignment: .topLeading)
   }
 
@@ -644,7 +674,7 @@ private struct StressTC012Fixture: View {
   @State private var innerHosted = true
 
   var body: some View {
-    Panel(id: "stress-tc-012-outer") {
+    ToolbarView {
       VStack(alignment: .leading, spacing: 0) {
         Button("Remove inner host") {
           innerHosted = false
@@ -654,19 +684,19 @@ private struct StressTC012Fixture: View {
           .toolbarItem(.init(title: "Outer tool") {})
       }
     }
-    .toolbar().toolbarStyle(DefaultTopToolbarStyle())
+    .toolbarStyle(DefaultTopToolbarStyle())
     .frame(width: 70, height: 11, alignment: .topLeading)
   }
 
   @ViewBuilder
   private var innerPanel: some View {
     if innerHosted {
-      Panel(id: "stress-tc-012-inner") {
+      ToolbarView {
         migratingSource
       }
-      .toolbar().toolbarStyle(DefaultBottomToolbarStyle())
+      .toolbarStyle(DefaultBottomToolbarStyle())
     } else {
-      Panel(id: "stress-tc-012-inner") {
+      Group {
         migratingSource
       }
     }
@@ -713,7 +743,7 @@ private struct StressTC013Fixture: View {
   @State private var innerHosted = false
 
   var body: some View {
-    Panel(id: "stress-tc-013-outer") {
+    ToolbarView {
       VStack(alignment: .leading, spacing: 0) {
         Button("Add inner host") {
           innerHosted = true
@@ -723,19 +753,19 @@ private struct StressTC013Fixture: View {
           .toolbarItem(.init(title: "Outer tool") {})
       }
     }
-    .toolbar().toolbarStyle(DefaultTopToolbarStyle())
+    .toolbarStyle(DefaultTopToolbarStyle())
     .frame(width: 70, height: 11, alignment: .topLeading)
   }
 
   @ViewBuilder
   private var innerPanel: some View {
     if innerHosted {
-      Panel(id: "stress-tc-013-inner") {
+      ToolbarView {
         retractingSource
       }
-      .toolbar().toolbarStyle(DefaultBottomToolbarStyle())
+      .toolbarStyle(DefaultBottomToolbarStyle())
     } else {
-      Panel(id: "stress-tc-013-inner") {
+      Group {
         retractingSource
       }
     }
@@ -782,7 +812,7 @@ private struct StressTC014Fixture: View {
   @State private var wide = false
 
   var body: some View {
-    Panel(id: "stress-tc-014-panel") {
+    ToolbarView {
       GeometryReader { proxy in
         Button("Grow host") {
           wide = true
@@ -794,7 +824,7 @@ private struct StressTC014Fixture: View {
         )
       }
     }
-    .toolbar().toolbarStyle(DefaultTopToolbarStyle())
+    .toolbarStyle(DefaultTopToolbarStyle())
     .frame(width: wide ? 50 : 30, height: 8, alignment: .topLeading)
   }
 }
@@ -830,7 +860,7 @@ private struct StressTC015Fixture: View {
   @State private var generation = 0
 
   var body: some View {
-    Panel(id: "stress-tc-015-panel") {
+    ToolbarView {
       VStack(alignment: .leading, spacing: 0) {
         Button("Disable tool") {
           generation = 1
@@ -848,7 +878,7 @@ private struct StressTC015Fixture: View {
           )
       }
     }
-    .toolbar().toolbarStyle(DefaultTopToolbarStyle())
+    .toolbarStyle(DefaultTopToolbarStyle())
     .frame(width: 64, height: 8, alignment: .topLeading)
   }
 }
@@ -893,7 +923,7 @@ private struct StressTC016Fixture: View {
   @State private var showsPalette = false
 
   var body: some View {
-    Panel(id: "stress-tc-016-source") {
+    Group {
       VStack(alignment: .leading, spacing: 0) {
         Button("Open insert palette") {
           showsPalette = true
@@ -905,13 +935,12 @@ private struct StressTC016Fixture: View {
         commandSource("C palette command", marker: "c")
       }
     }
-    .panel(id: "stress-tc-016-host")
     .paletteSheet("Insert palette", isPresented: $showsPalette)
     .frame(width: 70, height: 14, alignment: .topLeading)
   }
 
   private func commandSource(_ name: String, marker: String) -> some View {
-    Panel(id: "source-\(marker)") { Text("source \(marker)") }
+    Text("source \(marker)")
       .paletteCommand(name: name) {
         probe.events.append(marker)
       }
@@ -963,7 +992,7 @@ private struct StressTC017Fixture: View {
   @State private var showsPalette = false
 
   var body: some View {
-    Panel(id: "stress-tc-017-source") {
+    Group {
       VStack(alignment: .leading, spacing: 0) {
         Button("Open removal palette") {
           showsPalette = true
@@ -974,13 +1003,12 @@ private struct StressTC017Fixture: View {
         commandSource("C surviving command", marker: "c")
       }
     }
-    .panel(id: "stress-tc-017-host")
     .paletteSheet("Removal palette", isPresented: $showsPalette)
     .frame(width: 70, height: 14, alignment: .topLeading)
   }
 
   private func commandSource(_ name: String, marker: String) -> some View {
-    Panel(id: "source-\(marker)") { Text("source \(marker)") }
+    Text("source \(marker)")
       .paletteCommand(name: name) {
         probe.events.append(marker)
       }
@@ -1032,7 +1060,7 @@ private struct StressTC018Fixture: View {
   @State private var showsPalette = false
 
   var body: some View {
-    Panel(id: "stress-tc-018-source") {
+    Group {
       VStack(alignment: .leading, spacing: 0) {
         Button("Open duplicate palette") {
           showsPalette = true
@@ -1046,13 +1074,12 @@ private struct StressTC018Fixture: View {
         }
       }
     }
-    .panel(id: "stress-tc-018-host")
     .paletteSheet("Duplicate palette", isPresented: $showsPalette)
     .frame(width: 70, height: 14, alignment: .topLeading)
   }
 
   private func commandSource(owner: String, marker: String) -> some View {
-    Panel(id: "palette-owner-\(marker)") { Text("owner \(owner)") }
+    Text("owner \(owner)")
       .paletteCommand(name: "Duplicate palette action") {
         probe.events.append(marker)
       }
@@ -1103,7 +1130,7 @@ private struct StressTC019Fixture: View {
   private var generation: Int { probe.mutation ? 1 : 0 }
 
   var body: some View {
-    Panel(id: "stress-tc-019-source") {
+    Group {
       Button("Open enablement palette") {
         showsPalette = true
       }
@@ -1111,7 +1138,6 @@ private struct StressTC019Fixture: View {
     .paletteCommand(name: "Mutable palette action", isEnabled: probe.mutation) {
       probe.events.append("generation-\(generation)")
     }
-    .panel(id: "stress-tc-019-host")
     .paletteSheet("Enablement palette", isPresented: $showsPalette)
     .frame(width: 70, height: 13, alignment: .topLeading)
   }
@@ -1122,7 +1148,7 @@ private struct StressTC019Fixture: View {
 extension FrameworkStressTabCommandTests {
   @Test("stress tab command 020 open palette follows replacement source scope")
   func stressTabCommand020OpenPaletteFollowsReplacementSourceScope() throws {
-    // Hypothesis: replacing the contributing Panel identity under an open
+    // Hypothesis: replacing the contributing view identity under an open
     // palette may leave the stable command row bound to the departed graph scope.
     let probe = TabCommandStressProbe()
     let harness = try StressRuntimeHarness(
@@ -1135,7 +1161,7 @@ extension FrameworkStressTabCommandTests {
 
     let opened = try harness.clickText("Open scoped palette")
     #expect(opened.contains("Scoped palette action"), "palette did not open:\n\(opened)")
-    // Replace the contributing Panel identity while the palette is open —
+    // Replace the contributing view identity while the palette is open —
     // formerly a button inside the palette's own content.
     probe.mutation = true
     let replaced = try harness.renderAfterExternalMutation()
@@ -1159,7 +1185,7 @@ private struct StressTC020Fixture: View {
   private var generation: Int { probe.mutation ? 1 : 0 }
 
   var body: some View {
-    Panel(id: "stress-tc-020-source-\(generation)") {
+    Group {
       Button("Open scoped palette") {
         showsPalette = true
       }
@@ -1167,7 +1193,6 @@ private struct StressTC020Fixture: View {
     .paletteCommand(name: "Scoped palette action") {
       probe.events.append("scope-\(generation)")
     }
-    .panel(id: "stress-tc-020-host")
     .paletteSheet("Scoped palette", isPresented: $showsPalette)
     .frame(width: 70, height: 13, alignment: .topLeading)
   }
@@ -1183,7 +1208,7 @@ extension FrameworkStressTabCommandTests {
     let probe = TabCommandStressProbe()
     let harness = try StressRuntimeHarness(
       rootIdentity: testIdentity("StressTC021", "Root"),
-      size: .init(width: 58, height: 10)
+      size: .init(width: 58, height: 10), keyCommands: fixtureCommands
     ) {
       StressTC021Fixture(probe: probe)
     }
@@ -1204,7 +1229,7 @@ private struct StressTC021Fixture: View {
   @State private var replacement = false
 
   var body: some View {
-    Panel(id: "stress-tc-021-panel") {
+    Group {
       VStack(alignment: .leading, spacing: 0) {
         Button("Replace key chord") {
           replacement = true
@@ -1213,13 +1238,18 @@ private struct StressTC021Fixture: View {
           .focusable()
       }
     }
-    .keyCommand(
-      "Mutable chord",
-      key: .character(replacement ? "b" : "a"),
-      modifiers: .ctrl
-    ) {
-      probe.events.append(replacement ? "b-1" : "a-0")
-    }
+    .focusedSceneValue(
+      \.fixtureCommands,
+      [
+        KeyCommand(
+          "Mutable chord",
+          key: .character(replacement ? "b" : "a"),
+          modifiers: .ctrl
+        ) {
+          probe.events.append(replacement ? "b-1" : "a-0")
+        }
+      ]
+    )
     .frame(width: 56, height: 8, alignment: .topLeading)
   }
 }
@@ -1234,7 +1264,7 @@ extension FrameworkStressTabCommandTests {
     let probe = TabCommandStressProbe()
     let harness = try StressRuntimeHarness(
       rootIdentity: testIdentity("StressTC022", "Root"),
-      size: .init(width: 58, height: 10)
+      size: .init(width: 58, height: 10), keyCommands: fixtureCommands
     ) {
       StressTC022Fixture(probe: probe)
     }
@@ -1255,7 +1285,7 @@ private struct StressTC022Fixture: View {
   @State private var usesAlt = false
 
   var body: some View {
-    Panel(id: "stress-tc-022-panel") {
+    Group {
       VStack(alignment: .leading, spacing: 0) {
         Button("Replace modifiers") {
           usesAlt = true
@@ -1264,13 +1294,18 @@ private struct StressTC022Fixture: View {
           .focusable()
       }
     }
-    .keyCommand(
-      "Mutable modifiers",
-      key: .character("k"),
-      modifiers: usesAlt ? .alt : .ctrl
-    ) {
-      probe.events.append(usesAlt ? "alt-1" : "ctrl-0")
-    }
+    .focusedSceneValue(
+      \.fixtureCommands,
+      [
+        KeyCommand(
+          "Mutable modifiers",
+          key: .character("k"),
+          modifiers: usesAlt ? .alt : .ctrl
+        ) {
+          probe.events.append(usesAlt ? "alt-1" : "ctrl-0")
+        }
+      ]
+    )
     .frame(width: 56, height: 8, alignment: .topLeading)
   }
 }
@@ -1281,11 +1316,11 @@ extension FrameworkStressTabCommandTests {
   @Test("stress tab command 023 sibling panel reorder preserves focused command owner")
   func stressTabCommand023SiblingPanelReorderPreservesFocusedCommandOwner() throws {
     // Hypothesis: scope-path publication may follow sibling ordinal after a
-    // reorder, routing the right leaf through the left Panel's same-key command.
+    // reorder, routing the right leaf through the left editor’s same-key command.
     let probe = TabCommandStressProbe()
     let harness = try StressRuntimeHarness(
       rootIdentity: testIdentity("StressTC023", "Root"),
-      size: .init(width: 66, height: 12)
+      size: .init(width: 66, height: 12), keyCommands: fixtureCommands
     ) {
       StressTC023Fixture(probe: probe)
     }
@@ -1298,7 +1333,7 @@ extension FrameworkStressTabCommandTests {
     _ = try harness.pressKey(KeyPress(.character("s"), modifiers: .ctrl))
 
     #expect(probe.events == ["left", "right"])
-    #expect(harness.keyCommandRegistrationCount == 2)
+    #expect(harness.keyCommandRegistrationCount == 1)
   }
 }
 
@@ -1324,13 +1359,17 @@ private struct StressTC023Fixture: View {
   }
 
   private func commandPanel(_ label: String, marker: String) -> some View {
-    Panel(id: "stress-tc-023-\(marker)") {
+    Group {
       Text("\(label) command focus")
         .focusable()
     }
-    .keyCommand("Save \(label)", key: .character("s"), modifiers: .ctrl) {
-      probe.events.append(marker)
-    }
+    .focusedValue(
+      \.fixtureCommands,
+      [
+        KeyCommand("Save \(label)", key: .character("s"), modifiers: .ctrl) {
+          probe.events.append(marker)
+        }
+      ])
   }
 }
 
@@ -1339,12 +1378,12 @@ private struct StressTC023Fixture: View {
 extension FrameworkStressTabCommandTests {
   @Test("stress tab command 024 removing outer claimant reveals inner command")
   func stressTabCommand024RemovingOuterClaimantRevealsInnerCommand() throws {
-    // Hypothesis: strict shallowest-wins lookup may retain a departed outer
-    // claimant and keep consuming the chord before the live inner scope.
+    // Removing the first declaration should free the shortcut for the
+    // remaining command in the same scene.
     let probe = TabCommandStressProbe()
     let harness = try StressRuntimeHarness(
       rootIdentity: testIdentity("StressTC024", "Root"),
-      size: .init(width: 66, height: 11)
+      size: .init(width: 66, height: 11), keyCommands: fixtureCommands
     ) {
       StressTC024Fixture(probe: probe)
     }
@@ -1370,9 +1409,13 @@ private struct StressTC024Fixture: View {
     Group {
       if outerClaims {
         outerPanel
-          .keyCommand("Outer save", key: .character("s"), modifiers: .ctrl) {
-            probe.events.append("outer")
-          }
+          .focusedSceneValue(
+            \.fixtureCommands,
+            [
+              KeyCommand("Outer save", key: .character("s"), modifiers: .ctrl) {
+                probe.events.append("outer")
+              }
+            ])
       } else {
         outerPanel
       }
@@ -1380,9 +1423,9 @@ private struct StressTC024Fixture: View {
     .frame(width: 64, height: 9, alignment: .topLeading)
   }
 
-  private var outerPanel: some View & ActionScope & Sendable {
-    Panel(id: "stress-tc-024-outer") {
-      Panel(id: "stress-tc-024-inner") {
+  private var outerPanel: some View {
+    Group {
+      Group {
         VStack(alignment: .leading, spacing: 0) {
           Button("Remove outer command") {
             outerClaims = false
@@ -1391,9 +1434,13 @@ private struct StressTC024Fixture: View {
             .focusable()
         }
       }
-      .keyCommand("Inner save", key: .character("s"), modifiers: .ctrl) {
-        probe.events.append("inner")
-      }
+      .focusedSceneValue(
+        \.secondaryFixtureCommands,
+        [
+          KeyCommand("Inner save", key: .character("s"), modifiers: .ctrl) {
+            probe.events.append("inner")
+          }
+        ])
     }
   }
 }
@@ -1401,30 +1448,29 @@ private struct StressTC024Fixture: View {
 // MARK: - Attempt 025: ambiguity clears after sibling teardown
 
 extension FrameworkStressTabCommandTests {
-  @Test("stress tab command 025 sibling teardown restores unambiguous active command path")
-  func stressTabCommand025SiblingTeardownRestoresActiveCommandPath() throws {
-    // Hypothesis: once divergent visible command hosts mark the active context
-    // ambiguous, tearing one down may leave that empty-path decision cached.
+  @Test("stress tab command 025 removal reveals the next scene publisher")
+  func stressTabCommand025RemovalRevealsNextPublisher() throws {
+    // The first visible scene publisher supplies the action until removal.
     let probe = TabCommandStressProbe()
     let model = StressTC025Model()
     let rootIdentity = testIdentity("StressTC025", "Root")
     let harness = try StressRuntimeHarness(
       rootIdentity: rootIdentity,
-      size: .init(width: 64, height: 10)
+      size: .init(width: 64, height: 10), keyCommands: fixtureCommands
     ) {
       StressTC025Fixture(probe: probe, model: model)
     }
     defer { harness.shutdown() }
 
     _ = try harness.pressKey(KeyPress(.character("s"), modifiers: .ctrl))
-    #expect(probe.events.isEmpty)
+    #expect(probe.events == ["left"])
 
     model.includesLeft = false
     harness.runLoop.scheduler.requestInvalidation(of: [rootIdentity])
     _ = try harness.render()
     _ = try harness.pressKey(KeyPress(.character("s"), modifiers: .ctrl))
 
-    #expect(probe.events == ["right"])
+    #expect(probe.events == ["left", "right"])
     #expect(harness.keyCommandRegistrationCount == 1)
   }
 }
@@ -1440,22 +1486,26 @@ private struct StressTC025Fixture: View {
   let model: StressTC025Model
 
   var body: some View {
-    Panel(id: "stress-tc-025-outer") {
+    Group {
       VStack(alignment: .leading, spacing: 0) {
         if model.includesLeft {
-          Panel(id: "stress-tc-025-left") {
-            Text("Left bare command host")
-          }
-          .keyCommand("Left save", key: .character("s"), modifiers: .ctrl) {
-            probe.events.append("left")
-          }
+          Text("Left scene publisher")
+            .focusedSceneValue(
+              \.fixtureCommands,
+              [
+                KeyCommand("Left save", key: .character("s"), modifiers: .ctrl) {
+                  probe.events.append("left")
+                }
+              ])
         }
-        Panel(id: "stress-tc-025-right") {
-          Text("Right bare command host")
-        }
-        .keyCommand("Right save", key: .character("s"), modifiers: .ctrl) {
-          probe.events.append("right")
-        }
+        Text("Right scene publisher")
+          .focusedSceneValue(
+            \.fixtureCommands,
+            [
+              KeyCommand("Right save", key: .character("s"), modifiers: .ctrl) {
+                probe.events.append("right")
+              }
+            ])
       }
     }
     .frame(width: 62, height: 8, alignment: .topLeading)

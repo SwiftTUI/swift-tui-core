@@ -6,7 +6,7 @@ import Testing
 @testable import SwiftTUIViews
 
 @MainActor
-@Suite("Campaign F3 focus and action-scope departure", .serialized)
+@Suite("Campaign F3 focus and handler departure", .serialized)
 struct AdversarialSetEFocusLifetimeTests {
   @Test(arguments: Array(96...100))
   func focusLifetime(id: Int) throws {
@@ -85,7 +85,7 @@ private struct SetEFocusLifetimeRoot: View {
     case 98: remover.prefersDefaultFocus(in: focusScope)
     case 99: remover.focusedValue(\.setELifetimeValue, 7)
     default:
-      Panel(id: "drop-owner") { remover }.dropDestination { _ in
+      remover.dropDestination { _ in
         probe.drops += 1
         return true
       }

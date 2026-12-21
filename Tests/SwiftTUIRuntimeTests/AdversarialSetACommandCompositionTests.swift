@@ -9,13 +9,17 @@ import Testing
 @Suite(.serialized, FailOnSoundnessViolationGrowth(), .timeLimit(.minutes(1)))
 struct AdversarialSetACommandCompositionTests {
   @Test func setA801RebindingAShortcutRetiresItsPreviousKey() throws {
-    // Hypothesis: a scope's merged command table retains the old key when one declaration rebinds.
+    // Hypothesis: the scene's command table retains the old key when one declaration rebinds.
     let model = SetACommandModel()
-    let h = try make("801") {
-      Text("Command target").focusable().panel(id: "commands")
-        .keyCommand("Rebound", key: .functionKey(model.number), modifiers: []) {
+    let h = try make(
+      "801",
+      keyCommands: { _ in
+        KeyCommand("Rebound", key: .functionKey(model.number), modifiers: []) {
           model.events.append("command")
         }
+      }
+    ) {
+      Text("Command target").focusable()
     }
     defer { h.shutdown() }
     try h.pressKey(.init(.functionKey(5)))
@@ -29,18 +33,22 @@ struct AdversarialSetACommandCompositionTests {
     #expect(h.keyCommandRegistrationCount == 1)
   }
 
-  @Test func setA802RefreshingOneCommandPreservesItsScopesOtherBinding() throws {
+  @Test func setA802RefreshingOneCommandPreservesTheOtherSceneBinding() throws {
     // Hypothesis: replacing one contribution publishes its partial table over another live binding.
     let model = SetACommandModel()
-    let h = try make("802") {
-      let revision = model.number
-      Text("Two bindings").focusable().panel(id: "commands")
-        .keyCommand("First", key: .functionKey(3), modifiers: []) {
+    let h = try make(
+      "802",
+      keyCommands: { _ in
+        let revision = model.number
+        KeyCommand("First", key: .functionKey(3), modifiers: []) {
           model.events.append("first")
         }
-        .keyCommand("Second \(revision)", key: .functionKey(4), modifiers: []) {
+        KeyCommand("Second \(revision)", key: .functionKey(4), modifiers: []) {
           model.events.append("second:\(revision)")
         }
+      }
+    ) {
+      Text("Two bindings").focusable()
     }
     defer { h.shutdown() }
     model.number = 9
@@ -51,55 +59,65 @@ struct AdversarialSetACommandCompositionTests {
     #expect(h.keyCommandRegistrationCount == 2)
   }
 
-  @Test func setA803SameScopeDuplicateBindingUsesTheOuterRegistration() throws {
-    // Hypothesis: snapshot merging reverses same-scope replacement order or runs both registrations.
+  @Test func setA803DuplicateBindingUsesTheFirstRegistration() throws {
+    // Hypothesis: snapshot merging reverses scene declaration order or runs both registrations.
     let model = SetACommandModel()
-    let h = try make("803") {
-      Text("Duplicate binding").focusable().panel(id: "commands")
-        .keyCommand("Inner", key: .functionKey(7), modifiers: []) {
+    let h = try make(
+      "803",
+      keyCommands: { _ in
+        KeyCommand("Inner", key: .functionKey(7), modifiers: []) {
           model.events.append("inner")
         }
-        .keyCommand("Outer", key: .functionKey(7), modifiers: []) {
+        KeyCommand("Outer", key: .functionKey(7), modifiers: []) {
           model.events.append("outer")
         }
+      }
+    ) {
+      Text("Duplicate binding").focusable()
     }
     defer { h.shutdown() }
     try h.pressKey(.init(.functionKey(7)))
     try h.pressKey(.init(.functionKey(7)))
-    #expect(model.events == ["outer", "outer"])
+    #expect(model.events == ["inner", "inner"])
     #expect(h.keyCommandRegistrationCount == 1)
   }
 
-  @Test func setA804ScopeCommandPrecedesAFocusedLocalInterceptor() throws {
-    // Hypothesis: local interception consumes a modified key before the scope command arbitration.
+  @Test func setA804SceneCommandPrecedesAFocusedLocalInterceptor() throws {
+    // Hypothesis: local interception consumes a modified key before the scene command arbitration.
     let model = SetACommandModel()
-    let h = try make("804") {
+    let h = try make(
+      "804",
+      keyCommands: { _ in
+        KeyCommand("Scene wins", key: .character("k"), modifiers: .ctrl) {
+          model.events.append("scene")
+        }
+      }
+    ) {
       Text("Intercepted target").focusable()
         .onKeyPress(.character("k"), modifiers: .ctrl) { _ in
           model.events.append("local")
           return .handled
         }
-        .panel(id: "commands")
-        .keyCommand("Scope wins", key: .character("k"), modifiers: .ctrl) {
-          model.events.append("scope")
-        }
     }
     defer { h.shutdown() }
     try h.pressKey(.init(.character("k"), modifiers: .ctrl))
-    #expect(model.events == ["scope"])
+    #expect(model.events == ["scene"])
   }
 
   @Test func setA805RejectedModifierlessCommandLeavesTabTraversalAvailable() throws {
     // Hypothesis: an ignored modifierless registration still reserves Tab before built-in traversal.
     let model = SetACommandModel()
-    let h = try make("805") {
+    let h = try make(
+      "805",
+      keyCommands: { _ in
+        KeyCommand("Forbidden Tab", key: .tab, modifiers: []) {
+          model.events.append("tab")
+        }
+      }
+    ) {
       VStack {
         Button("First target") { model.events.append("first") }
         Button("Second target") { model.events.append("second") }
-      }
-      .panel(id: "commands")
-      .keyCommand("Forbidden Tab", key: .tab, modifiers: []) {
-        model.events.append("tab")
       }
     }
     defer { h.shutdown() }
@@ -113,9 +131,13 @@ struct AdversarialSetACommandCompositionTests {
   @Test func setA806CommandBackstopPublishesUntrackedWritesInItsOwnFrame() throws {
     // Hypothesis: command dispatch omits its backstop when an action changes nonreactive model data.
     let model = SetACommandModel()
-    let h = try make("806") {
-      Text("Untracked value \(model.number)").focusable().panel(id: "commands")
-        .keyCommand("Increment", key: .functionKey(8), modifiers: []) { model.number += 1 }
+    let h = try make(
+      "806",
+      keyCommands: { _ in
+        KeyCommand("Increment", key: .functionKey(8), modifiers: []) { model.number += 1 }
+      }
+    ) {
+      Text("Untracked value \(model.number)").focusable()
     }
     defer { h.shutdown() }
     try #require(h.frame.contains("Untracked value 5"))
@@ -213,11 +235,11 @@ struct AdversarialSetACommandCompositionTests {
     // Hypothesis: toolbar action routing keys by display title and aliases repeated item occurrences.
     let model = SetACommandModel()
     let h = try make("811") {
-      Panel(id: "tools") {
+      ToolbarView {
         Text("Tool source")
           .toolbarItem(.init(title: "Shared tool") { model.events.append("first") })
           .toolbarItem(.init(title: "Shared tool") { model.events.append("second") })
-      }.toolbar()
+      }
     }
     defer { h.shutdown() }
     let buttons = nodes("Shared tool", in: h)
@@ -236,7 +258,7 @@ struct AdversarialSetACommandCompositionTests {
     let model = SetACommandModel()
     let h = try make("812") {
       let revision = model.number
-      Panel(id: "tools") {
+      ToolbarView {
         Text("Tool source")
           .toolbarItem(
             .init(title: "Prefix tool", isEnabled: model.flag) {
@@ -247,7 +269,7 @@ struct AdversarialSetACommandCompositionTests {
             .init(title: "Surviving tool") {
               model.events.append("survivor:\(revision)")
             })
-      }.toolbar()
+      }
     }
     defer { h.shutdown() }
     try h.clickText("Surviving tool")
@@ -265,7 +287,7 @@ struct AdversarialSetACommandCompositionTests {
     // Hypothesis: an empty toolbar keeps its last cached strip's action registry entries live.
     let model = SetACommandModel()
     let h = try make("813") {
-      Panel(id: "tools") {
+      ToolbarView {
         if model.flag {
           Text("Tool source").toolbarItem(
             .init(title: "Departing tool") {
@@ -274,7 +296,7 @@ struct AdversarialSetACommandCompositionTests {
         } else {
           Text("No tools")
         }
-      }.toolbar()
+      }
     }
     defer { h.shutdown() }
     let button = try #require(nodes("Departing tool", in: h).first)
@@ -292,20 +314,20 @@ struct AdversarialSetACommandCompositionTests {
     // Hypothesis: an inner toolbar's consumed preference re-bubbles and installs a duplicate outer item.
     let model = SetACommandModel()
     let h = try make("814") {
-      Panel(id: "outer") {
+      ToolbarView {
         VStack(spacing: 1) {
           Text("Outer source").toolbarItem(
             .init(title: "Outer tool") {
               model.events.append("outer")
             })
-          Panel(id: "inner") {
+          ToolbarView {
             Text("Inner source").toolbarItem(
               .init(title: "Inner tool") {
                 model.events.append("inner")
               })
-          }.toolbar().frame(height: 5)
+          }.frame(height: 5)
         }
-      }.toolbar()
+      }
     }
     defer { h.shutdown() }
     #expect(nodes("Outer tool", in: h).count == 1)
@@ -320,14 +342,14 @@ struct AdversarialSetACommandCompositionTests {
     let model = SetACommandModel()
     let h = try make("815") {
       let revision = model.number
-      Panel(id: "tools") {
+      ToolbarView {
         GeometryReader { _ in
           Text("Late source \(revision)").toolbarItem(
             .init(title: "Late tool") {
               model.events.append("late:\(revision)")
             })
         }.frame(height: 2)
-      }.toolbar()
+      }
     }
     defer { h.shutdown() }
     try h.clickText("Late tool")
@@ -343,7 +365,7 @@ struct AdversarialSetACommandCompositionTests {
     // Hypothesis: toolbar preference publication includes an unplaced candidate's late contribution.
     let model = SetACommandModel()
     let h = try make("816") {
-      Panel(id: "tools") {
+      ToolbarView {
         ViewThatFits {
           GeometryReader { _ in
             Text("Wide candidate").toolbarItem(
@@ -356,7 +378,7 @@ struct AdversarialSetACommandCompositionTests {
               model.events.append("chosen")
             })
         }.frame(width: 8, height: 1)
-      }.toolbar()
+      }
     }
     defer { h.shutdown() }
     try #require(h.frame.contains("Fits"))
@@ -492,13 +514,11 @@ struct AdversarialSetACommandCompositionTests {
     // Hypothesis: command absorption depends on presentation visibility and leaks dormant inner commands.
     let model = SetACommandModel()
     let h = try make("825") {
-      Panel(id: "outer") {
-        Panel(id: "inner") { Text("Inner source") }
-          .paletteCommand(name: "Inner private command") { model.events.append("inner") }
-          .paletteSheet("Inner palette", isPresented: .constant(false))
-      }
-      .paletteCommand(name: "Outer public command") { model.events.append("outer") }
-      .paletteSheet("Outer palette", isPresented: model.presentedBinding)
+      Text("Inner source")
+        .paletteCommand(name: "Inner private command") { model.events.append("inner") }
+        .paletteSheet("Inner palette", isPresented: .constant(false))
+        .paletteCommand(name: "Outer public command") { model.events.append("outer") }
+        .paletteSheet("Outer palette", isPresented: model.presentedBinding)
     }
     defer { h.shutdown() }
     try #require(h.frame.contains("Outer public command"))
@@ -507,12 +527,18 @@ struct AdversarialSetACommandCompositionTests {
     #expect(model.events == ["outer"])
   }
 
-  private func make<V: View>(_ name: String, @ViewBuilder content: @escaping () -> V) throws
+  private func make<V: View>(
+    _ name: String,
+    @KeyCommandsBuilder keyCommands: @escaping @MainActor (FocusedValues) -> KeyCommandSet = { _ in
+      KeyCommandsBuilder.buildBlock()
+    },
+    @ViewBuilder content: @escaping () -> V
+  ) throws
     -> StressRuntimeHarness<V>
   {
     try StressRuntimeHarness(
       rootIdentity: testIdentity("SetACommandComposition", name),
-      size: .init(width: 76, height: 26), content: content)
+      size: .init(width: 76, height: 26), keyCommands: keyCommands, content: content)
   }
 
   private func palette(_ name: String, _ model: SetACommandModel) throws
@@ -560,15 +586,13 @@ private struct SetACommandPaletteFixture: View {
   let model: SetACommandModel
 
   var body: some View {
-    Panel(id: "palette-source") {
-      VStack {
-        Button("Open command palette") { model.presented = true }
-        ForEach(model.entries) { entry in
-          Panel(id: entry.id) { EmptyView() }
-            .paletteCommand(
-              name: entry.name, description: entry.description, isEnabled: entry.enabled
-            ) { model.events.append("command:\(entry.id)") }
-        }
+    VStack {
+      Button("Open command palette") { model.presented = true }
+      ForEach(model.entries) { entry in
+        EmptyView()
+          .paletteCommand(
+            name: entry.name, description: entry.description, isEnabled: entry.enabled
+          ) { model.events.append("command:\(entry.id)") }
       }
     }
     .paletteSheet("Set A commands", isPresented: model.presentedBinding)

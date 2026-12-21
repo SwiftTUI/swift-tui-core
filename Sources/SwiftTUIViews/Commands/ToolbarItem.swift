@@ -4,8 +4,7 @@ import SwiftTUICore
 /// descendant view via `.toolbarItem(_:)`.
 ///
 /// Items are hoisted up the resolved tree via `ToolbarItemsPreferenceKey`
-/// until the nearest ancestor `ActionScope` with a `.toolbar()`
-/// modifier absorbs them and renders a toolbar strip.
+/// until the nearest ``ToolbarView`` absorbs them and renders a toolbar strip.
 public struct ToolbarItemConfig: Sendable {
   public enum Position: Hashable, Sendable {
     case top
@@ -92,8 +91,7 @@ private func toolbarPositionsEqual(
 }
 
 /// Preference key that accumulates toolbar-item contributions from
-/// descendants up to the nearest ActionScope that has declared a
-/// toolbar. Consumed and cleared at that scope.
+/// descendants up to the nearest toolbar host, which consumes and clears it.
 package enum ToolbarItemsPreferenceKey: PreferenceKey {
   package static var defaultValue: [ToolbarItemConfig] { [] }
 
@@ -126,24 +124,34 @@ private struct DirectToolbarItemContributions: Sendable, Equatable {
   }
 }
 
-extension ResolvedNode {
+extension LayoutMetadata {
   /// Toolbar preferences attached to this node rather than inherited from a
   /// child. `ResolvedNode.children` correctly rebuilds aggregate preferences
   /// from the replacement children, so late toolbar reconciliation reapplies
   /// these authored contributions afterward instead of silently dropping
   /// them on a retained-snapshot rebuild.
   package var directToolbarItemContributions: [ToolbarItemConfig] {
-    layoutMetadata.layoutValue(
+    layoutValue(
       for: directToolbarItemContributionsMetadataKey,
       as: DirectToolbarItemContributions.self
     )?.items ?? []
   }
 
   package var prependedToolbarItemContributions: [ToolbarItemConfig] {
-    layoutMetadata.layoutValue(
+    layoutValue(
       for: prependedToolbarItemContributionsMetadataKey,
       as: DirectToolbarItemContributions.self
     )?.items ?? []
+  }
+
+}
+extension ResolvedNode {
+  package var directToolbarItemContributions: [ToolbarItemConfig] {
+    layoutMetadata.directToolbarItemContributions
+  }
+
+  package var prependedToolbarItemContributions: [ToolbarItemConfig] {
+    layoutMetadata.prependedToolbarItemContributions
   }
 
   package mutating func prependDirectToolbarItemContribution(_ item: ToolbarItemConfig) {
@@ -170,13 +178,14 @@ extension ResolvedNode {
 }
 
 extension View {
-  /// Contributes a single toolbar item to the nearest enclosing
-  /// ActionScope that has declared a `.toolbar()` modifier.
+  /// Contributes a single toolbar item to the nearest enclosing ``ToolbarView``.
   ///
   /// Contributions accumulate in declaration order and are delivered
   /// as a single aggregated list to the absorbing scope.
   @MainActor
-  public func toolbarItem(_ config: ToolbarItemConfig) -> some View {
+  public func toolbarItem(_ config: ToolbarItemConfig) -> ModifiedContent<
+    Self, ToolbarItemContributionModifier
+  > {
     modifier(
       ToolbarItemContributionModifier(
         config: config,

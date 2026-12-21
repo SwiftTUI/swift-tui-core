@@ -792,7 +792,7 @@ private struct ModifierInteraction024Fixture: View {
   @State private var generation = 0
 
   var body: some View {
-    Panel(id: "modifier-interaction-024-panel") {
+    Group {
       VStack(alignment: .leading, spacing: 0) {
         Text("focus-024")
           .focusable()
@@ -800,10 +800,15 @@ private struct ModifierInteraction024Fixture: View {
         Text("generation-024-\(generation)")
       }
     }
-    .keyCommand("Command 024", key: .character("k"), modifiers: .ctrl) {
-      generation += 1
-      probe.events.append("command-\(generation)")
-    }
+    .focusedSceneValue(
+      \.fixtureCommands,
+      [
+        KeyCommand("Command 024", key: .character("k"), modifiers: .ctrl) {
+          generation += 1
+          probe.events.append("command-\(generation)")
+        }
+      ]
+    )
     .opacity(generation.isMultiple(of: 2) ? 1 : 0.5)
     .accessibilityLabel("panel-024-\(generation)")
   }
@@ -819,7 +824,7 @@ private struct ModifierInteraction025Fixture: View {
 
   var body: some View {
     let currentCommandEnabled = commandEnabled
-    Panel(id: "modifier-interaction-025-panel") {
+    Group {
       VStack(alignment: .leading, spacing: 0) {
         Button("Toggle command 025") { commandEnabled.toggle() }
         Text("focus-025")
@@ -828,15 +833,20 @@ private struct ModifierInteraction025Fixture: View {
         Text("generation-025-\(generation)")
       }
     }
-    .keyCommand(
-      "Command 025",
-      key: .character("m"),
-      modifiers: .ctrl,
-      isEnabled: commandEnabled
-    ) {
-      generation += 1
-      probe.events.append("command-\(generation)")
-    }
+    .focusedSceneValue(
+      \.fixtureCommands,
+      [
+        KeyCommand(
+          "Command 025",
+          key: .character("m"),
+          modifiers: .ctrl,
+          isEnabled: commandEnabled
+        ) {
+          generation += 1
+          probe.events.append("command-\(generation)")
+        }
+      ]
+    )
     .transaction { $0.disablesAnimations = !currentCommandEnabled }
     .opacity(commandEnabled ? 1 : 0.75)
   }
@@ -975,7 +985,7 @@ extension FrameworkStressModifierInteractionTests {
     let probe = ModifierInteractionProbe()
     let harness = try StressRuntimeHarness(
       rootIdentity: testIdentity("ModifierInteraction024"),
-      size: .init(width: 58, height: 7)
+      size: .init(width: 58, height: 7), keyCommands: fixtureCommands
     ) {
       ModifierInteraction024Fixture(probe: probe)
     }
@@ -993,11 +1003,11 @@ extension FrameworkStressModifierInteractionTests {
   @Test("stress modifier interaction 025 command enablement survives transaction churn")
   func modifierInteraction025CommandEnablementSurvivesTransactionChurn() throws {
     // Hypothesis: explicit command enablement can lag behind transaction and opacity changes on the
-    // same retained ActionScope, either firing while disabled or staying inert after reenablement.
+    // same active scene, either firing while disabled or staying inert after reenablement.
     let probe = ModifierInteractionProbe()
     let harness = try StressRuntimeHarness(
       rootIdentity: testIdentity("ModifierInteraction025"),
-      size: .init(width: 58, height: 8)
+      size: .init(width: 58, height: 8), keyCommands: fixtureCommands
     ) {
       ModifierInteraction025Fixture(probe: probe)
     }

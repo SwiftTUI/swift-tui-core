@@ -10,7 +10,8 @@ struct MenuStyleRuntimeTests {
   @Test("a focused inline menu disabled while open still dismisses through the run loop")
   func disabledEscapeThroughRunLoop() throws {
     let harness = try StressRuntimeHarness(
-      rootIdentity: testIdentity("DisabledInlineMenuRuntime"), size: .init(width: 40, height: 12)
+      rootIdentity: testIdentity("DisabledInlineMenuRuntime"), size: .init(width: 40, height: 12),
+      keyCommands: fixtureCommands
     ) { DisablingInlineMenuFixture() }
     defer { harness.shutdown() }
     _ = try harness.clickText("Commands")
@@ -184,7 +185,8 @@ struct MenuStyleRuntimeTests {
     let probe = MenuActionProbe()
     let id = testIdentity("Menu")
     let harness = try StressRuntimeHarness(
-      rootIdentity: testIdentity("Root"), size: .init(width: 40, height: 12)
+      rootIdentity: testIdentity("Root"), size: .init(width: 40, height: 12),
+      keyCommands: fixtureCommands
     ) {
       MenuDisableFixture(style: styles[styleIndex], probe: probe).id(id)
     }
@@ -258,8 +260,11 @@ private struct DisablingInlineMenuFixture: View {
     Menu("Commands") { Button("Run command") {} }
       .menuStyle(.inline)
       .disabled(disabled)
-      .panel(id: "disabled-inline-menu")
-      .keyCommand("Disable menu", key: .character("d"), modifiers: .ctrl) { disabled = true }
+      .focusedSceneValue(
+        \.fixtureCommands,
+        [
+          KeyCommand("Disable menu", key: .character("d"), modifiers: .ctrl) { disabled = true }
+        ])
   }
 }
 

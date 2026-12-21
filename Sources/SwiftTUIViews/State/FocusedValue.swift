@@ -1,17 +1,5 @@
 public import SwiftTUICore
 
-/// Synthetic dependency token for `@FocusedValue`/`@FocusedBinding` reads.
-///
-/// Decoupled from the value-carrying `_focusedValues` side-field for the same reason
-/// `FocusedIdentityKey` is decoupled from `_focusedIdentity`: this key is never
-/// written into the environment and never read by framework plumbing, so the
-/// reverse dependency index for it contains *only* genuine focused-value readers.
-/// (Recording infrastructure reads instead would attribute every node,
-/// because `ResolveContext.init` reads `environmentValues.focusedValues` per node.)
-private enum FocusedValuesDependencyKey: EnvironmentKey, UnattributedEnvironmentKey {
-  static let defaultValue = false
-}
-
 extension EnvironmentValues {
   package var capturedFocusedValues: FocusedValues { _focusedValues }
 
@@ -19,35 +7,11 @@ extension EnvironmentValues {
     get { _focusedValues }
     set { _focusedValues = newValue }
   }
-
-  /// The environment dependency key a `@FocusedValue`/`@FocusedBinding` reader
-  /// records so a pure focused-value change can invalidate exactly those readers
-  /// (precise, reuse-safe one-frame-lag propagation) instead of the whole tree.
-  /// The run loop resolves readers through this key in
-  /// `RunLoop.processFocusSyncIteration`'s single-pass branch.
-  package static var focusedValuesDependencyKeys: Set<ObjectIdentifier> {
-    [ObjectIdentifier(FocusedValuesDependencyKey.self)]
-  }
-
-  /// Attributes a focused-value read to the evaluating reader node.
-  ///
-  /// `@FocusedValue`/`@FocusedBinding` read the cached `StateOwnerScope.focusedValues`
-  /// field rather than going through the `EnvironmentValues` subscript, so the read
-  /// is otherwise invisible to reader attribution. Recording the synthetic
-  /// ``FocusedValuesDependencyKey`` here — mirroring the `recordEnvironmentRead`
-  /// the real subscript performs — lets a focused-value change find and invalidate
-  /// precisely the readers. The dependency index persists across reuse, so a reader
-  /// reused since its last resolve stays discoverable (never left stale).
-  @MainActor
-  package static func recordFocusedValuesDependencyRead() {
-    ViewNodeContext.current?.recordEnvironmentRead(
-      ObjectIdentifier(FocusedValuesDependencyKey.self))
-  }
 }
 
 @propertyWrapper
 @MainActor
-/// Reads a value exported by the currently focused subtree.
+/// Reads the nearest focused publisher, falling back to the active scene’s value.
 public struct FocusedValue<Value: Sendable> {
   private let keyPath: KeyPath<FocusedValues, Value?>
   private var capture: CapturedFocusedValuesRoute?
@@ -60,14 +24,13 @@ public struct FocusedValue<Value: Sendable> {
   }
 
   public var wrappedValue: Value? {
-    EnvironmentValues.recordFocusedValuesDependencyRead()
-    return focusedValuesForAccess(capture)[keyPath: keyPath]
+    focusedValueForAccess(capture, keyPath: keyPath)
   }
 }
 
 @propertyWrapper
 @MainActor
-/// Reads and writes a binding exported by the currently focused subtree.
+/// Reads and writes a binding from the focused subtree or the active scene.
 public struct FocusedBinding<Value: Sendable> {
   private let keyPath: KeyPath<FocusedValues, Binding<Value>?>
   private var capture: CapturedFocusedValuesRoute?
@@ -80,8 +43,7 @@ public struct FocusedBinding<Value: Sendable> {
   }
 
   private var currentBinding: Binding<Value>? {
-    EnvironmentValues.recordFocusedValuesDependencyRead()
-    return focusedValuesForAccess(capture)[keyPath: keyPath]
+    focusedValueForAccess(capture, keyPath: keyPath)
   }
 
   public var wrappedValue: Value? {
@@ -102,11 +64,28 @@ public struct FocusedBinding<Value: Sendable> {
 /// Body reads retain evaluation attribution. Imperative readers select the
 /// captured graph's live provider on every access, including fresh projections.
 @MainActor
-private func focusedValuesForAccess(_ capture: CapturedFocusedValuesRoute?) -> FocusedValues {
-  if ViewNodeContext.current != nil, HandlerInvocationScope.current == nil {
-    return currentStateOwnerScope()?.focusedValues ?? capture?.snapshot ?? FocusedValues()
+private func focusedValueForAccess<Value>(
+  _ capture: CapturedFocusedValuesRoute?,
+  keyPath: KeyPath<FocusedValues, Value?>
+) -> Value? {
+  if let reader = ViewNodeContext.current, HandlerInvocationScope.current == nil {
+    let values = currentStateOwnerScope()?.focusedValues ?? capture?.snapshot ?? FocusedValues()
+    return values.read(keyPath, for: reader)
   }
-  return capture?.current ?? currentStateOwnerScope()?.focusedValues ?? FocusedValues()
+  let values =
+    capture?.current ?? LiveFocusedValuesRegistry.overrideFocusedValues
+    ?? currentStateOwnerScope()?.focusedValues ?? FocusedValues()
+  return values[keyPath: keyPath]
+}
+
+/// A scene command set is evaluated outside the view graph. Supply its
+/// uncaptured property wrappers with the same values as the inline builder.
+@MainActor
+package func withSceneCommandFocusedValues<Result>(
+  _ values: FocusedValues,
+  _ body: () -> Result
+) -> Result {
+  LiveFocusedValuesRegistry.withFocusedValuesOverride(values, body)
 }
 
 extension FocusedValue: CaptureBindableDynamicProperty {
@@ -146,18 +125,21 @@ extension View {
     )
   }
 
+  /// Publishes a default for the active scene, even without keyboard focus.
+  /// The first scene publisher in tree order wins. A local focused value for
+  /// the same key takes precedence while focus remains in its subtree.
   public func focusedSceneValue<Value: Sendable>(
     _ keyPath: WritableKeyPath<FocusedValues, Value?>,
     _ value: Value
   ) -> some View {
-    focusedValue(keyPath, value)
+    modifier(FocusedValueWritingModifier(keyPath: keyPath, value: value, isSceneValue: true))
   }
 
   public func focusedSceneValue<Value: Sendable>(
     _ keyPath: WritableKeyPath<FocusedValues, Value?>,
     _ value: Value?
   ) -> some View {
-    focusedValue(keyPath, value)
+    modifier(FocusedValueWritingModifier(keyPath: keyPath, value: value, isSceneValue: true))
   }
 }
 
@@ -176,6 +158,7 @@ extension Binding: MainActorFocusedValueEquatable where Value: Equatable {
 public struct FocusedValueWritingModifier<Value: Sendable>: IterativePrimitiveViewModifier {
   var keyPath: WritableKeyPath<FocusedValues, Value?>
   var value: Value?
+  var isSceneValue = false
 
   package func makeResolveWork<Base: View>(
     content: ModifierResolveInputs<Base>,
@@ -189,8 +172,9 @@ public struct FocusedValueWritingModifier<Value: Sendable>: IterativePrimitiveVi
         focusedValues[keyPath: keyPath] = value
         context.draftFocusedValuesRegistry?.register(
           identity: node.identity,
-          descendantIdentities: Set(node.collectIdentities()),
-          values: focusedValues
+          descendantIdentities: isSceneValue ? nil : Set(node.collectIdentities()),
+          values: focusedValues,
+          isSceneValue: isSceneValue
         )
       }
 

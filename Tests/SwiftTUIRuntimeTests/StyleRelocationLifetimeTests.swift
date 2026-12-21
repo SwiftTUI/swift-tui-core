@@ -15,7 +15,8 @@ struct StyleRelocationLifetimeTests {
   func tasks(menu: Bool) async throws {
     let probe = StyleLifetimeProbe()
     let harness = try StressRuntimeHarness(
-      rootIdentity: testIdentity("StyleLifetime"), size: .init(width: 55, height: 15)
+      rootIdentity: testIdentity("StyleLifetime"), size: .init(width: 55, height: 15),
+      keyCommands: fixtureCommands
     ) { StyleLifetimeFixture(menu: menu, probe: probe) }
     defer { harness.shutdown() }
     if menu { _ = try harness.clickText("Commands") }
@@ -70,8 +71,11 @@ private struct StyleLifetimeFixture: View {
           .controlGroupStyle(compact ? AnyControlGroupStyle.compactMenu : .horizontal)
       }
     }
-    .panel(id: "lifetime")
-    .keyCommand("Restyle", key: .character("g"), modifiers: .ctrl) { compact.toggle() }
+    .focusedSceneValue(
+      \.fixtureCommands,
+      [
+        KeyCommand("Restyle", key: .character("g"), modifiers: .ctrl) { compact.toggle() }
+      ])
   }
 }
 

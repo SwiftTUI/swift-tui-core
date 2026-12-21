@@ -3,14 +3,8 @@ import Testing
 @testable import SwiftTUICore
 @testable import SwiftTUIViews
 
-/// Proves Phase 3 slice 2's focused-value reader attribution: a `@FocusedValue`
-/// (or `@FocusedBinding`) read is recorded against the evaluating reader node, so
-/// a *pure* focused-value change can invalidate exactly those readers instead of
-/// the whole tree. This is the precision the single-pass focus-sync path depends
-/// on (`RunLoop.processFocusSyncIteration` → `focusedValuesDependentIdentities()`).
-///
-/// The complementary runtime behavior — that the change actually propagates to the
-/// reader one frame later — is covered by `AppRuntimeTests`' focused-value suite.
+/// The graph's reverse index must identify exactly the readers affected by
+/// changes to a focused value, even when the previous read returned nil.
 @MainActor
 struct FocusedValueReaderAttributionTests {
 
@@ -26,12 +20,7 @@ struct FocusedValueReaderAttributionTests {
     #expect(left.typedDiff(from: right).changedTypedKeys.isEmpty)
   }
 
-  /// Resolves a probe in a fresh graph and returns the identities recorded as
-  /// dependents of the focused-values environment key (the reverse index the run
-  /// loop queries to invalidate readers precisely).
-  private func focusedValuesDependents<V: View>(
-    for view: V
-  ) -> Set<Identity> {
+  private func resolvedGraph<V: View>(for view: V) -> ViewGraph {
     let graph = ViewGraph()
     graph.beginFrame()
     var context = ResolveContext(
@@ -41,9 +30,15 @@ struct FocusedValueReaderAttributionTests {
     )
     context.viewGraph = graph
     _ = Resolver().resolve(view, in: context)
-    return graph.environmentDependentIdentities(
-      for: EnvironmentValues.focusedValuesDependencyKeys
-    )
+    return graph
+  }
+
+  private func focusedValuesDependents<V: View>(for view: V) -> Set<Identity> {
+    var next = FocusedValues()
+    next.attributionFocusedTitle = "published"
+    next.attributionFocusedNumber = .constant(42)
+    return resolvedGraph(for: view).environmentDependentIdentities(
+      for: next.changedDependencies(from: .init()))
   }
 
   private func covers(_ dependents: Set<Identity>, _ root: Identity) -> Bool {
@@ -78,6 +73,76 @@ struct FocusedValueReaderAttributionTests {
     )
   }
 
+  @Test("Missing, removed and computed focused values use separate, namespaced keys")
+  func attributedKeyPaths() {
+    let graph = resolvedGraph(
+      for: VStack {
+        FocusedTitleReader().id(testIdentity("title"))
+        FocusedNumberReader().id(testIdentity("number"))
+        FocusedDerivedReader().id(testIdentity("both"))
+        FocusedSnapshotReader().id(testIdentity("all"))
+        EnvironmentTitleReader().id(testIdentity("environment"))
+      }
+    )
+    var title = FocusedValues()
+    title.attributionFocusedTitle = "new"
+    var number = FocusedValues()
+    number.attributionFocusedNumber = .constant(42)
+    let added = title.changedDependencies(from: .init())
+    let removed = FocusedValues().changedDependencies(from: number)
+    let titleReaders = graph.environmentDependentIdentities(for: added)
+    let numberReaders = graph.environmentDependentIdentities(for: removed)
+    #expect(covers(titleReaders, testIdentity("title")))
+    #expect(!covers(titleReaders, testIdentity("number")))
+    #expect(covers(numberReaders, testIdentity("number")))
+    #expect(!covers(numberReaders, testIdentity("title")))
+    for readers in [titleReaders, numberReaders] {
+      #expect(covers(readers, testIdentity("both")))
+      #expect(covers(readers, testIdentity("all")))
+      #expect(!covers(readers, testIdentity("environment")))
+    }
+    var unrelated = FocusedValues()
+    unrelated.attributionOpaque = .init(value: 1)
+    let others = graph.environmentDependentIdentities(
+      for: unrelated.changedDependencies(from: .init()))
+    #expect(covers(others, testIdentity("all")))
+    #expect(!covers(others, testIdentity("both")))
+    let ambient = graph.environmentDependentIdentities(
+      for: ObjectIdentifier(AttributionFocusedTitleKey.self))
+    #expect(covers(ambient, testIdentity("environment")))
+    #expect(!covers(ambient, testIdentity("title")))
+  }
+
+  @Test("Subclass keys remain distinct when accessed through a base metatype")
+  func dynamicFocusedKeys() {
+    class BaseKey: FocusedValueKey { typealias Value = String }
+    final class FirstKey: BaseKey {}
+    final class SecondKey: BaseKey {}
+    let first: BaseKey.Type = FirstKey.self
+    let second: BaseKey.Type = SecondKey.self
+    var values = FocusedValues()
+    values[first] = "first"
+    values[second] = "second"
+    #expect(values[FirstKey.self] == "first")
+    #expect(values[SecondKey.self] == "second")
+    values[FirstKey.self] = nil
+    #expect(values[first] == nil)
+    #expect(values[second] == "second")
+  }
+
+  @Test("A new opaque payload at the same publisher still invalidates its readers")
+  func opaquePayloadChanges() {
+    let graph = resolvedGraph(for: FocusedOpaqueReader().id(testIdentity("opaque")))
+    let publisher = testIdentity("publisher")
+    var first = FocusedValues()
+    first.attributionOpaque = .init(value: 1)
+    var second = FocusedValues()
+    second.attributionOpaque = .init(value: 2)
+    let changed = second.attributed(to: publisher).changedDependencies(
+      from: first.attributed(to: publisher))
+    #expect(covers(graph.environmentDependentIdentities(for: changed), testIdentity("opaque")))
+  }
+
   @Test("a tree with no focused-value readers records no focused-values dependents")
   func noReaderRecordsNoDependents() {
     let dependents = focusedValuesDependents(for: StaticOnlyProbe())
@@ -89,8 +154,9 @@ struct FocusedValueReaderAttributionTests {
   }
 }
 
-private enum AttributionFocusedTitleKey: FocusedValueKey {
+private enum AttributionFocusedTitleKey: FocusedValueKey, EnvironmentKey {
   typealias Value = String
+  static let defaultValue = "ambient"
 }
 
 private enum AttributionFocusedNumberKey: FocusedValueKey {
@@ -156,4 +222,51 @@ private struct StaticOnlyProbe: View {
         .id(testIdentity("StaticOnlyProbe", "Two"))
     }
   }
+}
+
+private struct AttributionOpaqueValue: Sendable {
+  let value: Int
+}
+
+private enum AttributionOpaqueKey: FocusedValueKey {
+  typealias Value = AttributionOpaqueValue
+}
+
+extension FocusedValues {
+  fileprivate var attributionOpaque: AttributionOpaqueValue? {
+    get { self[AttributionOpaqueKey.self] }
+    set { self[AttributionOpaqueKey.self] = newValue }
+  }
+
+  fileprivate var attributionDerived: String? {
+    let title = attributionFocusedTitle
+    let number = attributionFocusedNumber
+    return number == nil ? title : "number"
+  }
+
+  fileprivate var attributionSnapshot: Self? { self }
+}
+
+extension EnvironmentValues {
+  fileprivate var attributionTitle: String { self[AttributionFocusedTitleKey.self] }
+}
+
+private struct EnvironmentTitleReader: View {
+  @Environment(\.attributionTitle) private var title
+  var body: some View { Text(title) }
+}
+
+private struct FocusedDerivedReader: View {
+  @FocusedValue(\.attributionDerived) private var derived
+  var body: some View { Text(derived ?? "-") }
+}
+
+private struct FocusedSnapshotReader: View {
+  @FocusedValue(\.attributionSnapshot) private var snapshot
+  var body: some View { Text(snapshot == nil ? "none" : "snapshot") }
+}
+
+private struct FocusedOpaqueReader: View {
+  @FocusedValue(\.attributionOpaque) private var payload
+  var body: some View { Text("\(payload?.value ?? 0)") }
 }

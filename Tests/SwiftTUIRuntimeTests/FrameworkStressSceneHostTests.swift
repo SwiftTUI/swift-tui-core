@@ -759,7 +759,7 @@ private struct SceneHostCounterApp: App {
   var body: some Scene {
     WindowGroup("Primary", id: "primary") {
       SceneHostCounterView()
-    }
+    }.keyCommands(fixtureCommands)
   }
 }
 
@@ -767,13 +767,17 @@ private struct SceneHostCounterView: View {
   @State private var count = 0
 
   var body: some View {
-    Panel(id: "counter") {
+    Group {
       Text("Count \(count)")
         .focusable(true)
     }
-    .keyCommand("Increment", key: .character("i"), modifiers: .ctrl) {
-      count += 1
-    }
+    .focusedSceneValue(
+      \.fixtureCommands,
+      [
+        KeyCommand("Increment", key: .character("i"), modifiers: .ctrl) {
+          count += 1
+        }
+      ])
   }
 }
 

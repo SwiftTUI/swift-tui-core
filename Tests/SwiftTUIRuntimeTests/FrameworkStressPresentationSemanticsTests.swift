@@ -1375,7 +1375,7 @@ private struct StressPS030Fixture: View {
   @State private var reversed = false
 
   var body: some View {
-    Panel(id: "toolbar-panel") {
+    ToolbarView {
       VStack(alignment: .leading, spacing: 0) {
         Button("Reverse toolbar owners") {
           reversed.toggle()
@@ -1393,7 +1393,7 @@ private struct StressPS030Fixture: View {
         }
       }
     }
-    .toolbar().toolbarStyle(DefaultTopToolbarStyle())
+    .toolbarStyle(DefaultTopToolbarStyle())
     .frame(width: 54, height: 8, alignment: .topLeading)
   }
 
@@ -1437,7 +1437,7 @@ private struct StressPS031Fixture: View {
   @State private var itemIsEnabled = true
 
   var body: some View {
-    Panel(id: "enabled-toolbar-panel") {
+    ToolbarView {
       Button("Disable toolbar item") {
         itemIsEnabled = false
       }
@@ -1447,7 +1447,7 @@ private struct StressPS031Fixture: View {
         }
       )
     }
-    .toolbar().toolbarStyle(DefaultTopToolbarStyle())
+    .toolbarStyle(DefaultTopToolbarStyle())
     .frame(width: 50, height: 7, alignment: .topLeading)
   }
 }
@@ -1492,15 +1492,12 @@ private struct StressPS032Fixture: View {
   private var generation: Int { probe.firstBool ? 1 : 0 }
 
   var body: some View {
-    Panel(id: "palette-source") {
-      Button("Open palette sheet") {
-        showsPalette = true
-      }
+    Button("Open palette sheet") {
+      showsPalette = true
     }
     .paletteCommand(name: "Palette command \(generation)") {
       probe.markers.append("palette-\(generation)")
     }
-    .panel(id: "palette-host")
     .paletteSheet("Stress palette", isPresented: $showsPalette)
     .frame(width: 70, height: 16, alignment: .topLeading)
   }
@@ -1511,7 +1508,7 @@ private struct StressPS032Fixture: View {
 extension FrameworkStressPresentationSemanticsTests {
   @Test("stress presentation semantics 033 nested drop routing uses the current consume policy")
   func stress033NestedDropRoutingUsesCurrentConsumePolicy() throws {
-    // Hypothesis: a retained inner ActionScope may keep the first handler's
+    // Hypothesis: a retained inner view may keep the first handler's
     // consume result, incorrectly bubbling or swallowing later drops.
     let probe = StressPresentationProbe()
     let harness = try StressRuntimeHarness(
@@ -1540,20 +1537,15 @@ private struct StressPS033Fixture: View {
   @State private var innerConsumes = false
 
   var body: some View {
-    Panel(id: "outer-drop-scope") {
-      VStack(alignment: .leading, spacing: 0) {
-        Button("Inner consumes drops") {
-          innerConsumes = true
-        }
-        Panel(id: "inner-drop-scope") {
-          Text("Drop focus target")
-            .focusable()
-        }
+    VStack(alignment: .leading, spacing: 0) {
+      Button("Inner consumes drops") {
+        innerConsumes = true
+      }
+      Text("Drop focus target").focusable()
         .dropDestination { _ in
           probe.markers.append("inner-\(innerConsumes)")
           return innerConsumes
         }
-      }
     }
     .dropDestination { _ in
       probe.markers.append("outer")

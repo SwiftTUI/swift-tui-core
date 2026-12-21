@@ -103,7 +103,6 @@ classifications:
     - SwiftTUIViews.NavigationStack
     - SwiftTUIViews.OpenLinkAction
     - SwiftTUIViews.OutlineGroup
-    - SwiftTUIViews.Panel
     - SwiftTUIViews.Picker
     - SwiftTUIViews.PickerOption
     - SwiftTUIViews.PopoverAttachmentAnchor
@@ -177,6 +176,10 @@ classifications:
     # ─── SwiftTUIRuntime ───────────────────────────────────────────────────
     - SwiftTUIRuntime.AnyScene
     - SwiftTUIRuntime.App
+    - SwiftTUIRuntime.KeyCommand
+    - SwiftTUIRuntime.KeyCommands
+    - SwiftTUIRuntime.KeyCommandsBuilder
+    - SwiftTUIRuntime.KeyCommandSet
     - SwiftTUIRuntime.AppLaunchError
     - SwiftTUIRuntime.ClipboardWritingHost
     - SwiftTUIRuntime.ConditionalScene
@@ -451,6 +454,7 @@ classifications:
     - SwiftTUIViews.ToastStyleConfiguration
     - SwiftTUIViews.ResolvedToastStyle
     - SwiftTUIViews.ToolbarStyle
+    - SwiftTUIViews.ToolbarView
     - SwiftTUIViews.UnderlineTabViewStyle
     - SwiftTUIViews.WarningToastStyle
 
@@ -473,7 +477,6 @@ classifications:
     - SwiftTUIViews.TaskLifecycleModifier
     - SwiftTUIViews.TerminationRequestModifier
     - SwiftTUIViews.ToolbarItemContributionModifier
-    - SwiftTUIViews.ToolbarModifier
     - SwiftTUIViews.TransactionModifier
     - SwiftTUIViews.KeyframeSequence
     - SwiftTUIViews.KeyframeTrackContentSequence
@@ -555,7 +558,6 @@ classifications:
     - SwiftTUIViews.HorizontalAlignmentGuideModifier
     - SwiftTUIViews.IDModifier
     - SwiftTUIViews.IgnoreSafeAreaModifier
-    - SwiftTUIViews.KeyCommandRegistrationModifier
     - SwiftTUIViews.KeyPressMatch
     - SwiftTUIViews.MoveCommandDirection
     - SwiftTUIViews.KeyPressModifier
@@ -632,7 +634,6 @@ classifications:
 
 
     # ─── SwiftTUICore (pipeline + supporting types) ───────────────────────
-    - SwiftTUIGraph.ActionScope
     - SwiftTUICore.AccessibilityAnnouncement
     - SwiftTUIGraph.AccessibilityNode
     - SwiftTUIGraph.AccessibilityTextInput
@@ -931,7 +932,6 @@ classifications:
     # extension graphs and classified explicitly for shipped products.
     - SwiftTUIProfiling.Scene
     - SwiftTUITerminalHost.TextEditingServices
-    - SwiftTUIViews.ActionScope
     - SwiftTUIViews.Duration
     - SwiftTUIViews.KeyPress
     - SwiftTUIViews.LinearGradient
@@ -951,6 +951,11 @@ classifications:
     - SwiftTUIPrimitives.BoxedPath
 
   removed:
+    - SwiftTUIGraph.ActionScope
+    - SwiftTUIViews.ActionScope
+    - SwiftTUIViews.KeyCommandRegistrationModifier
+    - SwiftTUIViews.Panel
+    - SwiftTUIViews.ToolbarModifier
     # Compatibility-shim types that were retired. If any of these reappears
     # in the source, the --check run fails.
     # Renamed to ScrollCellOffset in the pre-launch SwiftUI-divergence sweep

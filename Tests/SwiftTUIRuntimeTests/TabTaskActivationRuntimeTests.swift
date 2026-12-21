@@ -147,7 +147,7 @@ private struct TabTaskSelectionHost: View {
     // out of the live task registry — unless the fix republishes it. A plain
     // TabView without this seam stays children-reachable and does NOT reproduce
     // the bug.
-    Panel(id: "host") {
+    ToolbarView {
       VStack(spacing: 0) {
         Button("switch") { selection = "work" }
         TabView(selection: $selection) {
@@ -164,7 +164,7 @@ private struct TabTaskSelectionHost: View {
         .init(title: "Item", icon: nil, position: .top, isEnabled: true, action: {})
       )
     }
-    .toolbar().toolbarStyle(DefaultTopToolbarStyle())
+    .toolbarStyle(DefaultTopToolbarStyle())
   }
 }
 

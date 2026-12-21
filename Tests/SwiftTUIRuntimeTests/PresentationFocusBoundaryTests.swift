@@ -15,7 +15,7 @@
 
   @MainActor
   @Suite
-  struct PresentationActionScopeTests {
+  struct PresentationFocusBoundaryTests {
     @Test("Sheet content's focus regions include the presentation identity on scopePath")
     func sheetContributesToScopePath() throws {
       let rootIdentity = testIdentity("Root")
@@ -224,9 +224,8 @@
         "Sheet leaf produced no focus region."
       )
 
-      // Scene identity must land BEFORE the sheet identity: a
-      // scene-level `keyCommand` must be reachable from the sheet's
-      // leaf `scopePath` for shallowest-wins resolution to route it.
+      // The scene remains the outer focus boundary when the sheet opens.
+      // The sheet’s boundary confines traversal to its own descendants.
       #expect(leafRegion.scopePath.first == sceneIdentity)
 
       let sceneIndex = try #require(

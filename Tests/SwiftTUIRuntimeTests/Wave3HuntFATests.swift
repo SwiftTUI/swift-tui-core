@@ -2310,12 +2310,11 @@ struct W3FAPaletteFixture: View {
   let probe: W3FAPaletteProbe
 
   var body: some View {
-    Panel(id: "w3fa-palette-source") {
+    Group {
       Text("Workspace")
     }
     .paletteCommand(name: "Alpha") {}
     .paletteCommand(name: "Beta") {}
-    .panel(id: "w3fa-palette-host")
     .paletteSheet("Command palette", isPresented: model.binding)
     .paletteStyle(W3FAProbePaletteStyle(probe: probe))
   }

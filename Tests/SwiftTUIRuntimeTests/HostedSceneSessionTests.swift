@@ -156,7 +156,7 @@ struct HostedSceneSessionTests {
     var body: some Scene {
       WindowGroup("Primary", id: WindowIdentifier("primary")) {
         CounterSurfaceView()
-      }
+      }.keyCommands(fixtureCommands)
     }
   }
 
@@ -165,13 +165,17 @@ struct HostedSceneSessionTests {
     @State private var count = 0
 
     var body: some View {
-      Panel(id: "counter") {
+      Group {
         Text("Count \(count)")
           .focusable(true)
       }
-      .keyCommand("Increment", key: .character("i"), modifiers: .ctrl) {
-        count += 1
-      }
+      .focusedSceneValue(
+        \.fixtureCommands,
+        [
+          KeyCommand("Increment", key: .character("i"), modifiers: .ctrl) {
+            count += 1
+          }
+        ])
     }
   }
 
@@ -213,7 +217,7 @@ struct HostedSceneSessionTests {
       WindowGroup("Primary", id: WindowIdentifier("primary")) {
         ExitBindingView(editsText: editsText)
       }
-      .exitOnKeys([exitKey])
+      .exitOnKeys([exitKey]).keyCommands(fixtureCommands)
     }
   }
 
@@ -223,7 +227,7 @@ struct HostedSceneSessionTests {
     @State private var text = "hello"
 
     var body: some View {
-      Panel(id: "exit-test") {
+      Group {
         VStack {
           Text("Count \(count)")
           if editsText {
@@ -233,9 +237,13 @@ struct HostedSceneSessionTests {
           }
         }
       }
-      .keyCommand("Increment", key: .character("i"), modifiers: .ctrl) {
-        count += 1
-      }
+      .focusedSceneValue(
+        \.fixtureCommands,
+        [
+          KeyCommand("Increment", key: .character("i"), modifiers: .ctrl) {
+            count += 1
+          }
+        ])
     }
   }
 

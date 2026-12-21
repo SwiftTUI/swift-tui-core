@@ -61,7 +61,7 @@ struct HandlerDescriptorIntakeTotalityTests {
   /// - `Environment/EnvironmentActions.swift` — semantic action values
   ///   (OpenLinkAction et al.) self-wrap at value construction; they are
   ///   built from environment reads, not at a resolve site.
-  /// - `ActionScopes/ToolbarItem.swift` — `ToolbarItemConfig.init`'s
+  /// - `Commands/ToolbarItem.swift` — `ToolbarItemConfig.init`'s
   ///   construction-time capture stays innermost so a config built inside an
   ///   state owner scope wins over the attachment-scope fallback.
   /// - `Gestures/GestureModifierDecorators.swift` — the recognizer
@@ -82,7 +82,7 @@ struct HandlerDescriptorIntakeTotalityTests {
     "State/StateOwnerScope.swift",
     "State/HandlerDescriptorIntake.swift",
     "Environment/EnvironmentActions.swift",
-    "ActionScopes/ToolbarItem.swift",
+    "Commands/ToolbarItem.swift",
     "Gestures/GestureModifierDecorators.swift",
     "Animation/WithAnimation.swift",
   ]
@@ -143,7 +143,7 @@ struct HandlerDescriptorIntakeTotalityTests {
   @Test("runtime registry registration calls appear only in the intake and named exemptions")
   func directRegistrationsAreConfinedToTheIntake() throws {
     let registrationCall = try Regex(
-      #"(?:[Rr]egistry\??\.register\w*\(|[Rr]egistry\??\.registerKeyCommand\()"#
+      #"[Rr]egistry\??\.register\w*\("#
     )
     let violations = try viewsSourceFiles().filter { file in
       guard !Self.directRegistrationExemptions.contains(file.relativePath) else {

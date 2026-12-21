@@ -51,6 +51,9 @@ package struct FrameArtifacts: Equatable, Sendable {
   package var drawnIdentities: Set<Identity>
   package var commitEffects: CommitEffects
   package var diagnostics: FrameDiagnostics
+  /// A portal whose input changed when layout realized its content. Only
+  /// a committed pass can request a new composition before presentation.
+  package var latePresentationPortal: Identity?
   /// Committed scroll-route table extracted from ``placedTree`` in the frame
   /// tail (scroll-latency R3.2a). Retained as the next frame's baseline for
   /// tail-time translation candidates. Derived product: excluded from `==`

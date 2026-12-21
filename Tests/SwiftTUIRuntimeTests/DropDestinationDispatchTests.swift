@@ -1,265 +1,318 @@
+import SwiftTUITestSupport
 import Testing
 
 @testable import SwiftTUICore
 @testable import SwiftTUIRuntime
 @testable import SwiftTUIViews
 
-/// End-to-end drop-dispatch tests. Unlike `DropDestinationTests` (which
-/// only exercise the registry-registration path) these drive a real
-/// `RunLoop` — its focus tracker, its registry, its `handlePaste`
-/// routing — using the same `makeRunLoop*Local` + `renderInitial`
-/// pattern already used by `KeyCommandTests` and
-/// `GalleryStyleDispatchTests`.
-///
-/// Going through a scheduled-frame render (rather than the full
-/// `runTestSceneSession` async scene loop) lets us assert behavior
-/// synchronously without racing the scheduler, and lets us inspect
-/// `focusTracker` / `routingSemanticSnapshot` directly when a test
-/// needs to pin down a precondition.
 @MainActor
 @Suite
 struct DropDestinationDispatchTests {
-  @Test("A paste of a single path routes to a Panel's dropDestination")
-  func singlePathDispatched() throws {
+  private let paths = [DroppedPath("/tmp/file.txt")]
+
+  @Test func locationFreePastePassesPathsWithNoPointerInformation() throws {
     let received = Box<[DroppedPath]>([])
     let receivedContext = Box<DropContext?>(nil)
-    let runLoop = makeDropRunLoop {
-      Panel(id: "inbox") {
-        Text("body").focusable(true)
-      }
-      .dropDestination { paths, context in
+    let h = try makeHarness {
+      Text("body").focusable().dropDestination { paths, context in
         received.value = paths
         receivedContext.value = context
         return true
       }
     }
-    try renderInitial(runLoop)
-    focusLeafmostFocusable(in: runLoop)
-    // Focus must have landed on something whose scopePath includes the
-    // Panel's scope identity — otherwise the dispatch below will no-op
-    // regardless of how the registry is populated.
-    #expect(runLoop.focusTracker.currentFocusIdentity != nil)
-    #expect(!runLoop.currentFocusScopePath().isEmpty)
-
-    runLoop.handlePaste(PasteEvent(content: "/Users/me/file.txt"))
-    #expect(received.value == [DroppedPath("/Users/me/file.txt")])
-    #expect(receivedContext.value?.location == nil)
-    #expect(receivedContext.value?.pointer == nil)
+    defer { h.shutdown() }
+    try h.focusText("body")
+    #expect(h.runLoop.currentFocusScopePath().isEmpty)
+    h.runLoop.handlePaste(PasteEvent(content: "/tmp/file.txt"))
+    #expect(received.value == paths)
+    #expect(receivedContext.value == DropContext())
   }
 
-  @Test("Spatial drop dispatch supplies location and modifiers without focus")
-  func spatialDropDispatchSuppliesContext() throws {
-    let received = Box<DropContext?>(nil)
-    let runLoop = makeDropRunLoop {
-      Panel(id: "inbox") {
-        Text("body").focusable(true)
-      }
-      .dropDestination { _, context in
-        received.value = context
-        return true
-      }
-    }
-    try renderInitial(runLoop)
-
-    let pointer = PointerLocation.subCell(
-      location: Point(x: 1.25, y: 0.5),
-      source: .webPixels,
-      metrics: CellPixelMetrics(width: 8, height: 16, source: .reported)
-    )
-    let consumed = runLoop.handleDrop(
-      paths: [DroppedPath("/Users/me/file.txt")],
-      context: DropContext(
-        location: pointer.location,
-        pointer: pointer,
-        modifiers: .shift
-      )
-    )
-
-    #expect(consumed)
-    #expect(received.value?.location == Point(x: 1.25, y: 0.5))
-    #expect(received.value?.pointer == pointer)
-    #expect(received.value?.modifiers == .shift)
-  }
-
-  @Test("InputEvent.drop routes through spatial drop dispatch")
-  func inputEventDropRoutesThroughSpatialDispatch() throws {
-    let received = Box<[DroppedPath]>([])
-    let runLoop = makeDropRunLoop {
-      Panel(id: "inbox") {
-        Text("body").focusable(true)
-      }
-      .dropDestination { paths, _ in
-        received.value = paths
-        return true
-      }
-    }
-    try renderInitial(runLoop)
-
-    _ = runLoop.handle(
-      .input(
-        .drop(
-          paths: [DroppedPath("/Users/me/native.txt")],
-          context: DropContext(location: Point(x: 1, y: 0))
-        )
-      )
-    )
-
-    #expect(received.value == [DroppedPath("/Users/me/native.txt")])
-  }
-
-  @Test("Inner scope consumes before outer scope (leafmost-first)")
-  func leafmostWins() throws {
-    let outerFired = Box(0)
-    let innerFired = Box(0)
-    let runLoop = makeDropRunLoop {
-      Panel(id: "outer") {
-        Panel(id: "inner") {
-          Text("body").focusable(true)
+  @Test func locatedInputUsesPaddedNonFocusableBoundsAndNeverFallsBackOnAMiss() throws {
+    let received = Box<[String]>([])
+    let receivedContext = Box<DropContext?>(nil)
+    let h = try makeHarness {
+      VStack {
+        Text("A").focusable().dropDestination { _ in
+          received.value.append("A")
+          return true
         }
-        .dropDestination { _ in
-          innerFired.value += 1
+        Text("B").padding(2).dropDestination { _, context in
+          received.value.append("B")
+          receivedContext.value = context
           return true
         }
       }
-      .dropDestination { _ in
-        outerFired.value += 1
-        return true
-      }
     }
-    try renderInitial(runLoop)
-    focusLeafmostFocusable(in: runLoop)
-
-    runLoop.handlePaste(PasteEvent(content: "/a"))
-    #expect(innerFired.value == 1)
-    #expect(outerFired.value == 0)
+    defer { h.shutdown() }
+    try h.focusText("A")
+    let label = try #require(h.point(forText: "B"))
+    let pointer = PointerLocation.subCell(
+      location: Point(x: label.x + 1.25, y: label.y),
+      source: .webPixels,
+      metrics: CellPixelMetrics(width: 8, height: 16, source: .reported))
+    let context = DropContext(pointer: pointer, modifiers: .shift)
+    _ = h.runLoop.handle(.input(.drop(paths: paths, context: context)))
+    #expect(received.value == ["B"])
+    #expect(receivedContext.value == context)
+    let missed = h.runLoop.handleDrop(paths: paths, context: .init(location: .init(x: 39, y: 9)))
+    #expect(!missed)
+    #expect(received.value == ["B"])
+    #expect(h.runLoop.handleDrop(paths: paths, context: .init()))
+    #expect(received.value == ["B", "A"])
   }
 
-  @Test("Inner handler returning false bubbles the drop to the outer scope")
-  func bubblesOnFalse() throws {
-    let outerFired = Box(0)
-    let innerFired = Box(0)
-    let runLoop = makeDropRunLoop {
-      Panel(id: "outer") {
-        Panel(id: "inner") {
-          Text("body").focusable(true)
+  @Test(arguments: [true, false])
+  func overlayReceivesDropsAheadOfItsBackgroundWhenEligible(hitTesting: Bool) throws {
+    let received = Box<[String]>([])
+    let h = try makeHarness {
+      Text("base").dropDestination { _ in
+        received.value.append("base")
+        return true
+      }.overlay {
+        Text("over").dropDestination { _ in
+          received.value.append("overlay")
+          return true
+        }.allowsHitTesting(hitTesting)
+      }
+    }
+    defer { h.shutdown() }
+    let point = try #require(h.point(forText: "over"))
+    #expect(h.runLoop.handleDrop(paths: paths, context: .init(location: point)))
+    #expect(received.value == [hitTesting ? "overlay" : "base"])
+  }
+
+  @Test func frontmostDeclineBubblesToEnclosingDestinationOnly() throws {
+    let received = Box<[String]>([])
+    let h = try makeHarness {
+      ZStack {
+        Text("back").dropDestination { _ in
+          received.value.append("back")
+          return true
         }
-        .dropDestination { _ in
-          innerFired.value += 1
+        Text("over").dropDestination { _ in
+          received.value.append("over")
           return false
         }
-      }
-      .dropDestination { _ in
-        outerFired.value += 1
+        Text("gone").dropDestination { _ in
+          received.value.append("disabled")
+          return true
+        }.disabled(true)
+      }.dropDestination { _ in
+        received.value.append("container")
         return true
       }
     }
-    try renderInitial(runLoop)
-    focusLeafmostFocusable(in: runLoop)
-
-    runLoop.handlePaste(PasteEvent(content: "/a"))
-    #expect(innerFired.value == 1)
-    #expect(outerFired.value == 1)
+    defer { h.shutdown() }
+    let point = try #require(h.point(forText: "gone"))
+    #expect(h.runLoop.handleDrop(paths: paths, context: .init(location: point)))
+    #expect(received.value == ["over", "container"])
   }
 
-  @Test("Non-path paste is not delivered to the drop destination")
-  func nonPathIsNotDelivered() throws {
-    let fired = Box(0)
-    let runLoop = makeDropRunLoop {
-      Panel(id: "editor") {
-        TextEditor(text: .constant("")).focusable(true)
+  @Test(arguments: [true, false])
+  func focusedLeafBubblesOnlyWhenDeclining(consume: Bool) throws {
+    let received = Box<[String]>([])
+    let h = try makeHarness {
+      VStack {
+        Text("body").focusable().id("rerooted").dropDestination { _ in
+          received.value.append("inner")
+          return consume
+        }
+      }.dropDestination { _ in
+        received.value.append("outer")
+        return true
       }
-      .dropDestination { _ in
-        fired.value += 1
+    }
+    defer { h.shutdown() }
+    try h.focusText("body")
+    h.runLoop.handlePaste(PasteEvent(content: "/tmp/file.txt"))
+    #expect(received.value == (consume ? ["inner"] : ["inner", "outer"]))
+  }
+
+  @Test func nestedSingleChildGroupsBubbleAndRebindAfterAnUpdate() throws {
+    let received = Box<[String]>([])
+    let h = try makeHarness { RebindingDropGroups(received: received) }
+    defer { h.shutdown() }
+    for version in 0...2 {
+      try h.focusText("Target")
+      h.runLoop.handlePaste(PasteEvent(content: "/tmp/file.txt"))
+      #expect(received.value == ["inner-\(version)", "outer-\(version)"])
+      received.value = []
+      try h.clickText("Rebuild")
+    }
+  }
+
+  @Test func splicedGroupKeepsItsLayoutAndOneDestinationAcrossBothChildren() throws {
+    let received = Box<[String]>([])
+    let h = try makeHarness {
+      HStack(spacing: 3) {
+        Group {
+          Text("First").focusable().dropDestination { _ in
+            received.value.append("inner")
+            return false
+          }
+          Text("Second")
+        }.dropDestination { _ in
+          received.value.append("group")
+          return true
+        }
+        Text("After")
+      }
+    }
+    defer { h.shutdown() }
+    #expect(h.frame.contains("First   Second   After"))
+    let first = try #require(h.point(forText: "First"))
+    let second = try #require(h.point(forText: "Second"))
+    let after = try #require(h.point(forText: "After"))
+    #expect(h.runLoop.handleDrop(paths: paths, context: .init(location: first)))
+    #expect(received.value == ["inner", "group"])
+    received.value = []
+    #expect(h.runLoop.handleDrop(paths: paths, context: .init(location: second)))
+    #expect(received.value == ["group"])
+    let miss = h.runLoop.handleDrop(paths: paths, context: .init(location: after))
+    #expect(!miss)
+    #expect(received.value == ["group"])
+    received.value = []
+    _ = h.runLoop.focusTracker.clearFocus()
+    #expect(h.runLoop.handleDrop(paths: paths, context: .init()))
+    #expect(received.value == ["inner", "group"])
+  }
+
+  @Test func chainedDropsOnTheSameLeafBubbleInModifierOrder() throws {
+    let received = Box<[String]>([])
+    let h = try makeHarness {
+      Text("Target")
+        .dropDestination { _ in
+          received.value.append("inner")
+          return false
+        }
+        .dropDestination { _ in
+          received.value.append("outer")
+          return false
+        }
+    }
+    defer { h.shutdown() }
+    let consumed = h.runLoop.handleDrop(paths: paths, context: .init())
+    #expect(!consumed)
+    #expect(received.value == ["inner", "outer"])
+  }
+
+  @Test func oneVisibleChainCanHandlePasteWithOutsideFocusOrNoFocus() throws {
+    let received = Box<[DroppedPath]>([])
+    let h = try makeHarness {
+      VStack {
+        Text("outside").focusable()
+        Text("drag files here").dropDestination { paths in
+          received.value += paths
+          return true
+        }
+      }
+    }
+    defer { h.shutdown() }
+    try h.focusText("outside")
+    h.runLoop.handlePaste(PasteEvent(content: "/tmp/file.txt"))
+    #expect(received.value == paths)
+    _ = h.runLoop.focusTracker.clearFocus()
+    #expect(h.runLoop.handleDrop(paths: paths, context: .init()))
+    #expect(received.value == paths + paths)
+  }
+
+  @Test func siblingDestinationsHaveNoLocationFreeWinner() throws {
+    let received = Box(0)
+    let h = try makeHarness {
+      VStack {
+        Text("A").dropDestination { _ in
+          received.value += 1
+          return true
+        }
+        Text("B").dropDestination { _ in
+          received.value += 1
+          return true
+        }
+      }
+    }
+    defer { h.shutdown() }
+    #expect(!h.runLoop.handleDrop(paths: paths, context: .init()))
+    #expect(received.value == 0)
+  }
+
+  @Test func sharedAncestorDeclinesOnceAndTextInputReceivesThePaste() throws {
+    let received = Box<[String]>([])
+    let text = Box("")
+    let h = try makeHarness {
+      VStack {
+        TextField("Name", text: Binding(get: { text.value }, set: { text.value = $0 }))
+          .id(testIdentity("field"))
+        Text("child").dropDestination { _ in
+          received.value.append("child")
+          return false
+        }
+      }.dropDestination { _ in
+        received.value.append("parent")
         return false
       }
     }
-    try renderInitial(runLoop)
-    focusLeafmostFocusable(in: runLoop)
-
-    runLoop.handlePaste(PasteEvent(content: "plain typed text, not a path"))
-    #expect(fired.value == 0)
+    defer { h.shutdown() }
+    _ = h.runLoop.focusTracker.setFocus(to: testIdentity("field"))
+    h.runLoop.handlePaste(PasteEvent(content: "/tmp/file.txt"))
+    #expect(received.value == ["parent", "child"])
+    #expect(text.value == "/tmp/file.txt")
+    h.runLoop.handlePaste(PasteEvent(content: "ordinary text"))
+    #expect(received.value == ["parent", "child"])
+    #expect(text.value.contains("ordinary text"))
   }
 
-  @Test("Path paste routes to drop destination before focused text input paste handling")
-  func pathPasteRoutesToDropDestinationBeforeFocusedTextInput() throws {
-    final class TextBox {
-      var value = ""
-    }
-
-    let box = TextBox()
+  @Test func consumedPathNeverReachesFocusedTextInput() throws {
+    let text = Box("")
     let received = Box<[DroppedPath]>([])
-    let runLoop = makeDropRunLoop {
-      Panel(id: "editor") {
-        TextField(
-          "Name",
-          text: Binding(
-            get: { box.value },
-            set: { box.value = $0 }
-          )
-        )
-        .id(testIdentity("PathPasteTextField"))
-      }
-      .dropDestination { paths in
-        received.value = paths
-        return true
-      }
-    }
-    try renderInitial(runLoop)
-    _ = runLoop.focusTracker.setFocus(to: testIdentity("PathPasteTextField"))
-
-    runLoop.handlePaste(PasteEvent(content: "/tmp/file.txt"))
-
-    #expect(received.value == [DroppedPath("/tmp/file.txt")])
-    #expect(box.value.isEmpty)
-  }
-
-  @Test("Path paste reaches a visible bare-Panel destination while focus is outside its scope")
-  func visibleBarePanelReceivesDropWhileFocusIsOutside() throws {
-    // The gallery file-drop regression: the drop Panel hosts no focusable
-    // content, and focus sits on a control outside its scope, so the
-    // focus-chain dispatch can never reach the registered handler. The
-    // visible-context fallback (the same activation rule key commands got in
-    // 335271c0) must carry the drop to the deepest visible command host.
-    let received = Box<[DroppedPath]>([])
-    let runLoop = makeDropRunLoop {
-      VStack {
-        Text("outside").focusable(true)
-        Panel(id: "dropzone") {
-          Text("drag files here")
-        }
-        .dropDestination { paths in
+    let h = try makeHarness {
+      TextField("Name", text: Binding(get: { text.value }, set: { text.value = $0 }))
+        .id(testIdentity("field")).dropDestination { paths in
           received.value = paths
           return true
         }
-      }
     }
-    try renderInitial(runLoop)
-    focusLeafmostFocusable(in: runLoop)
-    // Precondition of the regression: focus exists, but its scope path does
-    // not include the drop zone's scope.
-    #expect(runLoop.focusTracker.currentFocusIdentity != nil)
-
-    runLoop.handlePaste(PasteEvent(content: "/tmp/dropped.txt"))
-    #expect(received.value == [DroppedPath("/tmp/dropped.txt")])
+    defer { h.shutdown() }
+    _ = h.runLoop.focusTracker.setFocus(to: testIdentity("field"))
+    h.runLoop.handlePaste(PasteEvent(content: "/tmp/file.txt"))
+    #expect(received.value == paths)
+    #expect(text.value.isEmpty)
   }
-}
 
-/// Moves focus to the region with the deepest `scopePath` in the
-/// current semantic snapshot. The tests above declare a focusable leaf
-/// (`Text("body").focusable(true)`) nested inside one or two Panels.
-/// Since Phase 2 a hosting `Panel` is no longer a focus target, so the
-/// leaf is the only focusable region and its `scopePath` carries the
-/// enclosing Panel scopes — this helper targets it explicitly so the
-/// drop dispatch resolves along that chain regardless of auto-adoption.
-@MainActor
-private func focusLeafmostFocusable<State, V: View>(
-  in runLoop: RunLoop<State, V>
-) {
-  guard
-    let leafmost = runLoop.routingSemanticSnapshot.focusRegions
-      .max(by: { $0.scopePath.count < $1.scopePath.count })
-  else { return }
-  _ = runLoop.focusTracker.setFocus(to: leafmost.identity)
+  @Test func modalMissAndRefusalDoNotReachBackgroundDestinations() throws {
+    let received = Box<[String]>([])
+    let h = try makeHarness { ModalDropProbe(received: received) }
+    defer { h.shutdown() }
+    try h.clickText("Open")
+    let modal = try #require(h.point(forText: "Modal"))
+    #expect(!h.runLoop.handleDrop(paths: paths, context: .init(location: modal)))
+    #expect(!h.runLoop.handleDrop(paths: paths, context: .init()))
+    #expect(!h.runLoop.handleDrop(paths: paths, context: .init(location: .zero)))
+    #expect(received.value == ["modal", "enclosing", "modal", "enclosing"])
+    try h.pressKey(.init(.escape))
+    #expect(h.runLoop.handleDrop(paths: paths, context: .init()))
+    #expect(received.value == ["modal", "enclosing", "modal", "enclosing", "background"])
+  }
+
+  @Test func ownerStateAndEnvironmentSurviveDispatchUntilRemoval() throws {
+    let h = try makeHarness { StatefulDropProbe().environment(\.dropLabel, "files") }
+    defer { h.shutdown() }
+    let destination = try #require(
+      h.runLoop.routingSemanticSnapshot.dropDestinations.unambiguousPath.last)
+    #expect(h.runLoop.handleDrop(paths: paths, context: .init()))
+    try h.render()
+    #expect(h.frame.contains("files-1"))
+    try h.clickText("Remove")
+    #expect(h.runLoop.liveDropDestinationRegistry.handler(at: destination) == nil)
+    #expect(!h.runLoop.handleDrop(paths: paths, context: .init()))
+  }
+
+  private func makeHarness<Content: View>(
+    @ViewBuilder content: @escaping () -> Content
+  ) throws -> StressRuntimeHarness<Content> {
+    try StressRuntimeHarness(
+      rootIdentity: testIdentity("drop-root"), size: .init(width: 40, height: 10), content: content)
+  }
 }
 
 @MainActor
@@ -268,91 +321,73 @@ private final class Box<Value> {
   init(_ initial: Value) { value = initial }
 }
 
-@MainActor
-private func makeDropRunLoop<V: View>(
-  @ViewBuilder content: @escaping () -> V
-) -> RunLoop<Int, V> {
-  let terminalSize = CellSize(width: 40, height: 10)
-  let terminal = DropDispatchTerminalHost(surfaceSizeProvider: { terminalSize })
-  let rootIdentity = testIdentity("DropDispatchRoot")
-  var environmentValues = EnvironmentValues()
-  environmentValues.terminalAppearance = terminal.appearance
-  environmentValues.terminalSize = terminalSize
-  let focusTracker = FocusTracker(invalidationIdentities: [rootIdentity])
-  let runLoop = RunLoop(
-    rootIdentity: rootIdentity,
-    host: terminal,
-    terminalInputReader: DropDispatchInputReader(),
-    signalReader: DropDispatchSignalReader(),
-    scheduler: FrameScheduler(),
-    sceneStateStore: SceneStateStore(initialState: 0, invalidationIdentities: [rootIdentity]),
-    focusTracker: focusTracker,
-    environmentValues: environmentValues,
-    proposal: .init(width: terminalSize.width, height: terminalSize.height),
-    viewBuilder: { _, _ in content() }
-  )
-  focusTracker.invalidator = runLoop.scheduler
-  return runLoop
-}
-
-@MainActor
-private func renderInitial<State, V: View>(_ runLoop: RunLoop<State, V>) throws {
-  runLoop.scheduler.requestInvalidation(of: [runLoop.rootIdentity])
-  var acquiredFrames = 0
-  try runLoop.renderPendingFramesSync(acquiredFrames: &acquiredFrames)
-  runLoop.renderer.enableSelectiveEvaluation()
-}
-
-private final class DropDispatchTerminalHost: TerminalHost {
-  var surfaceSize: CellSize { surfaceSizeProvider() }
-  let capabilityProfile: TerminalCapabilityProfile
-  let appearance: TerminalAppearance
-  var graphicsCapabilities: TerminalGraphicsCapabilities { .init() }
-  var theme: Theme? { nil }
-  private(set) var latestSurface: RasterSurface?
-  private let surfaceSizeProvider: () -> CellSize
-
-  init(
-    surfaceSizeProvider: @escaping () -> CellSize,
-    capabilityProfile: TerminalCapabilityProfile = .previewUnicode,
-    appearance: TerminalAppearance = .fallback
-  ) {
-    self.surfaceSizeProvider = surfaceSizeProvider
-    self.capabilityProfile = capabilityProfile
-    self.appearance = appearance
-  }
-
-  func enterSession() throws {}
-  func exitSession() throws {}
-  func writeInvalidatingBaseline(_: String) throws {}
-  func clearScreen() throws {}
-  func moveCursor(to _: CellPoint) throws {}
-
-  @discardableResult
-  func present(_ surface: RasterSurface) throws -> HostOutputMetrics {
-    latestSurface = surface
-    return HostOutputMetrics(
-      bytesWritten: 0, linesTouched: surface.lines.count, cellsChanged: 0
-    )
+private struct ModalDropProbe: View {
+  let received: Box<[String]>
+  @State private var shown = false
+  var body: some View {
+    Button("Open") { shown = true }
+      .frame(width: 40, height: 10)
+      .dropDestination { _ in
+        received.value.append("background")
+        return true
+      }
+      .sheet(isPresented: $shown) {
+        Text("Modal").dropDestination { _ in
+          received.value.append("modal")
+          return false
+        }.dropDestination { _ in
+          received.value.append("enclosing")
+          return false
+        }
+      }
   }
 }
 
-extension DropDispatchTerminalHost: DamageAwareHost {
-  func present(_ surface: RasterSurface, damage: HostDamage?) throws
-    -> HostOutputMetrics
-  {
-    try present(surface)
+private enum DropLabelKey: EnvironmentKey { static let defaultValue = "absent" }
+extension EnvironmentValues {
+  fileprivate var dropLabel: String {
+    get { self[DropLabelKey.self] }
+    set { self[DropLabelKey.self] = newValue }
   }
 }
 
-private final class DropDispatchInputReader: TerminalInputReading {
-  func inputEvents() -> AsyncStream<InputEvent> {
-    AsyncStream { $0.finish() }
+private struct StatefulDropProbe: View {
+  @State private var attached = true
+  @State private var result = "empty"
+  @Environment(\.dropLabel) private var label
+  var body: some View {
+    VStack {
+      Button("Remove") { attached = false }
+      Text(result)
+      if attached {
+        Text("Destination").dropDestination { paths in
+          result = "\(label)-\(paths.count)"
+          return true
+        }
+      }
+    }
   }
 }
 
-private final class DropDispatchSignalReader: SignalReading {
-  func events() -> AsyncStream<String> {
-    AsyncStream { $0.finish() }
+private struct RebindingDropGroups: View {
+  let received: Box<[String]>
+  @State private var version = 0
+
+  var body: some View {
+    let current = version
+    VStack {
+      Button("Rebuild") { version += 1 }
+      Group {
+        Group {
+          Text("Target").id(testIdentity("group-target")).focusable()
+        }.dropDestination { _ in
+          received.value.append("inner-\(current)")
+          return false
+        }
+      }.dropDestination { _ in
+        received.value.append("outer-\(current)")
+        return true
+      }
+    }
   }
 }

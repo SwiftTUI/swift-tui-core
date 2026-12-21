@@ -4108,7 +4108,7 @@ struct InteractiveRuntimeTests {
     let inputReader = InjectedSceneTerminalInputReader()
     let scene = WindowGroup("Animation Skip Scroll Focus") {
       AnimationSkipScrollFocusFixture()
-    }
+    }.keyCommands(fixtureCommands)
     let runTask = Task {
       try await runTestSceneSession(
         scene: scene,
@@ -6406,7 +6406,6 @@ private struct LayoutPickerShapedScrollFixture: View {
       Text("up/down move - return open - ctrl-d quit")
         .padding(.horizontal, 1)
     }
-    .panel(id: "layout-picker-shaped")
   }
 }
 
@@ -6607,59 +6606,65 @@ private struct AnimationSkipScrollFocusFixture: View {
   @State private var showPalette = false
 
   var body: some View {
-    TabView(selection: $selection) {
-      Tab("Logo Breaker", value: Selection.logo) { Text("Logo") }
-      Tab("Counter", value: Selection.counter) { Text("Counter") }
-      Tab("Life", value: Selection.life) { Text("Life") }
-      Tab("Todo", value: Selection.todo) { Text("Todo") }
-      Tab("Forms & Containers", value: Selection.forms) { Text("Forms") }
-      Tab("Text Input", value: Selection.textInput) { Text("Text Input") }
-      Tab("Scroll Control", value: Selection.scrollControl) {
-        AnimationSkipScrollFocusContent()
+    ToolbarView {
+      TabView(selection: $selection) {
+        Tab("Logo Breaker", value: Selection.logo) { Text("Logo") }
+        Tab("Counter", value: Selection.counter) { Text("Counter") }
+        Tab("Life", value: Selection.life) { Text("Life") }
+        Tab("Todo", value: Selection.todo) { Text("Todo") }
+        Tab("Forms & Containers", value: Selection.forms) { Text("Forms") }
+        Tab("Text Input", value: Selection.textInput) { Text("Text Input") }
+        Tab("Scroll Control", value: Selection.scrollControl) {
+          AnimationSkipScrollFocusContent()
+        }
+        Tab("Calculator", value: Selection.calculator) { Text("Calculator") }
+        Tab("Borders & Shapes", value: Selection.borders) { Text("Borders") }
+        Tab("Presentation Lab", value: Selection.presentation) { Text("Presentation") }
+        Tab("Navigation & Collections", value: Selection.navigation) { Text("Navigation") }
+        Tab("Images", value: Selection.images) { Text("Images") }
+        Tab("Animations", value: Selection.animations) { Text("Animations") }
+        Tab("File Drop", value: Selection.fileDrop) { Text("File Drop") }
+        Tab("Pointer Lab", value: Selection.pointer) { Text("Pointer") }
+        Tab("Focus Context", value: Selection.focus) { Text("Focus") }
+        Tab("Task Progress", value: Selection.tasks) { Text("Tasks") }
       }
-      Tab("Calculator", value: Selection.calculator) { Text("Calculator") }
-      Tab("Borders & Shapes", value: Selection.borders) { Text("Borders") }
-      Tab("Presentation Lab", value: Selection.presentation) { Text("Presentation") }
-      Tab("Navigation & Collections", value: Selection.navigation) { Text("Navigation") }
-      Tab("Images", value: Selection.images) { Text("Images") }
-      Tab("Animations", value: Selection.animations) { Text("Animations") }
-      Tab("File Drop", value: Selection.fileDrop) { Text("File Drop") }
-      Tab("Pointer Lab", value: Selection.pointer) { Text("Pointer") }
-      Tab("Focus Context", value: Selection.focus) { Text("Focus") }
-      Tab("Task Progress", value: Selection.tasks) { Text("Tasks") }
-    }
-    .tabViewStyle(.literalTabs)
-    .toolbarItem(
-      .init(
-        title: "Palette",
-        action: { showPalette = true }
+      .tabViewStyle(.literalTabs)
+      .toolbarItem(
+        .init(
+          title: "Palette",
+          action: { showPalette = true }
+        )
       )
-    )
-    .panel(id: "animation-skip-scroll-focus")
-    .keyCommand(
-      "Palette",
-      key: .character("k"),
-      modifiers: .ctrl,
-      action: { showPalette = true }
-    )
-    .paletteCommand(name: "Logo Breaker") { selection = .logo }
-    .paletteCommand(name: "Counter") { selection = .counter }
-    .paletteCommand(name: "Life") { selection = .life }
-    .paletteCommand(name: "Todo") { selection = .todo }
-    .paletteCommand(name: "Forms & Containers") { selection = .forms }
-    .paletteCommand(name: "Text Input") { selection = .textInput }
-    .paletteCommand(name: "Scroll Control") { selection = .scrollControl }
-    .paletteCommand(name: "Calculator") { selection = .calculator }
-    .paletteCommand(name: "Borders & Shapes") { selection = .borders }
-    .paletteCommand(name: "Presentation Lab") { selection = .presentation }
-    .paletteCommand(name: "Navigation & Collections") { selection = .navigation }
-    .paletteCommand(name: "Images") { selection = .images }
-    .paletteCommand(name: "Animations") { selection = .animations }
-    .paletteCommand(name: "File Drop") { selection = .fileDrop }
-    .paletteCommand(name: "Pointer Lab") { selection = .pointer }
-    .paletteCommand(name: "Focus Context") { selection = .focus }
-    .paletteCommand(name: "Task Progress") { selection = .tasks }
-    .toolbar().toolbarStyle(.defaultBottom)
+      .focusedSceneValue(
+        \.fixtureCommands,
+        [
+          KeyCommand(
+            "Palette",
+            key: .character("k"),
+            modifiers: .ctrl,
+            action: { showPalette = true }
+          )
+        ]
+      )
+      .paletteCommand(name: "Logo Breaker") { selection = .logo }
+      .paletteCommand(name: "Counter") { selection = .counter }
+      .paletteCommand(name: "Life") { selection = .life }
+      .paletteCommand(name: "Todo") { selection = .todo }
+      .paletteCommand(name: "Forms & Containers") { selection = .forms }
+      .paletteCommand(name: "Text Input") { selection = .textInput }
+      .paletteCommand(name: "Scroll Control") { selection = .scrollControl }
+      .paletteCommand(name: "Calculator") { selection = .calculator }
+      .paletteCommand(name: "Borders & Shapes") { selection = .borders }
+      .paletteCommand(name: "Presentation Lab") { selection = .presentation }
+      .paletteCommand(name: "Navigation & Collections") { selection = .navigation }
+      .paletteCommand(name: "Images") { selection = .images }
+      .paletteCommand(name: "Animations") { selection = .animations }
+      .paletteCommand(name: "File Drop") { selection = .fileDrop }
+      .paletteCommand(name: "Pointer Lab") { selection = .pointer }
+      .paletteCommand(name: "Focus Context") { selection = .focus }
+      .paletteCommand(name: "Task Progress") { selection = .tasks }
+    }
+    .toolbarStyle(.defaultBottom)
     .paletteSheet("Command palette", isPresented: $showPalette)
   }
 }

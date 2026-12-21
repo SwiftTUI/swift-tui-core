@@ -452,7 +452,7 @@ package struct FocusedValuesNodeRecord: RuntimeNodeRecord {
   @MainActor
   package mutating func record(_ registration: FocusedValuesRegistrationSnapshot) {
     if let existingIndex = registrations.firstIndex(where: {
-      $0.identity == registration.identity
+      $0.identity == registration.identity && $0.isSceneValue == registration.isSceneValue
     }) {
       registrations[existingIndex].descendantIdentities.formUnion(
         registration.descendantIdentities
@@ -601,33 +601,6 @@ extension LifecycleHandlerSnapshot: RuntimeNodeRecord {
   }
 }
 
-extension CommandRegistrySnapshot: RuntimeNodeRecord {
-  package init() {
-    self.init(keyCommandsByScope: [:], ownersByScope: [:])
-  }
-
-  package mutating func absorbAdopted(_ departing: CommandRegistrySnapshot) {
-    keyCommandsByScope.merge(departing.keyCommandsByScope, uniquingKeysWith: mergeKeepingCurrent)
-    ownersByScope.merge(departing.ownersByScope, uniquingKeysWith: mergeKeepingCurrent)
-  }
-
-  package mutating func rehomeAdoptedOwners(
-    from departing: ViewNodeID,
-    to adopter: ViewNodeID
-  ) {
-    rehomeAdoptedOwnerKeys(&ownersByScope, from: departing, to: adopter)
-  }
-
-  @MainActor
-  package mutating func record(_ registration: CommandRegistrySnapshot) {
-    for (identity, commands) in registration.keyCommandsByScope {
-      keyCommandsByScope[identity] = commands
-      ownersByScope[identity] =
-        registration.ownersByScope[identity] ?? .current(identity: identity)
-    }
-  }
-}
-
 extension DropDestinationRegistrySnapshot: RuntimeNodeRecord {
   package init() {
     self.init(handlersByScope: [:], ownersByScope: [:])
@@ -670,7 +643,6 @@ package struct NodeHandlers {
   package var lifecycle = LifecycleHandlerSnapshot()
   package var task = TaskNodeRecord()
   package var preferenceObservation = PreferenceObservationNodeRecord()
-  package var command = CommandRegistrySnapshot()
   package var dropDestination = DropDestinationRegistrySnapshot()
 
   package init() {}
@@ -755,11 +727,6 @@ package struct NodeHandlers {
       isEmpty: { $0.preferenceObservation.isEmpty },
       absorb: { $0.preferenceObservation.absorbAdopted($1.preferenceObservation) },
       rehomeOwners: nil
-    ),
-    .init(
-      isEmpty: { $0.command.isEmpty },
-      absorb: { $0.command.absorbAdopted($1.command) },
-      rehomeOwners: { $0.command.rehomeAdoptedOwners(from: $1, to: $2) }
     ),
     .init(
       isEmpty: { $0.dropDestination.isEmpty },
@@ -979,12 +946,6 @@ package struct NodeHandlers {
     _ registration: PreferenceObservationRegistrationSnapshot
   ) {
     preferenceObservation.record(registration)
-  }
-
-  package mutating func recordCommand(
-    _ registration: CommandRegistrySnapshot
-  ) {
-    command.record(registration)
   }
 
   package mutating func recordDropDestination(

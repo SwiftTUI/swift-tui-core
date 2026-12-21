@@ -1,11 +1,26 @@
 import SwiftTUICore
 
+enum PaletteSheetBoundary {}
+
+/// Rebuilds the presentation payload on the frame's graph if realization or
+/// selective evaluation changed the source after the trigger was resolved.
+struct LatePaletteHost: Sendable, Equatable {
+  let source: Identity
+  let contributions: PaletteContributions
+  let refresh: @MainActor @Sendable ([ActivePaletteCommand]) -> ResolvedNode
+
+  static func == (lhs: Self, rhs: Self) -> Bool {
+    lhs.source == rhs.source && lhs.contributions == rhs.contributions
+  }
+}
+
 /// The declaration supplies command data and source styling; this primitive
 /// owns pointer handlers beneath its own lifetime and resolves one typed body.
 struct PaletteStyleHost: PrimitiveView, IterativeResolvableView {
   let style: AnyPaletteStyle
   let title: String
-  let commands: [ActivePaletteCommand]
+  var commands: [ActivePaletteCommand]
+  var sourceIdentity: Identity? = nil
   let terminalSize: CellSize
   let prominence: ControlProminence
   let styleEnvironment: StyleEnvironmentSnapshot
@@ -55,12 +70,29 @@ struct PaletteStyleHost: PrimitiveView, IterativeResolvableView {
     return style.resolveBody(
       configuration: configuration, in: context.child(component: .named("PaletteBody"))
     ).map { body in
-      return [
-        ResolvedNode(
-          identity: context.identity, kind: .view(.paletteStyleHost), children: [body],
-          environmentSnapshot: context.environment, transactionSnapshot: context.transaction)
-      ]
-
+      var node = ResolvedNode(
+        identity: context.identity, kind: .view(.paletteStyleHost), children: [body],
+        environmentSnapshot: context.environment, transactionSnapshot: context.transaction)
+      if let sourceIdentity {
+        let host = ViewNodeContext.current
+        let descriptor = LatePaletteHost(
+          source: sourceIdentity, contributions: PaletteContributions(commands: commands)
+        ) { [weak host] updated in
+          let resolve = {
+            var refreshed = self
+            refreshed.commands = updated
+            var fresh = context.applyingCurrentFrameResolveInputs()
+            fresh.withinChurnedSubtree = true
+            return refreshed.resolveWork(in: fresh).run()
+          }
+          guard let graph = context.viewGraph else { return resolve() }
+          return graph.withCapturedResolveLifetimeScope(hostedBy: host, resolve)
+        }
+        node.layoutMetadata = node.layoutMetadata.settingLayoutValue(
+          descriptor, for: ObjectIdentifier(LatePaletteHost.self),
+          debugName: "palette-host", debugValue: title)
+      }
+      return [node]
     }
   }
 }

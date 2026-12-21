@@ -143,7 +143,6 @@ extension RunLoop {
       scheduler.requestInput()
     }
     context.draftPreferenceObservationRegistry = livePreferenceObservationRegistry
-    context.draftCommandRegistry = liveCommandRegistry
     context.draftDropDestinationRegistry = liveDropDestinationRegistry
     context.invalidationProxy = .init(invalidator: scheduler)
     context.observationBridge = observationBridge

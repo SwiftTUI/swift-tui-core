@@ -12,9 +12,9 @@ public import SwiftTUICore
 /// The default is a single binding: `Ctrl+C`. Pass an empty array to
 /// disable framework-provided exit keys entirely. The runtime will then
 /// only exit on OS signals, `stdin` EOF, or an explicit exit returned by
-/// a consumer `keyHandler` / `keyCommand`.
+/// a consumer `keyHandler`.
 ///
-/// Consumer `keyCommand`s and non-edit focused `onKeyPress` handlers win over
+/// Scene commands and non-edit focused `onKeyPress` handlers win over
 /// the exit bindings. This lets an app-owned mode claim a normally terminating
 /// character while returning `.ignored` outside that mode so the same scene
 /// binding still exits. A focused text input sees a *modified* exit chord

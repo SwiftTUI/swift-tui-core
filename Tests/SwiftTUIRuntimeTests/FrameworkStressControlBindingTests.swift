@@ -197,7 +197,7 @@ extension FrameworkStressControlBindingTests {
     let probe = ControlStressProbe(0)
     let harness = try StressRuntimeHarness(
       rootIdentity: testIdentity("ControlStress003", "Root"),
-      size: .init(width: 46, height: 8)
+      size: .init(width: 46, height: 8), keyCommands: fixtureCommands
     ) {
       ControlStress003Fixture(probe: probe)
     }
@@ -218,7 +218,7 @@ private struct ControlStress003Fixture: View {
   @State private var isEnabled = true
 
   var body: some View {
-    Panel(id: testIdentity("ControlStress003", "Panel")) {
+    Group {
       VStack(alignment: .leading, spacing: 0) {
         Text(isEnabled ? "Target enabled 003" : "Target disabled 003")
         Button("Press target 003") {
@@ -227,9 +227,13 @@ private struct ControlStress003Fixture: View {
         .disabled(!isEnabled)
       }
     }
-    .keyCommand("Disable target 003", key: .character("c"), modifiers: .ctrl) {
-      isEnabled = false
-    }
+    .focusedSceneValue(
+      \.fixtureCommands,
+      [
+        KeyCommand("Disable target 003", key: .character("c"), modifiers: .ctrl) {
+          isEnabled = false
+        }
+      ])
   }
 }
 
@@ -405,7 +409,7 @@ extension FrameworkStressControlBindingTests {
     let probe = ControlStressProbe(false)
     let harness = try StressRuntimeHarness(
       rootIdentity: testIdentity("ControlStress007", "Root"),
-      size: .init(width: 48, height: 8)
+      size: .init(width: 48, height: 8), keyCommands: fixtureCommands
     ) {
       ControlStress007Fixture(probe: probe)
     }
@@ -427,16 +431,20 @@ private struct ControlStress007Fixture: View {
   @State private var externalRevision = 0
 
   var body: some View {
-    Panel(id: testIdentity("ControlStress007", "Panel")) {
+    Group {
       VStack(alignment: .leading, spacing: 0) {
         Text("External revision 007 \(externalRevision)")
         Toggle("Press toggle 007", isOn: probe.binding())
       }
     }
-    .keyCommand("Externally enable 007", key: .character("e"), modifiers: .ctrl) {
-      probe.value = true
-      externalRevision += 1
-    }
+    .focusedSceneValue(
+      \.fixtureCommands,
+      [
+        KeyCommand("Externally enable 007", key: .character("e"), modifiers: .ctrl) {
+          probe.value = true
+          externalRevision += 1
+        }
+      ])
   }
 }
 
@@ -1244,7 +1252,7 @@ extension FrameworkStressControlBindingTests {
     let text = ControlStressProbe("alpha")
     let harness = try StressRuntimeHarness(
       rootIdentity: testIdentity("ControlStress025", "Root"),
-      size: .init(width: 54, height: 9)
+      size: .init(width: 54, height: 9), keyCommands: fixtureCommands
     ) {
       ControlStress025Fixture(text: text)
     }
@@ -1273,7 +1281,7 @@ private struct ControlStress025Fixture: View {
   @State private var externalRevision = 0
 
   var body: some View {
-    Panel(id: testIdentity("ControlStress025", "Panel")) {
+    Group {
       VStack(alignment: .leading, spacing: 0) {
         Button("Reenable text field 025") { isEnabled = true }
         Text("Text field external revision 025 \(externalRevision)")
@@ -1283,10 +1291,14 @@ private struct ControlStress025Fixture: View {
           .disabled(!isEnabled)
       }
     }
-    .keyCommand("Disable and replace field 025", key: .character("c"), modifiers: .ctrl) {
-      isEnabled = false
-      text.value = "beta"
-      externalRevision += 1
-    }
+    .focusedSceneValue(
+      \.fixtureCommands,
+      [
+        KeyCommand("Disable and replace field 025", key: .character("c"), modifiers: .ctrl) {
+          isEnabled = false
+          text.value = "beta"
+          externalRevision += 1
+        }
+      ])
   }
 }

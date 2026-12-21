@@ -158,9 +158,9 @@ private struct SetCPaletteFixture: View {
   @State private var isPresented = true
 
   var body: some View {
-    Panel(id: "commands") {
+    Group {
       ForEach((0..<commandCount).filter { !probe.removed.contains($0) }, id: \.self) { index in
-        Panel(id: index) { EmptyView() }
+        EmptyView()
           .paletteCommand(
             name: setCCommandName(index), isEnabled: !disabled.contains(index),
             action: { probe.activated.append(index) })

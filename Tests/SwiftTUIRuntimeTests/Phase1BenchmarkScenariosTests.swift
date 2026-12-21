@@ -518,7 +518,7 @@ private struct IdleBenchmarkView: View {
 
 private struct ToolbarStripBenchmarkView: View {
   var body: some View {
-    Panel(id: "toolbar-benchmark") {
+    ToolbarView {
       Text("Toolbar benchmark body")
         .toolbarItem(
           .init(title: "Save", position: .top, isEnabled: true, action: {})
@@ -527,14 +527,14 @@ private struct ToolbarStripBenchmarkView: View {
           .init(title: "Reset", position: .top, isEnabled: true, action: {})
         )
     }
-    .toolbar().toolbarStyle(DefaultTopToolbarStyle())
+    .toolbarStyle(DefaultTopToolbarStyle())
     .frame(width: 40, height: 6)
   }
 }
 
 private struct LateBubbledToolbarBenchmarkView: View {
   var body: some View {
-    Panel(id: "late-toolbar-benchmark") {
+    ToolbarView {
       GeometryReader { proxy in
         VStack(alignment: .leading, spacing: 0) {
           Text("Late toolbar benchmark")
@@ -553,7 +553,7 @@ private struct LateBubbledToolbarBenchmarkView: View {
         )
       }
     }
-    .toolbar().toolbarStyle(DefaultBottomToolbarStyle())
+    .toolbarStyle(DefaultBottomToolbarStyle())
     .frame(width: 44, height: 8)
   }
 }

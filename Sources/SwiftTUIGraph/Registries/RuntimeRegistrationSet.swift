@@ -130,7 +130,6 @@ package struct RuntimeRegistrationSet {
   package let lifecycleRegistry: LifecycleRegistry?
   package let taskRegistry: TaskRegistry?
   package let preferenceObservationRegistry: PreferenceObservationRegistry?
-  package let commandRegistry: CommandRegistry?
   package let dropDestinationRegistry: DropDestinationRegistry?
 
   /// Every present member registry in canonical fan-out order. All bulk
@@ -160,7 +159,6 @@ package struct RuntimeRegistrationSet {
     lifecycleRegistry: LifecycleRegistry? = nil,
     taskRegistry: TaskRegistry? = nil,
     preferenceObservationRegistry: PreferenceObservationRegistry? = nil,
-    commandRegistry: CommandRegistry? = nil,
     dropDestinationRegistry: DropDestinationRegistry? = nil
   ) {
     self.actionRegistry = actionRegistry
@@ -176,7 +174,6 @@ package struct RuntimeRegistrationSet {
     self.lifecycleRegistry = lifecycleRegistry
     self.taskRegistry = taskRegistry
     self.preferenceObservationRegistry = preferenceObservationRegistry
-    self.commandRegistry = commandRegistry
     self.dropDestinationRegistry = dropDestinationRegistry
     let members: [(any RuntimeRegistry)?] = [
       actionRegistry,
@@ -192,7 +189,6 @@ package struct RuntimeRegistrationSet {
       lifecycleRegistry,
       taskRegistry,
       preferenceObservationRegistry,
-      commandRegistry,
       dropDestinationRegistry,
     ]
     allRegistries = members.compactMap { $0 }
@@ -215,7 +211,6 @@ package struct RuntimeRegistrationSet {
       lifecycleRegistry: LifecycleRegistry(),
       taskRegistry: TaskRegistry(),
       preferenceObservationRegistry: PreferenceObservationRegistry(),
-      commandRegistry: CommandRegistry(),
       dropDestinationRegistry: DropDestinationRegistry()
     )
   }
@@ -258,7 +253,6 @@ package struct RuntimeRegistrationSet {
       preferenceObservationRegistry: target.preferenceObservationRegistry.map { _ in
         PreferenceObservationRegistry()
       },
-      commandRegistry: target.commandRegistry.map { _ in CommandRegistry() },
       dropDestinationRegistry: target.dropDestinationRegistry.map { _ in DropDestinationRegistry() }
     )
   }

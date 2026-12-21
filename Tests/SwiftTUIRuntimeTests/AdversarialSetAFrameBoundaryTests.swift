@@ -173,7 +173,7 @@ struct AdversarialSetAFrameBoundaryTests {
   }
 
   @Test func setA559AbortedModalOpeningCannotCaptureCommittedBackgroundActions() throws {
-    // Hypothesis: a draft-only modal portal changes the live action scope or
+    // Hypothesis: a draft-only modal portal changes live input routing or
     // dismissal stack even though its presentation transaction is discarded.
     let probe = FrameBoundaryProbe()
     let h = try FrameBoundaryHarness(559) { phase in

@@ -9,13 +9,12 @@ extension View {
   /// Built-ins: ``AnyPaletteStyle/automatic``, which supplies a filter field with fuzzy
   /// matching, a selectable command list, and Return to run the selection.
   ///
-  /// A palette reads the value when a `paletteSheet(_:isPresented:)`
-  /// declaration presents. This overload erases to `some View`, which drops an
-  /// `ActionScope` conformance; use the `ActionScope` overload of
-  /// `paletteStyle(_:)` when a `paletteSheet(_:isPresented:)` has to follow.
+  /// Apply this modifier outside the sheet so the declaration inherits the style.
   ///
   /// ```swift
-  /// ContentView().paletteStyle(.automatic)
+  /// ContentView()
+  ///   .paletteSheet("Commands", isPresented: $showsPalette)
+  ///   .paletteStyle(.automatic)
   /// ```
   ///
   /// - Parameter style: The type-erased style to install.
@@ -860,12 +859,8 @@ extension View {
   /// supplies a `Layout` for the item strip plus a placement; it has no
   /// configuration and composes no body.
   ///
-  /// This overload erases to `some View`, which drops an `ActionScope`
-  /// conformance. Use the `ActionScope` overload of `toolbarStyle(_:)` when a
-  /// `toolbar()` declaration has to follow.
-  ///
   /// ```swift
-  /// NavigationStack { content }
+  /// ToolbarView { content }
   ///   .toolbarStyle(.defaultBottom)
   /// ```
   ///
@@ -1595,43 +1590,6 @@ extension View {
         )
       )
     )
-  }
-}
-
-extension ActionScope where Self: View {
-  /// Sets the command palette style for this scope's subtree while preserving
-  /// the `ActionScope` conformance, so a `paletteSheet(_:isPresented:)`
-  /// declaration can follow.
-  ///
-  /// `environment(_:_:)` erases to `some View`, which would drop the
-  /// conformance and with it the scope identity that absorbs
-  /// `paletteCommand(...)` contributions. This applies the same environment
-  /// write directly, and `ModifiedContent` conditionally conforms to
-  /// `ActionScope`. The stored value is otherwise identical to the ``View``
-  /// overload of `paletteStyle(_:)`: it reaches every palette below this
-  /// modifier, and the nearest one wins.
-  ///
-  /// ```swift
-  /// myScope
-  ///   .paletteStyle(BadgePaletteStyle())
-  ///   .paletteSheet("Commands", isPresented: $showsPalette)
-  /// ```
-  ///
-  /// - Parameter style: The type-erased palette style to install.
-  @MainActor
-  public func paletteStyle(_ style: AnyPaletteStyle) -> some View & ActionScope {
-    modifier(EnvironmentWritingModifier(keyPath: \.paletteStyle, value: style))
-  }
-  /// Sets the command palette style for this scope's subtree from a concrete
-  /// style, preserving the `ActionScope` conformance.
-  ///
-  /// Equivalent to wrapping `style` in ``AnyPaletteStyle``.
-  ///
-  /// - Parameter style: A built-in style or a custom ``PaletteStyle``
-  ///   conformer.
-  @MainActor
-  public func paletteStyle<S: PaletteStyle>(_ style: S) -> some View & ActionScope {
-    paletteStyle(AnyPaletteStyle(style))
   }
 }
 

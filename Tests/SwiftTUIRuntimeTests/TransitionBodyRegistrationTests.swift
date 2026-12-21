@@ -52,7 +52,6 @@ struct TransitionBodyRegistrationTests {
     #expect(context.liveFocusBindingRegistry == nil)
     #expect(context.liveGestureRegistry == nil)
     #expect(context.draftPreferenceObservationRegistry == nil)
-    #expect(context.draftCommandRegistry == nil)
     #expect(context.draftDropDestinationRegistry == nil)
     #expect(context.invalidationProxy == nil)
     #expect(context.observationBridge == nil)

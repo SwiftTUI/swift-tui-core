@@ -138,15 +138,15 @@ private struct ToolbarStripShrinkHost: View {
   // Owned ABOVE the toolbar scope but never read here: the host body only
   // projects the binding. The gallery's `TabView(selection:)` has the same
   // shape — `GalleryView` owns the selection, the TabView below the
-  // `.toolbar()` scope reads it — so the dirty frontier is the reader
+  // `ToolbarView` host reads it — so the dirty frontier is the reader
   // (a sibling of `…/toolbar-strip` under the scope), never the scope itself.
   @State private var showsExtra = true
 
   var body: some View {
-    Panel(id: "toolbar-strip-shrink-host") {
+    ToolbarView {
       ToolbarStripShrinkContent(showsExtra: $showsExtra)
     }
-    .toolbar().toolbarStyle(DefaultTopToolbarStyle())
+    .toolbarStyle(DefaultTopToolbarStyle())
   }
 }
 

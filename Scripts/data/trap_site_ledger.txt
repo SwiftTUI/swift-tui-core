@@ -179,6 +179,7 @@ invariant	Sources/SwiftTUIRuntime/RunLoop/RunLoop+Rendering.swift	preconditionFa
 invariant	Sources/SwiftTUIRuntime/RunLoop/RunLoop+Rendering.swift	preconditionFailure	"Focus synchronization produced no frame artifacts."
 primitive-body	Sources/SwiftTUIRuntime/Scenes/App.swift	fatalError	"Never.body is unreachable."
 primitive-body	Sources/SwiftTUIRuntime/Scenes/App.swift	fatalError	"WindowGroup is a primitive scene."
+primitive-body	Sources/SwiftTUIRuntime/Scenes/KeyCommands.swift	fatalError	"A primitive key command has no composed body."
 primitive-body	Sources/SwiftTUIRuntime/Scenes/SceneBuilder.swift	fatalError	"AnyScene is a type-erased scene."
 primitive-body	Sources/SwiftTUIRuntime/Scenes/SceneBuilder.swift	fatalError	"ConditionalScene is a builder composition artifact."
 primitive-body	Sources/SwiftTUIRuntime/Scenes/SceneBuilder.swift	fatalError	"EmptyScene is a builder composition artifact."

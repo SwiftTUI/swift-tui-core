@@ -174,6 +174,7 @@ extension RunLoop {
     let snapshot = artifacts.semanticSnapshot
     return snapshot.interactionRegions == routingSemanticSnapshot.interactionRegions
       && snapshot.focusRegions == routingSemanticSnapshot.focusRegions
+      && snapshot.dropDestinations == routingSemanticSnapshot.dropDestinations
       && snapshot.accessibilityActionRegions == routingSemanticSnapshot.accessibilityActionRegions
       && snapshot.navigationRoutes == routingSemanticSnapshot.navigationRoutes
       && snapshot.scrollRoutes == routingSemanticSnapshot.scrollRoutes

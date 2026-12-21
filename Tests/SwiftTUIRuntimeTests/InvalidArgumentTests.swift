@@ -81,17 +81,6 @@ struct InvalidArgumentTests {
     #expect(harness.nextWake == nil)
   }
 
-  @Test("a panel that is made outside a body shows its content")
-  func panelOutsideBody() throws {
-    let mailbox = RuntimeIssueMailbox.Contents()
-    let panel = RuntimeIssueMailbox.$substitute.withValue(mailbox) { Text("ab").panel() }
-    let issues = mailbox.drain()
-    #expect(issues.map(\.typedCode) == [.Panel.missingAuthoringScope])
-    #expect(issues.map(\.origin) == [.app])
-    let harness = try RunLoopTestHarness(size: CellSize(width: 4, height: 1)) { panel }
-    #expect(harness.frame.lines.first?.hasPrefix("ab") == true)
-  }
-
   private func tap<Content: View>(_ harness: RunLoopTestHarness<Content>) throws {
     let location = Point(CellPoint(x: 0, y: 0))
     try harness.send(MouseEvent(kind: .down(.primary), location: location))

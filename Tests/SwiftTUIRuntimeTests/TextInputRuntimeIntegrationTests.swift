@@ -1,7 +1,7 @@
 import Testing
 
 @testable import SwiftTUICore
-@_spi(Host) @testable import SwiftTUIRuntime
+@_spi(Host) @_spi(Testing) @testable import SwiftTUIRuntime
 @testable import SwiftTUIViews
 
 @MainActor
@@ -706,6 +706,7 @@ private class TextInputRuntimeTerminalHost: TerminalHost,
   let appearance: TerminalAppearance
   var graphicsCapabilities: TerminalGraphicsCapabilities { .init() }
   var theme: Theme? { nil }
+  var rejectNextPresentation = false
   private(set) var latestSurface: RasterSurface?
   private(set) var clipboardWrites: [String] = []
   var clipboardReadText: String?
@@ -745,6 +746,10 @@ private class TextInputRuntimeTerminalHost: TerminalHost,
 
   @discardableResult
   func present(_ surface: RasterSurface) throws -> HostOutputMetrics {
+    if rejectNextPresentation {
+      rejectNextPresentation = false
+      throw TerminalHostError.failedToWrite(errno: 5)
+    }
     latestSurface = surface
     return HostOutputMetrics(
       bytesWritten: 0,
@@ -1193,6 +1198,91 @@ struct BrowserEditingRuntimeTests {
     #expect(host.editing?.capture.contains(KeyPress(.escape)) == true)
   }
 
+  @Test("Failed presentation cannot redirect shortcuts to the unpresented editor")
+  func rejectedFramePreservesPublishedCommands() throws {
+    let first = PasteTextBox()
+    let second = PasteTextBox()
+    let fired = PasteTextBox()
+    let (loop, host) = makeTextInputRunLoop {
+      VStack {
+        TextField("First", text: first.binding()).focusedValue(\.editorCommandTarget, "first")
+        TextField("Second", text: second.binding()).focusedValue(\.editorCommandTarget, "second")
+      }
+    }
+    defer { loop.lifecycleCoordinator.shutdown() }
+    loop.installKeyCommands { values in
+      if let target = values.editorCommandTarget {
+        KeyCommand("Inspect", key: .functionKey(3), modifiers: []) { fired.value = target }
+      }
+    }
+    try renderInitial(loop)
+    try #require(loop.currentFocusedValues.editorCommandTarget == "first")
+    _ = loop.handleKeyPress(.init(.tab))
+    host.rejectNextPresentation = true
+    #expect(throws: TerminalHostError.self) { try renderPending(loop) }
+    try #require(loop.currentFocusedValues.editorCommandTarget == "second")
+    _ = loop.handleKeyPress(.init(.functionKey(3)))
+    #expect(fired.value == "first")
+
+    loop.scheduler.requestInvalidation(of: [loop.rootIdentity])
+    try renderPending(loop)
+    _ = loop.handleKeyPress(.init(.functionKey(3)))
+    #expect(fired.value == "second")
+  }
+
+  @Test("Virtual editor focus switches both browser capture and scene command dispatch")
+  func virtualEditorSceneCommands() throws {
+    let first = PasteTextBox()
+    let query = PasteTextBox()
+    let fired = PasteTextBox()
+    let host = EditingFrameHost(surfaceSizeProvider: { CellSize(width: 40, height: 8) })
+    let (loop, _) = makeTextInputRunLoop(host: host) {
+      VStack {
+        TextField("First", text: first.binding())
+          .focusedValue(\.editorCommandTarget, "painted")
+        Text("Plot").accessibilityRepresentation {
+          TextField("Find data", text: query.binding())
+            .focusedValue(\.editorCommandTarget, "virtual")
+        }
+      }
+    }
+    defer { loop.lifecycleCoordinator.shutdown() }
+    loop.installKeyCommands { values in
+      if let target = values.editorCommandTarget {
+        KeyCommand(
+          "Jump", key: .character(target == "virtual" ? "j" : "p"),
+          modifiers: [.ctrl, .command]
+        ) { fired.value = target }
+      }
+    }
+    try renderInitial(loop)
+    let painted = try #require(host.editing)
+    let paintedKey = KeyPress(.character("p"), modifiers: [.ctrl, .command])
+    let virtualKey = KeyPress(.character("j"), modifiers: [.ctrl, .command])
+    #expect(painted.capture.contains(paintedKey))
+    #expect(!painted.capture.contains(virtualKey))
+    let node = try #require(
+      loop.presentedSemanticSnapshot.accessibilityNodes.first { $0.label == "Find data" })
+    let target = try #require(node.actionTarget)
+    loop.handle(
+      .input(
+        .accessibility(.init(target: target, action: .focus, requestID: 1)),
+        origin: .browser, lease: host.lease))
+    try renderPending(loop)
+    let virtual = try #require(host.editing)
+    try #require(virtual.target == target)
+    #expect(!virtual.capture.contains(paintedKey))
+    #expect(virtual.capture.contains(virtualKey))
+    loop.handle(
+      try browserEvent(
+        "key2", sequence: 1, at: virtual, lease: host.lease,
+        #""key":"character","character":"j","phase":"press","modifiers":12"#))
+    try renderPending(loop)
+    #expect(host.editing?.accepted == true)
+    #expect(fired.value == "virtual")
+    #expect(first.value.isEmpty && query.value.isEmpty)
+  }
+
   @Test("Browser editing can enter a virtual search field without adding a keyboard stop")
   func virtualField() throws {
     let first = PasteTextBox()
@@ -1487,14 +1577,16 @@ struct BrowserEditingRuntimeTests {
     let fired = PasteTextBox()
     let host = EditingFrameHost(surfaceSizeProvider: { CellSize(width: 40, height: 8) })
     let (loop, _) = makeTextInputRunLoop(host: host) {
-      Panel(id: "browser-panel") {
+      VStack {
         PasteTextEditorFixture(box: box)
       }
       .onKeyPress(.character("k"), modifiers: [.command, .ctrl]) { _ in
         fired.value += "k"
         return .handled
       }
-      .keyCommand("Save", key: .character("s"), modifiers: .command) { fired.value += "s" }
+    }
+    loop.installKeyCommands {
+      KeyCommand("Save", key: .character("s"), modifiers: .command) { fired.value += "s" }
     }
     defer { loop.lifecycleCoordinator.shutdown() }
     try renderInitial(loop)
@@ -1731,5 +1823,14 @@ struct BrowserEditingRuntimeTests {
     #expect(host.editing?.accepted == true)
     #expect(box.value == "ab")
     #expect(host.editing?.clipboard == nil)
+  }
+}
+
+private enum EditorCommandTargetKey: FocusedValueKey { typealias Value = String }
+
+extension FocusedValues {
+  fileprivate var editorCommandTarget: String? {
+    get { self[EditorCommandTargetKey.self] }
+    set { self[EditorCommandTargetKey.self] = newValue }
   }
 }

@@ -78,6 +78,7 @@ public struct WindowGroup<Content: View>: Scene {
 
   private let contentBuilder: ScopedBuilder<Content>
   private let exitKeyBindings: ExitKeyBindings
+  package var keyCommandBuilders: [SceneKeyCommandBuilder] = []
 
   /// Creates a window scene with an explicit identifier.
   public init(
@@ -132,7 +133,7 @@ public struct WindowGroup<Content: View>: Scene {
   /// Pass ``ExitKeyBindings/none`` (or `[]`) to disable framework-level
   /// exits entirely. The window will then only exit in response to OS
   /// signals, `stdin` EOF, or an explicit exit returned by a consumer
-  /// `keyHandler` or `keyCommand`. Non-edit focused `onKeyPress` handlers run
+  /// `keyHandler`. Scene commands and non-edit focused `onKeyPress` handlers run
   /// before these bindings and can consume a key conditionally. Native
   /// text-edit focus retains exit-key precedence.
   public func exitOnKeys(_ keys: [KeyPress]) -> WindowGroup<Content> {
@@ -164,6 +165,7 @@ public struct WindowGroup<Content: View>: Scene {
       title: title,
       rootIdentity: rootIdentity,
       exitKeyBindings: exitKeyBindings,
+      keyCommandBuilders: keyCommandBuilders,
       makeRootView: { contentBuilder }
     )
   }
@@ -183,11 +185,8 @@ public struct WindowGroup<Content: View>: Scene {
   }
 }
 
-/// A `WindowGroup` is an `ActionScope`: the scene identity is the root
-/// of every focus chain rooted in that window. The scope becomes active
-/// whenever the scene's rootIdentity appears on the current focus
-/// region's `scopePath`.
-extension WindowGroup: ActionScope {
+/// The window identifier is stable across successive scene declarations.
+extension WindowGroup: Identifiable {
   public typealias ID = WindowIdentifier
 }
 

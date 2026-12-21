@@ -79,7 +79,6 @@ package enum DeclaredChildShape: Sendable, Equatable {
 
 // Only framework-synthesized normalization nodes carry these markers. Debug
 // names are not roles: a user Layout may also be named Group or EmptyView.
-package enum SynthesizedEmptyViewMarker {}
 package enum SynthesizedGroupWrapperMarker {}
 
 /// The live declaration owner that must re-consume a producer's structural output.
@@ -97,6 +96,13 @@ package func declaredChildShape(
     return .single
   }
   if resolved.typeDiscriminator == ObjectIdentifier(SynthesizedEmptyViewMarker.self) {
+    // An EmptyView hosting commands must retain its declaration identity
+    // even though it occupies no cells and adds no gap in a stack.
+    if !resolved.layoutMetadata.directPaletteCommands.isEmpty
+      || !resolved.directToolbarItemContributions.isEmpty
+    {
+      return .single
+    }
     return .empty
   }
   if resolved.typeDiscriminator == ObjectIdentifier(SynthesizedGroupWrapperMarker.self) {
@@ -129,7 +135,21 @@ package func consumeDeclaredChild(
     if policy.reportsSplicedGroup {
       viewGraph?.reportDetachedResolvedLifetimeResult(resolved)
     }
-    return resolved.children
+    // Group is transparent to layout. Its own contributions come after
+    // the children's contributions, and keep the original source identities
+    // and authoring scopes when the wrapper is spliced away.
+    var children = resolved.children
+    if let last = children.indices.last {
+      for item in resolved.directToolbarItemContributions {
+        children[last].appendDirectToolbarItemContribution(item)
+        children[last].preferenceValues.merge(ToolbarItemsPreferenceKey.self, value: [item])
+      }
+      for command in resolved.layoutMetadata.directPaletteCommands {
+        children[last].layoutMetadata.appendPaletteCommand(command)
+        children[last].preferenceValues.merge(PaletteCommandsPreferenceKey.self, value: [command])
+      }
+    }
+    return children
   case .single:
     return [resolved]
   }

@@ -1,41 +1,39 @@
 import Testing
 
 @testable import SwiftTUICore
-@testable import SwiftTUIRuntime
+@_spi(Testing) @testable import SwiftTUIRuntime
 @testable import SwiftTUIViews
 
-/// Reproduces the exact modifier shape used by the gallery demo's
-/// `GalleryView` (EnvironmentReader → TabView → .toolbarItem → .panel →
-/// stacked .keyCommand → .paletteCommand → .toolbar → .sheet) to verify
-/// that ⌃1 and similar bindings actually reach `liveCommandRegistry` and
-/// fire when the tab content holds focus.
+/// The Gallery shell combines scene shortcuts, tab focus, a toolbar and a palette.
 @MainActor
 @Suite
 struct GalleryStyleDispatchTests {
-  @Test("Panel-anchored keyCommand dispatches while focus is inside a TabView descendant")
+  @Test("A scene shortcut dispatches while focus is inside a TabView descendant")
   func galleryKeyCommandDispatchesIntoTabbedContent() throws {
     let fired = Counter()
 
     let runLoop = makeRunLoopLocal {
-      TabView(selection: .constant(0)) {
-        Text("inside").focusable(true).tag(0)
-        Text("other").focusable(true).tag(1)
-      }
-      .tabViewStyle(.literalTabs)
-      .toolbarItem(
-        .init(
-          title: "Palette",
-          action: {}
+      ToolbarView {
+        TabView(selection: .constant(0)) {
+          Text("inside").focusable(true).tag(0)
+          Text("other").focusable(true).tag(1)
+        }
+        .tabViewStyle(.literalTabs)
+        .toolbarItem(
+          .init(
+            title: "Palette",
+            action: {}
+          )
         )
-      )
-      .panel(id: "gallery")
-      .keyCommand(
+      }.toolbarStyle(DefaultBottomToolbarStyle())
+    }
+    runLoop.installKeyCommands {
+      KeyCommand(
         "Switch to Counter",
         key: .character("1"),
         modifiers: .ctrl,
         action: { fired.increment() }
       )
-      .toolbar().toolbarStyle(DefaultBottomToolbarStyle())
     }
     try renderInitial(runLoop)
 
@@ -45,28 +43,30 @@ struct GalleryStyleDispatchTests {
     #expect(fired.count == 1)
   }
 
-  @Test("Gallery-shaped chain with 7 keyCommands and paletteCommands all dispatch correctly")
+  @Test("Gallery shortcuts dispatch alongside the matching palette commands")
   func galleryStyleMultipleCommandsDispatch() throws {
     let fired1 = Counter()
     let fired2 = Counter()
     let fired3 = Counter()
 
     let runLoop = makeRunLoopLocal {
-      TabView(selection: .constant(0)) {
-        Text("a").focusable(true).tag(0)
-        Text("b").focusable(true).tag(1)
-        Text("c").focusable(true).tag(2)
-      }
-      .tabViewStyle(.literalTabs)
-      .toolbarItem(.init(title: "P", action: {}))
-      .panel(id: "gallery")
-      .keyCommand("one", key: .character("1"), modifiers: .ctrl) { fired1.increment() }
-      .keyCommand("two", key: .character("2"), modifiers: .ctrl) { fired2.increment() }
-      .keyCommand("three", key: .character("3"), modifiers: .ctrl) { fired3.increment() }
-      .paletteCommand(name: "one", action: {})
-      .paletteCommand(name: "two", action: {})
-      .paletteCommand(name: "three", action: {})
-      .toolbar().toolbarStyle(DefaultBottomToolbarStyle())
+      ToolbarView {
+        TabView(selection: .constant(0)) {
+          Text("a").focusable(true).tag(0)
+          Text("b").focusable(true).tag(1)
+          Text("c").focusable(true).tag(2)
+        }
+        .tabViewStyle(.literalTabs)
+        .toolbarItem(.init(title: "P", action: {}))
+        .paletteCommand(name: "one", action: {})
+        .paletteCommand(name: "two", action: {})
+        .paletteCommand(name: "three", action: {})
+      }.toolbarStyle(DefaultBottomToolbarStyle())
+    }
+    runLoop.installKeyCommands {
+      KeyCommand("one", key: .character("1"), modifiers: .ctrl) { fired1.increment() }
+      KeyCommand("two", key: .character("2"), modifiers: .ctrl) { fired2.increment() }
+      KeyCommand("three", key: .character("3"), modifiers: .ctrl) { fired3.increment() }
     }
     try renderInitial(runLoop)
 
@@ -86,17 +86,11 @@ struct GalleryStyleDispatchTests {
     }
     try renderInitial(runLoop)
 
-    // After two renders, PaletteCommandsPreferenceKey should have entries.
     runLoop.scheduler.requestInvalidation(of: [runLoop.rootIdentity])
     var acquiredFrames = 0
     try runLoop.renderPendingFramesSync(acquiredFrames: &acquiredFrames)
 
-    // A contentless palette hands no command list to the caller, so the probe
-    // drives the real activation path instead of calling a captured closure:
-    // the palette renders the absorbed command, and Return on the focused
-    // filter field activates the selected row. That is a stronger claim — it
-    // shows the absorbed command reached the rendering AND that activating it
-    // runs the action under the declaring view's authoring scope.
+    // Return activates the selected row from the focused filter.
     let surfaceText = latestSurfaceText(for: runLoop)
     #expect(surfaceText.contains("Switch"), "absorbed command did not render:\n\(surfaceText)")
 
@@ -114,10 +108,7 @@ struct GalleryStyleDispatchTests {
     }
     try renderInitial(runLoop)
 
-    // Force many state-driven re-resolves. Partial invalidations
-    // previously skipped CommandRegistry cleanup — the removeSubtrees
-    // call on RuntimeRegistrationSet did not recurse into commandRegistry
-    // — so palette command lists could grow unboundedly across frames.
+    // Repeated invalidations must replace the previous contribution snapshot.
     for _ in 0..<10 {
       PaletteDupProbeRoot.tickSource.update { $0 += 1 }
       runLoop.scheduler.requestInvalidation(of: [runLoop.rootIdentity])
@@ -125,9 +116,6 @@ struct GalleryStyleDispatchTests {
       try runLoop.renderPendingFramesSync(acquiredFrames: &acquiredFrames)
     }
 
-    // Observed on the rendered surface rather than through a content closure
-    // the contentless palette no longer has: each absorbed command must appear
-    // exactly once. A duplicate would paint a second row.
     let surfaceText = latestSurfaceText(for: runLoop)
     for name in ["Alpha probe", "Bravo probe", "Charlie probe"] {
       let occurrences = surfaceText.ranges(of: name).count
@@ -138,7 +126,7 @@ struct GalleryStyleDispatchTests {
     }
   }
 
-  @Test("Alt+digit keyCommand fires via the input path")
+  @Test("Alt+digit shortcut fires via the input path")
   func altDigitDispatches() throws {
     let fired = Counter()
 
@@ -147,8 +135,9 @@ struct GalleryStyleDispatchTests {
         Text("x").focusable(true).tag(0)
       }
       .tabViewStyle(.literalTabs)
-      .panel(id: "gallery")
-      .keyCommand(
+    }
+    runLoop.installKeyCommands {
+      KeyCommand(
         "Switch to tab 1",
         key: .character("1"),
         modifiers: .alt,
@@ -170,6 +159,13 @@ struct GalleryStyleDispatchTests {
     ) {
       GallerySimulator()
     }
+    runLoop.installKeyCommands { values in
+      if let show = values.galleryPalette {
+        KeyCommand("Command palette", key: .character("k"), modifiers: .ctrl) {
+          show.wrappedValue = true
+        }
+      }
+    }
     try renderInitial(runLoop)
     try settleGalleryPaletteEnvironment(runLoop)
 
@@ -182,8 +178,7 @@ struct GalleryStyleDispatchTests {
     try runLoop.renderPendingFramesSync(acquiredFrames: &rendered)
 
     let surfaceText = latestSurfaceText(for: runLoop)
-    // Dropdown chrome: no title bar. The palette is contentless now, so its
-    // presence is asserted through the framework body's rendered command rows.
+    // The dropdown renders the commands without a title bar.
     #expect(!surfaceText.contains("Command palette"))
     #expect(surfaceText.contains("Alpha probe"), "palette body did not render:\n\(surfaceText)")
   }
@@ -196,6 +191,13 @@ struct GalleryStyleDispatchTests {
       terminalSize: .init(width: 60, height: 16)
     ) {
       WrappedGallerySimulator()
+    }
+    runLoop.installKeyCommands { values in
+      if let show = values.galleryPalette {
+        KeyCommand("Command palette", key: .character("k"), modifiers: .ctrl) {
+          show.wrappedValue = true
+        }
+      }
     }
     try renderInitial(runLoop)
     try settleGalleryPaletteEnvironment(runLoop)
@@ -235,25 +237,18 @@ private struct GallerySimulator: View {
 
   @ViewBuilder
   private func galleryBody() -> some View {
-    TabView(selection: .constant(0)) {
-      Text("body").focusable(true).tag(0)
-    }
-    .tabViewStyle(.literalTabs)
-    .toolbarItem(.init(title: "⌃K Palette", action: {}))
-    .panel(id: "gallery")
-    .keyCommand(
-      "Command palette",
-      key: .character("k"),
-      modifiers: .ctrl,
-      action: {
-        isPaletteOpen = true
+    ToolbarView {
+      TabView(selection: .constant(0)) {
+        Text("body").focusable(true).tag(0)
       }
-    )
-    .paletteCommand(name: "Alpha probe", action: {})
-    .paletteCommand(name: "Bravo probe", action: {})
-    .paletteCommand(name: "Charlie probe", action: {})
-    .toolbar().toolbarStyle(DefaultBottomToolbarStyle())
-    .paletteSheet("Command palette", isPresented: $isPaletteOpen)
+      .tabViewStyle(.literalTabs)
+      .toolbarItem(.init(title: "⌃K Palette", action: {}))
+      .paletteCommand(name: "Alpha probe", action: {})
+      .paletteCommand(name: "Bravo probe", action: {})
+      .paletteCommand(name: "Charlie probe", action: {})
+    }.toolbarStyle(DefaultBottomToolbarStyle())
+      .paletteSheet("Command palette", isPresented: $isPaletteOpen)
+      .focusedSceneValue(\.galleryPalette, $isPaletteOpen)
   }
 }
 
@@ -277,7 +272,6 @@ private struct PaletteDupProbeRoot: View {
       Text("tick=\(tick)").focusable(true).tag(0)
     }
     .tabViewStyle(.literalTabs)
-    .panel(id: "gallery")
     .paletteCommand(name: "Alpha probe", action: {})
     .paletteCommand(name: "Bravo probe", action: {})
     .paletteCommand(name: "Charlie probe", action: {})
@@ -300,7 +294,6 @@ private struct GalleryStyleOuter: View {
       Text("one").focusable(true).tag(1)
     }
     .tabViewStyle(.literalTabs)
-    .panel(id: "gallery")
     .paletteCommand(
       name: "Switch",
       action: {
@@ -420,5 +413,14 @@ private final class GalleryStyleInputReader: TerminalInputReading {
 private final class GalleryStyleSignalReader: SignalReading {
   func events() -> AsyncStream<String> {
     AsyncStream { $0.finish() }
+  }
+}
+
+private enum PaletteOpenBindingKey: FocusedValueKey { typealias Value = Binding<Bool> }
+
+extension FocusedValues {
+  fileprivate var galleryPalette: Binding<Bool>? {
+    get { self[PaletteOpenBindingKey.self] }
+    set { self[PaletteOpenBindingKey.self] = newValue }
   }
 }

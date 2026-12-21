@@ -737,17 +737,17 @@ private struct StressInput011Fixture: View {
   }
 }
 
-// MARK: - Attempt 012: keyCommand isEnabled rebinding
+// MARK: - Attempt 012: Scene command isEnabled rebinding
 
 extension FrameworkStressInputRoutingTests {
-  @Test("keyCommand dispatch observes the current isEnabled value after churn")
+  @Test("Scene command dispatch observes the current isEnabled value after churn")
   func stressInputRouting012KeyCommandEnabledStateRebinds() throws {
     // Hypothesis: the command table may restore a disabled descriptor over the
     // freshly enabled registration for the same scope and binding.
     let fired = StressInputBox(0)
     let harness = try StressRuntimeHarness(
       rootIdentity: testIdentity("StressInput012Root"),
-      size: .init(width: 48, height: 10)
+      size: .init(width: 48, height: 10), keyCommands: fixtureCommands
     ) {
       StressInput012Fixture(fired: fired)
     }
@@ -776,34 +776,38 @@ private struct StressInput012Fixture: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
       Button("Toggle command enabled") { commandEnabled.toggle() }
-      Panel(id: "stress-input-012-panel") {
+      Group {
         Text("Command focus")
           .id(Self.focusIdentity)
           .focusable()
       }
-      .keyCommand(
-        "Stress save",
-        key: .character("s"),
-        modifiers: .ctrl,
-        isEnabled: commandEnabled
-      ) {
-        fired.value += 1
-      }
+      .focusedSceneValue(
+        \.fixtureCommands,
+        [
+          KeyCommand(
+            "Stress save",
+            key: .character("s"),
+            modifiers: .ctrl,
+            isEnabled: commandEnabled
+          ) {
+            fired.value += 1
+          }
+        ])
     }
   }
 }
 
-// MARK: - Attempt 013: duplicate keyCommand override removal
+// MARK: - Attempt 013: duplicate command override removal
 
 extension FrameworkStressInputRoutingTests {
   @Test("Removing a duplicate overriding command reveals the remaining command")
   func stressInputRouting013RemovingDuplicateCommandRevealsBaseCommand() throws {
-    // Hypothesis: last-writer command replacement may erase the underlying
-    // descriptor permanently when the overriding modifier leaves the tree.
+    // Hypothesis: a conditional first declaration may shadow the next
+    // descriptor permanently when the first command leaves the scene.
     let events = StressInputBox<[String]>([])
     let harness = try StressRuntimeHarness(
       rootIdentity: testIdentity("StressInput013Root"),
-      size: .init(width: 48, height: 10)
+      size: .init(width: 48, height: 10), keyCommands: fixtureCommands
     ) {
       StressInput013Fixture(events: events)
     }
@@ -833,51 +837,62 @@ private struct StressInput013Fixture: View {
     VStack(alignment: .leading, spacing: 0) {
       Button("Remove command override") { hasOverride = false }
       if hasOverride {
-        Panel(id: "stress-input-013-panel") {
+        Group {
           Text("Duplicate command focus")
             .id(Self.focusIdentity)
             .focusable()
         }
-        .keyCommand("Base", key: .character("k"), modifiers: .ctrl) {
-          events.value.append("base")
-        }
-        .keyCommand("Override", key: .character("k"), modifiers: .ctrl) {
-          events.value.append("override")
-        }
+        .focusedSceneValue(
+          \.fixtureCommands,
+          [
+            KeyCommand("Override", key: .character("k"), modifiers: .ctrl) {
+              events.value.append("override")
+            },
+            KeyCommand("Base", key: .character("k"), modifiers: .ctrl) {
+              events.value.append("base")
+            },
+          ])
       } else {
-        Panel(id: "stress-input-013-panel") {
+        Group {
           Text("Duplicate command focus")
             .id(Self.focusIdentity)
             .focusable()
         }
-        .keyCommand("Base", key: .character("k"), modifiers: .ctrl) {
-          events.value.append("base")
-        }
+        .focusedSceneValue(
+          \.fixtureCommands,
+          [
+            KeyCommand("Base", key: .character("k"), modifiers: .ctrl) {
+              events.value.append("base")
+            }
+          ])
       }
     }
   }
 }
 
-// MARK: - Attempt 014: keyCommand capture of live FocusedValue
+// MARK: - Attempt 014: Scene command capture of live FocusedValue
 
 extension FrameworkStressInputRoutingTests {
-  @Test("keyCommand reads the live FocusedValue after focus moves")
+  @Test("A scene command reads the live FocusedValue after focus moves")
   func stressInputRouting014KeyCommandReadsLiveFocusedValue() throws {
     // Hypothesis: command restoration may retain the closure authored for the
     // previous focused-value environment after focus moves within its scope.
     let events = StressInputBox<[String]>([])
     let harness = try StressRuntimeHarness(
       rootIdentity: testIdentity("StressInput014Root"),
-      size: .init(width: 48, height: 10)
-    ) {
-      StressInput014Fixture(events: events)
-    }
+      size: .init(width: 48, height: 10),
+      keyCommands: { _ in StressInput014Commands(events: events) },
+      content: { StressInput014Fixture() }
+    )
     defer { harness.shutdown() }
+    #expect(!harness.runLoop.scheduler.hasPendingFrame(at: .now()))
 
-    _ = try harness.focusText("Focused command A")
-    _ = try harness.pressKey(KeyPress(.character("l"), modifiers: .ctrl))
-    _ = try harness.focusText("Focused command B")
-    _ = try harness.pressKey(KeyPress(.character("l"), modifiers: .ctrl))
+    for label in ["A", "B"] {
+      _ = try harness.focusText("Focused command \(label)")
+      #expect(!harness.runLoop.scheduler.hasPendingFrame(at: .now()))
+      _ = try harness.pressKey(KeyPress(.character("l"), modifiers: .ctrl))
+      #expect(!harness.runLoop.scheduler.hasPendingFrame(at: .now()))
+    }
 
     #expect(events.value == ["A", "B"])
   }
@@ -898,22 +913,27 @@ private struct StressInput014Fixture: View {
   static let aIdentity = testIdentity("StressInput014", "A")
   static let bIdentity = testIdentity("StressInput014", "B")
 
-  let events: StressInputBox<[String]>
-  @FocusedValue(\.stressInput014Label) private var focusedLabel
-
   var body: some View {
-    Panel(id: "stress-input-014-panel") {
-      VStack(alignment: .leading, spacing: 0) {
-        Button("Focused command A") {}
-          .id(Self.aIdentity)
-          .focusedValue(\.stressInput014Label, "A")
-        Button("Focused command B") {}
-          .id(Self.bIdentity)
-          .focusedValue(\.stressInput014Label, "B")
-      }
+    VStack(alignment: .leading, spacing: 0) {
+      Button("Focused command A") {}
+        .id(Self.aIdentity)
+        .focusedValue(\.stressInput014Label, "A")
+      Button("Focused command B") {}
+        .id(Self.bIdentity)
+        .focusedValue(\.stressInput014Label, "B")
     }
-    .keyCommand("Read focused label", key: .character("l"), modifiers: .ctrl) {
-      events.value.append(focusedLabel ?? "nil")
+  }
+}
+
+private struct StressInput014Commands: KeyCommands {
+  @FocusedValue(\.stressInput014Label) private var focusedLabel
+  let events: StressInputBox<[String]>
+
+  var body: some KeyCommands {
+    if let focusedLabel {
+      KeyCommand("Read focused label", key: .character("l"), modifiers: .ctrl) {
+        events.value.append(focusedLabel)
+      }
     }
   }
 }
@@ -1513,7 +1533,7 @@ extension FrameworkStressInputRoutingTests {
   @Test("A spatial drop on Panel B routes to B instead of focused Panel A")
   func stressInputRouting026SpatialDropUsesHitPanelNotFocusedPanel() throws {
     // Hypothesis: blank/interior spatial hit testing may fail to recover B's
-    // action scope and fall back to the currently focused scope in Panel A.
+    // destination and fall back to the focused view in Panel A.
     let destinations = StressInputBox<[String]>([])
     let harness = try StressRuntimeHarness(
       rootIdentity: testIdentity("StressInput026Root"),
@@ -1542,7 +1562,7 @@ private struct StressInput026Fixture: View {
 
   var body: some View {
     HStack(alignment: .top, spacing: 1) {
-      Panel(id: "stress-input-026-a") {
+      Group {
         Text("Panel A drop zone")
           .id(Self.aIdentity)
           .focusable()
@@ -1553,7 +1573,7 @@ private struct StressInput026Fixture: View {
       }
       .frame(width: 28, height: 6)
 
-      Panel(id: "stress-input-026-b") {
+      Group {
         Text("Panel B drop zone")
           .id(Self.bIdentity)
           .focusable()
@@ -1601,7 +1621,7 @@ private struct StressInput027Fixture: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
       Button("Open drop modal") { isPresented = true }
-      Panel(id: "stress-input-027-background") {
+      Group {
         Text("Background drop zone")
           .focusable()
       }
@@ -1611,7 +1631,7 @@ private struct StressInput027Fixture: View {
       }
     }
     .sheet("Stress drop modal", isPresented: $isPresented) {
-      Panel(id: "stress-input-027-modal") {
+      Group {
         Text("Modal drop zone")
           .focusable()
       }

@@ -213,9 +213,7 @@ struct AdversarialSetAInteractionTests {
     // Hypothesis: a declined path drop consumes or rewrites the raw paste before the editor receives it.
     let log = SetAInteractionLog()
     let h = try make("214") {
-      Panel(id: "set-a-editor-drop") {
-        TextField("Path input", text: log.firstBinding).textFieldStyle(.plain)
-      }.dropDestination { _ in
+      TextField("Path input", text: log.firstBinding).textFieldStyle(.plain).dropDestination { _ in
         log.events.append("declined")
         return false
       }
@@ -269,12 +267,22 @@ struct AdversarialSetAInteractionTests {
     let log = SetAInteractionLog()
     let h = try make("217") {
       VStack {
-        Panel(id: "set-a-left") { Text("Left scope").focusable() }
-          .keyCommand("Left", key: .character("k"), modifiers: .ctrl) { log.events.append("left") }
-        Panel(id: "set-a-right") { Text("Right scope").focusable() }
-          .keyCommand("Right", key: .character("k"), modifiers: .ctrl) {
-            log.events.append("right")
-          }
+        Text("Left scope").focusable()
+          .focusedValue(
+            \.fixtureCommands,
+            [
+              KeyCommand("Left", key: .character("k"), modifiers: .ctrl) {
+                log.events.append("left")
+              }
+            ])
+        Text("Right scope").focusable()
+          .focusedValue(
+            \.fixtureCommands,
+            [
+              KeyCommand("Right", key: .character("k"), modifiers: .ctrl) {
+                log.events.append("right")
+              }
+            ])
       }
     }
     defer { h.shutdown() }
@@ -388,12 +396,12 @@ struct AdversarialSetAInteractionTests {
     let log = SetAInteractionLog()
     let h = try make("225") {
       VStack {
-        Panel(id: "set-a-drop-left") { Text("Drop left").focusable() }
+        Text("Drop left").focusable()
           .dropDestination { _, _ in
             log.events.append("left")
             return true
           }
-        Panel(id: "set-a-drop-right") { Text("Drop right").focusable() }
+        Text("Drop right").focusable()
           .dropDestination { paths, context in
             log.events.append("right:\(paths.count):\(context.modifiers == .shift)")
             return true
@@ -414,7 +422,7 @@ struct AdversarialSetAInteractionTests {
   {
     try StressRuntimeHarness(
       rootIdentity: testIdentity("AdversarialSetAInteraction", name),
-      size: .init(width: 60, height: 20), content: content)
+      size: .init(width: 60, height: 20), keyCommands: fixtureCommands, content: content)
   }
 
   private func command<V: View>(_ key: Character, in h: StressRuntimeHarness<V>) throws {
@@ -603,18 +611,27 @@ private struct SetACommandLifetime: View {
   @State private var generation = 0
   var body: some View {
     let current = generation
-    Panel(id: "set-a-command-outer") {
-      Panel(id: "set-a-command-inner") { Text("Command leaf").focusable() }
-        .keyCommand("Inner", key: .character("k"), modifiers: .ctrl) {
-          log.events.append("inner")
-        }
+    Group {
+      Text("Command leaf").focusable()
+        .focusedSceneValue(
+          \.secondaryFixtureCommands,
+          [
+            KeyCommand("Inner", key: .character("k"), modifiers: .ctrl) {
+              log.events.append("inner")
+            }
+          ])
     }
-    .keyCommand("Outer", key: .character("k"), modifiers: .ctrl, isEnabled: enabled) {
-      log.events.append("outer:\(current)")
-    }
-    .keyCommand("Refresh", key: .functionKey(5), modifiers: []) {
-      log.events.append("refresh:\(current)")
-    }
+    .focusedSceneValue(
+      \.fixtureCommands,
+      [
+        KeyCommand("Outer", key: .character("k"), modifiers: .ctrl, isEnabled: enabled) {
+          log.events.append("outer:\(current)")
+        },
+        KeyCommand("Refresh", key: .functionKey(5), modifiers: []) {
+          log.events.append("refresh:\(current)")
+        },
+      ]
+    )
     .onKeyPress(.character("d"), modifiers: .ctrl) { _ in
       enabled.toggle()
       return .handled

@@ -9,20 +9,17 @@
 package struct CommittedHandlerInventory: Equatable, Sendable {
   package let actionIdentities: [Identity]
   package let keyHandlerIdentities: [Identity]
-  package let commandScopes: [Identity]
   package let dropScopes: [Identity]
   package let gestureRouteIdentities: [Identity]
 
   package init(
     actionIdentities: [Identity] = [],
     keyHandlerIdentities: [Identity] = [],
-    commandScopes: [Identity] = [],
     dropScopes: [Identity] = [],
     gestureRouteIdentities: [Identity] = []
   ) {
     self.actionIdentities = Self.canonicalized(actionIdentities)
     self.keyHandlerIdentities = Self.canonicalized(keyHandlerIdentities)
-    self.commandScopes = Self.canonicalized(commandScopes)
     self.dropScopes = Self.canonicalized(dropScopes)
     self.gestureRouteIdentities = Self.canonicalized(gestureRouteIdentities)
   }
@@ -35,10 +32,9 @@ package struct CommittedHandlerInventory: Equatable, Sendable {
 }
 
 extension NodeHandlers {
-  /// Identity-only projection of the five interactive registration families.
+  /// Identity-only projection of the four interactive registration families.
   ///
-  /// Key identities unite key-press and paste handlers. Command
-  /// scopes omit empty tables, which publish no dispatchable command. Gesture
+  /// Key identities unite key-press and paste handlers. Gesture
   /// route identities are recognizer keys only: general pointer and hover
   /// routes are broader interaction infrastructure and do not imply a gesture.
   package var committedHandlerInventory: CommittedHandlerInventory {
@@ -47,9 +43,6 @@ extension NodeHandlers {
       keyHandlerIdentities:
         Array(keyHandler.keyPress.handlers.keys)
         + Array(keyHandler.paste.handlers.keys),
-      commandScopes: command.keyCommandsByScope.compactMap { scope, table in
-        table.isEmpty ? nil : scope
-      },
       dropScopes: Array(dropDestination.handlersByScope.keys),
       gestureRouteIdentities: Array(gesture.recognizers.keys)
     )
