@@ -367,4 +367,77 @@ extension RealizedRowAnimationTests {
     #expect(try background() == .blue)
     #expect(harness.nextWake == nil)
   }
+
+  private struct ScrollScene: View {
+    @State private var position = ScrollCellOffset.zero
+
+    var body: some View {
+      ScrollViewReader { proxy in
+        VStack(alignment: .leading, spacing: 0) {
+          Text("Target \(position.y)").focusable()
+            .onKeyPress(.character("a")) { _ in move(to: 8) }
+            .onKeyPress(.character("b")) { _ in move(to: 16) }
+            .onKeyPress(.character("c")) { _ in move(to: 120) }
+            .onKeyPress(.character("r")) { _ in
+              proxy.scrollBy(y: 2)
+              return .handled
+            }
+            .onKeyPress(.character("s")) { _ in
+              position = .zero
+              return .handled
+            }
+          ScrollView(position: $position) {
+            VStack(alignment: .leading, spacing: 0) {
+              ForEach(0..<100, id: \.self) { index in Text("Row \(index).") }
+            }
+          }.frame(height: 10)
+        }
+      }
+    }
+
+    private func move(to target: Int) -> KeyPressResult {
+      withAnimation(.linear(duration: .milliseconds(330))) {
+        position = ScrollCellOffset(x: 0, y: target)
+      }
+      return .handled
+    }
+  }
+
+  @Test("programmatic motion leaves the bound scroll target exact", arguments: [false, true])
+  func scrollPositionMotion(reduced: Bool) throws {
+    let harness = try RunLoopTestHarness(size: .init(width: 20, height: 11)) {
+      ScrollScene().environment(\.accessibilityPreferences.reduceMotion, reduced)
+    }
+    defer { harness.shutdown() }
+    func check(_ target: Int, _ top: Int) {
+      #expect(harness.lines.first?.hasPrefix("Target \(target)") == true, "\(harness.lines)")
+      #expect(harness.lines.dropFirst().first?.hasPrefix("Row \(top).") == true, "\(harness.lines)")
+    }
+    check(0, 0)
+    try harness.press(KeyPress(.character("a")))
+    check(8, reduced ? 8 : 0)
+    try harness.advance(by: .milliseconds(165))
+    check(8, reduced ? 8 : 4)
+    try harness.advance(by: .milliseconds(165))
+    check(8, 8)
+    try harness.press(KeyPress(.character("s")))
+    check(0, 0)
+    try harness.press(KeyPress(.character("a")))
+    try harness.advance(by: .milliseconds(165))
+    try harness.press(KeyPress(.character("b")))
+    check(16, reduced ? 16 : 4)
+    try harness.advance(by: .milliseconds(165))
+    check(16, reduced ? 16 : 10)
+    try harness.press(KeyPress(.character("r")))
+    check(18, 18)
+    try harness.press(KeyPress(.character("c")))
+    try harness.advance(by: .milliseconds(165))
+    check(90, reduced ? 90 : 54)
+    try harness.advance(by: .milliseconds(165))
+    check(90, 90)
+    #expect(harness.lines.last?.contains("▐") == true)
+    try harness.send(.init(kind: .scrolled(deltaX: 0, deltaY: -1), location: .init(x: 3.5, y: 4.5)))
+    check(89, 89)
+    #expect(harness.nextWake == nil)
+  }
 }

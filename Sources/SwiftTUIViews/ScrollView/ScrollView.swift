@@ -10,6 +10,10 @@ public struct ScrollView<Content: View>: PrimitiveView, IterativeResolvableView 
   private let contentAuthoringScope: CapturedSubviewScope
   private let interactionAuthoringScope: StateOwnerScope?
   private var content: Content
+  /// The requested offset. A write to an explicit binding inside
+  /// `withAnimation` moves the displayed viewport in whole cells. The binding
+  /// and reader commands use the requested destination throughout. Ordinary
+  /// writes and Reduce Motion place the viewport immediately.
   public var position: Binding<ScrollCellOffset> {
     explicitPosition ?? $internalPosition
   }
@@ -264,7 +268,7 @@ public struct ScrollView<Content: View>: PrimitiveView, IterativeResolvableView 
               ScrollViewLayout(
                 scrollIdentity: context.identity,
                 axes: axes,
-                position: position.wrappedValue,
+                position: displayedPosition(in: context),
                 indicatorAxes: indicatorAxes,
                 contentInsets: resolvedStyle.contentInsets,
                 reservesIndicatorSpace: resolvedStyle.reservesIndicatorSpace,
@@ -277,6 +281,30 @@ public struct ScrollView<Content: View>: PrimitiveView, IterativeResolvableView 
         ]
       }
     }
+  }
+
+  /// Only layout sees this sample. Keeping all handlers on the binding lets a
+  /// wheel event or reader command interrupt the curve from the exact target.
+  private func displayedPosition(in context: ResolveContext) -> ScrollCellOffset {
+    let target = position.wrappedValue
+    guard explicitPosition != nil, !isEditorViewport else { return target }
+    // The registry commits a geometry correction for an out-of-range write.
+    // Aim at that same edge so the correction does not cancel the motion.
+    let requested = RegisteredScrollOffset(x: target.x, y: target.y)
+    let destination: RegisteredScrollOffset
+    if case .animate = context.transaction.propertyAnimationRequest,
+      let registry = context.liveScrollPositionRegistry
+    {
+      destination = registry.clampedOffset(requested, scopeIdentity: context.identity)
+    } else {
+      destination = requested
+    }
+    let data = AnimatablePair(Double(destination.x), Double(destination.y))
+    let sample = AnimatableSiteResolver.layoutSample(data, in: context)
+    guard sample != data else { return target }
+    return ScrollCellOffset(
+      x: SaturatingConversion.int(sample.first, rounding: .toNearestOrAwayFromZero),
+      y: SaturatingConversion.int(sample.second, rounding: .toNearestOrAwayFromZero))
   }
 
   /// Builds the pointer handler for the scroll body's primary route.

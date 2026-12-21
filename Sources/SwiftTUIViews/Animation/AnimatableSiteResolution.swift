@@ -87,6 +87,23 @@ package enum AnimatableSiteDetection {
 /// data its body evaluates with.
 @MainActor
 package enum AnimatableSiteResolver {
+  /// A primitive whose layout depends on a sampled value reads it before
+  /// measurement. Its content resolves under a different identity, so this
+  /// site is the innermost one at the primitive's ordinal.
+  static func layoutSample<Data: VectorArithmetic>(
+    _ target: Data, in context: ResolveContext
+  ) -> Data {
+    guard let sink = AnimatableValueStorage.effectiveSink else { return target }
+    var transaction = context.transaction
+    transaction.animationRequest = transaction.propertyAnimationRequest
+    return sink.presentedAnimatableData(
+      for: target,
+      at: .init(identity: context.identity, ordinal: context.animatableSiteOrdinalCursor),
+      ownerNodeID: ownerNodeID(in: context),
+      transaction: transaction,
+      reducesMotion: context.environmentValues.renderingReduceMotion)
+  }
+
   /// Returns `view` with the `animatableData` to present, and the context
   /// its body resolves in.
   ///
