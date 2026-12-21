@@ -3,7 +3,7 @@ import Foundation
 @_spi(Testing) import SwiftTUITestSupport
 import Testing
 
-@testable import SwiftTUICore
+@_spi(Testing) @testable import SwiftTUICore
 @testable import SwiftTUIRuntime
 @testable import SwiftTUIViews
 
@@ -361,6 +361,87 @@ struct PresentationPortalForceQueueTests {
 // MARK: - Live-state handle unit probe
 
 extension PresentationPortalForceQueueTests {
+  @Test("Plain and modified readers retain all three portal handles", arguments: [false, true])
+  func retainedPortalSnapshots(modified: Bool) throws {
+    let renderer = DefaultRenderer(layoutEngine: .init(cache: MeasurementCache()))
+    let root = testIdentity("PortalSnapshot")
+    let reader = EnvironmentReader(\.toastPresentationCoordinator) {
+      Text($0.isAvailable ? "available" : "absent")
+    }
+    var mountedLeaf: ViewNodeID?
+    for frame in 0...1 {
+      let result = renderer.render(
+        VStack {
+          if modified {
+            reader.lineLimit(1)
+          } else {
+            reader
+          }
+          Text("Count \(frame)")
+        },
+        context: .init(identity: root, invalidatedIdentities: frame == 0 ? [] : [root]))
+      #expect(result.rasterSurface.lines.joined().contains("Count \(frame)"))
+      let leaf = try portalLeaf(in: result.resolvedTree)
+      // A modifier can cause fresh resolution. Check that the same leaf stayed mounted.
+      let id = try #require(renderer.viewGraph.node(at: leaf.identity)?.viewNodeID)
+      if let mountedLeaf { #expect(id == mountedLeaf) }
+      mountedLeaf = id
+      let values = EnvironmentValues().applyingEnvironmentDrift(
+        leaf.environmentSnapshot.typedValues)
+      #expect(values.alertPresentationCoordinator.isAvailable)
+      #expect(values.confirmationDialogPresentationCoordinator.isAvailable)
+      #expect(values.toastPresentationCoordinator.isAvailable)
+    }
+  }
+
+  private func portalLeaf(in root: ResolvedNode) throws -> ResolvedNode {
+    var nodes = [root]
+    while let node = nodes.popLast() {
+      if node.drawPayload == .text("available") {
+        return node
+      }
+      nodes.append(contentsOf: node.children)
+    }
+    throw PortalProbeError.missingAvailableText
+  }
+
+  private enum PortalProbeError: Error { case missingAvailableText }
+
+  @Test("A captured handle follows live commits, survives abort and stays in its own scene")
+  func capturedPortalAction() throws {
+    func capture(_ state: PresentationPortalState) throws -> EnvironmentValues {
+      let draft = state.makeDraft()
+      let host = PresentationPortalRoot(
+        content: Text("available"), portalState: draft, contentRootIdentity: testIdentity("Root"))
+      let tree = Resolver().resolve(host, in: .init(identity: testIdentity("Host")))
+      draft.commit()
+      let leaf = try portalLeaf(in: tree)
+      return EnvironmentValues().applyingEnvironmentDrift(leaf.environmentSnapshot.typedValues)
+    }
+    let first = PresentationPortalState()
+    let second = PresentationPortalState()
+    let captured = try capture(first).toastPresentationCoordinator
+    let other = try capture(second).toastPresentationCoordinator
+    // Both scenes deliberately use the same host and item identities.
+    let current = try capture(first).toastPresentationCoordinator
+    let item = ToastPresentationItem(
+      id: "same", contentPayloads: [], style: .info, duration: 12, dismiss: {})
+    let aborted = first.makeDraft()
+    captured.present(item)
+    #expect(aborted.overlayEntries().isEmpty)
+    aborted.discard()
+    #expect(current.activeItem(id: item.id)?.duration == 12)
+    #expect(first.overlayEntries().count == 1)
+    #expect(second.overlayEntries().isEmpty)
+    other.present(item)
+    first.makeDraft().commit()
+    captured.dismiss(id: item.id)
+    #expect(first.overlayEntries().isEmpty)
+    #expect(current.activeItem(id: item.id) == nil)
+    #expect(other.activeItem(id: item.id)?.duration == 12)
+    #expect(second.overlayEntries().count == 1)
+  }
+
   @Test("live-state handles present onto the live registry and survive a draft publish")
   func liveStateHandlePresentsOntoLiveRegistry() {
     let state = PresentationPortalState()

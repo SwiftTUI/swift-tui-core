@@ -6,6 +6,47 @@ import Testing
 @MainActor
 @Suite
 struct OverlayStackTests {
+  @Test("A hosted declaration keeps its style and dismissal but reads the receiving frame's focus")
+  func portalEnvironmentHandoff() throws {
+    @MainActor final class Probe {
+      var delivered: EnvironmentValues?
+      var dismissals = 0
+    }
+    let probe = Probe()
+    let portal = PresentationPortalState()
+    var source = EnvironmentValues()
+    source.focusedIdentity = testIdentity("PreviousFocus")
+    source.pressedIdentity = testIdentity("PreviousPress")
+    source.tintStyle = .color(.red)
+    source.dismissAction = .init(presentation: "Parent") { probe.dismissals += 1 }
+    portal.injectHandles(into: &source, hostIdentity: testIdentity("Portal"), invalidator: nil)
+
+    var frame = EnvironmentValues()
+    frame.focusedIdentity = testIdentity("CurrentFocus")
+    frame.pressedIdentity = testIdentity("CurrentPress")
+    frame.tintStyle = .color(.blue)
+    var entry = overlayEntry(id: "notice", zIndex: 1, activationOrdinal: 1)
+    entry.sourceEnvironmentValues = source
+    entry.payload = PortalAttachmentPayload {
+      EnvironmentReader(\.self) { values in
+        let _ = { probe.delivered = values }()
+        Text("Notice")
+      }
+    }
+    _ = composeOverlayStackTree(
+      baseNode: ResolvedNode(identity: testIdentity("Base"), kind: .view(.init("Base"))),
+      entries: [entry], in: .init(identity: testIdentity("Portal"), environmentValues: frame))
+
+    let delivered = try #require(probe.delivered)
+    #expect(delivered.focusedIdentity == frame.focusedIdentity)
+    #expect(delivered.pressedIdentity == frame.pressedIdentity)
+    #expect(delivered.tintStyle == source.tintStyle)
+    #expect(delivered.toastPresentationCoordinator.isAvailable)
+    #expect(delivered.isPresented)
+    delivered.dismiss()
+    #expect(probe.dismissals == 1)
+  }
+
   @Test("overlay stack orders entries and gates modal base interaction")
   func overlayStackOrdersEntriesAndGatesModalBase() throws {
     var baseSemantics = SemanticMetadata(focusScopeBoundary: true)
