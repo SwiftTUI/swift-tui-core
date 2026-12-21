@@ -405,6 +405,7 @@ SwiftTUITestSupport.RunLoopTestHarness.press(_:)
 SwiftTUITestSupport.RunLoopTestHarness.render()
 SwiftTUITestSupport.RunLoopTestHarness.resize(to:)
 SwiftTUITestSupport.RunLoopTestHarness.runtimeIssues
+SwiftTUITestSupport.RunLoopTestHarness.semanticFrame
 SwiftTUITestSupport.RunLoopTestHarness.send(_:)
 SwiftTUITestSupport.RunLoopTestHarness.shutdown()
 SwiftTUITestSupport.RuntimeIssueCollector
