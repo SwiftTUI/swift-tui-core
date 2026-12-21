@@ -1,4 +1,4 @@
-public import SwiftTUIRuntime
+@_spi(Host) public import SwiftTUIRuntime
 
 /// A scene on the framework's run loop, driven by a test one frame at a time.
 ///
@@ -6,9 +6,9 @@ public import SwiftTUIRuntime
 /// a virtual frame clock. Nothing sleeps and nothing reads the wall clock.
 /// The test moves time with ``advance(by:)`` and ``advanceToNextWake()``,
 /// delivers input with ``press(_:)``, ``send(_:)``, ``paste(_:)`` and
-/// ``resize(to:)``, and reads what the run loop presented from ``frame`` and
-/// ``lines``. A frame at 400 ms of an 800 ms animation is the same frame on
-/// every machine.
+/// ``resize(to:)``, and reads what the run loop presented from ``frame``,
+/// ``lines`` and ``semanticFrame``. A frame at 400 ms of an 800 ms animation
+/// is the same frame on every machine.
 ///
 /// ```swift
 /// let harness = try RunLoopTestHarness(size: CellSize(width: 40, height: 6)) {
@@ -230,12 +230,21 @@ public import SwiftTUIRuntime
 
   // MARK: - What was presented
 
+  /// The last presentation, including its raster, semantic snapshot and keyboard focus.
+  ///
+  /// Read `semanticFrame.semantics.accessibilityNodes` for the controls and
+  /// labels presented with ``frame``. A step that presents nothing leaves the
+  /// whole value, including its sequence number, unchanged.
+  @_spi(Testing) public var semanticFrame: SemanticFrame {
+    surface.presentedFrame
+  }
+
   /// The surface the run loop presented last.
   ///
   /// Its size is the size of the harness's surface. It keeps the cells, the
   /// style runs and the image attachments of the frame.
   @_spi(Testing) public var frame: RasterSurface {
-    surface.presentedSurface ?? RasterSurface(size: surface.surfaceSize, lines: [])
+    semanticFrame.raster
   }
 
   /// The text of ``frame``, one string for each row, top row first.
@@ -417,7 +426,7 @@ public import SwiftTUIRuntime
   /// Ends the run loop's work: the tasks the scene started are cancelled and
   /// no frame is rendered after it.
   ///
-  /// ``frame``, ``lines``, ``frameCount`` and ``now`` keep their values,
+  /// ``semanticFrame``, ``frame``, ``lines``, ``frameCount`` and ``now`` keep their values,
   /// ``nextWake`` is `nil`, and a call that renders throws. Calling this more
   /// than once does nothing more. A harness that is released without it
   /// releases the run loop, which cancels the scene's tasks too.
@@ -505,33 +514,26 @@ private final class RunLoopTestHarnessClock {
   var now = MonotonicInstant.zero
 }
 
-/// The terminal-shaped host of a harness. It keeps the last
-/// presented raster and counts the frames.
-private final class RunLoopTestHarnessHost: TerminalHost {
+/// Records the run loop's presentation as a unit, including the live scroll
+/// offsets and focus supplied to semantic hosts.
+private final class RunLoopTestHarnessHost: SemanticFrameHost {
   var surfaceSize: CellSize
-  let capabilityProfile = TerminalCapabilityProfile.previewUnicode
-  let appearance = TerminalAppearance.fallback
-  private(set) var presentedSurface: RasterSurface?
+  private(set) var presentedFrame: SemanticFrame
   private(set) var presentedFrameCount = 0
 
   init(surfaceSize: CellSize) {
     self.surfaceSize = surfaceSize
+    // The harness initializer requires a real presentation before returning.
+    presentedFrame = SemanticFrame(
+      sequence: 0, raster: RasterSurface(size: surfaceSize),
+      semantics: .init(), focusedIdentity: nil)
   }
 
-  func enterSession() throws {}
-  func exitSession() throws {}
-  func writeInvalidatingBaseline(_: String) throws {}
-  func clearScreen() throws {}
-  func moveCursor(to _: CellPoint) throws {}
-
   @discardableResult
-  func present(_ surface: RasterSurface) throws -> HostOutputMetrics {
-    presentedSurface = surface
+  func present(_ frame: SemanticFrame) throws -> HostOutputMetrics {
+    presentedFrame = frame
     presentedFrameCount += 1
-    return HostOutputMetrics.fullRepaint(
-      for: surface,
-      capabilityProfile: capabilityProfile
-    )
+    return HostOutputMetrics.fullRepaint(for: frame.raster, capabilityProfile: .previewUnicode)
   }
 }
 

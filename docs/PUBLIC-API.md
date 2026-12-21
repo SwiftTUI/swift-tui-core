@@ -455,7 +455,10 @@ SPI (`@_spi(Testing) import SwiftTUITestSupport`). It builds a view on the
 real run loop with a virtual frame clock, so a test in another package steps
 an animation or a transition frame by frame, sends keys, mouse events, pastes
 and resizes through the run loop's input dispatch, and reads each presented
-`RasterSurface`. Nothing sleeps.
+`RasterSurface`. The harness records the whole presentation in `semanticFrame`.
+Its `raster` is the same surface as `frame`. Read `semanticFrame.semantics.accessibilityNodes`
+and `semanticFrame.focusedIdentity` to check accessibility and keyboard focus
+for that surface. A step that presents nothing keeps the previous presentation.
 
 The default initializer uses normal motion independently of the process
 environment. Use `init(size:motion:content:)` with `.reduced` to exercise

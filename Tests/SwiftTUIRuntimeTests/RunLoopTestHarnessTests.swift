@@ -1,16 +1,15 @@
 import Observation
-import SwiftTUIRuntime
+@_spi(Testing) import SwiftTUIRuntime
 @_spi(Testing) import SwiftTUITestSupport
 import Testing
 
 /// `RunLoopTestHarness` (STUI-1571), used the way a package outside swift-tui
-/// uses it: through `@_spi(Testing) import SwiftTUITestSupport` and public
-/// API alone. Nothing here is `@testable`, and no assertion reads the run
-/// loop, the scheduler, the animation controller or a registry.
+/// uses it, through the Testing SPI and public API alone. Nothing here is
+/// `@testable`, and no assertion reads the run loop, the scheduler, the
+/// animation controller or a registry.
 ///
-/// Every test compares what the harness presented with a closed form. No
-/// test sleeps or polls: time is the harness's virtual clock, and the three
-/// tests that wait for a task or a release wait on an event it fires.
+/// No test sleeps or polls. Time is the harness's virtual clock. Tests that
+/// wait for a task, a release or a hosted presentation wait on the event itself.
 @MainActor
 @Suite("Run-loop test harness", .serialized)
 struct RunLoopTestHarnessTests {
@@ -47,6 +46,113 @@ struct RunLoopTestHarnessTests {
     // Pointer motion over a view that does not track it needs no frame.
     try harness.send(MouseEvent(kind: .moved, location: Point(x: 2, y: 0)))
     #expect(harness.frameCount == 1)
+  }
+
+  @Test("the semantic frame matches the raster as focus moves and a button disappears")
+  func lastPresentedSemanticFrame() throws {
+    let harness = try RunLoopTestHarness(size: Self.gaugeSize) { HarnessButtons() }
+    defer { harness.shutdown() }
+
+    func readPresentation() -> SemanticFrame {
+      let raster = harness.frame
+      let lines = harness.lines
+      let count = harness.frameCount
+      let presentation = harness.semanticFrame
+      #expect(presentation.raster == raster)
+      #expect(presentation.raster.lines == lines)
+      #expect(harness.frame == raster)
+      #expect(harness.lines == lines)
+      #expect(harness.frameCount == count)
+      return presentation
+    }
+
+    let initial = readPresentation()
+    let primary = try #require(
+      initial.semantics.accessibilityNodes.first { $0.label == "Primary action" })
+    #expect(primary.role == .button)
+    let cell = try #require(harnessCell(of: "Primary", in: harness))
+    #expect(primary.rect.contains(cell))
+    let other = try #require(
+      initial.semantics.accessibilityNodes.first { $0.label == "Other" })
+    #expect(initial.focusedIdentity == other.identity)
+
+    try harness.press(KeyPress(.tab))
+    let focused = readPresentation()
+    #expect(focused.sequence > initial.sequence)
+    #expect(focused.focusedIdentity == primary.identity)
+    let button = try #require(
+      focused.semantics.accessibilityNodes.first { $0.identity == primary.identity })
+    #expect(button.label == "Primary action")
+    let focusedCell = try #require(harnessCell(of: "Primary", in: harness))
+    #expect(button.rect.contains(focusedCell))
+
+    let count = harness.frameCount
+    #expect(try harness.advance(by: .seconds(1)) == 0)
+    #expect(harness.frameCount == count)
+    #expect(readPresentation() == focused)
+
+    try harness.press(KeyPress(.return))
+    let removed = readPresentation()
+    #expect(removed.sequence > focused.sequence)
+    #expect(harnessCell(of: "Primary", in: harness) == nil)
+    #expect(harnessCell(of: "Other", in: harness) != nil)
+    #expect(
+      !removed.semantics.accessibilityNodes.contains {
+        $0.identity == primary.identity || $0.label == "Primary action"
+      })
+    #expect(!removed.semantics.focusRegions.contains { $0.identity == primary.identity })
+    #expect(removed.focusedIdentity == other.identity)
+    harness.shutdown()
+    #expect(readPresentation() == removed)
+  }
+
+  @Test(
+    "the harness and hosted session present the same button labels, focus and raster",
+    .timeLimit(.minutes(1)))
+  func semanticFrameMatchesHostedPresentation() async throws {
+    let harness = try RunLoopTestHarness(size: Self.gaugeSize) { HarnessButtons() }
+    defer { harness.shutdown() }
+    let updates = MainActorConditionSignal()
+    var latest: SemanticFrame?
+    let host = NativeRasterHost(surfaceSize: Self.gaugeSize, appearance: .fallback) { frame in
+      if let latest, frame.sequence <= latest.sequence { return }
+      latest = frame
+      updates.notify()
+    }
+    let session = try HostedSceneSession(for: HarnessButtonsApp(), sceneID: "buttons", host: host)
+    let run = Task { try await session.start() }
+    defer { session.stop() }
+
+    // The hosted window adds its own group and identity prefix. Compare the
+    // labeled controls, with focus identified by the owning control's name.
+    func comparePresentation() async throws {
+      let expected = harness.semanticFrame
+      let nodes = expected.semantics.accessibilityNodes.filter { $0.label != nil }
+      let focus = try #require(nodes.first { $0.identity == expected.focusedIdentity }?.label)
+      await updates.wait {
+        guard let frame = latest else { return false }
+        return frame.semantics.accessibilityNodes.contains {
+          $0.identity == frame.focusedIdentity && $0.label == focus
+        }
+      }
+      try Task.checkCancellation()
+      let hosted = try #require(latest)
+      #expect(hosted.raster == expected.raster)
+      let hostedNodes = hosted.semantics.accessibilityNodes.filter { $0.label != nil }
+      #expect(hostedNodes.map(\.label) == nodes.map(\.label))
+      #expect(hostedNodes.map(\.role) == nodes.map(\.role))
+      #expect(hostedNodes.map(\.rect) == nodes.map(\.rect))
+    }
+
+    try await comparePresentation()
+    try harness.press(KeyPress(.tab))
+    session.send(.key(KeyPress(.tab)))
+    try await comparePresentation()
+    try harness.press(KeyPress(.return))
+    session.send(.key(KeyPress(.return)))
+    try await comparePresentation()
+    session.stop()
+    #expect(try await run.value == .inputEnded)
   }
 
   @Test("a surface with no cells is refused")
@@ -945,6 +1051,26 @@ private final class HarnessWitness: Sendable {
 @MainActor
 private enum HarnessTiming {
   static let linear = Animation.linear(duration: .milliseconds(800))
+}
+
+private struct HarnessButtonsApp: App {
+  var body: some Scene {
+    WindowGroup(id: "buttons") { HarnessButtons() }
+  }
+}
+
+private struct HarnessButtons: View {
+  @State private var showsPrimary = true
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 0) {
+      Button("Other") {}
+      if showsPrimary {
+        Button("Primary") { showsPrimary = false }
+          .accessibilityLabel("Primary action")
+      }
+    }
+  }
 }
 
 private struct HarnessOpacityScene: View {
