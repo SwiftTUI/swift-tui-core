@@ -121,7 +121,11 @@ struct RunLoopSoundnessReportingTests {
     loop.readSoundnessCounters = { probe.snapshot }
     // Pre-session growth must be baselined away by run().
     probe.record("before session")
-    _ = try await loop.run()
+    // Both the frame and shutdown drain the mailbox. Keep another suite's
+    // pending diagnostics out of this sink, just like its probe counts.
+    try await RuntimeIssueMailbox.$substitute.withValue(RuntimeIssueMailbox.Contents()) {
+      _ = try await loop.run()
+    }
     #expect(probe.snapshot.deltaCheckpointViolationCount == 2)
     #expect(issues.map(\.code) == ["soundness.deltaCheckpoint"])
     #expect(issues.first?.message == "1 sampled soundness violation(s): shutdown")
