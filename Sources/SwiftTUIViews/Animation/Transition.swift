@@ -187,8 +187,10 @@ extension Transition {
   /// on a plain state change. SwiftUI on macOS can instead take the position
   /// curve from the transaction.
   ///
-  /// If the transition already carries its own animation, that animation
-  /// stays in effect.
+  /// An attachment on a combination fills only channels that still
+  /// inherit. A prior request on opacity, position, scale or a custom body
+  /// stays in effect, including an explicit `nil`. A disabled transaction
+  /// suppresses all channels. The completion waits for the last channel.
   public func animation(_ animation: Animation?) -> some Transition {
     AnimatedTransition(base: self, animation: animation)
   }
@@ -196,7 +198,11 @@ extension Transition {
   /// Combines this transition with another.
   ///
   /// The body of `other` wraps the body of this transition. The result has
-  /// motion when either part has motion.
+  /// motion when either part has motion. Opacity, position, scale and
+  /// custom body changes keep separate timing. Parts that share a channel
+  /// compose before animation and use its first explicit request. A later
+  /// scale replaces the earlier one, timing included. Nested custom bodies
+  /// share one clock because both can write the same modifier value.
   public func combined<T: Transition>(with other: T) -> some Transition {
     CombinedTransition(first: self, second: other)
   }

@@ -1857,11 +1857,13 @@ package final class AnimationController: Sendable {
       if let box = entry.animationBox, let animation = registeredAnimations[box] {
         let elapsed = entry.startTime.duration(to: timestamp)
         var state = entry.customState
-        let progress = animation.evaluate(elapsed: elapsed, state: &state) ?? 1
+        let progress =
+          AnimationTransitionOverlay.advance(
+            animation, elapsed: elapsed, state: &state) ?? 1
         superseded.effects[entry.identity] = AnimationTransitionOverlay.removalSample(
           entry, animation: animation, elapsed: elapsed, progress: progress,
           edgeBasis: entry.placedSnapshot?.bounds.size,
-          readingVelocity: AnimationVelocityConfiguration.isEnabled)
+          sampledState: state, readingVelocity: AnimationVelocityConfiguration.isEnabled)
       }
       if let body = entry.body {
         superseded.bodies[entry.identity] = body
@@ -2608,7 +2610,7 @@ package final class AnimationController: Sendable {
     returnedRemovalIdentities: some Sequence<Identity>
   ) -> AnimationTransitionBodyInsertion.Decision {
     let plays = Self.transitionPlays(
-      override: insertion.transition.insertionAnimation,
+      override: insertion.transition.bodyInsertionAnimation,
       request: insertion.transaction.animationRequest)
     let returned =
       plays
@@ -2870,7 +2872,7 @@ package final class AnimationController: Sendable {
       let box =
         animationBoxes[rootIndex]
         ?? transitionAnimationBox(
-          override: root.insertion.transition.insertionAnimation,
+          override: root.insertion.transition.bodyInsertionAnimation,
           request: root.insertion.transaction.animationRequest,
           hasEffect: true)
       guard let box else { continue }
@@ -2930,7 +2932,7 @@ package final class AnimationController: Sendable {
       let box =
         animationBox
         ?? transitionAnimationBox(
-          override: insertion.transition.insertionAnimation,
+          override: insertion.transition.bodyInsertionAnimation,
           request: insertion.transaction.animationRequest,
           hasEffect: true)
       guard let box else {
@@ -3005,18 +3007,10 @@ package final class AnimationController: Sendable {
     timestamp: MonotonicInstant
   ) {
     let modifiers = transition.insertionModifiers()
-    guard
-      let box = transitionAnimationBox(
-        override: transition.insertionAnimation,
-        request: transaction.animationRequest,
-        // A body that changes a slot between its phases is an effect to
-        // play. A body with nothing to interpolate is not: it leaves no curve
-        // in the registration ledger.
-        hasEffect: modifiers != .identity || !bodyChanges.isEmpty
-      )
-    else {
-      // No animation intent — snap to identity immediately.
-      return
+    func box(for channel: TransitionChannel) -> AnimationBox? {
+      transitionAnimationBox(
+        override: transition.insertionTiming?[channel] ?? transition.insertionAnimation,
+        request: transaction.animationRequest, hasEffect: true)
     }
     // The animations retain the surrounding transaction's batch whichever
     // curve they play, so its completion waits for the transition.
@@ -3029,7 +3023,7 @@ package final class AnimationController: Sendable {
     // and use that as the new `from`, so the insertion starts from
     // whatever is on screen instead of snapping back to the declared
     // `willAppear` value.
-    if modifiers.opacity != nil || handoff.opacity != nil {
+    if modifiers.opacity != nil || handoff.opacity != nil, let box = box(for: .opacity) {
       let target = snapshot.opacity ?? 1.0
       let key = AnimationKey(identity: identity, slot: .opacity)
       let effectiveFrom: AnyAnimatable =
@@ -3057,7 +3051,7 @@ package final class AnimationController: Sendable {
     // variant requires `resolved.children.first`).  The placed-level
     // path walks the post-layout tree and translates matching
     // bounds directly.
-    if modifiers.hasOffsetEffect || handoff.x != nil {
+    if modifiers.hasOffsetEffect || handoff.x != nil, let box = box(for: .position) {
       var offsetModifiers = modifiers
       offsetModifiers.opacity = nil
       offsetModifiers.scale = nil
@@ -3087,7 +3081,8 @@ package final class AnimationController: Sendable {
     // changes the rendered bounds around an anchor without participating in
     // measurement or moving siblings.
     if var scale = modifiers.scale
-      ?? handoff.scale.map({ TransitionScaleEffect(scale: $0.value, anchor: .center) })
+      ?? handoff.scale.map({ TransitionScaleEffect(scale: $0.value, anchor: .center) }),
+      let box = box(for: .scale)
     {
       if let sample = handoff.scale { scale.scale = sample.value }
       let scaleKey = AnimationKey(identity: identity, scope: .insertionScale)
@@ -3108,6 +3103,7 @@ package final class AnimationController: Sendable {
     // slot, retaining the batch, and retargeted from the displayed value
     // when one is already in flight at the key. The first sample, on this
     // frame, is the `.willAppear` value.
+    guard !bodyChanges.isEmpty, let box = box(for: .body) else { return }
     for change in bodyChanges {
       var previous = change.previous
       var current = change.current
@@ -3225,18 +3221,18 @@ package final class AnimationController: Sendable {
           inDepartingSubtreeAt: identity, previousRoot: previousRoot, siteIsLive: siteIsLive)
       }
     }
-    // A transition whose own animation is `nil` snaps: it plans no overlay,
-    // exactly as an identity transition plans none.
-    if transition.removalAnimation == .explicit(nil) {
-      snapBody()
-      return
-    }
-    // Whether the removal has a curve. A body with none snaps, as an identity
-    // transition does.
+    let request = removalTransaction.animationRequest
     let plays = Self.transitionPlays(
-      override: transition.removalAnimation,
-      request: removalTransaction.animationRequest)
-    if effects == .identity, !plays {
+      override: transition.bodyRemovalAnimation, request: request)
+    // The overlay's primary clock drives the first animated built-in
+    // channel. Other channels keep their own state. A body with no
+    // animated built-in effects lives as long as its own slots and sites.
+    let primary = transition.removalTiming.flatMap { timing in
+      [TransitionChannel.opacity, .position, .scale].compactMap { timing[$0] }
+        .first { Self.transitionPlays(override: $0, request: request) }
+    }
+    let primaryRequest = primary ?? transition.bodyRemovalAnimation
+    if primaryRequest == .explicit(nil) || (effects == .identity && !plays) {
       snapBody()
       return
     }
@@ -3321,7 +3317,8 @@ package final class AnimationController: Sendable {
         frozenResolved: subtree,
         frozenPlaced: placedSnapshot,
         previousSnapshots: previousSnapshots,
-        hasEffectChannel: effects != .identity,
+        hasEffectChannel: effects != .identity
+          && (transition.removalTiming == nil || primary != nil),
         effectOwnsRootOpacity: effects.opacity != nil,
         liveSites: liveSiteData(planned: plannedSites, isLive: siteIsLive),
         timestamp: timestamp
@@ -3459,12 +3456,12 @@ package final class AnimationController: Sendable {
     }
 
     let animationBox = transitionAnimationBox(
-      override: transition.removalAnimation,
-      request: removalTransaction.animationRequest,
-      hasEffect: true
-    )
+      override: primaryRequest, request: request, hasEffect: true)
     var bodyState: RemovalBodyState?
-    if let bodyPlan, let animationBox {
+    if let bodyPlan,
+      let animationBox = transitionAnimationBox(
+        override: transition.bodyRemovalAnimation, request: request, hasEffect: true)
+    {
       var state = bodyPlan.state
       // Each view of the body that was on screen animates the slots that
       // differ, from the value it shows to its value in the `.didDisappear`
@@ -3557,6 +3554,13 @@ package final class AnimationController: Sendable {
       matchedTravel: matchedTravel,
       body: bodyState
     )
+    if let timing = transition.removalTiming, let animationBox,
+      let animation = registeredAnimations[animationBox]
+    {
+      let transactionCurve = request.animationBoxIfAny.flatMap { registeredAnimations[$0] }
+      removingNodes[removedNodeID]?.customState = AnimationTransitionOverlay.initialState(
+        timing: timing, primary: animation, transaction: transactionCurve)
+    }
   }
 
   /// The views of a subtree that left the tree, as the animation maps name
@@ -5154,7 +5158,7 @@ package final class AnimationController: Sendable {
       if let box = entry.animationBox, let anim = registeredAnimations[box] {
         let elapsed = entry.startTime.duration(to: timestamp)
         var state = entry.customState
-        let evaluated = anim.evaluate(elapsed: elapsed, state: &state)
+        let evaluated = AnimationTransitionOverlay.advance(anim, elapsed: elapsed, state: &state)
         // Write the updated custom state back so the next tick of
         // the exit transition carries user bookkeeping forward
         // (matches the active-animation tick loop pattern).
@@ -5170,7 +5174,7 @@ package final class AnimationController: Sendable {
           // documented fallback on `resolvedOffset(edgeBasis:)`).
           modifiers = AnimationTransitionOverlay.removalModifiers(
             entry, animation: anim, elapsed: elapsed,
-            progress: progress, edgeBasis: surfaceSize)
+            progress: progress, edgeBasis: surfaceSize, sampledState: state)
         } else {
           animationComplete = true
           modifiers = entry.transition.removalModifiers()
@@ -5647,14 +5651,15 @@ extension AnimationController: IndexedRowTransitionSink {
       !previousFrame.rowTransitions.placed.contains(context.identity),
       !context.environmentValues.renderingReduceMotion,
       Self.transitionPlays(
-        override: transition.insertionAnimation, request: context.transaction.animationRequest),
+        override: transition.bodyInsertionAnimation, request: context.transaction.animationRequest),
       let registration = transition.registeringBody(in: context, emitting: []).bodyRegistration
     else { return }
     let sink = TransitionBodyValueSink()
     _ = registration.resolve(phase: .willAppear, valueSink: sink)
     for (key, value) in sink.phaseData where valueSites.targets[key] == nil {
       previousFrame.rowTransitions.origins[key] = .init(
-        value: value, animation: transition.insertionAnimation, transaction: context.transaction)
+        value: value, animation: transition.bodyInsertionAnimation, transaction: context.transaction
+      )
     }
   }
 
@@ -5699,9 +5704,12 @@ extension AnimationController: IndexedRowTransitionSink {
       let identity = declaration.root.identity
       guard let host = previousFrame.rowTransitions.hosts[entry.host],
         !declaration.root.environmentSnapshot.style.renderingReduceMotion,
-        Self.transitionPlays(
-          override: declaration.transition.removalAnimation,
-          request: host.transaction.animationRequest)
+        declaration.transition.removalTiming?.values.contains(where: {
+          Self.transitionPlays(override: $0, request: host.transaction.animationRequest)
+        })
+          ?? Self.transitionPlays(
+            override: declaration.transition.removalAnimation,
+            request: host.transaction.animationRequest)
       else { continue }
       planRemovalOverlay(
         removedNodeID: entry.nodeID, identity: identity,

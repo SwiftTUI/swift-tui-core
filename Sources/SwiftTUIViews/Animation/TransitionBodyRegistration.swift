@@ -227,6 +227,8 @@ extension AnyTransition {
       bodyBox: RegisteredTransitionBodyBox(registration: registration),
       insertionAnimation: insertionAnimation,
       removalAnimation: removalAnimation,
+      insertionTiming: insertionTiming,
+      removalTiming: removalTiming,
       motion: motion
     )
   }

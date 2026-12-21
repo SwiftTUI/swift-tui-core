@@ -134,12 +134,19 @@ package enum TransitionAnimationOverride: Sendable, Equatable {
   /// Indirect, so the common inheriting transition stays one word wide.
   indirect case explicit(Animation?)
 
-  /// The override of a combination: the first part that carries its own
-  /// animation decides for the whole combination.
+  /// The innermost explicit request wins for a shared channel.
   package func orInheriting(_ other: TransitionAnimationOverride) -> TransitionAnimationOverride {
     self == .inherit ? other : self
   }
 }
+
+/// Built-in effects that share a coordinate compose before sampling. A
+/// custom body resolves as one tree and samples its slots and sites together.
+package enum TransitionChannel: Hashable, Sendable {
+  case opacity, position, scale, body
+}
+
+package typealias TransitionTiming = [TransitionChannel: TransitionAnimationOverride]
 
 /// A type-erased transition wrapper.
 ///
@@ -158,10 +165,51 @@ public struct AnyTransition: Sendable {
   /// The body channel: the erased bodies of the custom ``Transition`` values
   /// in this transition, or `nil` when it has effects only.
   package let bodyBox: (any TransitionBodyBox)?
-  /// The transition's own animation for insertion.
-  package let insertionAnimation: TransitionAnimationOverride
-  /// The transition's own animation for removal.
-  package let removalAnimation: TransitionAnimationOverride
+  /// The common case inherits both curves and allocates nothing. Keep the
+  /// extra timing data out of line so it doesn't grow every transition.
+  private final class Timing: Sendable {
+    let insertion: TransitionAnimationOverride
+    let removal: TransitionAnimationOverride
+    let insertionChannels: TransitionTiming?
+    let removalChannels: TransitionTiming?
+
+    init(
+      insertion: TransitionAnimationOverride, removal: TransitionAnimationOverride,
+      insertionChannels: TransitionTiming?, removalChannels: TransitionTiming?
+    ) {
+      self.insertion = insertion
+      self.removal = removal
+      self.insertionChannels = insertionChannels
+      self.removalChannels = removalChannels
+    }
+  }
+
+  private let overrides: Timing?
+  package var insertionAnimation: TransitionAnimationOverride { overrides?.insertion ?? .inherit }
+  package var removalAnimation: TransitionAnimationOverride { overrides?.removal ?? .inherit }
+  package var insertionTiming: TransitionTiming? { overrides?.insertionChannels }
+  package var removalTiming: TransitionTiming? { overrides?.removalChannels }
+
+  package var bodyInsertionAnimation: TransitionAnimationOverride {
+    insertionTiming?[.body] ?? insertionAnimation
+  }
+
+  package var bodyRemovalAnimation: TransitionAnimationOverride {
+    removalTiming?[.body] ?? removalAnimation
+  }
+
+  private func timing(removing: Bool) -> TransitionTiming {
+    if let timing = removing ? removalTiming : insertionTiming { return timing }
+    let effects = removing ? removalModifiers() : insertionModifiers()
+    let request = removing ? removalAnimation : insertionAnimation
+    var timing: TransitionTiming = [:]
+    if effects.opacity != nil { timing[.opacity] = request }
+    if effects.hasOffsetEffect { timing[.position] = request }
+    if effects.scale != nil { timing[.scale] = request }
+    if bodyBox != nil { timing[.body] = request }
+    return timing
+  }
+
   /// Reports ``TransitionProperties/hasMotion`` for the whole transition. A
   /// closure, because a custom transition's `properties` are main-actor
   /// isolated while this value is built from any isolation.
@@ -189,13 +237,22 @@ public struct AnyTransition: Sendable {
     bodyBox: (any TransitionBodyBox)?,
     insertionAnimation: TransitionAnimationOverride,
     removalAnimation: TransitionAnimationOverride,
+    insertionTiming: TransitionTiming? = nil,
+    removalTiming: TransitionTiming? = nil,
     motion: @escaping @MainActor @Sendable () -> Bool
   ) {
     insertionModifiers = insertion
     removalModifiers = removal
     self.bodyBox = bodyBox
-    self.insertionAnimation = insertionAnimation
-    self.removalAnimation = removalAnimation
+    if insertionAnimation == .inherit && removalAnimation == .inherit
+      && insertionTiming == nil && removalTiming == nil
+    {
+      overrides = nil
+    } else {
+      overrides = Timing(
+        insertion: insertionAnimation, removal: removalAnimation,
+        insertionChannels: insertionTiming, removalChannels: removalTiming)
+    }
     self.motion = motion
   }
 
@@ -307,8 +364,12 @@ public struct AnyTransition: Sendable {
   ///
   /// Opacities multiply and offsets add. The scale of `other` replaces this
   /// transition's scale. The body of `other` wraps this transition's body.
-  /// When more than one part carries its own animation, the first one decides
-  /// for the whole combination.
+  /// Opacity, position, scale and the custom body each keep their own
+  /// timing. A channel without an attached curve inherits the transaction.
+  /// Parts writing one channel compose before animation. The first explicit
+  /// timing on that channel wins, except that a replacement scale also
+  /// replaces the previous scale's timing. Nested custom bodies form one
+  /// channel because they share a single tree and can write the same slot.
   public func combined(with other: AnyTransition) -> AnyTransition {
     let selfInsertion = insertionModifiers
     let selfRemoval = removalModifiers
@@ -316,12 +377,20 @@ public struct AnyTransition: Sendable {
     let otherRemoval = other.removalModifiers
     let selfMotion = motion
     let otherMotion = other.motion
+    func combinedTiming(removing: Bool) -> TransitionTiming {
+      let next = other.timing(removing: removing)
+      var result = timing(removing: removing).merging(next) { $0.orInheriting($1) }
+      if let scale = next[.scale] { result[.scale] = scale }
+      return result
+    }
     return AnyTransition(
       insertion: { selfInsertion().merging(otherInsertion()) },
       removal: { selfRemoval().merging(otherRemoval()) },
       bodyBox: nestedTransitionBodyBox(inner: bodyBox, outer: other.bodyBox),
       insertionAnimation: insertionAnimation.orInheriting(other.insertionAnimation),
       removalAnimation: removalAnimation.orInheriting(other.removalAnimation),
+      insertionTiming: combinedTiming(removing: false),
+      removalTiming: combinedTiming(removing: true),
       motion: { selfMotion() || otherMotion() }
     )
   }
@@ -348,6 +417,8 @@ public struct AnyTransition: Sendable {
       ),
       insertionAnimation: insertion.insertionAnimation,
       removalAnimation: removal.removalAnimation,
+      insertionTiming: insertion.insertionTiming,
+      removalTiming: removal.removalTiming,
       motion: { insertionMotion() || removalMotion() }
     )
   }

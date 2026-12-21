@@ -137,14 +137,15 @@ struct TransitionErasureTests {
     #expect(half.insertionAnimation == .explicit(nil))
     #expect(half.removalAnimation == .inherit)
 
-    // In a combination the first part that carries an animation decides.
-    #expect(
-      AnyTransition.opacity.animation(fast).combined(with: AnyTransition.slide.animation(slow))
-        .insertionAnimation == .explicit(fast))
-    #expect(
-      AnyTransition.opacity.combined(with: AnyTransition.slide.animation(slow)).removalAnimation
-        == .explicit(slow))
-    #expect(AnyTransition.opacity.combined(with: .slide).insertionAnimation == .inherit)
+    let combined = AnyTransition.opacity.animation(fast)
+      .combined(with: AnyTransition.slide.animation(slow))
+    #expect(combined.insertionTiming?[.opacity] == .explicit(fast))
+    #expect(combined.insertionTiming?[.position] == .explicit(slow))
+    #expect(combined.removalTiming == combined.insertionTiming)
+    let partial = AnyTransition.opacity.combined(with: AnyTransition.slide.animation(slow))
+    #expect(partial.removalTiming?[.opacity] == .inherit)
+    #expect(partial.animation(nil).removalTiming?[.opacity] == .explicit(nil))
+    #expect(partial.animation(nil).removalTiming?[.position] == .explicit(slow))
 
     // The animation attached first stays in effect.
     #expect(
@@ -308,8 +309,8 @@ struct TransitionErasureTests {
 
   @Test("an inheriting AnyTransition stays small")
   func anyTransitionStaysSmall() {
-    // Two effect closures, the motion closure, the optional body box and two
-    // one-word animation overrides.
+    // Two effect closures, the motion closure, the optional body box and a
+    // shared reference to any explicit timing requests.
     #expect(MemoryLayout<TransitionAnimationOverride>.size <= MemoryLayout<Int>.size)
     #expect(MemoryLayout<AnyTransition>.size <= 112)
   }

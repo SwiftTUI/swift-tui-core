@@ -203,7 +203,8 @@ package enum PlacedAnimationOverlaySampling {
         }
       } else {
         var state = entry.customState
-        let evaluated = animation.evaluate(elapsed: elapsed, state: &state)
+        let evaluated = AnimationTransitionOverlay.advance(
+          animation, elapsed: elapsed, state: &state)
         result.customStates[viewNodeID] = state
         if let evaluated {
           progress = evaluated
@@ -230,7 +231,8 @@ package enum PlacedAnimationOverlaySampling {
       // whole screen away in the time it should take to clear its own frame.
       let modifiers = AnimationTransitionOverlay.removalModifiers(
         entry, animation: animation, elapsed: elapsed,
-        progress: progress, edgeBasis: placedSnapshot.bounds.size)
+        progress: progress, edgeBasis: placedSnapshot.bounds.size,
+        sampledState: result.customStates[viewNodeID])
       let matchedGeometryOffset = entry.matchedTravel.flatMap { travel in
         matchedRemovalOffset(
           travel: travel,
