@@ -440,4 +440,64 @@ extension RealizedRowAnimationTests {
     check(89, 89)
     #expect(harness.nextWake == nil)
   }
+
+  private struct DisclosureScene: View {
+    @State private var expanded = false
+
+    var body: some View {
+      VStack(alignment: .leading, spacing: 0) {
+        Text("toggle").focusable()
+          .onKeyPress(.character("a")) { _ in
+            withAnimation(.linear(duration: .milliseconds(330))) { expanded.toggle() }
+            return .handled
+          }
+          .onKeyPress(.character("s")) { _ in
+            expanded.toggle()
+            return .handled
+          }
+        DisclosureGroup("Details", isExpanded: $expanded) {
+          Text("One")
+          Text("Two")
+          Text("Three")
+          Text("Four")
+        }
+        Text("Footer")
+      }
+    }
+  }
+
+  @Test("disclosure relayouts its neighbours and can reverse", arguments: [false, true])
+  func disclosureMotion(reduced: Bool) throws {
+    let harness = try RunLoopTestHarness(size: .init(width: 24, height: 10)) {
+      DisclosureScene().environment(\.accessibilityPreferences.reduceMotion, reduced)
+    }
+    defer { harness.shutdown() }
+    func footer(_ row: Int) {
+      #expect(harness.lines.firstIndex { $0.contains("Footer") } == row, "\(harness.lines)")
+    }
+    footer(2)
+    try harness.press(KeyPress(.character("a")))
+    try harness.advance(by: .milliseconds(165))
+    footer(reduced ? 6 : 4)
+    #expect(harness.lines.contains { $0.contains("Four") } == reduced)
+    try harness.advance(by: .milliseconds(165))
+    footer(6)
+    try harness.press(KeyPress(.character("a")))
+    try harness.advance(by: .milliseconds(165))
+    footer(reduced ? 2 : 4)
+    try harness.press(KeyPress(.character("a")))
+    footer(reduced ? 6 : 4)
+    try harness.advance(by: .milliseconds(330))
+    footer(6)
+    try harness.press(KeyPress(.character("a")))
+    try harness.advance(by: .milliseconds(330))
+    footer(2)
+    #expect(harness.nextWake == nil)
+    try harness.press(KeyPress(.character("s")))
+    footer(6)
+    try harness.press(KeyPress(.character("s")))
+    footer(2)
+    #expect(!harness.lines.contains { $0.contains("One") })
+    #expect(harness.nextWake == nil)
+  }
 }

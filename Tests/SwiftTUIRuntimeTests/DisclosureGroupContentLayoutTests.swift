@@ -38,6 +38,21 @@ struct DisclosureGroupContentLayoutTests {
     try expectContentAncestry(region, trigger: trigger, nodes: nodes)
   }
 
+  @Test(
+    "collapsed built-in styles release the content region and its controls",
+    arguments: [AnyDisclosureGroupStyle.automatic, .compact])
+  func collapsedContent(style: AnyDisclosureGroupStyle) throws {
+    let artifacts = DefaultRenderer().render(
+      DisclosureGroup("Details", isExpanded: .constant(false)) {
+        Button("Action") {}
+      }.disclosureGroupStyle(style),
+      proposal: ProposedViewSize(width: 24, height: 6))
+    let nodes = artifacts.semanticSnapshot.accessibilityNodes
+    let trigger = try #require(nodes.first { $0.label == "Details" })
+    #expect(trigger.properties?.controls == [])
+    #expect(!nodes.contains { $0.role == .region || $0.label == "Action" })
+  }
+
   @Test("custom disclosure columns retain every authored layout element")
   func columnContent() throws {
     let artifacts = DefaultRenderer().render(

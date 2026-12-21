@@ -4582,6 +4582,7 @@ package final class AnimationController: Sendable {
     var samples: [AnimationKey: AnyAnimatable] = [:]
     var baselineTints: [Identity: AnyShapeStyle] = [:]
     var offsetChildren: [Identity: Identity] = [:]
+    var disclosureHeights: [Identity: Int] = [:]
     var rowNodes: Set<Identity> = []
     var rowEntries: [Identity: RealizedRowTransitions.Entry] = [:]
     var indexedHosts: [Identity: Identity] = [:]
@@ -4589,6 +4590,13 @@ package final class AnimationController: Sendable {
     var pending: [(PlacedNode, Identity?, CellPlacementParent?)] = [(placed, nil, nil)]
     while let (node, inheritedOwner, parent) = pending.popLast() {
       guard !node.isTransient else { continue }
+      if node.kind == .view(.disclosureReveal) {
+        if let child = node.children.first {
+          disclosureHeights[node.identity] = child.bounds.size.height
+        } else if node.bounds.size.height > 0 {
+          disclosureHeights[node.identity] = previousFrame.disclosureHeights[node.identity]
+        }
+      }
       let isResolved = previousIdentities.contains(node.identity)
       let owner = isResolved ? node.identity : inheritedOwner
       let space = CellPlacementParent(
@@ -4744,6 +4752,7 @@ package final class AnimationController: Sendable {
         releaseBatch(entry.batchID, logicalAlreadyReleased: entry.isLogicallyReleased)
       }
     }
+    previousFrame.disclosureHeights = disclosureHeights
     previousFrame.realizedSampleTargets = targets
     previousFrame.realizedSampleOwners = owners
 
@@ -5534,6 +5543,12 @@ extension AnimationController: AnimationCompletionSink {
     completions[batchID, default: []].append(
       AnimationCompletionRegistration(barrier: barrier, closure: closure)
     )
+  }
+}
+
+extension AnimationController: DisclosureHeightSource {
+  package func disclosureHeight(at identity: Identity) -> Int {
+    previousFrame.disclosureHeights[identity] ?? 0
   }
 }
 
