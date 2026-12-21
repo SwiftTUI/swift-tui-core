@@ -1422,6 +1422,10 @@
       "category": "runtime-integration",
       "reason": "Exercises the composed renderer, run loop, host, or a runtime-backed fixture."
     },
+    "Tests/SwiftTUIRuntimeTests/ConditionalTaskLifetimeTests.swift": {
+      "category": "runtime-integration",
+      "reason": "Checks task lifetime across branch changes in a window-hosted run loop."
+    },
     "Tests/SwiftTUIRuntimeTests/Configuration/EnvironmentResolverTests.swift": {
       "category": "runtime-integration",
       "reason": "Exercises the composed renderer, run loop, host, or a runtime-backed fixture."
