@@ -18,10 +18,9 @@ extension View {
   /// By default, Return submits a focused `TextField` or `SecureField`
   /// and inserts a newline in a `TextEditor`. Bind a chord to
   /// `TextEditingCommand.submit` to submit from a multiline editor.
-  /// Every enclosing `onSubmit` action runs, innermost first, unless a
-  /// `submitScope(_:)` boundary stops submissions from propagating further
-  /// up. When no `onSubmit` action encloses a field, Return keeps its
-  /// default routing.
+  /// Enclosing actions run from outermost to innermost. A blocking
+  /// `submitScope(_:)` excludes actions above that boundary. With no
+  /// eligible action, Return keeps its default routing.
   @MainActor
   public func onSubmit(
     _ action: @escaping @MainActor @Sendable () -> Void

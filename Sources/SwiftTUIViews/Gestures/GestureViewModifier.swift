@@ -21,6 +21,9 @@ extension EnvironmentValues {
 // MARK: - View.gesture(_:including:)
 
 extension View {
+  /// Attaches a gesture to this view. When ordinary taps on the same view
+  /// compete for the same tap count, the innermost eligible tap wins.
+  /// Use ``simultaneousGesture(_:including:)`` to recognize both.
   public func gesture<G: Gesture>(
     _ gesture: G,
     including mask: GestureMask = .all

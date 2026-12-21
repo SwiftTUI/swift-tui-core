@@ -76,6 +76,10 @@ package protocol GestureRecognizer: AnyObject {
 
   var phase: GestureRecognizerPhase { get }
 
+  /// Ordinary taps with the same count compete at a single attachment.
+  /// Decorators forward this property. Composite gestures arbitrate internally.
+  var competingTapCount: Int? { get }
+
   /// Indicates the recognizer has begun processing a pointer interaction
   /// and has not yet reached a terminal phase. The runtime uses this to
   /// preserve recognizer state across view re-resolves that would
@@ -132,6 +136,8 @@ package protocol GestureRecognizer: AnyObject {
 }
 
 extension GestureRecognizer {
+  package var competingTapCount: Int? { nil }
+
   package var isActive: Bool {
     phase != .possible && !phase.isTerminal
   }
@@ -188,7 +194,7 @@ public final class AnyGestureRecognizer {
   private let _reArm: () -> Void
   /// The wrapped recognizer instance, exposed so a preserved recognizer can
   /// adopt authored callbacks from a discarded replacement's base.
-  package let base: AnyObject
+  package let base: any GestureRecognizer
   public let valueType: Any.Type
 
   /// Monotonic authoring order across every recognizer the process builds.

@@ -79,6 +79,7 @@ final class TapGestureRecognizer: GestureRecognizer {
   typealias Value = Void
 
   private(set) var requiredCount: Int
+  var competingTapCount: Int? { requiredCount }
   private let cancelDeadline: @MainActor @Sendable () -> Void
   private(set) var phase: GestureRecognizerPhase = .possible
   private var completedTaps: Int = 0

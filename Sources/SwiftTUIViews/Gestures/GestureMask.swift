@@ -1,5 +1,6 @@
-/// Controls which gestures receive events when multiple are attached.
-/// Matches SwiftUI's `GestureMask`.
+/// Controls eligibility for the new attachment and gestures on its descendants.
+/// Existing gestures on the same view stay eligible. Recognition priority
+/// determines which eligible gestures handle the event.
 public struct GestureMask: OptionSet, Equatable, Sendable {
   public let rawValue: UInt8
 
@@ -13,6 +14,6 @@ public struct GestureMask: OptionSet, Equatable, Sendable {
   public static let subviews = GestureMask(rawValue: 1 << 1)
   /// Both this view's and subview gestures participate.
   public static let all: GestureMask = [.gesture, .subviews]
-  /// No gestures participate.
+  /// Neither the new gesture nor descendant gestures participate.
   public static let none: GestureMask = []
 }

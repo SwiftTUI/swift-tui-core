@@ -59,8 +59,8 @@ struct TextInputSubmitTests {
     #expect(log.text == "ab")
   }
 
-  @Test("nested onSubmit actions all run, innermost first")
-  func nestedOnSubmitActionsRunInnermostFirst() {
+  @Test("nested onSubmit actions all run, outermost first")
+  func nestedOnSubmitActionsRunOutermostFirst() {
     let log = SubmitLog()
     let identity = testIdentity("NestedSubmitField")
     let registry = KeyHandlerRegistry()
@@ -76,7 +76,7 @@ struct TextInputSubmitTests {
     defer { withExtendedLifetime(renderer) {} }
 
     #expect(registry.dispatch(identity: identity, keyPress: KeyPress(.return)))
-    #expect(log.events == ["inner", "outer"])
+    #expect(log.events == ["outer", "inner"])
   }
 
   @Test("submitScope stops submissions from reaching enclosing onSubmit actions")

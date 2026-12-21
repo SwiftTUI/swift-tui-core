@@ -500,17 +500,17 @@ struct AdversarialSetATerminalInteractionDepthTests {
     #expect(m.writes == 1 && m.texts[0].contains("Y"))
   }
 
-  @Test func setA1072InnerSubmitMutationCannotSkipItsCapturedAncestorAction() throws {
-    // Hypothesis: changing the editor subtree in an inner submit callback drops the enclosing submit from that event.
+  @Test func setA1072OuterSubmitMutationCannotSkipItsCapturedInnerAction() throws {
+    // Changing the editor in the first callback must complete the captured chain once.
     let m = DepthModel()
     let h = try make(1072) {
       if m.present {
         TextField("Original submit", text: m.text(0))
+          .onSubmit { m.events.append("inner") }
           .onSubmit {
-            m.events.append("inner")
+            m.events.append("outer")
             m.present = false
           }
-          .onSubmit { m.events.append("outer") }
       } else {
         TextField("Replacement submit", text: m.text(1))
           .onSubmit { m.events.append("replacement") }
@@ -519,10 +519,10 @@ struct AdversarialSetATerminalInteractionDepthTests {
     defer { h.shutdown() }
     try h.focusValue("abcdef")
     try h.key(.return)
-    #expect(m.events == ["inner", "outer"] && !m.present)
+    #expect(m.events == ["outer", "inner"] && !m.present)
     try h.focusValue("second")
     try h.key(.return)
-    #expect(m.events == ["inner", "outer", "replacement"])
+    #expect(m.events == ["outer", "inner", "replacement"])
   }
 
   @Test func setA1073SheetTeardownCancelsItsTaskAndRestoresLiveInput() async throws {

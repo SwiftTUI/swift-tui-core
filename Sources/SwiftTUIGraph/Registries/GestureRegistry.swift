@@ -545,8 +545,7 @@ private final class StackedGestureRecognizer: GestureRecognizer, RoleAwarePointe
 
     // High-priority recognizers receive the stream first. A claiming high
     // lane defeats ordinary siblings, while simultaneous recognizers always
-    // participate. Multiple recognizers in one lane preserve the framework's
-    // established authored-order broadcast semantics.
+    // participate.
     var highPriorityHandled = false
     for registration in registrations where registration.role == .highPriority {
       switch registration.recognizer.handle(event: event) {
@@ -575,10 +574,26 @@ private final class StackedGestureRecognizer: GestureRecognizer, RoleAwarePointe
     }
 
     if !highPriorityOwnsStream {
+      // Inner attachments registered first. Once a tap completes, cancel
+      // later ordinary competitors before they can dispatch their callbacks.
+      // A pending multi-tap, a drag and a hold still track their own streams.
+      var completedTapCounts = Set<Int>()
       for registration in registrations where registration.role == .ordinary {
+        if !completedTapCounts.isEmpty,
+          let count = registration.recognizer.base.competingTapCount,
+          completedTapCounts.contains(count)
+        {
+          registration.recognizer.tearDown()
+          continue
+        }
         switch registration.recognizer.handle(event: event) {
         case .handled:
           sawClaimed = true
+          if registration.recognizer.phase == .ended,
+            let count = registration.recognizer.base.competingTapCount
+          {
+            completedTapCounts.insert(count)
+          }
         case .failed:
           sawFailed = true
         case .ignored:

@@ -366,11 +366,12 @@ struct GestureViewModifierTests {
     #expect(box.count == 0)
   }
 
-  @Test("a gesture-only mask exempts gestures stacked at the exact attachment identity")
+  @Test("a gesture-only mask keeps the inner tap eligible and the simultaneous tap joins it")
   func gestureOnlyMaskKeepsSameIdentityStack() throws {
     @MainActor final class Counts {
       var inner = 0
       var outer = 0
+      var simultaneous = 0
     }
 
     let counts = Counts()
@@ -387,6 +388,10 @@ struct GestureViewModifierTests {
         .gesture(TapGesture().onEnded { counts.inner += 1 })
         .gesture(
           TapGesture().onEnded { counts.outer += 1 },
+          including: .gesture
+        )
+        .simultaneousGesture(
+          TapGesture().onEnded { counts.simultaneous += 1 },
           including: .gesture
         ),
       context: context,
@@ -412,8 +417,32 @@ struct GestureViewModifierTests {
     )
 
     #expect(counts.inner == 1)
-    #expect(counts.outer == 1)
+    #expect(counts.outer == 0)
+    #expect(counts.simultaneous == 1)
     #expect(gestureRegistry.snapshot().count == 1)
+  }
+
+  @Test("stacked ordinary taps compete by count across decorators and rearm on the next press")
+  func stackedTapsCompeteByCount() throws {
+    TapGesture.interTapWindowOverride = .seconds(86_400)
+    defer { TapGesture.interTapWindowOverride = nil }
+    let log = MaskLog()
+    let live = try StressRuntimeHarness(
+      rootIdentity: testIdentity("StackedTaps"),
+      size: .init(width: 32, height: 4)
+    ) {
+      Text("Taps")
+        .onTapGesture { log.events.append("inner") }
+        .gesture(
+          SpatialTapGesture().map { $0.location }.onEnded { _ in log.events.append("outer") }
+        )
+        .onTapGesture(count: 2) { log.events.append("double") }
+    }
+    defer { live.shutdown() }
+    try live.clickText("Taps")
+    #expect(log.events == ["inner"])
+    try live.clickText("Taps")
+    #expect(log.events == ["inner", "inner", "double"])
   }
 
   @Test("nested gesture-only masks suppress only strict descendant identities")

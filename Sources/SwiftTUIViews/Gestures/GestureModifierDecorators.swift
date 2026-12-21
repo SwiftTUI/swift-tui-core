@@ -43,6 +43,7 @@ final class OnEndedDecorator<V>: GestureRecognizer {
 
   var phase: GestureRecognizerPhase { inner.phase }
   var isActive: Bool { inner.isActive }
+  var competingTapCount: Int? { inner.base.competingTapCount }
 
   func handle(event: LocalPointerEvent) -> GestureRecognizerEventDisposition {
     let disposition = inner.handle(event: event)
@@ -116,6 +117,7 @@ final class OnChangedDecorator<V: Equatable>: GestureRecognizer {
 
   var phase: GestureRecognizerPhase { inner.phase }
   var isActive: Bool { inner.isActive }
+  var competingTapCount: Int? { inner.base.competingTapCount }
 
   func handle(event: LocalPointerEvent) -> GestureRecognizerEventDisposition {
     let disposition = inner.handle(event: event)
@@ -185,6 +187,7 @@ final class MapDecorator<From, To>: GestureRecognizer {
 
   var phase: GestureRecognizerPhase { inner.phase }
   var isActive: Bool { inner.isActive }
+  var competingTapCount: Int? { inner.base.competingTapCount }
 
   func handle(event: LocalPointerEvent) -> GestureRecognizerEventDisposition {
     inner.handle(event: event)
@@ -261,6 +264,7 @@ final class UpdatingDecorator<V, S>: GestureRecognizer {
 
   var phase: GestureRecognizerPhase { inner.phase }
   var isActive: Bool { inner.isActive }
+  var competingTapCount: Int? { inner.base.competingTapCount }
 
   func handle(event: LocalPointerEvent) -> GestureRecognizerEventDisposition {
     let wasTerminal = inner.phase.isTerminal

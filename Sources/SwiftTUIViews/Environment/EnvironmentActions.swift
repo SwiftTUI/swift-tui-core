@@ -133,11 +133,9 @@ private enum OpenLinkActionKey: EnvironmentKey, UnattributedEnvironmentKey {
 /// The composed submit action for the innermost enclosing `onSubmit` scope.
 ///
 /// Text inputs invoke this action for the submit command, including
-/// Return in a default single-line field. Construction composes one level's
-/// action ahead of the inherited chain — self-wrapped in the authoring
-/// context its `onSubmit` modifier captured, the `OpenLinkAction`
-/// construction-time shape — so every enclosing handler runs innermost-first
-/// unless a `submitScope` boundary cleared the chain.
+/// Return in a default single-line field. Each level runs the inherited
+/// chain first, then enters its own author's scope. The chain belongs to
+/// this submission, even if an earlier handler replaces the field.
 package struct SubmitAction: Sendable {
   private let handler: @MainActor @Sendable () -> Void
 
@@ -148,10 +146,10 @@ package struct SubmitAction: Sendable {
     inherited: SubmitAction?
   ) {
     handler = {
+      inherited?()
       withImperativeStateOwnerScope(stateOwnerScope) {
         action()
       }
-      inherited?()
     }
   }
 

@@ -340,11 +340,24 @@ struct AdversarialSetAInteractionTests {
     let h = try make("221") { SetASubmitLifetime(log: log) }
     defer { h.shutdown() }
     try h.focusText("Submit input")
+    let editor = try #require(h.runLoop.focusTracker.currentFocusIdentity)
+    try h.pressKey(.init(.character("a")))
+    try h.pressKey(.init(.character("c")))
+    try h.pressKey(.init(.arrowLeft))
     try h.pressKey(.init(.return))
-    try #require(log.events == ["inner", "outer"])
+    try #require(log.events == ["outer:0:ac", "middle:0:ac", "inner:0:ac"])
+    log.events = []
     try command("b", in: h)
+    #expect(h.runLoop.focusTracker.currentFocusIdentity == editor)
+    try h.pressKey(.init(.character("b")))
     try h.pressKey(.init(.return))
-    #expect(log.events == ["inner", "outer", "inner"])
+    #expect(log.events == ["middle:1:abc", "inner:1:abc"])
+    log.events = []
+    try command("b", in: h)
+    #expect(h.runLoop.focusTracker.currentFocusIdentity == editor)
+    try h.pressKey(.init(.character("d")))
+    try h.pressKey(.init(.return))
+    #expect(log.events == ["outer:2:abdc", "middle:2:abdc", "inner:2:abdc"])
   }
 
   @Test func setA222TextEditorReplacementCannotInheritTheDepartedFieldsSubmitHandler() throws {
@@ -646,21 +659,22 @@ private struct SetACommandLifetime: View {
 @MainActor
 private struct SetASubmitLifetime: View {
   let log: SetAInteractionLog
-  @State private var blocked = false
+  @State private var generation = 0
+  @State private var draft = ""
   @State private var multiline = false
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
       if multiline {
         TextEditor(text: log.firstBinding).frame(width: 40, height: 4)
       } else {
-        TextField("Submit input", text: log.firstBinding).textFieldStyle(.plain)
-          .onSubmit { log.events.append("inner") }
-          .submitScope(blocked)
+        SetASubmitField(log: log, text: $draft)
+          .submitScope(!generation.isMultiple(of: 2))
+          .environment(\.submitGeneration, generation)
       }
     }
-    .onSubmit { log.events.append("outer") }
+    .onSubmit { log.events.append("outer:\(generation):\(draft)") }
     .onKeyPress(.character("b"), modifiers: .ctrl) { _ in
-      blocked.toggle()
+      generation += 1
       return .handled
     }
     .onKeyPress(.character("r"), modifiers: .ctrl) { _ in
@@ -668,6 +682,30 @@ private struct SetASubmitLifetime: View {
       multiline = true
       return .handled
     }
+  }
+}
+
+private enum SubmitGenerationKey: EnvironmentKey {
+  static let defaultValue = -1
+}
+
+extension EnvironmentValues {
+  fileprivate var submitGeneration: Int {
+    get { self[SubmitGenerationKey.self] }
+    set { self[SubmitGenerationKey.self] = newValue }
+  }
+}
+
+@MainActor
+private struct SetASubmitField: View {
+  let log: SetAInteractionLog
+  @Binding var text: String
+  @Environment(\.submitGeneration) private var generation
+
+  var body: some View {
+    TextField("Submit input", text: $text).textFieldStyle(.plain)
+      .onSubmit { log.events.append("inner:\(generation):\(text)") }
+      .onSubmit { log.events.append("middle:\(generation):\(text)") }
   }
 }
 
