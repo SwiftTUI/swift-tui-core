@@ -1510,12 +1510,14 @@ collection whose rows have none finds a selected ID without asking a row.
 `Collections/CollectionAccessibilityNavigation.swift` stores two logical review
 bookmarks and exposes a position control plus first/last/page/read/return actions.
 It uses the existing collection scroll currency without changing selection or
-keyboard focus. Data changes reconcile bookmarks by identity and retire ordinal
-requests from the previous membership generation. Core adds review targets only
-to realized rows. The focus coordinator may prepare an explicit request by
-revealing its row after commit, once per request and only while its collection
-owner is in the active semantic scope. A ready authored request takes precedence
-without allowing the prepared request to replay later.
+keyboard focus. A dormant tab keeps both bookmarks and drops the live row
+signature. Returning to the tab, like changing the data, reconciles bookmarks
+by identity and retires ordinal requests from the previous membership generation.
+Core adds review targets only to realized rows. The focus coordinator may
+prepare an explicit request by revealing its row after commit, once per request
+and only while its collection owner is in the active semantic scope. A ready
+authored request takes precedence without allowing the prepared request to
+replay later.
 
 `ScrollView/ScrollViewAccessibility.swift` provides named page/edge commands
 through the existing scroll registry, independently for nested viewports. Sizing
