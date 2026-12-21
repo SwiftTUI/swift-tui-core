@@ -99,7 +99,6 @@ public import SwiftTUIRuntime
   private let scheduler: FrameScheduler
   private let surface: RunLoopTestHarnessHost
   private let clock: RunLoopTestHarnessClock
-  private let announcements: RunLoopTestHarnessAnnouncementRelay
   private let rootIdentity: Identity
   private let issueCollector: RuntimeIssueCollector
   private let issueMailbox = RuntimeIssueMailbox.Contents()
@@ -143,7 +142,7 @@ public import SwiftTUIRuntime
     @ViewBuilder content: @escaping () -> Content
   ) throws {
     issueCollector = RuntimeIssueCollector(expecting: expectedIssues)
-    (runLoop, scheduler, surface, clock, announcements, rootIdentity) =
+    (runLoop, scheduler, surface, clock, rootIdentity) =
       try Self.makeRuntime(size: size, configuration: .default, content: content)
     try renderFirstFrame()
   }
@@ -158,7 +157,7 @@ public import SwiftTUIRuntime
     @ViewBuilder content: @escaping () -> Content
   ) throws {
     issueCollector = RuntimeIssueCollector(expecting: expectedIssues)
-    (runLoop, scheduler, surface, clock, announcements, rootIdentity) =
+    (runLoop, scheduler, surface, clock, rootIdentity) =
       try Self.makeRuntime(size: size, configuration: .default, content: content)
     runLoop.sceneKeyCommandBuilders = [keyCommands]
     try renderFirstFrame()
@@ -176,7 +175,7 @@ public import SwiftTUIRuntime
     @ViewBuilder content: @escaping () -> Content
   ) throws {
     issueCollector = RuntimeIssueCollector(expecting: expectedIssues)
-    (runLoop, scheduler, surface, clock, announcements, rootIdentity) =
+    (runLoop, scheduler, surface, clock, rootIdentity) =
       try Self.makeRuntime(
         size: size, configuration: RuntimeConfiguration(motion: motion), content: content)
     try renderFirstFrame()
@@ -186,7 +185,7 @@ public import SwiftTUIRuntime
     size: CellSize, configuration: RuntimeConfiguration, content: @escaping () -> Content
   ) throws -> (
     SwiftTUIRuntime.RunLoop<Int, Content>, FrameScheduler, RunLoopTestHarnessHost,
-    RunLoopTestHarnessClock, RunLoopTestHarnessAnnouncementRelay, Identity
+    RunLoopTestHarnessClock, Identity
   ) {
     guard size.width > 0, size.height > 0 else {
       throw RunLoopTestHarnessError.emptySurface(size)
@@ -213,9 +212,7 @@ public import SwiftTUIRuntime
     runLoop.frameClock = { clock.now }
     // The focus wiring `run()` installs before its first frame.
     runLoop.installFocusTrackerInvalidator()
-    return (
-      runLoop, scheduler, surface, clock, RunLoopTestHarnessAnnouncementRelay(runLoop), rootIdentity
-    )
+    return (runLoop, scheduler, surface, clock, rootIdentity)
   }
 
   private func renderFirstFrame() throws {
@@ -441,15 +438,6 @@ public import SwiftTUIRuntime
   /// registration scope `RunLoop.run()` installs, so animations, transitions
   /// and completions registered by an action or a lifecycle handler reach
   /// this run loop's animation controller.
-  ///
-  /// One binding of that scope is replaced. The scope binds the run loop
-  /// itself as the accessibility-announcement sink, and a `.task` that a
-  /// frame starts copies the bindings of the scope it starts in, so every
-  /// running task would hold the run loop. A session ends with `run()`,
-  /// which cancels its tasks. A harness can be released without
-  /// ``shutdown()``, and then the run loop must be free to go, because it is
-  /// the run loop's release that cancels the tasks. The relay bound here
-  /// forwards announcements to the run loop and does not hold it.
   private func drive<Result>(_ body: () throws -> Result) throws -> Result {
     guard !isShutDown else {
       throw RunLoopTestHarnessError.shutDown
@@ -460,11 +448,7 @@ public import SwiftTUIRuntime
     isDriving = true
     defer { isDriving = false }
     return try withIssuesOfScene {
-      try runLoop.withRuntimeRegistrationScope {
-        try AccessibilityAnnouncementStorage.withSink(announcements) {
-          try body()
-        }
-      }
+      try runLoop.withRuntimeRegistrationScope(body)
     }
   }
 
@@ -519,22 +503,6 @@ private let maximumRenderPassesAtOneInstant = 16
 @MainActor
 private final class RunLoopTestHarnessClock {
   var now = MonotonicInstant.zero
-}
-
-/// The accessibility-announcement sink a harness binds for its calls: it
-/// passes each announcement on to the run loop, and holds the run loop
-/// weakly. See `RunLoopTestHarness.drive(_:)`.
-@MainActor
-private final class RunLoopTestHarnessAnnouncementRelay: AccessibilityAnnouncementSink {
-  private weak var sink: (any AccessibilityAnnouncementSink)?
-
-  init(_ sink: any AccessibilityAnnouncementSink) {
-    self.sink = sink
-  }
-
-  func announceAccessibility(_ announcement: AccessibilityAnnouncement) {
-    sink?.announceAccessibility(announcement)
-  }
 }
 
 /// The terminal-shaped host of a harness. It keeps the last
