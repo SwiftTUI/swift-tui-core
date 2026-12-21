@@ -522,7 +522,7 @@ private func resolveValuePath(
       if index < min(values.count, navigationDestinationDepthLimit) {
         let value = values[index]
         guard
-          let declaration = declarations.last(where: {
+          let declaration = declarations.first(where: {
             $0.valueTypeID == pathBinding.valueTypeID
           }),
           let payload = declaration.makePayload(value)

@@ -28,6 +28,20 @@ struct TypedNavigationPathTests {
     #expect(!frame.contains("typed root"))
   }
 
+  @Test("The first root builder keeps precedence over later and deeper typed declarations")
+  func rootBuilderOwnsTheFullPath() {
+    let frame = DefaultRenderer().render(
+      NavigationStack(path: .constant([1, 2])) {
+        Text("Root")
+          .navigationDestination(for: Int.self) { value in
+            Text("First \(value)")
+              .navigationDestination(for: Int.self) { Text("Deeper \($0)") }
+          }
+          .navigationDestination(for: Int.self) { Text("Second \($0)") }
+      }, proposal: .init(width: 40, height: 8))
+    #expect(frame.rasterSurface.lines.joined().contains("First 2"))
+  }
+
   @Test("Escape removes one typed path value at a time")
   func escapeRemovesOnePathValueAtATime() throws {
     let harness = try StressRuntimeHarness(
