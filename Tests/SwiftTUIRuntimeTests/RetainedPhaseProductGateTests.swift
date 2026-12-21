@@ -44,6 +44,119 @@ struct RetainedPhaseProductGateTests {
     )
   }
 
+  private func compare(
+    _ current: PlacedNode, against previous: PlacedNode,
+    invalidated: Set<Identity> = []
+  ) -> (roots: Set<Identity>, visits: Int) {
+    let index = RetainedFrameIndex(
+      frame: artifacts(
+        placed: previous, draw: DrawNode(identity: previous.identity, bounds: previous.bounds)))
+    return RetainedPhaseExtractionSignature.collectReusablePhaseSubtrees(
+      current, against: index,
+      invalidation: .init(invalidatedIdentities: invalidated, previousFrameIndex: index))
+  }
+
+  @Test("a one-row reflow visits each pair once even on a deep chain", arguments: [128, 256, 512])
+  func reflowIsLinear(depth: Int) throws {
+    func chain(row: Int) -> PlacedNode {
+      let bounds = CellRect(origin: .init(x: 0, y: row), size: .init(width: 4, height: 1))
+      var node = PlacedNode(
+        identity: testIdentity("leaf"), bounds: bounds, drawPayload: .text("hi"))
+      for level in 1..<depth {
+        node = PlacedNode(
+          identity: testIdentity("level-\(level)"), bounds: bounds, children: [node])
+      }
+      return node
+    }
+    let before = chain(row: 0)
+    let after = chain(row: 1)
+    let stored = try #require(RetainedPhaseExtractionSignature.make(from: before))
+    #expect(stored.matches(before))
+    #expect(!stored.matches(after))
+    let result = compare(after, against: before)
+    #expect(result.roots.isEmpty)
+    #expect(result.visits == depth)
+  }
+
+  @Test("reordered children retain only maximal roots at the same inherited opacity")
+  func movedSubtreesRespectOpacity() {
+    let bounds = CellRect(origin: .zero, size: .init(width: 4, height: 1))
+    func group(_ name: String, _ children: [PlacedNode] = [], opacity: Double = 1) -> PlacedNode {
+      PlacedNode(
+        identity: testIdentity(name), bounds: bounds, children: children,
+        drawMetadata: .init(opacity: opacity))
+    }
+    let first = group("first", [group("leaf")])
+    let second = group("second")
+    let third = group("third")
+    let previous = group(
+      "root",
+      [
+        group("left", [first, second], opacity: 0.5),
+        group("right", [third], opacity: 0.25),
+      ])
+    let reordered = group(
+      "root",
+      [
+        group("left", [second, first], opacity: 0.5),
+        group("right", [third], opacity: 0.5),
+      ])
+    let result = compare(reordered, against: previous)
+    #expect(result.roots == [first.identity, second.identity])
+    // Two moves share one previous-opacity index. The changed fade makes
+    // the third child ineligible even though its local signature matches.
+    #expect(result.visits == previous.subtreeNodeCount + reordered.subtreeNodeCount)
+    let moved = group(
+      "root",
+      [
+        group("left", [third], opacity: 0.25),
+        group("right", [first, second], opacity: 0.5),
+      ])
+    #expect(
+      compare(moved, against: previous).roots == [first.identity, second.identity, third.identity])
+    #expect(
+      compare(moved, against: previous, invalidated: [second.identity]).roots == [
+        first.identity, third.identity,
+      ])
+  }
+
+  @Test("an unsupported leaf rejects ancestors and keeps their clean sibling")
+  func unsupportedDescendant() throws {
+    let bounds = CellRect(origin: .zero, size: .init(width: 4, height: 1))
+    let clean = PlacedNode(identity: testIdentity("clean"), bounds: bounds)
+    let canvas = PlacedNode(
+      identity: testIdentity("child"), bounds: bounds, drawPayload: .canvas(.init(drawing: Dots())))
+    let root = PlacedNode(
+      identity: testIdentity("root"), bounds: bounds,
+      children: [
+        PlacedNode(identity: testIdentity("branch"), bounds: bounds, children: [canvas]), clean,
+      ])
+    var supported = root
+    supported.children[0].children[0].drawPayload = .text("hi")
+    let signature = try #require(RetainedPhaseExtractionSignature.make(from: supported))
+    #expect(!signature.matches(root))
+    #expect(compare(root, against: root).roots == [clean.identity])
+    #expect(compare(root, against: supported).roots == [clean.identity])
+    #expect(compare(supported, against: root).roots == [clean.identity])
+  }
+
+  @Test("duplicate identities cannot prove a changed parent or enter a partial proof")
+  func duplicateIdentitiesDoNotMispair() {
+    let bounds = CellRect(origin: .zero, size: .init(width: 4, height: 1))
+    let duplicate = testIdentity("duplicate")
+    let a = PlacedNode(identity: duplicate, bounds: bounds, drawPayload: .text("a"))
+    let b = PlacedNode(identity: duplicate, bounds: bounds, drawPayload: .text("b"))
+    let clean = PlacedNode(identity: testIdentity("clean"), bounds: bounds)
+    let previous = PlacedNode(
+      identity: testIdentity("root"), bounds: bounds, children: [a, b, clean])
+    var current = previous
+    current.children[0] = b
+    #expect(compare(current, against: previous).roots == [clean.identity])
+    var unique = previous
+    unique.children.removeFirst()
+    #expect(compare(current, against: unique).roots == [clean.identity])
+  }
+
   @Test("a canvas-containing tree still retains phase products for partial reuse")
   func canvasTreeRetainsProducts() {
     let rootID = testIdentity("root")
