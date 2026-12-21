@@ -38,7 +38,7 @@ struct SpinnerListLifecycleRuntimeTests {
       sleeper.releaseAll()
     }
     var frames = 0
-    try SpinnerTaskClock.withSleep(.init { _ in try await sleeper.suspendTick() }) {
+    try IndicatorTaskClock.withSleep(.init { _ in try await sleeper.suspendTick() }) {
       loop.scheduler.requestInvalidation(of: [identity])
       try loop.renderPendingFramesSync(acquiredFrames: &frames)
     }

@@ -224,12 +224,19 @@ public struct Binding<Value> {
     projected.bindingSourceID = bindingSourceID.map {
       AnyID(BindingProjectionSource(base: $0, path: .intern(keyPath)))
     }
-    projected.bindingDeclarationID = bindingDeclarationID.map {
-      AnyID(BindingProjectionSource(base: $0, path: .intern(keyPath)))
+    let offset = Value.self is AnyObject.Type ? nil : MemoryLayout<Value>.offset(of: keyPath)
+    projected.bindingDeclarationID = bindingDeclarationID.map { base in
+      // A tab can outlive every live path token. Identify an inline member
+      // by its storage within the declaration, without retaining that token
+      // in the destination's activation slot. Empty fields can share offsets.
+      if let offset, MemoryLayout<Member>.size > 0 {
+        return AnyID(StoredBindingProjection<Value, Member>(derivationBase: base, offset: offset))
+      }
+      return AnyID(BindingProjectionSource(base: base, path: .intern(keyPath)))
     }
     // Computed properties and paths through references may change without a
     // base store. Only an inline stored-value projection inherits currency.
-    if !(Value.self is AnyObject.Type), MemoryLayout<Value>.offset(of: keyPath) != nil {
+    if offset != nil {
       projected.valueIdentity = valueIdentity
     }
     return projected
@@ -265,6 +272,12 @@ private struct BindingProjectionSource: AnyIDDerivation {
   let path: BindingProjectionPath
 
   var derivationBase: AnyID { base }
+}
+
+// Root and Member distinguish paths to different types at the same offset.
+private struct StoredBindingProjection<Root, Member>: AnyIDDerivation {
+  let derivationBase: AnyID
+  let offset: Int
 }
 
 // An element binding derives from its collection binding: a `ForEach` row by

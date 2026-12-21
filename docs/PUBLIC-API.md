@@ -520,19 +520,31 @@ SPI (`@_spi(Testing) import SwiftTUITestSupport`). It builds a view on the
 real run loop with a virtual frame clock, so a test in another package steps
 an animation or a transition frame by frame, sends keys, mouse events, pastes
 and resizes through the run loop's input dispatch, and reads each presented
-`RasterSurface`. Nothing sleeps.
+`RasterSurface`. The harness records the whole presentation in `semanticFrame`.
+Its `raster` is the same surface as `frame`. Read `semanticFrame.semantics.accessibilityNodes`
+and `semanticFrame.focusedIdentity` to check accessibility and keyboard focus
+for that surface. A step that presents nothing keeps the previous presentation.
 
 The default initializer uses normal motion independently of the process
 environment. Use `init(size:motion:content:)` with `.reduced` to exercise
 reduced motion on the same virtual clock.
 
+Indeterminate `ProgressView` and active `Spinner` use the harness clock. After
+mounting them, call `try await harness.waitForIndicatorTasks(count)` with the
+number of active indicator tasks. This waits for their first deadlines without
+advancing time. A single linear progress view or spinner needs the default of
+one. Circular indeterminate progress also mounts a spinner, so wait for two.
+Each call of `advance(by:)` or `advanceToNextWake()` then applies coincident
+ticks together before rendering. Active indicators keep arming deadlines, so
+step a finite number of times. Removing an indicator cancels its deadline.
+
 The harness is the whole seam. `RunLoop`'s frame clock, its package
 initializer and its frame drivers stay package-only, and the harness exposes
 no animation controller, scheduler or registry: a test reads frames, the
 virtual instant and the next armed frame, and nothing below them. It drives
-the synchronous frame path only. The asynchronous render modes, `.task`
-work, exit handling and views that read the wall clock are outside it.
-the launcher’s transition consumer check runs tests that use it from an
+the synchronous frame path only. The asynchronous render modes, application
+`.task` work, exit handling and views that read the wall clock are outside it.
+The launcher's transition consumer check runs tests that use it from an
 external package.
 
 ## Removed From The Public Surface

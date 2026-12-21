@@ -462,8 +462,15 @@ its view file: `Collections/ListInteractions.swift`,
 The handlers that pass registers hold the object, so they act on the rows,
 options or tags of the frame that registered them. The object also holds the
 pass's `ResolveContext`, and so its registries, until the control next
-resolves. That lifetime is load-bearing: a row-bound navigation destination
-inside a tab loses its state across a tab round trip without it.
+resolves.
+
+A row-bound navigation destination carries its activation across tab switches
+in a persistent state slot. For a nonempty inline stored member such as
+`row.open`, the binding declaration identifies the field by its typed offset
+within the row. That value survives the loss of the live binding's key-path
+token. The collection declaration, element ID and occurrence still distinguish
+the row from its siblings.
+
 `Collections/HostedCollectionResolveSupport.swift` holds the resolve steps that
 List and Table perform identically.
 Body-producing families share its body resolver; styles with dynamic properties
@@ -496,6 +503,11 @@ styles. Editing, layout, and caret geometry use Unicode grapheme boundaries and
 `Character.isNewline` for logical lines. Rich text attributes each whole grapheme
 to the run containing its first scalar; a style seam cannot split a glyph.
 Circular indeterminate progress composes the environment-styled `Spinner`.
+`Controls/IndicatorTaskClock.swift` supplies the cadence of both indicators.
+The view task sleeps on the continuous clock in a session. In a
+`RunLoopTestHarness` it registers a repeating deadline with the harness clock
+and stays suspended until cancellation. The harness runs each tick in the
+state owner scope of the task that registered it.
 
 `SwiftTUICore/Content/TextInputLayoutMap.swift` indexes the editable rows by
 grapheme offset and affinity. Upstream keeps a shared wrap boundary on the

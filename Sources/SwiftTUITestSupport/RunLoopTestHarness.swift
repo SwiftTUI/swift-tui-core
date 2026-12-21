@@ -1,4 +1,4 @@
-public import SwiftTUIRuntime
+@_spi(Host) public import SwiftTUIRuntime
 
 /// A scene on the framework's run loop, driven by a test one frame at a time.
 ///
@@ -6,9 +6,9 @@ public import SwiftTUIRuntime
 /// a virtual frame clock. Nothing sleeps and nothing reads the wall clock.
 /// The test moves time with ``advance(by:)`` and ``advanceToNextWake()``,
 /// delivers input with ``press(_:)``, ``send(_:)``, ``paste(_:)`` and
-/// ``resize(to:)``, and reads what the run loop presented from ``frame`` and
-/// ``lines``. A frame at 400 ms of an 800 ms animation is the same frame on
-/// every machine.
+/// ``resize(to:)``, and reads what the run loop presented from ``frame``,
+/// ``lines`` and ``semanticFrame``. A frame at 400 ms of an 800 ms animation
+/// is the same frame on every machine.
 ///
 /// ```swift
 /// let harness = try RunLoopTestHarness(size: CellSize(width: 40, height: 6)) {
@@ -60,6 +60,10 @@ public import SwiftTUIRuntime
 /// animation, a gesture's timer, a scroll that is coming to rest. The input
 /// calls render at the current instant and do not move the clock.
 ///
+/// Active spinners and indeterminate progress use this clock too. After
+/// mounting them, await ``waitForIndicatorTasks(_:)`` before advancing. Each
+/// keeps arming deadlines until it stops or disappears.
+///
 /// ## Runtime issues
 ///
 /// A runtime issue that the scene raises fails the test, unless the test
@@ -71,7 +75,7 @@ public import SwiftTUIRuntime
 ///
 /// - The asynchronous render modes are not driven. Every frame is rendered
 ///   by the synchronous driver.
-/// - A `.task` starts when its view appears, and its body runs when the test
+/// - An application `.task` starts when its view appears, and its body runs when the test
 ///   suspends. The harness neither runs task work nor waits for it. What a
 ///   task changed is rendered by the next call.
 /// - A view that reads the wall clock itself, such as `TimelineView`, does
@@ -99,7 +103,6 @@ public import SwiftTUIRuntime
   private let scheduler: FrameScheduler
   private let surface: RunLoopTestHarnessHost
   private let clock: RunLoopTestHarnessClock
-  private let announcements: RunLoopTestHarnessAnnouncementRelay
   private let rootIdentity: Identity
   private let issueCollector: RuntimeIssueCollector
   private let issueMailbox = RuntimeIssueMailbox.Contents()
@@ -143,7 +146,7 @@ public import SwiftTUIRuntime
     @ViewBuilder content: @escaping () -> Content
   ) throws {
     issueCollector = RuntimeIssueCollector(expecting: expectedIssues)
-    (runLoop, scheduler, surface, clock, announcements, rootIdentity) =
+    (runLoop, scheduler, surface, clock, rootIdentity) =
       try Self.makeRuntime(size: size, configuration: .default, content: content)
     try renderFirstFrame()
   }
@@ -158,7 +161,7 @@ public import SwiftTUIRuntime
     @ViewBuilder content: @escaping () -> Content
   ) throws {
     issueCollector = RuntimeIssueCollector(expecting: expectedIssues)
-    (runLoop, scheduler, surface, clock, announcements, rootIdentity) =
+    (runLoop, scheduler, surface, clock, rootIdentity) =
       try Self.makeRuntime(size: size, configuration: .default, content: content)
     runLoop.sceneKeyCommandBuilders = [keyCommands]
     try renderFirstFrame()
@@ -176,7 +179,7 @@ public import SwiftTUIRuntime
     @ViewBuilder content: @escaping () -> Content
   ) throws {
     issueCollector = RuntimeIssueCollector(expecting: expectedIssues)
-    (runLoop, scheduler, surface, clock, announcements, rootIdentity) =
+    (runLoop, scheduler, surface, clock, rootIdentity) =
       try Self.makeRuntime(
         size: size, configuration: RuntimeConfiguration(motion: motion), content: content)
     try renderFirstFrame()
@@ -186,7 +189,7 @@ public import SwiftTUIRuntime
     size: CellSize, configuration: RuntimeConfiguration, content: @escaping () -> Content
   ) throws -> (
     SwiftTUIRuntime.RunLoop<Int, Content>, FrameScheduler, RunLoopTestHarnessHost,
-    RunLoopTestHarnessClock, RunLoopTestHarnessAnnouncementRelay, Identity
+    RunLoopTestHarnessClock, Identity
   ) {
     guard size.width > 0, size.height > 0 else {
       throw RunLoopTestHarnessError.emptySurface(size)
@@ -213,9 +216,7 @@ public import SwiftTUIRuntime
     runLoop.frameClock = { clock.now }
     // The focus wiring `run()` installs before its first frame.
     runLoop.installFocusTrackerInvalidator()
-    return (
-      runLoop, scheduler, surface, clock, RunLoopTestHarnessAnnouncementRelay(runLoop), rootIdentity
-    )
+    return (runLoop, scheduler, surface, clock, rootIdentity)
   }
 
   private func renderFirstFrame() throws {
@@ -233,12 +234,21 @@ public import SwiftTUIRuntime
 
   // MARK: - What was presented
 
+  /// The last presentation, including its raster, semantic snapshot and keyboard focus.
+  ///
+  /// Read `semanticFrame.semantics.accessibilityNodes` for the controls and
+  /// labels presented with ``frame``. A step that presents nothing leaves the
+  /// whole value, including its sequence number, unchanged.
+  @_spi(Testing) public var semanticFrame: SemanticFrame {
+    surface.presentedFrame
+  }
+
   /// The surface the run loop presented last.
   ///
   /// Its size is the size of the harness's surface. It keeps the cells, the
   /// style runs and the image attachments of the frame.
   @_spi(Testing) public var frame: RasterSurface {
-    surface.presentedSurface ?? RasterSurface(size: surface.surfaceSize, lines: [])
+    semanticFrame.raster
   }
 
   /// The text of ``frame``, one string for each row, top row first.
@@ -269,18 +279,40 @@ public import SwiftTUIRuntime
     clock.now
   }
 
-  /// The instant of the next frame the scheduler has armed, or `nil` when it
-  /// has none.
+  /// Waits for at least `count` active spinners and indeterminate progress
+  /// tasks to register their first virtual deadlines. Time stands still.
+  ///
+  /// Call this after mounting or replacing indicators, before advancing.
+  /// A task registers once and stays registered until cancelled. Inactive,
+  /// finished, determinate and reduced-motion controls register no deadline.
+  /// Count both tasks when a circular progress style also mounts a spinner.
+  ///
+  /// ```swift
+  /// let harness = try RunLoopTestHarness(size: .init(width: 12, height: 1)) {
+  ///   ProgressView()
+  /// }
+  /// defer { harness.shutdown() }
+  /// try await harness.waitForIndicatorTasks()
+  /// try harness.advance(by: .milliseconds(120))
+  /// ```
+  ///
+  /// Throws if the waiting task is cancelled or the harness shuts down.
+  @_spi(Testing) public func waitForIndicatorTasks(_ count: Int = 1) async throws {
+    await clock.registrations.wait { self.isShutDown || self.clock.indicatorCount >= count }
+    try Task.checkCancellation()
+    guard !isShutDown else { throw RunLoopTestHarnessError.shutDown }
+  }
+
+  /// The earliest frame or indicator deadline, or `nil` when none is armed.
   ///
   /// After a call that renders, this is the next frame deadline after
   /// ``now``: every frame that was due at ``now`` has been rendered. After a
   /// change made outside the run loop and before ``render()``, a frame is
   /// due and this is ``now`` itself. It is `nil` after ``shutdown()``.
   ///
-  /// This is what the scheduler has armed, whatever armed it: an animation
-  /// or a transition in flight, a gesture's timer, a scroll that is coming
-  /// to rest. A scene at rest has nothing armed and this is `nil`, with a
-  /// view under `.transition(_:)` in the scene as without one.
+  /// Deadlines include animations, transitions, gesture timers, scrolls
+  /// coming to rest and registered indicators. A scene at rest has nothing
+  /// armed and this is `nil`, even with a view under `.transition(_:)`.
   ///
   /// A removal with a `.removed` completion arms one more frame to release
   /// its overlay after the frame that draws its end state.
@@ -288,7 +320,9 @@ public import SwiftTUIRuntime
     guard !isShutDown else {
       return nil
     }
-    return scheduler.nextWakeInstant(after: clock.now)
+    let frame = scheduler.nextWakeInstant(after: clock.now)
+    guard let tick = clock.nextIndicatorWake else { return frame }
+    return frame.map { min($0, tick) } ?? tick
   }
 
   /// Moves the clock forward by `duration` and renders every frame that
@@ -312,11 +346,11 @@ public import SwiftTUIRuntime
     try drive {
       let target = clock.now.advanced(by: duration)
       try renderDueFrames()
-      while !isShutDown, let wake = scheduler.nextWakeInstant(after: clock.now), wake <= target {
+      while let wake = nextWake, wake <= target {
         guard wake > clock.now else {
           throw RunLoopTestHarnessError.sceneDidNotSettle(clock.now)
         }
-        clock.now = wake
+        clock.advance(to: wake)
         try renderDueFrames()
       }
       clock.now = target
@@ -334,11 +368,11 @@ public import SwiftTUIRuntime
   @discardableResult
   @_spi(Testing) public func advanceToNextWake() throws -> Bool {
     try drive {
-      guard let wake = scheduler.nextWakeInstant(after: clock.now) else {
+      guard let wake = nextWake else {
         return false
       }
       if wake > clock.now {
-        clock.now = wake
+        clock.advance(to: wake)
       }
       try renderDueFrames()
       return true
@@ -420,7 +454,7 @@ public import SwiftTUIRuntime
   /// Ends the run loop's work: the tasks the scene started are cancelled and
   /// no frame is rendered after it.
   ///
-  /// ``frame``, ``lines``, ``frameCount`` and ``now`` keep their values,
+  /// ``semanticFrame``, ``frame``, ``lines``, ``frameCount`` and ``now`` keep their values,
   /// ``nextWake`` is `nil`, and a call that renders throws. Calling this more
   /// than once does nothing more. A harness that is released without it
   /// releases the run loop, which cancels the scene's tasks too.
@@ -429,6 +463,7 @@ public import SwiftTUIRuntime
       return
     }
     isShutDown = true
+    clock.registrations.notify()
     withIssuesOfScene {
       runLoop.endManuallyDrivenSession()
       runLoop.finishRuntimeIssueReporting()
@@ -441,15 +476,6 @@ public import SwiftTUIRuntime
   /// registration scope `RunLoop.run()` installs, so animations, transitions
   /// and completions registered by an action or a lifecycle handler reach
   /// this run loop's animation controller.
-  ///
-  /// One binding of that scope is replaced. The scope binds the run loop
-  /// itself as the accessibility-announcement sink, and a `.task` that a
-  /// frame starts copies the bindings of the scope it starts in, so every
-  /// running task would hold the run loop. A session ends with `run()`,
-  /// which cancels its tasks. A harness can be released without
-  /// ``shutdown()``, and then the run loop must be free to go, because it is
-  /// the run loop's release that cancels the tasks. The relay bound here
-  /// forwards announcements to the run loop and does not hold it.
   private func drive<Result>(_ body: () throws -> Result) throws -> Result {
     guard !isShutDown else {
       throw RunLoopTestHarnessError.shutDown
@@ -460,11 +486,7 @@ public import SwiftTUIRuntime
     isDriving = true
     defer { isDriving = false }
     return try withIssuesOfScene {
-      try runLoop.withRuntimeRegistrationScope {
-        try AccessibilityAnnouncementStorage.withSink(announcements) {
-          try body()
-        }
-      }
+      try runLoop.withRuntimeRegistrationScope(body)
     }
   }
 
@@ -507,7 +529,9 @@ public import SwiftTUIRuntime
     // overlap an exclusive access to the stored count.
     var frames = acquiredFrames
     defer { acquiredFrames = frames }
-    try runLoop.renderPendingFramesSync(acquiredFrames: &frames, drainPolicy: policy)
+    try IndicatorTaskClock.$driver.withValue(clock) {
+      try runLoop.renderPendingFramesSync(acquiredFrames: &frames, drainPolicy: policy)
+    }
   }
 }
 
@@ -517,53 +541,77 @@ private let maximumRenderPassesAtOneInstant = 16
 
 /// The frame clock of a harness: an instant the harness sets.
 @MainActor
-private final class RunLoopTestHarnessClock {
+private final class RunLoopTestHarnessClock: IndicatorTickDriver {
+  private struct Indicator {
+    var deadline: MonotonicInstant
+    let interval: Duration
+    let tick: @MainActor () -> Void
+    let cancelled: AsyncEvent
+  }
+
   var now = MonotonicInstant.zero
-}
+  let registrations = MainActorConditionSignal()
+  private var indicators: [Indicator] = []
 
-/// The accessibility-announcement sink a harness binds for its calls: it
-/// passes each announcement on to the run loop, and holds the run loop
-/// weakly. See `RunLoopTestHarness.drive(_:)`.
-@MainActor
-private final class RunLoopTestHarnessAnnouncementRelay: AccessibilityAnnouncementSink {
-  private weak var sink: (any AccessibilityAnnouncementSink)?
-
-  init(_ sink: any AccessibilityAnnouncementSink) {
-    self.sink = sink
+  var indicatorCount: Int {
+    indicators.count { !$0.cancelled.isFired }
   }
 
-  func announceAccessibility(_ announcement: AccessibilityAnnouncement) {
-    sink?.announceAccessibility(announcement)
+  var nextIndicatorWake: MonotonicInstant? {
+    indicators.lazy.filter { !$0.cancelled.isFired }.map(\.deadline).min()
+  }
+
+  func run(every interval: Duration, tick: @escaping @MainActor () -> Void) async {
+    guard !Task.isCancelled else { return }
+    let cancelled = AsyncEvent()
+    indicators.append(
+      Indicator(
+        deadline: now.advanced(by: interval), interval: interval, tick: tick,
+        cancelled: cancelled))
+    registrations.notify()
+    // Removal and the next advance can happen on the same actor turn. Mark
+    // the timer synchronously on cancellation so it cannot tick in between.
+    await withTaskCancellationHandler {
+      await cancelled.wait()
+    } onCancel: {
+      cancelled.fire()
+    }
+    indicators.removeAll { $0.cancelled === cancelled }
+  }
+
+  /// The harness visits the earliest deadline first. Apply all changes at
+  /// that instant before rendering, including coincident ticks.
+  func advance(to instant: MonotonicInstant) {
+    now = instant
+    for index in indicators.indices {
+      let indicator = indicators[index]
+      guard indicator.deadline == now, !indicator.cancelled.isFired else { continue }
+      indicators[index].deadline = now.advanced(by: indicator.interval)
+      indicator.tick()
+    }
   }
 }
 
-/// The terminal-shaped host of a harness. It keeps the last
-/// presented raster and counts the frames.
-private final class RunLoopTestHarnessHost: TerminalHost {
+/// Records the run loop's presentation as a unit, including the live scroll
+/// offsets and focus supplied to semantic hosts.
+private final class RunLoopTestHarnessHost: SemanticFrameHost {
   var surfaceSize: CellSize
-  let capabilityProfile = TerminalCapabilityProfile.previewUnicode
-  let appearance = TerminalAppearance.fallback
-  private(set) var presentedSurface: RasterSurface?
+  private(set) var presentedFrame: SemanticFrame
   private(set) var presentedFrameCount = 0
 
   init(surfaceSize: CellSize) {
     self.surfaceSize = surfaceSize
+    // The harness initializer requires a real presentation before returning.
+    presentedFrame = SemanticFrame(
+      sequence: 0, raster: RasterSurface(size: surfaceSize),
+      semantics: .init(), focusedIdentity: nil)
   }
 
-  func enterSession() throws {}
-  func exitSession() throws {}
-  func writeInvalidatingBaseline(_: String) throws {}
-  func clearScreen() throws {}
-  func moveCursor(to _: CellPoint) throws {}
-
   @discardableResult
-  func present(_ surface: RasterSurface) throws -> HostOutputMetrics {
-    presentedSurface = surface
+  func present(_ frame: SemanticFrame) throws -> HostOutputMetrics {
+    presentedFrame = frame
     presentedFrameCount += 1
-    return HostOutputMetrics.fullRepaint(
-      for: surface,
-      capabilityProfile: capabilityProfile
-    )
+    return HostOutputMetrics.fullRepaint(for: frame.raster, capabilityProfile: .previewUnicode)
   }
 }
 

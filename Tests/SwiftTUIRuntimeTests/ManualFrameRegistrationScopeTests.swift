@@ -2,7 +2,7 @@
 import Testing
 
 @_spi(Testing) @testable import SwiftTUICore
-@testable import SwiftTUIRuntime
+@_spi(Testing) @testable import SwiftTUIRuntime
 @testable import SwiftTUIViews
 
 /// A manual frame has no run task to inherit from. The test harness binds
@@ -10,6 +10,37 @@ import Testing
 /// `.task` can register both an animation and its completion.
 @MainActor
 struct ManualFrameRegistrationScopeTests {
+  @Test("a task inherits announcements without owning the manual run loop", .timeLimit(.minutes(1)))
+  func taskDoesNotRetainRunLoop() async throws {
+    let started = AsyncEvent()
+    let cancelled = AsyncEvent()
+    let root = testIdentity("ManualAnnouncementTask")
+    weak var observed: RunLoop<Int, ManualAnnouncementTask>?
+    do {
+      let loop = RunLoop(
+        rootIdentity: root,
+        host: NativeRasterHost(
+          surfaceSize: .init(width: 20, height: 2), appearance: .fallback, onFrame: { _ in }),
+        terminalInputReader: InjectedTerminalInputReader(),
+        sceneStateStore: SceneStateStore(initialState: 0, invalidationIdentities: [root]),
+        focusTracker: FocusTracker(invalidationIdentities: [root])
+      ) { _, _ in ManualAnnouncementTask(started: started, cancelled: cancelled) }
+      observed = loop
+      var frames = 0
+      loop.scheduler.requestInvalidation(of: [root])
+      try loop.withRuntimeRegistrationScope {
+        try loop.renderPendingFramesSync(acquiredFrames: &frames)
+      }
+      await started.wait()
+      #expect(loop.drainPendingAccessibilityAnnouncements() == [.init(message: "Ready")])
+    }
+    // Only a failing test needs to break the cycle. On success, releasing
+    // the driver cancels the task without an explicit lifecycle shutdown.
+    defer { observed?.endManuallyDrivenSession() }
+    try #require(observed == nil)
+    await cancelled.wait()
+  }
+
   @Test("a manually driven frame carries the run loop's registration sinks")
   func manualFrameInstallsRegistrationSinks() async throws {
     let probe = ManualFrameProbeLog()
@@ -145,5 +176,20 @@ private struct ManualFrameProbeView: View {
         }
         log?.didRegister.fire()
       }
+  }
+}
+
+private struct ManualAnnouncementTask: View {
+  let started: AsyncEvent
+  let cancelled: AsyncEvent
+
+  var body: some View {
+    Text("Ready").task { @MainActor in
+      AccessibilityAnnouncer.announce("Ready")
+      started.fire()
+      await suspendUntilCancelled()
+      #expect(Task.isCancelled)
+      cancelled.fire()
+    }
   }
 }

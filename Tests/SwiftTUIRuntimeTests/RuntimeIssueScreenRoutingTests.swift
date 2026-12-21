@@ -6,17 +6,13 @@ import Testing
 /// Who owns the screen, and that an issue stays off it. Concrete PTY, alias,
 /// pipe, bundle and failure paths are covered in DebugDestinationTests and
 /// RunLogTests.
-@MainActor
-@Suite("Runtime issue screen-aware routing", .serialized)
+///
+/// Each case runs in a fresh process. A release without a descriptor cannot
+/// balance a terminal host's acquisition, and a test must never try to clear
+/// another session's ownership or debug directory.
+@Suite("Runtime issue screen-aware routing")
 struct RuntimeIssueScreenRoutingTests {
-  private func resetProcessState() {
-    while DiagnosticScreenOwnership.isScreenOwned {
-      DiagnosticScreenOwnership.release()
-    }
-    DebugLogRouter.resetInstalledDefaultDirectoryForTesting()
-  }
-
-  private func makeIssue(code: String) -> RuntimeIssue {
+  private static func makeIssue(code: String) -> RuntimeIssue {
     RuntimeIssue(
       severity: .warning,
       code: code, origin: .app,
@@ -25,10 +21,13 @@ struct RuntimeIssueScreenRoutingTests {
   }
 
   @Test("ownership latch counts nested sessions and clamps at zero")
-  func ownershipLatchCountsAndClamps() {
-    resetProcessState()
-    defer { resetProcessState() }
+  func ownershipLatchCountsAndClamps() async {
+    await #expect(processExitsWith: .success) {
+      Self.checkOwnership()
+    }
+  }
 
+  private static func checkOwnership() {
     #expect(!DiagnosticScreenOwnership.isScreenOwned)
 
     DiagnosticScreenOwnership.acquire()
@@ -46,17 +45,24 @@ struct RuntimeIssueScreenRoutingTests {
     DiagnosticScreenOwnership.release()
     DiagnosticScreenOwnership.acquire()
     #expect(DiagnosticScreenOwnership.isScreenOwned)
+    DiagnosticScreenOwnership.release()
+    #expect(!DiagnosticScreenOwnership.isScreenOwned)
   }
 
   @Test("issues go to the run log while the screen is owned, and not into a debug bundle")
-  func ownedScreenWritesIssuesToTheRunLog() throws {
-    resetProcessState()
+  func ownedScreenWritesIssuesToTheRunLog() async {
+    await #expect(processExitsWith: .success) {
+      try await Self.checkOwnedScreenRouting()
+    }
+  }
+
+  @MainActor
+  private static func checkOwnedScreenRouting() throws {
     let bundle = NSTemporaryDirectory() + "swifttui-screen-routing-" + UUID().uuidString
     let temporary = try TemporaryRunLog()
     defer {
       temporary.remove()
       try? FileManager.default.removeItem(atPath: bundle)
-      resetProcessState()
     }
 
     DebugLogRouter.installDefaultDebugDirectory(bundle)

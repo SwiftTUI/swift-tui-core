@@ -469,13 +469,16 @@ public final class RunLoop<State: Equatable & Sendable, Content: View>:
   ///
   /// A manually driven test session has no run task to inherit from.
   /// Bind these same sinks while dispatching events and presenting frames.
+  /// A manual driver can end by releasing the loop, so inherited tasks
+  /// must reach it weakly. The `run()` method shuts down the
+  /// lifecycle and keeps state available to tasks finishing cancellation.
   @MainActor
   package func withRuntimeRegistrationScope<Result>(
     _ operation: () throws -> Result
   ) rethrows -> Result {
     let animationController = renderer.internalAnimationController
     return try TerminalHandoffAction.$current.withValue(runtimeTerminalHandoffAction()) {
-      try AccessibilityAnnouncementStorage.withSink(self) {
+      try AccessibilityAnnouncementStorage.withSink(WeakAnnouncementSink(self)) {
         try AnimationRegistrationStorage.withSink(animationController) {
           try TransitionRegistrationStorage.withSink(animationController) {
             try AnimationCompletionStorage.withSink(animationController) {
@@ -597,6 +600,23 @@ public final class RunLoop<State: Equatable & Sendable, Content: View>:
     configurableReader.updateInputCapabilities(provider.resolvedInputCapabilities)
   }
 
+}
+
+/// A task started by a manual frame inherits the scope’s task locals. It must not
+/// retain the run loop that owns and cancels it. Keep the relay bound even
+/// after the target is gone so a late announcement cannot fall through to
+/// another session's sink.
+@MainActor
+private final class WeakAnnouncementSink: AccessibilityAnnouncementSink {
+  private weak var target: (any AccessibilityAnnouncementSink)?
+
+  init(_ target: any AccessibilityAnnouncementSink) {
+    self.target = target
+  }
+
+  func announceAccessibility(_ announcement: AccessibilityAnnouncement) {
+    target?.announceAccessibility(announcement)
+  }
 }
 
 final class KeyboardInputAdapter: TerminalInputReading {
