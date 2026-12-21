@@ -8,7 +8,9 @@
 # the check.
 
 # The Swift language and its libraries
+Bool|docs/PUBLIC-API.md|Swift standard library
 Character.isNewline|docs/ARCHITECTURE.md|Swift standard library
+LosslessStringConvertible|docs/PUBLIC-API.md|Swift standard library
 Mirror|docs/SOUNDNESS-ORACLES.md|Swift standard library
 Mutex|docs/GLOSSARY.md|Synchronization
 NSHostingView|docs/PUBLIC-SEMANTIC-FIXTURES.md|SwiftUI

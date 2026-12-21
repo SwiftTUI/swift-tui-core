@@ -50,6 +50,7 @@ package protocol WindowSceneConfigurationVisitor {
 package struct SceneTraversalState {
   package var nextWindowSceneIsDefault = true
   package var keyCommandBuilders: [SceneKeyCommandBuilder] = []
+  package var appStorageStore: SettingsStore?
 
   package init() {}
 }
@@ -242,6 +243,7 @@ extension WindowGroup: SceneTraversalNode {
     state.nextWindowSceneIsDefault = false
     var window = self
     window.keyCommandBuilders.append(contentsOf: state.keyCommandBuilders.reversed())
+    window.appStorageStore = state.appStorageStore
     return visitor.visit(window, isDefault: isDefault)
   }
 }

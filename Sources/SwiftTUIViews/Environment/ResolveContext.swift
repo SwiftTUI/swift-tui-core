@@ -478,6 +478,7 @@ public struct ResolveContext: Equatable, Sendable {
     replaced._pressedIdentity = environmentValues._pressedIdentity
     replaced._isFocused = environmentValues._isFocused
     replaced.focusedValues = focusedValues
+    replaced.sceneStorageStore = environmentValues.sceneStorageStore
     copy.environmentValues = replaced
     copy.environment = replaced.applying(to: environment)
     return copy
@@ -508,6 +509,7 @@ public struct ResolveContext: Equatable, Sendable {
   private mutating func finishEnvironmentEdit<Value>(
     from previous: Self, at keyPath: WritableKeyPath<EnvironmentValues, Value>
   ) {
+    environmentValues.sceneStorageStore = previous.environmentValues.sceneStorageStore
     environment = environmentValues.applying(
       to: previous.environment, replacing: previous.environmentValues)
     // A transform rooted above the two keys (e.g. `\.self`) can write them

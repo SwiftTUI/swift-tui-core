@@ -206,6 +206,7 @@ SwiftTUIRuntime.SceneSessionResources.scheduler
 SwiftTUIRuntime.SceneSessionResources.signalReader
 SwiftTUIRuntime.SceneSessionResources.terminalInputReader
 SwiftTUIRuntime.SceneSessionState
+SwiftTUIRuntime.SceneSessionState.==(_:_:)
 SwiftTUIRuntime.SceneSessionState.init()
 SwiftTUIRuntime.SelectedWindowScene
 SwiftTUIRuntime.SelectedWindowScene.descriptor

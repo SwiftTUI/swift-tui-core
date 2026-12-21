@@ -122,6 +122,9 @@ public struct EnvironmentValues: Equatable, Sendable {
   package var _isFocused: Bool
   // Focused-value readers use their own dependency key, outside reuse snapshots.
   package var _focusedValues = FocusedValues()
+  // The session owns this service for the entire graph lifetime. It never
+  // changes with a view modifier or participates in environment comparison.
+  package var sceneStorageStore: SettingsStore?
 
   /// Creates an empty environment container.
   public init() {

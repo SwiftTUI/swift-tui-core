@@ -2706,6 +2706,10 @@
       "category": "runtime-integration",
       "reason": "Exercises the composed renderer, run loop, host, or a runtime-backed fixture."
     },
+    "Tests/SwiftTUIRuntimeTests/SettingsStorageTests.swift": {
+      "category": "runtime-integration",
+      "reason": "Checks settings propagation, lifetime and isolation in rendered views and hosted scenes."
+    },
     "Tests/SwiftTUIRuntimeTests/SceneManifestTests.swift": {
       "category": "runtime-integration",
       "reason": "Exercises the composed renderer, run loop, host, or a runtime-backed fixture."
@@ -3661,6 +3665,10 @@
     "Tests/SwiftTUIViewsTests/Stage2PublicShapeClosureTests.swift": {
       "category": "view-authoring",
       "reason": "Authored views, modifiers, styles and recognizers resolved against Core without a runtime host."
+    },
+    "Tests/SwiftTUIViewsTests/SettingsStoreTests.swift": {
+      "category": "view-authoring",
+      "reason": "Checks settings defaults, observation, namespacing and on-disk persistence."
     },
     "Tests/SwiftTUIViewsTests/StateCaptureBindingTests.swift": {
       "category": "view-authoring",

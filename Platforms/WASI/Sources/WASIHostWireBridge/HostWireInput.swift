@@ -109,6 +109,10 @@ package final class HostWireInputReader: TerminalInputReading, SynchronousInputP
     guard let sink = pull.withLock({ $0.ended ? nil : $0.sink }) else {
       return 0
     }
+    #if canImport(WASILibc)
+      // The input pump also runs while idle, and before dispatch on resume.
+      SettingsStore.standard.refreshBrowserSettings()
+    #endif
     var delivered = 0
     var totalBytes = 0
     var ended = false

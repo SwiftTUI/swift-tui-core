@@ -54,3 +54,27 @@ WASI application. Catalog normalization follows the scene schema and wire
 profile; browser mounting an empty catalog fails with a missing-scene error.
 Worker and JSPI execution and each advertised browser engine require
 their own first-frame, input and shutdown qualification.
+
+## Optional app settings
+
+A host that supplies the settings service sets `SWIFTTUI_APP_STORAGE=1`
+and installs a read/write character device at descriptor 3. Hosts without
+the service omit the variable. The guest then uses memory. Only the standard
+store uses this descriptor. Scene values and explicit in-memory overrides
+stay in the guest.
+
+Each request is one Preview 1 `fd_write` containing UTF-8. A key is at most
+240 ASCII bytes. Each original UTF-8 byte outside `[a-z0-9_-]` is escaped as
+`~` and two lowercase hexadecimal digits. Values are opaque, nonempty UTF-8
+of at most 65,536 bytes, including the Swift type tag.
+
+| Request | Result |
+| --- | --- |
+| `get <key>` | One following `fd_read` returns the complete value or zero bytes for absence. |
+| `set <key>` then LF then the value | Replace the value. Only the first LF separates the header. |
+| `remove <key>` | Remove the value if present. |
+
+A read outside a get consumes a pending change from another scene or page.
+It returns the byte `0x01` for a change and zero bytes otherwise. The guest
+can then reread keys it has used. A failed request returns a WASI error and
+has no pending response. No request or value is carried in the host wire.

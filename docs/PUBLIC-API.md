@@ -76,6 +76,7 @@ The canonical public surface is the API ordinary app code uses first:
   `NavigationStack`, `TabView`, and `Button`. They also include `Toggle`,
   `Slider`, `TextField`, `TextEditor`, `Picker`, `Text`, `Image`, and the rest.
 - Property wrappers and environment plumbing: `@State`, `@Binding`,
+  [`@AppStorage` and `@SceneStorage`](#app-and-scene-storage),
   `@Environment`, `@FocusState`, `@AccessibilityFocusState`, `@FocusedValue`, `@FocusedBinding`, and the
   repo-owned `@Bindable`. Custom wrappers conform to `DynamicProperty`
   through its
@@ -150,6 +151,70 @@ a class conformer per protocol to prove each diagnostic still fires.
 The framework omits `NavigationLink` and `NavigationSplitView` on principle. The
 dismiss action is not one of these omissions. See
 [Principled deviations](VISION.md#principled-deviations).
+
+## App and scene storage
+
+Use `@AppStorage` for a small preference that follows the app across launches.
+Use `@SceneStorage` for a value that belongs to one running window.
+
+```swift
+struct EditorSettings: View {
+  @AppStorage("lineNumbers") private var lineNumbers = true
+  @SceneStorage("page") private var page = 1
+
+  var body: some View {
+    VStack {
+      Toggle("Line numbers", isOn: $lineNumbers)
+      Button("Next page") { page += 1 }
+      Text("Page \(page)")
+    }
+  }
+}
+```
+
+Both wrappers project a `Binding`. A write updates readers of the same key in
+the same store. The two wrappers have separate stores, even for identical keys.
+Scene values survive view removal and re-creation, connection changes and
+restarting the same hosted session. A new session starts empty, even with the
+same window ID. A standalone `DefaultRenderer` has its own scene storage.
+
+Settings accept `Sendable` values that conform to `LosslessStringConvertible`,
+including `Bool`, `Int`, `Double`, `String` and their optionals. Declare
+`@AppStorage("recentFile") var recentFile: String?` to start with no value.
+Writing `nil` removes the key. A missing, unreadable or differently typed value
+returns the declaration's default without saving it. Persisted values include
+the reflected Swift type name, so renaming a custom type changes its tag.
+
+The nearest `.defaultAppStorage(store)` on a view or scene supplies the
+inherited store. An explicit `@AppStorage("lineNumbers", store: store)`
+takes precedence. Create one `let store = SettingsStore()` per test and keep
+it outside the view body. Pass it to `EditorSettings().defaultAppStorage(store)`
+to run entirely in memory. On native hosts use `SettingsStore(directory: path)`
+to reopen an isolated directory or separate apps with the same executable name.
+
+`SettingsStore.standard` uses the executable basename from the first command
+line argument, like the [run log](DIAGNOSTICS.md). The directory is independent
+of the log, working directory, run ID and debug settings.
+
+| Host | Default location |
+| --- | --- |
+| Apple | `$HOME/Library/Application Support/swifttui/app-<name>` |
+| Linux | `$XDG_CONFIG_HOME/swifttui/app-<name>`, falling back to `$HOME/.config/swifttui/app-<name>` |
+| Windows | `%LOCALAPPDATA%/swifttui/app-<name>` |
+| Browser WASI | The page's `localStorage`, scoped to the module URL's origin and path |
+| WebSocket | The native app's settings directory on the server, shared with attached clients |
+
+Native stores read a key once and replace its file on each change. Share the
+same instance for live updates. Separate processes and file-backed instances
+see each other's edits when they reopen the store. Browser scenes in the same
+app also receive peer changes. Refreshing the page starts fresh scenes.
+Hosts without a usable default location or browser storage capability use
+memory. A failed save keeps the edit in memory and reports `state.settingNotSaved`.
+
+Values are plain text. Keep secrets out of these stores. The persistent limits
+are 65,536 UTF-8 bytes including the type tag and 240 bytes per escaped key
+or executable name. Lowercase ASCII letters, digits, `-` and `_` pass through.
+Each other byte becomes `~` and two hexadecimal digits.
 
 ## Actor isolation model
 

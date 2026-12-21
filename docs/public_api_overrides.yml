@@ -122,6 +122,9 @@ classifications:
     - SwiftTUIViews.Spacer
     - SwiftTUIViews.Spinner
     - SwiftTUIViews.SpatialTapGesture
+    - SwiftTUIViews.AppStorage
+    - SwiftTUIViews.SceneStorage
+    - SwiftTUIViews.SettingsStore
     - SwiftTUIViews.State
     - SwiftTUIViews.Stepper
     - SwiftTUIViews.Tab
@@ -1069,6 +1072,8 @@ notes: {}
 # Symbols that carry a SwiftUI name with deliberately different semantics.
 # Orthogonal to the classification axis above. Each symbol must be live.
 swiftui_divergent:
+  - SwiftTUIViews.AppStorage
+  - SwiftTUIViews.SceneStorage
   - SwiftTUIViews.AccessibilityTraits
   - SwiftTUIViews.Binding
   - SwiftTUIViews.Canvas

@@ -1,7 +1,15 @@
 import SwiftTUIViews
 
 @_spi(Launch) public struct SceneSessionState: Equatable, Sendable {
+  // One session can start several run loops. Its storage survives those
+  // restarts, even when another session has the same window identifier.
+  let sceneStorageStore = SettingsStore()
+
   @_spi(Launch) public init() {}
+
+  // The session carries no equatable model data. Storage changes invalidate
+  // their readers directly and never replace the run loop's state value.
+  public static func == (lhs: Self, rhs: Self) -> Bool { true }
 }
 
 /// The host that owns a scene session.
@@ -300,6 +308,11 @@ import SwiftTUIViews
     let environmentSnapshot = EnvironmentSnapshot(
       values: resources.environmentValues
     )
+    var environmentValues = EnvironmentValues()
+    if let store = configuration.appStorageStore {
+      environmentValues.appStorageStore = store
+    }
+    environmentValues.sceneStorageStore = sceneStateStore.state.sceneStorageStore
 
     let runLoop = RunLoop<SceneSessionState, WindowHostView<Root>>(
       rootIdentity: configuration.rootIdentity,
@@ -310,6 +323,7 @@ import SwiftTUIViews
       sceneStateStore: sceneStateStore,
       focusTracker: focusTracker,
       environment: environmentSnapshot,
+      environmentValues: environmentValues,
       runtimeConfiguration: resources.runtimeConfiguration,
       exitKeyBindings: configuration.exitKeyBindings,
       viewBuilder: ScopedMapper { _ in

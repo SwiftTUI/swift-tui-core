@@ -18,9 +18,9 @@ For products, supported imports, and re-export reachability, see [PUBLIC_MODULE_
 
 | Module | Top-level | All public |
 |---|---:|---:|
-| `SwiftTUIRuntime` | 57 | 524 |
+| `SwiftTUIRuntime` | 57 | 525 |
 | `SwiftTUIProfiling` | 9 | 52 |
-| `SwiftTUIViews` | 453 | 2910 |
+| `SwiftTUIViews` | 456 | 2927 |
 | `SwiftTUIAnimatedImage` | 6 | 46 |
 | `SwiftTUIPTYPrimitives` | 7 | 41 |
 | `SwiftTUICLIAttach` | 1 | 6 |
@@ -28,7 +28,7 @@ For products, supported imports, and re-export reachability, see [PUBLIC_MODULE_
 | `SwiftTUIWebHost` | 3 | 17 |
 | `SwiftTUICore` | 46 | 307 |
 | `SwiftTUIPrimitives` | 198 | 1695 |
-| `SwiftTUIGraph` | 77 | 660 |
+| `SwiftTUIGraph` | 77 | 661 |
 | `SwiftTUIPTYCPrimitives` | 0 | 0 |
 | `SwiftTUIPlatformIO` | 1 | 19 |
 | `SwiftTUITestSupport` | 0 | 0 |
@@ -74,7 +74,7 @@ For products, supported imports, and re-export reachability, see [PUBLIC_MODULE_
 - `RuntimeConfiguration` — struct — 69 members
 - `RuntimeIssueSink` — extension — 1 member
 - `RuntimeRenderMode` — enum — 9 members
-- `Scene` — protocol — 4 members
+- `Scene` — protocol — 5 members
 - `SceneBuilder` — enum — 10 members
 - `SceneDescriptor` — struct — 5 members
 - `SceneManifest` — struct — 6 members
@@ -112,7 +112,7 @@ For products, supported imports, and re-export reachability, see [PUBLIC_MODULE_
 
 ## SwiftTUIViews
 
-### Canonical surface (453)
+### Canonical surface (456)
 
 - `AccessibilityAdjustmentDirection` — enum — 2 members
 - `AccessibilityAnnouncer` — enum — 1 member
@@ -159,6 +159,7 @@ For products, supported imports, and re-export reachability, see [PUBLIC_MODULE_
 - `AnyTransition` — struct — 13 members
 - `AnyView` — struct — 2 members
 - `AppearLifecycleModifier` — struct
+- `AppStorage` — struct — 4 members
 - `AsymmetricTransition` — struct — 5 members
 - `AutomaticButtonStyle` — struct — 3 members
 - `AutomaticControlGroupStyle` — struct — 3 members
@@ -433,6 +434,7 @@ For products, supported imports, and re-export reachability, see [PUBLIC_MODULE_
 - `SafeAreaInsetModifier` — struct
 - `SafeAreaPaddingModifier` — struct
 - `ScaleTransition` — struct — 4 members
+- `SceneStorage` — struct — 4 members
 - `ScrollCellOffset` — struct — 8 members
 - `ScrollView` — struct — 4 members
 - `ScrollViewProxy` — struct — 5 members
@@ -447,6 +449,7 @@ For products, supported imports, and re-export reachability, see [PUBLIC_MODULE_
 - `SegmentedPickerStyle` — struct — 5 members
 - `SemanticMetadataModifier` — struct
 - `SequenceGesture` — struct — 8 members
+- `SettingsStore` — class — 5 members
 - `Shape` — protocol — 18 members
 - `ShapeStyle` — extension — 8 members
 - `SheetStyle` — protocol — 6 members
@@ -552,7 +555,7 @@ For products, supported imports, and re-export reachability, see [PUBLIC_MODULE_
 - `VerticalAlignmentGuideModifier` — struct
 - `VerticalControlGroupStyle` — struct — 3 members
 - `VerticalEdge` — enum — 1 member
-- `View` — protocol — 271 members
+- `View` — protocol — 272 members
 - `ViewBuilder` — enum — 10 members
 - `ViewModifier` — protocol — 7 members
 - `ViewModifierContent` — struct — 1 member
@@ -937,7 +940,7 @@ For products, supported imports, and re-export reachability, see [PUBLIC_MODULE_
 - `PreferenceKey` — protocol — 3 members
 - `RouteID` — struct — 4 members
 - `RouteKind` — enum — 2 members
-- `RuntimeIssue` — struct — 131 members
+- `RuntimeIssue` — struct — 132 members
 - `RuntimeIssueSeverity` — enum — 3 members
 - `RuntimeIssueSink` — struct — 2 members
 - `RuntimeRegistrationDiagnostics` — struct — 5 members

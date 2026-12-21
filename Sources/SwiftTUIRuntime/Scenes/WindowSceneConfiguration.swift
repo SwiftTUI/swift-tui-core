@@ -8,6 +8,7 @@ public import SwiftTUIViews
   @_spi(Launch) public var exitKeyBindings: ExitKeyBindings
 
   package let keyCommandBuilders: [SceneKeyCommandBuilder]
+  package let appStorageStore: SettingsStore?
   private let makeScopedRootViewClosure: @MainActor () -> ScopedBuilder<Content>
 
   package init(
@@ -16,6 +17,7 @@ public import SwiftTUIViews
     rootIdentity: Identity,
     exitKeyBindings: ExitKeyBindings = .default,
     keyCommandBuilders: [SceneKeyCommandBuilder] = [],
+    appStorageStore: SettingsStore? = nil,
     makeRootView: @escaping @MainActor () -> ScopedBuilder<Content>
   ) {
     self.identifier = identifier
@@ -23,6 +25,7 @@ public import SwiftTUIViews
     self.rootIdentity = rootIdentity
     self.exitKeyBindings = exitKeyBindings
     self.keyCommandBuilders = keyCommandBuilders
+    self.appStorageStore = appStorageStore
     makeScopedRootViewClosure = makeRootView
   }
 

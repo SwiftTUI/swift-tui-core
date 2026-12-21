@@ -265,6 +265,10 @@ struct DefaultRendererFrameHeadCoordinator {
     _ context: ResolveContext
   ) -> ResolveContext {
     storeObservationBridge(context.observationBridge)
+    var context = context
+    if context.environmentValues.sceneStorageStore == nil {
+      context.environmentValues.sceneStorageStore = frameState.sceneStorageStore
+    }
     return context
   }
 

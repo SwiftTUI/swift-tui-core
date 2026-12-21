@@ -297,6 +297,12 @@ the owning module remains unchanged.
   work establishes evaluation again. Binding and Bindable keep explicit sources.
   Updates and reuse certificates remain separate from capture preparation;
   stored evaluators and memo comparisons retain authored inputs.
+  `State/SettingsStorage.swift` captures each declaration's store. Its
+  projected binding keeps the same key's observable cell. `State/SettingsStore.swift`
+  owns those cells, and `SwiftTUIPrimitives/Support/AppStorageFiles.swift` handles
+  native files and the optional browser descriptor. A scene session supplies
+  its own memory store, with `FrameResolveState` providing one for standalone
+  rendering. See [app and scene storage](PUBLIC-API.md#app-and-scene-storage).
 - **`SwiftTUIRuntime`** — the run loop, the renderer, scenes (`App`, `Scene`,
   `WindowGroup`), terminal hosting, and the host-frame contracts.
 
