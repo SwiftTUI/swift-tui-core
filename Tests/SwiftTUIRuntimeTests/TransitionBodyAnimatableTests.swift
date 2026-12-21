@@ -3011,3 +3011,43 @@ extension TransitionBodyAnimatableTests {
     }
   }
 }
+
+private struct ReaderExitOpacity: Transition {
+  func body(content: Content, phase: TransitionPhase) -> some View {
+    GeometryReader { _ in
+      if phase == .didDisappear {
+        content.opacity(0.25)
+      } else {
+        content
+      }
+    }
+    .frame(width: 17, height: 1)
+  }
+}
+
+extension TransitionBodyAnimatableTests {
+  @Test("A reader can add the opacity modifier only on exit")
+  func readerExitOpacity() throws {
+    let probe = try AnimatableValueProbe(
+      named: "reader-exit-opacity", initial: 1, showsSibling: false
+    ) {
+      shown, _ in
+      if shown > 0.5 {
+        Text("PRESENT").foregroundStyle(Color.white).transition(ReaderExitOpacity())
+      }
+    }
+    defer { probe.shutdown() }
+    try probe.run { _ in
+      try probe.set(0, animation: Self.linear)
+      let halfway = try probe.advance(toMilliseconds: 400)
+      #expect(halfway.line(0) == "PRESENT")
+      let surface = try #require(probe.harness.runLoop.previousPresentedRasterSurface)
+      let color = try #require(surface.cells[0][0].style?.foregroundColor)
+      let expected = Color.white.mixed(with: Theme.default.background, amount: 0.375)
+      #expect(abs(color.red - expected.red) < 1e-8)
+      _ = try probe.runToEnd()
+      #expect(probe.log.completions == 1)
+      #expect(!probe.frame.contains("PRESENT"))
+    }
+  }
+}

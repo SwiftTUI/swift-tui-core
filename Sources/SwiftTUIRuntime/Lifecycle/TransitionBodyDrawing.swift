@@ -40,6 +40,7 @@ struct TransitionBodyDrawing: Animatable, Equatable, Sendable {
 
   /// Stop at the transition's own content. Live content and the scratch
   /// stand-in are the same placement, even though their subtrees differ.
+  @MainActor
   static func change(
     from source: ResolvedNode, to destination: ResolvedNode, frozen: PlacedNode?,
     boundaries: Set<Identity>
@@ -59,7 +60,9 @@ struct TransitionBodyDrawing: Animatable, Equatable, Sendable {
       }
       // With a content boundary already resolved, a reader beside it
       // belongs to the decoration, not the content placement.
-      if boundaries.isEmpty, old.kind == .view(.geometryReader), old.kind == new.kind {
+      if boundaries.isEmpty, old.kind == .view(.geometryReader), old.kind == new.kind,
+        frozen.map({ readerChangesOpacity(active, in: $0) }) ?? true
+      {
         readers.append(active)
       }
       // Layout materializes these children only on the live side. Their
@@ -121,8 +124,11 @@ struct TransitionBodyDrawing: Animatable, Equatable, Sendable {
     return false
   }
 
+  /// Returns false if placement revealed that no drawing needs this clock.
   @MainActor
-  func decorate(_ root: PlacedNode, in overlay: inout PlacedAnimationOverlaySnapshot) {
+  @discardableResult
+  func decorate(_ root: PlacedNode, in overlay: inout PlacedAnimationOverlaySnapshot) -> Bool {
+    var usesClock = !plan.incoming.isEmpty || !plan.outgoing.isEmpty || !plan.effects.isEmpty
     let fraction = min(1, max(0, animatableData))
     for reader in plan.readers {
       guard let target = AnimationTreeQueries.findPlacedSubtree(in: root, identity: reader.identity)
@@ -131,7 +137,12 @@ struct TransitionBodyDrawing: Animatable, Equatable, Sendable {
       guard !end.isEmpty else { continue }
       let start = readerOrigin(reader, at: target.bounds)
       for (identity, to) in end {
-        guard let from = start[identity], from != to else { continue }
+        guard
+          let from = start[identity]
+            ?? (start.count == 1 && end.count == 1 ? start.values.first : nil),
+          from != to
+        else { continue }
+        usesClock = true
         overlay.opacities[identity] = from + (to - from) * fraction
       }
     }
@@ -159,7 +170,9 @@ struct TransitionBodyDrawing: Animatable, Equatable, Sendable {
             identity: identity, scale: scale.scale, anchor: scale.anchor))
       }
     }
-    guard fraction < 1, !plan.outgoing.isEmpty, let source = placedSource(in: root) else { return }
+    guard fraction < 1, !plan.outgoing.isEmpty, let source = placedSource(in: root) else {
+      return usesClock
+    }
     for identity in plan.outgoing {
       guard let node = AnimationTreeQueries.findPlacedSubtree(in: source, identity: identity) else {
         continue
@@ -169,6 +182,7 @@ struct TransitionBodyDrawing: Animatable, Equatable, Sendable {
           parentIdentity: root.identity, childIndex: Int.max, snapshot: node,
           modifiers: .init(opacity: 1 - fraction)))
     }
+    return usesClock
   }
 
   /// Opacity on `content` is stamped on its boundary. Stop there, before
@@ -186,6 +200,29 @@ struct TransitionBodyDrawing: Animatable, Equatable, Sendable {
     return result
   }
 
+  /// Only the root effect needs a clock when a reader merely forwards
+  /// content. Compare both phases, since an exit may add the only opacity.
+  @MainActor
+  private static func readerChangesOpacity(_ phase: ResolvedNode, in frozen: PlacedNode) -> Bool {
+    guard let reader = AnimationTreeQueries.findPlacedSubtree(in: frozen, identity: phase.identity)
+    else { return false }
+    let start = contentOpacities(in: reader)
+    guard !start.isEmpty else { return false }
+    let end = contentOpacities(in: placedReader(phase, at: reader.bounds))
+    if start.count == 1 && end.count == 1 { return start.values.first != end.values.first }
+    return end.contains { identity, to in start[identity].map { $0 != to } ?? false }
+  }
+
+  @MainActor
+  private static func placedReader(_ reader: ResolvedNode, at bounds: CellRect) -> PlacedNode {
+    TransitionPhaseScratchScope.evaluate {
+      let engine = LayoutEngine()
+      let measured = engine.measure(
+        reader, proposal: .init(width: bounds.size.width, height: bounds.size.height))
+      return engine.place(reader, measured: measured, origin: bounds.origin)
+    }
+  }
+
   @MainActor
   private func readerOrigin(_ reader: ResolvedNode, at bounds: CellRect) -> [Identity: Double] {
     if let cached = plan.readerOrigins[reader.identity] { return cached }
@@ -195,12 +232,7 @@ struct TransitionBodyDrawing: Animatable, Equatable, Sendable {
     } else {
       // The reader's proposal is unavailable when the phase is registered.
       // Evaluate only its detached willAppear tree at the first live bounds.
-      source = TransitionPhaseScratchScope.evaluate {
-        let engine = LayoutEngine()
-        let measured = engine.measure(
-          reader, proposal: .init(width: bounds.size.width, height: bounds.size.height))
-        return engine.place(reader, measured: measured, origin: bounds.origin)
-      }
+      source = Self.placedReader(reader, at: bounds)
     }
     let origins = source.map(Self.contentOpacities(in:)) ?? [:]
     plan.readerOrigins[reader.identity] = origins

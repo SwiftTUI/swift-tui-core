@@ -173,6 +173,7 @@ enum AnimationTransitionBodyInsertion {
   /// nodes of `origin` inside that subtree whose slots differ from the live
   /// tree's, and the content views that inherit a foreground style or a tint
   /// the body changed.
+  @MainActor
   static func changes(
     from origin: Origin,
     insertedIdentity: Identity,

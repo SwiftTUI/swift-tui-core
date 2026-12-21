@@ -603,7 +603,12 @@ package final class AnimationController: Sendable {
       guard let drawing = slots[.transitionBodyDrawing]?.unwrap(as: TransitionBodyDrawing.self),
         let root = AnimationTreeQueries.findPlacedSubtree(in: tree, identity: identity)
       else { continue }
-      drawing.decorate(root, in: &result.snapshot)
+      if !drawing.decorate(root, in: &result.snapshot) {
+        // Only placement can tell whether the inserted reader changes
+        // content opacity. A pass-through reader owns no work or completion.
+        result.completedAnimationKeys.append(
+          .init(identity: identity, slot: .transitionBodyDrawing))
+      }
     }
     for (viewNodeID, body) in refreshedBodies {
       removingNodes[viewNodeID]?.body = body
