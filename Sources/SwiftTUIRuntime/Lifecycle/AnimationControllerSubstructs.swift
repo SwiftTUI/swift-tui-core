@@ -29,6 +29,8 @@ extension AnimationController {
     /// a departed owner makes them part of the orphan-completion prune.
     package var realizedSampleOwners: [Identity: Identity] = [:]
     var rowTransitions = RealizedRowTransitions()
+    /// Natural content heights of the last placed built-in disclosure groups.
+    var disclosureHeights: [Identity: Int] = [:]
     var presentations = PresentationTransitionIndex()
     /// Per-slot rings of values written under `Transaction.tracksVelocity`,
     /// seeding the next `.animate(spring)` on the same slot (plan
@@ -78,6 +80,7 @@ extension AnimationController {
       realizedSampleTargets.removeAll(keepingCapacity: true)
       realizedSampleOwners.removeAll(keepingCapacity: true)
       rowTransitions = .init()
+      disclosureHeights.removeAll(keepingCapacity: true)
       presentations = .init()
       velocitySamplers.removeAll(keepingCapacity: true)
       readerChildren.removeAll(keepingCapacity: true)

@@ -333,3 +333,390 @@ extension RealizedRowAnimationTests {
     #expect(log.built.count < 100)
   }
 }
+
+extension RealizedRowAnimationTests {
+  enum Change: CaseIterable, Sendable {
+    case reorder, height, padding
+  }
+
+  private struct RowLabel: View {
+    let index: Int
+    @State private var original: Int
+
+    init(index: Int) {
+      self.index = index
+      _original = State(initialValue: index)
+    }
+
+    var body: some View {
+      Text(original == index ? (index == 0 ? "Xzero" : "row-\(index)") : "wrong owner")
+    }
+  }
+
+  private struct RowLayoutScene: View {
+    let control: Control
+    let change: Change
+    let log: RowLog
+    let count: Int
+    @State private var changed = false
+    @State private var exchangedEdge = false
+    @State private var intrinsic = false
+    @State private var selection: Int? = 0
+
+    var body: some View {
+      let rows = order
+      VStack(alignment: .leading, spacing: 0) {
+        Text("Selected \(selection ?? -1)").focusable()
+          .onKeyPress(.character("a")) { _ in
+            withAnimation(.linear(duration: .milliseconds(330))) {
+              changed.toggle()
+            } completion: {
+              log.completions += 1
+            }
+            return .handled
+          }
+          .onKeyPress(.character("s")) { _ in
+            changed.toggle()
+            return .handled
+          }
+          .onKeyPress(.character("i")) { _ in
+            withAnimation(.linear(duration: .milliseconds(330))) { intrinsic.toggle() }
+            return .handled
+          }
+          .onKeyPress(.character("e")) { _ in
+            withAnimation(.linear(duration: .milliseconds(330))) { exchangedEdge.toggle() }
+            return .handled
+          }
+        switch control {
+        case .list:
+          List(rows, id: \.self, selection: $selection) { row($0) }.frame(height: 12)
+        case .table:
+          Table(rows, id: \.self, selection: $selection, columns: [.init("Rows", width: 14)]) {
+            row($0)
+          }.frame(height: 12)
+        }
+      }
+    }
+
+    private var order: [Int] {
+      var rows = Array(0..<count)
+      if changed && change == .reorder { rows.swapAt(0, 3) }
+      if exchangedEdge { rows.swapAt(1, count - 1) }
+      return rows
+    }
+
+    @ViewBuilder private func row(_ index: Int) -> some View {
+      let _ = log.recordBuild(index)
+      let label = RowLabel(index: index)
+      switch change {
+      case .reorder: label
+      case .height:
+        let height = changed && index == 0 ? 5 : 1
+        label.frame(height: intrinsic ? nil : height, alignment: .topLeading)
+      case .padding: label.padding(.vertical, changed && index == 0 ? 1 : 0)
+      }
+    }
+  }
+
+  @Test(
+    "visible data-backed rows move through measured positions in both directions",
+    arguments: Control.allCases, Change.allCases)
+  func rowLayoutMotion(control: Control, change: Change) throws {
+    let log = RowLog()
+    let harness = try RunLoopTestHarness(size: .init(width: 32, height: 14)) {
+      RowLayoutScene(control: control, change: change, log: log, count: 20)
+    }
+    defer { harness.shutdown() }
+    func row() throws -> Int {
+      let label = change == .reorder ? "Xzero" : "row-1"
+      return try #require(
+        harness.lines.firstIndex(where: { $0.contains(label) }), "\(harness.lines)")
+    }
+    let first = try row()
+    try harness.press(KeyPress(.character("s")))
+    let last = try row()
+    #expect(last >= first + (change == .padding ? 2 : 3))
+    try harness.press(KeyPress(.character("s")))
+    #expect(try row() == first)
+    for expanding in [true, false] {
+      try harness.press(KeyPress(.character("a")))
+      #expect(try row() == (expanding ? first : last))
+      try harness.advance(by: .milliseconds(165))
+      let middle = try row()
+      #expect(middle > first && middle < last, "\(harness.lines)")
+      #expect(harness.lines.contains { $0.contains("Selected 0") })
+      #expect(!harness.lines.contains { $0.contains("wrong owner") })
+      if control == .table && change != .reorder {
+        #expect(harness.lines.dropFirst(middle - 1).first?.hasPrefix("├") == true)
+      }
+      if change == .reorder, control == .list {
+        #expect(harness.lines.firstIndex { $0.contains("▌") } == middle)
+        #expect(harness.lines.contains { $0.contains("row-3") })
+      }
+      try harness.advance(by: .milliseconds(165))
+      #expect(try row() == (expanding ? last : first))
+      #expect(harness.lines.filter { $0.contains("Xzero") }.count == 1)
+      #expect(harness.nextWake == nil)
+    }
+    #expect(log.completions == 2)
+  }
+
+  @Test(
+    "scrolling away releases visible row motion and never realizes the entire source",
+    arguments: Control.allCases, Change.allCases)
+  func rowLayoutEviction(control: Control, change: Change) throws {
+    let log = RowLog()
+    let harness = try RunLoopTestHarness(size: .init(width: 32, height: 14)) {
+      RowLayoutScene(control: control, change: change, log: log, count: 1_000)
+    }
+    defer { harness.shutdown() }
+    try harness.press(KeyPress(.character("a")))
+    try harness.advance(by: .milliseconds(99))
+    #expect(log.completions == 0)
+    let point = Point(x: 4.5, y: 6.5)
+    try harness.send(.init(kind: .scrolled(deltaX: 0, deltaY: 90), location: point))
+    #expect(!harness.lines.contains { $0.contains("Xzero") }, "\(harness.lines)")
+    #expect(log.completions == 1)
+    #expect(harness.nextWake == nil)
+    try harness.send(.init(kind: .scrolled(deltaX: 0, deltaY: -90), location: point))
+    #expect(harness.lines.contains { $0.contains("Xzero") }, "\(harness.lines)")
+    #expect(!harness.lines.contains { $0.contains("wrong owner") })
+    #expect(harness.nextWake == nil)
+    #expect(log.built.count < 100)
+    #expect(log.builds < 300)
+  }
+
+  @Test(
+    "an exchange across the viewport edge has no offscreen movement", arguments: Control.allCases)
+  func rowOrderAcrossEdge(control: Control) throws {
+    let log = RowLog()
+    let harness = try RunLoopTestHarness(size: .init(width: 32, height: 14)) {
+      RowLayoutScene(control: control, change: .reorder, log: log, count: 1_000)
+    }
+    defer { harness.shutdown() }
+    let first = harness.lines
+    let index = try #require(first.firstIndex { $0.contains("row-1") })
+    try harness.press(KeyPress(.character("e")))
+    #expect(harness.lines[index].contains("row-999"))
+    #expect(!harness.lines.contains { $0.contains("row-1") })
+    #expect(harness.nextWake == nil)
+    try harness.press(KeyPress(.character("e")))
+    #expect(harness.lines == first)
+    #expect(harness.nextWake == nil)
+    #expect(log.built.count < 40)
+  }
+
+  @Test("a return from intrinsic height forgets the last fixed size", arguments: Control.allCases)
+  func intrinsicHeightResetsAnimation(control: Control) throws {
+    let harness = try RunLoopTestHarness(size: .init(width: 32, height: 14)) {
+      RowLayoutScene(control: control, change: .height, log: RowLog(), count: 20)
+    }
+    defer { harness.shutdown() }
+    let initial = harness.lines
+    try harness.press(KeyPress(.character("s")))
+    #expect(harness.lines != initial)
+    try harness.press(KeyPress(.character("i")))
+    #expect(harness.lines == initial)
+    #expect(harness.nextWake == nil)
+    try harness.press(KeyPress(.character("s")))
+    try harness.press(KeyPress(.character("i")))
+    #expect(harness.lines == initial)
+    #expect(harness.nextWake == nil)
+  }
+
+  @Test("a click during a reorder selects the displayed row", arguments: Control.allCases)
+  func rowOrderHitTesting(control: Control) throws {
+    let log = RowLog()
+    let harness = try RunLoopTestHarness(size: .init(width: 32, height: 14)) {
+      RowLayoutScene(control: control, change: .reorder, log: log, count: 20)
+    }
+    defer { harness.shutdown() }
+    try harness.press(KeyPress(.character("a")))
+    try harness.advance(by: .milliseconds(165))
+    let y = try #require(harness.lines.firstIndex { $0.contains("row-2") })
+    let point = Point(x: 4.5, y: Double(y) + 0.5)
+    try harness.send(.init(kind: .down(.primary), location: point))
+    try harness.send(.init(kind: .up(.primary), location: point))
+    #expect(harness.lines.first?.hasPrefix("Selected 2") == true)
+  }
+
+  @Test("Reduce Motion applies the final row order on the write", arguments: Control.allCases)
+  func rowOrderReduced(control: Control) throws {
+    let harness = try RunLoopTestHarness(size: .init(width: 32, height: 14), motion: .reduced) {
+      RowLayoutScene(control: control, change: .reorder, log: RowLog(), count: 20)
+    }
+    defer { harness.shutdown() }
+    try harness.press(KeyPress(.character("s")))
+    let sorted = harness.lines
+    try harness.press(KeyPress(.character("s")))
+    #expect(harness.lines != sorted)
+    try harness.press(KeyPress(.character("a")))
+    #expect(harness.lines == sorted)
+  }
+
+  private struct BackgroundScene: View {
+    @State private var changed = false
+
+    var body: some View {
+      VStack(alignment: .leading, spacing: 0) {
+        Text("paint").focusable().onKeyPress(.character("a")) { _ in
+          withAnimation(.linear(duration: .milliseconds(330))) { changed.toggle() }
+          return .handled
+        }
+        List {
+          Text("X").listRowBackground(changed ? Color.blue : Color.red)
+        }
+      }
+    }
+  }
+
+  @Test("a row background follows the row chrome on the write")
+  func rowBackground() throws {
+    let harness = try RunLoopTestHarness(size: .init(width: 20, height: 6)) { BackgroundScene() }
+    defer { harness.shutdown() }
+    func background() throws -> Color {
+      let row = try #require(harness.frame.cells.first { $0.contains { $0.character == "X" } })
+      let backgrounds = row.compactMap { $0.style?.backgroundColor }
+      return try #require(backgrounds.first)
+    }
+    #expect(try background() == .red)
+    try harness.press(KeyPress(.character("a")))
+    #expect(try background() == .blue)
+    try harness.advance(by: .milliseconds(165))
+    #expect(try background() == .blue)
+    #expect(harness.nextWake == nil)
+  }
+
+  private struct ScrollScene: View {
+    @State private var position = ScrollCellOffset.zero
+
+    var body: some View {
+      ScrollViewReader { proxy in
+        VStack(alignment: .leading, spacing: 0) {
+          Text("Target \(position.y)").focusable()
+            .onKeyPress(.character("a")) { _ in move(to: 8) }
+            .onKeyPress(.character("b")) { _ in move(to: 16) }
+            .onKeyPress(.character("c")) { _ in move(to: 120) }
+            .onKeyPress(.character("r")) { _ in
+              proxy.scrollBy(y: 2)
+              return .handled
+            }
+            .onKeyPress(.character("s")) { _ in
+              position = .zero
+              return .handled
+            }
+          ScrollView(position: $position) {
+            VStack(alignment: .leading, spacing: 0) {
+              ForEach(0..<100, id: \.self) { index in Text("Row \(index).") }
+            }
+          }.frame(height: 10)
+        }
+      }
+    }
+
+    private func move(to target: Int) -> KeyPressResult {
+      withAnimation(.linear(duration: .milliseconds(330))) {
+        position = ScrollCellOffset(x: 0, y: target)
+      }
+      return .handled
+    }
+  }
+
+  @Test("programmatic motion leaves the bound scroll target exact", arguments: [false, true])
+  func scrollPositionMotion(reduced: Bool) throws {
+    let harness = try RunLoopTestHarness(size: .init(width: 20, height: 11)) {
+      ScrollScene().environment(\.accessibilityPreferences.reduceMotion, reduced)
+    }
+    defer { harness.shutdown() }
+    func check(_ target: Int, _ top: Int) {
+      #expect(harness.lines.first?.hasPrefix("Target \(target)") == true, "\(harness.lines)")
+      #expect(harness.lines.dropFirst().first?.hasPrefix("Row \(top).") == true, "\(harness.lines)")
+    }
+    check(0, 0)
+    try harness.press(KeyPress(.character("a")))
+    check(8, reduced ? 8 : 0)
+    try harness.advance(by: .milliseconds(165))
+    check(8, reduced ? 8 : 4)
+    try harness.advance(by: .milliseconds(165))
+    check(8, 8)
+    try harness.press(KeyPress(.character("s")))
+    check(0, 0)
+    try harness.press(KeyPress(.character("a")))
+    try harness.advance(by: .milliseconds(165))
+    try harness.press(KeyPress(.character("b")))
+    check(16, reduced ? 16 : 4)
+    try harness.advance(by: .milliseconds(165))
+    check(16, reduced ? 16 : 10)
+    try harness.press(KeyPress(.character("r")))
+    check(18, 18)
+    try harness.press(KeyPress(.character("c")))
+    try harness.advance(by: .milliseconds(165))
+    check(90, reduced ? 90 : 54)
+    try harness.advance(by: .milliseconds(165))
+    check(90, 90)
+    #expect(harness.lines.last?.contains("▐") == true)
+    try harness.send(.init(kind: .scrolled(deltaX: 0, deltaY: -1), location: .init(x: 3.5, y: 4.5)))
+    check(89, 89)
+    #expect(harness.nextWake == nil)
+  }
+
+  private struct DisclosureScene: View {
+    @State private var expanded = false
+
+    var body: some View {
+      VStack(alignment: .leading, spacing: 0) {
+        Text("toggle").focusable()
+          .onKeyPress(.character("a")) { _ in
+            withAnimation(.linear(duration: .milliseconds(330))) { expanded.toggle() }
+            return .handled
+          }
+          .onKeyPress(.character("s")) { _ in
+            expanded.toggle()
+            return .handled
+          }
+        DisclosureGroup("Details", isExpanded: $expanded) {
+          Text("One")
+          Text("Two")
+          Text("Three")
+          Text("Four")
+        }
+        Text("Footer")
+      }
+    }
+  }
+
+  @Test("disclosure relayouts its neighbours and can reverse", arguments: [false, true])
+  func disclosureMotion(reduced: Bool) throws {
+    let harness = try RunLoopTestHarness(size: .init(width: 24, height: 10)) {
+      DisclosureScene().environment(\.accessibilityPreferences.reduceMotion, reduced)
+    }
+    defer { harness.shutdown() }
+    func footer(_ row: Int) {
+      #expect(harness.lines.firstIndex { $0.contains("Footer") } == row, "\(harness.lines)")
+    }
+    footer(2)
+    try harness.press(KeyPress(.character("a")))
+    try harness.advance(by: .milliseconds(165))
+    footer(reduced ? 6 : 4)
+    #expect(harness.lines.contains { $0.contains("Four") } == reduced)
+    try harness.advance(by: .milliseconds(165))
+    footer(6)
+    try harness.press(KeyPress(.character("a")))
+    try harness.advance(by: .milliseconds(165))
+    footer(reduced ? 2 : 4)
+    try harness.press(KeyPress(.character("a")))
+    footer(reduced ? 6 : 4)
+    try harness.advance(by: .milliseconds(330))
+    footer(6)
+    try harness.press(KeyPress(.character("a")))
+    try harness.advance(by: .milliseconds(330))
+    footer(2)
+    #expect(harness.nextWake == nil)
+    try harness.press(KeyPress(.character("s")))
+    footer(6)
+    try harness.press(KeyPress(.character("s")))
+    footer(2)
+    #expect(!harness.lines.contains { $0.contains("One") })
+    #expect(harness.nextWake == nil)
+  }
+}

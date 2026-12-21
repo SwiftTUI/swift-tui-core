@@ -31,11 +31,28 @@ public struct PaddingModifier: IterativePrimitiveViewModifier, Sendable, Equatab
           children: [contentNode],
           environmentSnapshot: context.environment,
           transactionSnapshot: context.transaction,
-          layoutBehavior: .padding(insets)
+          layoutBehavior: .padding(presentedInsets(in: context))
         )
       ]
 
     }
+  }
+  // Eager modifiers already have a resolved-tree animation slot. An indexed
+  // row first exists during layout, so it must present its insets here.
+  private func presentedInsets(in context: ResolveContext) -> EdgeInsets {
+    guard IndexedRowContext.current != nil else { return insets }
+    // Interpolate the total as well as the leading edge. With one new
+    // cell on each side, independently quantizing the two edges would
+    // skip the one-cell intermediate height entirely.
+    let data = AnimatablePair(
+      AnimatablePair(insets.vertical, insets.top),
+      AnimatablePair(insets.horizontal, insets.leading))
+    let sample = AnimatableSiteResolver.layoutSample(data, in: context)
+    guard sample != data else { return insets }
+    return EdgeInsets(
+      top: sample.first.second, leading: sample.second.second,
+      bottom: SaturatingConversion.subtracting(sample.first.first, sample.first.second),
+      trailing: SaturatingConversion.subtracting(sample.second.first, sample.second.second))
   }
 }
 
@@ -236,12 +253,24 @@ public struct FrameModifier: IterativePrimitiveViewModifier, Sendable, Equatable
           transactionSnapshot: context.transaction,
           layoutBehavior: .frame(
             width: width.flatMap { $0 >= 0 ? $0 : nil },
-            height: height.flatMap { $0 >= 0 ? $0 : nil },
+            height: presentedHeight(in: context),
             alignment: alignment)
         )
       ]
 
     }
+  }
+  private func presentedHeight(in context: ResolveContext) -> Int? {
+    guard let height, height >= 0 else {
+      // Returning to a fixed height after an intrinsic one must not pick
+      // up the stale measurement of the last fixed frame at this site.
+      if IndexedRowContext.current != nil {
+        _ = AnimatableSiteResolver.layoutSample(EmptyAnimatableData(), in: context)
+      }
+      return nil
+    }
+    guard IndexedRowContext.current != nil else { return height }
+    return max(0, AnimatableSiteResolver.layoutSample(height, in: context))
   }
 }
 

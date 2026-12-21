@@ -34,6 +34,10 @@ extension TableRow {
 /// the rows that are visible in that space. It has no size of its own: in a
 /// ``ScrollView``, or under `fixedSize()`, it has no height until you give it one
 /// with `frame(height:)`.
+///
+/// A data-backed table animates changes of order, fixed frame height and
+/// padding for visible rows under an explicit animation, like ``List``.
+/// Changing only the intrinsic height of cell content updates it immediately.
 public struct Table<SelectionValue: Hashable & Sendable, Rows: View>: PrimitiveView,
   IterativeResolvableView
 {

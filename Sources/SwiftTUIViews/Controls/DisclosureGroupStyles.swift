@@ -17,8 +17,12 @@ public import SwiftTUICore
 /// keeps keyboard toggling and gives up pointer toggling.
 ///
 /// ``AnyDisclosureGroupStyle/automatic`` draws a focus rail beside the row and
-/// ``AnyDisclosureGroupStyle/compact`` does not; the two are otherwise the same
-/// treatment. Apply a style with `disclosureGroupStyle(_:)`, which stores it in
+/// ``AnyDisclosureGroupStyle/compact`` does not. Both report intermediate
+/// content heights when an explicit animation changes expansion. A surrounding
+/// stack uses that height to position later children. Collapse releases the
+/// content's controls and accessibility region immediately. A custom style
+/// owns its own layout, including any motion.
+/// Apply a style with `disclosureGroupStyle(_:)`, which stores it in
 /// the environment for that subtree; the nearest modifier wins.
 ///
 /// A conformance is a `Sendable` value type; a class cannot conform. A style
@@ -469,12 +473,76 @@ private struct DisclosureGroupStyleBody: View {
           configuration.label
         }
       }
-      if configuration.isExpanded {
-        VStack(alignment: .leading, spacing: 0) {
-          configuration.content
-        }.padding(.leading, 1)
-      }
+      DisclosureReveal(configuration: configuration)
     }
+  }
+}
+
+/// The previous placement knows the content's full height even if the
+/// reveal clipped it. Collapse needs that number, never the live controls.
+@MainActor
+package protocol DisclosureHeightSource: AnyObject {
+  func disclosureHeight(at identity: Identity) -> Int
+}
+
+extension ViewKind {
+  package static let disclosureReveal = Self("DisclosureReveal")
+}
+
+private struct DisclosureReveal: PrimitiveView, IterativeResolvableView {
+  let configuration: DisclosureGroupStyleConfiguration
+
+  func makeResolveWork(in context: ResolveContext) -> ResolveWork<[ResolvedNode]> {
+    let expanded = configuration.isExpanded
+    let target = expanded ? 1.0 : 0.0
+    let progress = AnimatableSiteResolver.layoutSample(target, in: context)
+    let source = AnimatableValueStorage.effectiveSink as? any DisclosureHeightSource
+    let layout = DisclosureRevealLayout(
+      progress: min(1, max(0, progress)),
+      lastHeight: expanded ? 0 : source?.disclosureHeight(at: context.identity) ?? 0)
+    let content: ResolveWork<[ResolvedNode]>
+    if expanded {
+      content = VStack(alignment: .leading, spacing: 0) {
+        configuration.content
+      }.padding(.leading, 1)
+        .resolveWork(in: context.child(component: .named("ExpandedContent"))).map { [$0] }
+    } else {
+      content = .value([])
+    }
+    return content.map { children in
+      [
+        ResolvedNode(
+          identity: context.identity, kind: .view(.disclosureReveal), children: children,
+          environmentSnapshot: context.environment, transactionSnapshot: context.transaction,
+          layoutBehavior: progress == target ? .intrinsic : AnyLayout(layout).resolvedBehavior,
+          drawMetadata: .init(clipsToBounds: progress != target))
+      ]
+    }
+  }
+}
+
+private struct DisclosureRevealLayout: Layout {
+  let progress: Double
+  let lastHeight: Int
+
+  func sizeThatFits(
+    proposal: ProposedViewSize, subviews: LayoutSubviews, cache _: inout Void
+  ) -> LayoutSize {
+    let full =
+      subviews.first?.sizeThatFits(.init(width: proposal.width, height: .unspecified))
+      ?? LayoutSize(width: 0, height: lastHeight)
+    return .init(
+      width: full.width,
+      height: SaturatingConversion.int(
+        Double(full.height) * progress, rounding: .toNearestOrAwayFromZero))
+  }
+
+  func placeSubviews(
+    in bounds: LayoutRect, proposal _: ProposedViewSize, subviews: LayoutSubviews,
+    cache _: inout Void
+  ) {
+    subviews.first?.place(
+      at: bounds.origin, proposal: .init(width: bounds.size.width, height: nil))
   }
 }
 

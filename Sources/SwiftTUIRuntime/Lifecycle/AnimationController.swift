@@ -711,7 +711,7 @@ package final class AnimationController: Sendable {
       guard case .treeSlot(let slot) = key.scope else { return false }
       switch slot {
       case .padding, .offset, .position, .frameWidth, .frameHeight, .cellPlacement,
-        .transitionBodyDrawing:
+        .transitionBodyDrawing, .rowPosition:
         return true
       case .opacity, .foregroundShapeStyle, .backgroundShapeStyle, .borderShapeStyle,
         .borderBlendPhase, .borderForegroundStyle, .strokeDashPhase, .shapeTrim, .shapeFillStyle,
@@ -4694,7 +4694,9 @@ package final class AnimationController: Sendable {
     var samples: [AnimationKey: AnyAnimatable] = [:]
     var baselineTints: [Identity: AnyShapeStyle] = [:]
     var offsetChildren: [Identity: Identity] = [:]
+    var disclosureHeights: [Identity: Int] = [:]
     var rowNodes: Set<Identity> = []
+    var rowIndices: [Identity: Int] = [:]
     var rowEntries: [Identity: RealizedRowTransitions.Entry] = [:]
     var indexedHosts: [Identity: Identity] = [:]
     var indexedNodeHosts: [ViewNodeID: Identity] = [:]
@@ -4702,6 +4704,13 @@ package final class AnimationController: Sendable {
     var pending: [(PlacedNode, Identity?, CellPlacementParent?, Bool)] = [(placed, nil, nil, false)]
     while let (node, inheritedOwner, parent, insideReader) = pending.popLast() {
       guard !node.isTransient else { continue }
+      if node.kind == .view(.disclosureReveal) {
+        if let child = node.children.first {
+          disclosureHeights[node.identity] = child.bounds.size.height
+        } else if node.bounds.size.height > 0 {
+          disclosureHeights[node.identity] = previousFrame.disclosureHeights[node.identity]
+        }
+      }
       // A reader's preserved children are the previous layout's snapshot.
       // Its current paint is available only after the reader runs again.
       let isResolved = !insideReader && previousIdentities.contains(node.identity)
@@ -4720,6 +4729,13 @@ package final class AnimationController: Sendable {
         }
         if let owner, previousFrame.rowTransitions.hosts[owner] != nil {
           rowNodes.insert(node.identity)
+          if let parent, parent.identity == owner,
+            let index = node.semanticMetadata.hostedCollectionItem?.rowIndex
+          {
+            rowIndices[node.identity] = index
+            values[.rowPosition] = AnyAnimatable(
+              Double(SaturatingConversion.subtracting(node.bounds.origin.y, parent.origin.y)))
+          }
           if !valueSites.indexedKeys.isEmpty {
             indexedHosts[node.identity] = owner
             if let nodeID = node.viewNodeID { indexedNodeHosts[nodeID] = owner }
@@ -4787,6 +4803,19 @@ package final class AnimationController: Sendable {
         owners[node.identity] = owner
         samples[key] = target
         var transaction = node.realizedAnimationTransaction ?? .init()
+        if slot == .rowPosition, let owner {
+          // Selection, scrolling and animated remeasurement may all move a
+          // row without a reorder. A membership edit has its own transition.
+          let rows = previousFrame.rowTransitions
+          if let host = rows.hosts[owner],
+            host.source.count == rows.previousHosts[owner]?.source.count,
+            rowIndices[node.identity] != rows.indices[node.identity]
+          {
+            transaction = host.transaction
+          } else {
+            transaction.animationRequest = .disabled
+          }
+        }
         transaction.animationRequest = transaction.propertyAnimationRequest
         let frameTransaction = transactionPlan.transaction(for: node.identity)
         if transaction.animationRequest == .inherit {
@@ -4841,6 +4870,7 @@ package final class AnimationController: Sendable {
     }
 
     var completedBoxes: Set<AnimationBox> = []
+    previousFrame.rowTransitions.indices = rowIndices
     let changes = previousFrame.rowTransitions.reconcile(placed: rowNodes, entries: rowEntries)
     playRowTransitions(
       changes, live: rowNodes, transactionPlan: transactionPlan, at: timestamp,
@@ -4880,6 +4910,7 @@ package final class AnimationController: Sendable {
       }
     }
     previousFrame.readerChildren = readerChildren
+    previousFrame.disclosureHeights = disclosureHeights
     previousFrame.realizedSampleTargets = targets
     previousFrame.realizedSampleOwners = owners
 
@@ -4945,6 +4976,14 @@ package final class AnimationController: Sendable {
             identity: child,
             dx: SaturatingConversion.subtracting(sample.first, target.first),
             dy: SaturatingConversion.subtracting(sample.second, target.second))
+        }
+      } else if key.scope == .treeSlot(.rowPosition) {
+        if let y = sample.unwrap(as: Double.self),
+          let target = targets[key]?.unwrap(as: Double.self), y != target
+        {
+          offsets[key.identity] = .init(
+            identity: key.identity, dx: 0,
+            dy: SaturatingConversion.int(y - target, rounding: .toNearestOrAwayFromZero))
         }
       } else if key.scope == .treeSlot(.cellPlacement) {
         if let value = sample.unwrap(as: CellPlacementValue.self), let prior = value.previous {
@@ -5679,6 +5718,12 @@ extension AnimationController: AnimationCompletionSink {
     completions[batchID, default: []].append(
       AnimationCompletionRegistration(barrier: barrier, closure: closure)
     )
+  }
+}
+
+extension AnimationController: DisclosureHeightSource {
+  package func disclosureHeight(at identity: Identity) -> Int {
+    previousFrame.disclosureHeights[identity] ?? 0
   }
 }
 
