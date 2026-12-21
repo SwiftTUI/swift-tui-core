@@ -10,11 +10,19 @@ import Testing
 #endif
 
 #if canImport(Darwin) || canImport(Glibc)
-  @MainActor
-  @Suite(.serialized)
+  /// Exercise real process-wide terminal and bundle state in an isolated
+  /// process per case, even when other suites have a live terminal.
+  @Suite
   struct DebugDestinationTests {
     @Test("two live terminals, duplicate descriptors, and redirected pipes")
-    func twoTerminals() throws {
+    func twoTerminals() async {
+      await #expect(processExitsWith: .success) {
+        try await Self.checkTwoTerminals()
+      }
+    }
+
+    @MainActor
+    private static func checkTwoTerminals() throws {
       var a: Int32 = -1
       var app: Int32 = -1
       var b: Int32 = -1
@@ -23,8 +31,6 @@ import Testing
       try #require(unsafe openpty(&b, &viewer, nil, nil, nil) == 0)
       let alias = dup(app)
       defer { for fd in [a, app, b, viewer, alias] { _ = close(fd) } }
-      DiagnosticScreenOwnership.forgetPresentedTerminalsForTesting()
-      defer { DiagnosticScreenOwnership.forgetPresentedTerminalsForTesting() }
       DiagnosticScreenOwnership.acquire(app)
       defer { DiagnosticScreenOwnership.release(app) }
       #expect(!DiagnosticScreenOwnership.allowsDiagnosticWrite(to: alias))
@@ -52,10 +58,16 @@ import Testing
     }
 
     @Test("bundle precedence and failed file fallback preserve live stderr")
-    func bundleAndFailure() throws {
+    func bundleAndFailure() async {
+      await #expect(processExitsWith: .success) {
+        try await Self.checkBundleAndFailure()
+      }
+    }
+
+    @MainActor
+    private static func checkBundleAndFailure() throws {
       let dir = NSTemporaryDirectory() + "debug-destination-" + UUID().uuidString
       defer {
-        DebugLogRouter.resetInstalledDefaultDirectoryForTesting()
         try? FileManager.default.removeItem(atPath: dir)
       }
       var pipes: [Int32] = [-1, -1]
@@ -79,7 +91,14 @@ import Testing
     }
 
     @Test("unsafe output is counted once, and closed/full pipes never hang or signal")
-    func failures() throws {
+    func failures() async {
+      await #expect(processExitsWith: .success) {
+        try await Self.checkFailures()
+      }
+    }
+
+    @MainActor
+    private static func checkFailures() throws {
       var pipes: [Int32] = [-1, -1]
       try #require(unsafe pipe(&pipes) == 0)
       defer { _ = close(pipes[1]) }
@@ -103,7 +122,7 @@ import Testing
       #expect(!DebugLogRouter.writeDiagnostic("closed\n", to: pipes[1]))
     }
 
-    private func readAvailable(_ descriptor: Int32) -> String {
+    private static func readAvailable(_ descriptor: Int32) -> String {
       let flags = fcntl(descriptor, F_GETFL)
       _ = fcntl(descriptor, F_SETFL, flags | O_NONBLOCK)
       defer { _ = fcntl(descriptor, F_SETFL, flags) }
