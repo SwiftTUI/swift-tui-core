@@ -1685,17 +1685,17 @@ struct TransitionBodyAnimatableTests {
   }
 
   @Test(
-    "a removal whose body cannot be drawn ends an insertion in flight with its completion",
+    "A reader removal continues its sibling gauge and completes each direction once",
     arguments: [false, true])
-  func undrawableRemovalDuringInsertionFiresTheCompletion(fades: Bool) throws {
+  func readerRemovalDuringInsertion(fades: Bool) throws {
     let probe = try AnimatableValueProbe(
-      named: "undrawable-in-flight-\(fades)", showsSibling: false
+      named: "reader-in-flight-\(fades)", showsSibling: false
     ) { shown, log in
       if shown > 0.5 {
         Text("PRESENT").transition(
           fades
-            ? AnyTransition(UndrawableWithGauge(log: log)).combined(with: .opacity)
-            : AnyTransition(UndrawableWithGauge(log: log)))
+            ? AnyTransition(ReaderWithGauge(log: log)).combined(with: .opacity)
+            : AnyTransition(ReaderWithGauge(log: log)))
       }
     }
     defer { probe.shutdown() }
@@ -1704,18 +1704,20 @@ struct TransitionBodyAnimatableTests {
       _ = try probe.steps(5)
       #expect(probe.log.completions == 0)
       #expect(probe.controller.activeValueAnimationCount == 1)
-      // The removal is animated, but its body places the content inside a
-      // view that resolves during layout and cannot be drawn. The view's
-      // insertion ends on the frame of the removal, and its completion fires
-      // there. The removal's own completion fires when the removal is over.
+      // The departing site leaves the graph but stays with the drawing.
+      // Its first removal frame uses the insertion sample at the same tick.
       let removed = try probe.set(0, animation: Self.linear, atNextWake: true)
       #expect(removed.completions == 1)
-      // Under the stack-lean profile the removal can draw this body, and
-      // continues the site from its sample instead.
-      if animatableProbeEvaluatesSelectively {
-        #expect(probe.controller.activeValueAnimationCount == 0)
-      }
+      let level = Double(removed.milliseconds) / 800
+      #expect(removed.line(0) == "PRESENT")
+      #expect(removed.line(1).count == traceGaugeWidth(level))
+      #expect(probe.controller.activeValueAnimationCount == 1)
       #expect(probe.controller.valueSiteCount == 0)
+      let middle = try probe.advance(toMilliseconds: removed.milliseconds + 400)
+      #expect(middle.line(0) == "PRESENT")
+      #expect(middle.line(1).count == traceGaugeWidth(level / 2))
+      #expect(abs((middle.values.last ?? -1) - level / 2) < 1e-9)
+      #expect(middle.completions == 1)
       _ = try probe.runToEnd()
       #expect(probe.log.completions == 2)
       let state = probe.controller.debugStateSnapshot()
@@ -2004,33 +2006,33 @@ struct TransitionBodyAnimatableTests {
     #expect(Set(scene.log.values).isSubset(of: [0, 1]), "\(scene.log.values)")
   }
 
-  @Test("on removal a site animates only when the root that holds it plays")
-  func holderRootDecidesWhetherItsSiteAnimatesOnRemoval() throws {
-    // The root that holds the site cannot be drawn by a removal: it places
-    // the content inside a view that resolves during layout, so it leaves
-    // at once. The body's other root can, and its removal plays. The site
-    // is not that root's to animate: no evaluation of the body runs with
-    // other data than the site showed. The order the two removals are
-    // planned in depends on how the roots' graph nodes hash, so the body is
-    // tried behind several numbers of other views.
+  @Test("A modifier outside a reader animates the recovered content independently of other roots")
+  func readerHolderOnRemoval() throws {
+    // Vary the order in which the roots are planned by allocating nodes ahead of them.
     for padding in 0..<8 {
       let scene = BodyFrames(named: "holder-snaps-out-\(padding)") { shown, log in
         ForEach(0..<padding, id: \.self) { _ in
           PaddingNode()
         }
         if shown {
-          Text("PRESENT").transition(UndrawableHolder(log: log))
+          Text("PRESENT").transition(ReaderHolder(log: log))
         }
       }
       scene.run {
         scene.render(shown: true, at: -33)
         #expect(scene.log.values == [1], "\(padding)")
         for offset in [0, 200, 400, 600, 792] {
-          scene.render(shown: false, animated: offset == 0, at: offset)
-          #expect(scene.controller.activeValueAnimationCount == 0, "\(padding), \(offset) ms")
+          let frame = scene.render(shown: false, animated: offset == 0, at: offset)
+          #expect(scene.controller.activeValueAnimationCount == 1, "\(padding), \(offset) ms")
+          let level = scene.log.values.last ?? -1
+          #expect(abs(level - (1 - Double(offset) / 800)) < 1e-9)
+          let indent = String(repeating: " ", count: traceShiftIndent(level))
+          #expect(frame.rasterSurface.lines[1] == indent + "PRESENT")
         }
+        let final = scene.render(shown: false, at: 825)
+        #expect(!final.rasterSurface.lines.joined().contains("PRESENT"))
+        #expect(scene.controller.activeValueAnimationCount == 0)
       }
-      #expect(Set(scene.log.values) == [1], "\(padding): \(scene.log.values)")
       #expect(scene.controller.valueSiteCount == 0, "\(padding)")
     }
   }
@@ -2737,9 +2739,8 @@ private struct PaddingNode: View {
 }
 
 /// A body with two roots. The root that holds the `Animatable` modifier
-/// places the content inside a view that resolves during layout, which a
-/// removal cannot draw. The other root is a plain view.
-private struct UndrawableHolder: Transition {
+/// places the content inside a reader. The other root is a plain view.
+private struct ReaderHolder: Transition {
   let log: AnimatableValueLog
 
   func body(content: Content, phase: TransitionPhase) -> some View {
@@ -2796,10 +2797,8 @@ private struct BranchingGaugeBeside: Transition {
   }
 }
 
-/// A body a removal cannot draw: it places its content inside a view that
-/// resolves during layout. It also adds `TraceBranchingGauge`, outside that
-/// view.
-private struct UndrawableWithGauge: Transition {
+/// A gauge next to a reader whose content resolves during layout.
+private struct ReaderWithGauge: Transition {
   let log: AnimatableValueLog
 
   func body(content: Content, phase: TransitionPhase) -> some View {
@@ -2967,5 +2966,48 @@ private func shiftedText(_ shown: Bool, _ log: AnimatableValueLog) -> some View 
       .modifier(
         active: TraceShift(progress: 0, log: log),
         identity: TraceShift(progress: 1, log: log)))
+  }
+}
+
+private struct ReaderContentOpacity: Transition {
+  func body(content: Content, phase: TransitionPhase) -> some View {
+    GeometryReader { proxy in
+      content.opacity(phase.isIdentity ? 1 : (proxy.size.width == 17 ? 0.25 : 0.75))
+    }
+    .frame(width: 17, height: 1)
+  }
+}
+
+extension TransitionBodyAnimatableTests {
+  @Test("An opacity on the content inside a reader follows both phases at the placed width")
+  func readerContentOpacity() throws {
+    let probe = try AnimatableValueProbe(named: "reader-content-opacity", showsSibling: false) {
+      shown, _ in
+      if shown > 0.5 {
+        Text("PRESENT").foregroundStyle(Color.white).transition(ReaderContentOpacity())
+      }
+    }
+    defer { probe.shutdown() }
+    try probe.run { _ in
+      for entering in [true, false] {
+        let start = try probe.set(entering ? 1 : 0, animation: Self.linear)
+        for time in [0, 198, 396, 594, 792] {
+          let frame = time == 0 ? start : try probe.advance(toMilliseconds: time)
+          let progress = entering ? Double(time) / 800 : 1 - Double(time) / 800
+          let surface = try #require(probe.harness.runLoop.previousPresentedRasterSurface)
+          let cell = surface.cells[0][0]
+          #expect(cell.character == "P", "\(time) ms: \(frame.frame)")
+          let color = try #require(cell.style?.foregroundColor)
+          let expected = Color.white.mixed(
+            with: Theme.default.background, amount: 0.75 * (1 - progress))
+          #expect(
+            abs(color.red - expected.red) < 1e-8, "\(time) ms: \(color), expected \(expected)")
+        }
+        _ = try probe.runToEnd()
+        #expect(probe.log.completions == (entering ? 1 : 2))
+        #expect(probe.controller.debugStateSnapshot().activeAnimationKeys.isEmpty)
+        #expect(probe.frame.contains("PRESENT") == entering)
+      }
+    }
   }
 }

@@ -13,13 +13,17 @@ struct TransitionBodyDrawing: Animatable, Equatable, Sendable {
     let incoming: [Identity]
     let effects: [Identity: TransitionModifiers]
     let removing: Bool
+    let readers: [ResolvedNode]
+    /// Like other insertion origins, capture the starting paint just once.
+    @MainActor var readerOrigins: [Identity: [Identity: Double]] = [:]
 
     init(
       source: ResolvedNode, frozen: PlacedNode?, outgoing: [Identity],
-      incoming: [Identity], effects: [Identity: TransitionModifiers]
+      incoming: [Identity], effects: [Identity: TransitionModifiers], readers: [ResolvedNode]
     ) {
       self.source = outgoing.isEmpty || frozen != nil ? nil : source
-      self.frozen = outgoing.isEmpty ? nil : frozen
+      self.frozen = outgoing.isEmpty && readers.isEmpty ? nil : frozen
+      self.readers = readers
       self.outgoing = outgoing
       self.incoming = incoming
       self.effects = effects
@@ -42,6 +46,7 @@ struct TransitionBodyDrawing: Animatable, Equatable, Sendable {
   ) -> AnimationTransitionBodyInsertion.SlotChange? {
     guard source.identity == destination.identity else { return nil }
     var effects: [Identity: TransitionModifiers] = [:]
+    var readers: [ResolvedNode] = []
     var outgoing: [Identity] = []
     var incoming: [Identity] = []
     var pairs = [(source, destination)]
@@ -51,6 +56,11 @@ struct TransitionBodyDrawing: Animatable, Equatable, Sendable {
         for: ObjectIdentifier(TransitionPhaseEffectModifier.self), as: TransitionModifiers.self)
       {
         effects[active.identity] = effect
+      }
+      // With a content boundary already resolved, a reader beside it
+      // belongs to the decoration, not the content placement.
+      if boundaries.isEmpty, old.kind == .view(.geometryReader), old.kind == new.kind {
+        readers.append(active)
       }
       // Layout materializes these children only on the live side. Their
       // absence from a scratch resolve says nothing about phase membership.
@@ -85,9 +95,12 @@ struct TransitionBodyDrawing: Animatable, Equatable, Sendable {
         }
       }
     }
-    guard !outgoing.isEmpty || !incoming.isEmpty || !effects.isEmpty else { return nil }
+    guard !outgoing.isEmpty || !incoming.isEmpty || !effects.isEmpty || !readers.isEmpty else {
+      return nil
+    }
     let plan = Plan(
-      source: source, frozen: frozen, outgoing: outgoing, incoming: incoming, effects: effects)
+      source: source, frozen: frozen, outgoing: outgoing, incoming: incoming, effects: effects,
+      readers: readers)
     func snapshot(_ progress: Double) -> AnimatableSnapshot {
       .init(values: [
         .transitionBodyDrawing: AnyAnimatable(Self(plan: plan, animatableData: progress))
@@ -111,6 +124,17 @@ struct TransitionBodyDrawing: Animatable, Equatable, Sendable {
   @MainActor
   func decorate(_ root: PlacedNode, in overlay: inout PlacedAnimationOverlaySnapshot) {
     let fraction = min(1, max(0, animatableData))
+    for reader in plan.readers {
+      guard let target = AnimationTreeQueries.findPlacedSubtree(in: root, identity: reader.identity)
+      else { continue }
+      let end = Self.contentOpacities(in: target)
+      guard !end.isEmpty else { continue }
+      let start = readerOrigin(reader, at: target.bounds)
+      for (identity, to) in end {
+        guard let from = start[identity], from != to else { continue }
+        overlay.opacities[identity] = from + (to - from) * fraction
+      }
+    }
     for identity in plan.incoming {
       guard let node = AnimationTreeQueries.findPlacedSubtree(in: root, identity: identity) else {
         continue
@@ -145,6 +169,42 @@ struct TransitionBodyDrawing: Animatable, Equatable, Sendable {
           parentIdentity: root.identity, childIndex: Int.max, snapshot: node,
           modifiers: .init(opacity: 1 - fraction)))
     }
+  }
+
+  /// Opacity on `content` is stamped on its boundary. Stop there, before
+  /// the live content or the frozen subtree pasted into its stand-in.
+  private static func contentOpacities(in reader: PlacedNode) -> [Identity: Double] {
+    var result: [Identity: Double] = [:]
+    var stack = reader.children
+    while let node = stack.popLast() {
+      if node.kind == .view(.transitionContent) {
+        result[node.identity] = node.drawMetadata.baseStyle.explicitOpacity ?? 1
+      } else {
+        stack.append(contentsOf: node.children)
+      }
+    }
+    return result
+  }
+
+  @MainActor
+  private func readerOrigin(_ reader: ResolvedNode, at bounds: CellRect) -> [Identity: Double] {
+    if let cached = plan.readerOrigins[reader.identity] { return cached }
+    let source: PlacedNode?
+    if let frozen = plan.frozen {
+      source = AnimationTreeQueries.findPlacedSubtree(in: frozen, identity: reader.identity)
+    } else {
+      // The reader's proposal is unavailable when the phase is registered.
+      // Evaluate only its detached willAppear tree at the first live bounds.
+      source = TransitionPhaseScratchScope.evaluate {
+        let engine = LayoutEngine()
+        let measured = engine.measure(
+          reader, proposal: .init(width: bounds.size.width, height: bounds.size.height))
+        return engine.place(reader, measured: measured, origin: bounds.origin)
+      }
+    }
+    let origins = source.map(Self.contentOpacities(in:)) ?? [:]
+    plan.readerOrigins[reader.identity] = origins
+    return origins
   }
 
   /// A removal already has the last placed body. On entry, measure only

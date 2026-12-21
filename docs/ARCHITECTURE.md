@@ -995,6 +995,18 @@ the body root drives both those effects and the fades of decorations that
 only one phase contains (`Lifecycle/TransitionBodyDrawing.swift`).
 The outgoing drawing uses the last placement on removal and a scratch
 placement on insertion. Neither participates in the destination layout.
+
+A `GeometryReader` can place a transition's content during layout. The
+controller recovers that boundary from the reconciled tree on removal.
+For an opacity applied to `content` inside the reader, the same body
+sample blends the boundary paint. The start value comes from one detached
+`willAppear` placement at the reader's live size, or from the last placed
+drawing on removal. This does not create data samples for a custom
+`Animatable` view inside the reader. An indexed lazy container can omit
+the content row from the realized tree. If the controller cannot locate
+the boundary, it reports `transition.removalContentNotFound` and retains
+only any built-in removal effects.
+
 Combined transitions can supply separate curves for opacity, position,
 scale and the custom body. On removal, the overlay keeps the state of
 the other built-in curves beside its primary curve, and remains visible
