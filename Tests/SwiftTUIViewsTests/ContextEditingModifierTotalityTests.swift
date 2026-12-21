@@ -36,10 +36,6 @@ struct ContextEditingModifierTotalityTests {
       "the context comes from running the authored transaction closure",
     "PreparedCellEffectModifier":
       "advances the cell preparation ordinal beside a state-slot write; not decided",
-    "GestureAttachmentModifier":
-      "appends a gesture suppression scope; whether it can state the context is not decided",
-    "SubmitScopeModifier":
-      "clears the submit action; whether it can state the context is not decided",
     "PerElementViewModifier":
       "carries an element-modifier passage for the declared-children edge; not decided",
   ]
@@ -80,7 +76,11 @@ struct ContextEditingModifierTotalityTests {
       declarations.filter { !$0.headerIdentifiers.isDisjoint(with: primitiveProtocols) }
         .map(\.name))
     #expect(primitive.count >= 60, "the scan found implausibly few primitive modifiers")
-    #expect(contextEditing.count >= 3)
+    #expect(
+      contextEditing.isSuperset(of: [
+        "EnvironmentWritingModifier", "EnvironmentTransformModifier", "SubmitActionModifier",
+        "SubmitScopeModifier", "GestureAttachmentModifier",
+      ]))
 
     var edited: [ContentEdge] = []
     var edgeCount = 0

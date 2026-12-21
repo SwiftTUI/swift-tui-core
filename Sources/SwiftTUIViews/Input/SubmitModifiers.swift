@@ -81,7 +81,9 @@ public struct SubmitActionModifier: IterativePrimitiveViewModifier,
   }
 }
 
-public struct SubmitScopeModifier: IterativePrimitiveViewModifier, Sendable, Equatable {
+public struct SubmitScopeModifier: IterativePrimitiveViewModifier,
+  ContextEditingPrimitiveViewModifier, Sendable, Equatable
+{
   package let isBlocking: Bool
 
   package init(isBlocking: Bool) {
@@ -92,11 +94,16 @@ public struct SubmitScopeModifier: IterativePrimitiveViewModifier, Sendable, Equ
     content: ModifierResolveInputs<Content>,
     in context: ResolveContext
   ) -> ResolveWork<[ResolvedNode]> {
-    guard isBlocking else {
-      return content.resolveElementsWork(in: context)
-    }
     return content.resolveElementsWork(
-      in: context.settingEnvironment(\.submitAction, to: nil)
+      in: content.preparedDynamicPropertyContext(in: context)
+        ?? dynamicPropertyContentPreparation(content: content, in: context)
     )
+  }
+
+  package func dynamicPropertyContentPreparation<Content: View>(
+    content _: ModifierResolveInputs<Content>,
+    in context: ResolveContext
+  ) -> ResolveContext {
+    isBlocking ? context.settingEnvironment(\.submitAction, to: nil) : context
   }
 }

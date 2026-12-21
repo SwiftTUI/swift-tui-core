@@ -10,6 +10,7 @@ private final class LeaseCapture {
   var updateCount = 0
   var bodyCount = 0
   var observedIsEnabled: [Bool] = []
+  var inspectInputs: () -> Void = {}
   var result: DynamicPropertyUpdateResult = .unchanged
 }
 
@@ -34,6 +35,7 @@ private struct LeaseBackedProperty: DynamicProperty {
     capture.lease = context.invalidationLease
     capture.ownerIdentity = currentStateOwnerScope()?.viewIdentity
     capture.observedIsEnabled.append(isEnabled)
+    capture.inspectInputs()
     return capture.result
   }
 
@@ -57,6 +59,7 @@ private struct LeaseHost: View {
 
   var body: some View {
     capture.bodyCount += 1
+    capture.inspectInputs()
     Text("\(value)")
   }
 }
@@ -451,6 +454,95 @@ struct DynamicPropertyLeaseTests {
     _ = graph.finalizeFrame(rootIdentity: identity)
     #expect(capture.updateCount == 3)
     #expect(capture.bodyCount == 2)
+  }
+
+  @Test("input scopes prepare their exact content context once, including on reuse")
+  func preparedInputScopes() throws {
+    let capture = LeaseCapture()
+    let graph = ViewGraph()
+    let identity = testIdentity("DynamicPropertyLease", "input-scopes")
+    var hasSubmit: [Bool] = []
+    var suppressions: [[Identity]] = []
+    capture.inspectInputs = {
+      guard let values = EnvironmentValuesStorage.current else {
+        Issue.record("No input environment")
+        return
+      }
+      hasSubmit.append(values.submitAction != nil)
+      suppressions.append(values.gestureSuppressionScopesForReuse)
+    }
+
+    func resolve(
+      blocking: Bool, mask: GestureMask, graph: ViewGraph, inherited: Bool = true,
+      invalidated: Set<Identity> = []
+    ) -> ResolvedNode {
+      let view = LeaseBoundaryRoot(
+        content: LeaseHost(capture: capture)
+          .submitScope(blocking)
+          .gesture(TapGesture(), including: mask)
+      )
+      graph.beginFrame()
+      var context = leaseContext(graph, identity: identity, invalidatedIdentities: invalidated)
+      if inherited {
+        let submit = SubmitAction(stateOwnerScope: nil, action: {}, inherited: nil)
+        context = context.settingEnvironment(\.submitAction, to: submit)
+      }
+      _ = Resolver().resolve(view, in: context)
+      let tree = graph.resolvedTree(rootIdentity: identity)
+      _ = graph.finalizeFrame(rootIdentity: identity)
+      return tree
+    }
+
+    // A closure in the input environment conservatively denies reuse. Keep
+    // the unchanged control free of actions, then exercise both edits.
+    let first = resolve(blocking: false, mask: .all, graph: graph, inherited: false)
+    let owner = try #require(capture.ownerIdentity)
+    let sibling = try #require(staticSiblingIdentity(in: first))
+    #expect(capture.updateCount == 1)
+    #expect(capture.bodyCount == 1)
+    #expect(hasSubmit == [false, false])
+    #expect(suppressions == [[], []])
+
+    _ = resolve(
+      blocking: false, mask: .all, graph: graph, inherited: false, invalidated: [sibling])
+    #expect(capture.updateCount == 2)
+    #expect(capture.bodyCount == 1)
+    #expect(hasSubmit == [false, false, false])
+    #expect(suppressions == [[], [], []])
+
+    hasSubmit = []
+    suppressions = []
+    _ = resolve(blocking: true, mask: .gesture, graph: graph, invalidated: [identity])
+    #expect(capture.updateCount == 3)
+    #expect(capture.bodyCount == 2)
+    #expect(hasSubmit == [false, false])
+    #expect(suppressions == [[owner], [owner]])
+
+    hasSubmit = []
+    suppressions = []
+    _ = resolve(blocking: false, mask: .all, graph: graph, invalidated: [identity])
+    #expect(capture.updateCount == 4)
+    #expect(capture.bodyCount == 3)
+    #expect(capture.ownerIdentity == owner)
+    _ = resolve(blocking: false, mask: .all, graph: ViewGraph())
+    #expect(capture.updateCount == 5)
+    #expect(capture.bodyCount == 4)
+    #expect(hasSubmit == [true, true, true, true])
+    #expect(suppressions == [[], [], [], []])
+  }
+
+  @Test("a gesture groups its route even when it prepares the content context")
+  func inputPreparationPreservesCollectionShape() {
+    let group = Group {
+      Text("a")
+      Text("b")
+    }
+    let submitted = group.submitScope()
+    let tapped = group.gesture(TapGesture())
+    #expect(collectionContentRole(of: type(of: submitted)).isStructure)
+    #expect(declaredViewCount(of: type(of: submitted)) == .fixed(2))
+    #expect(collectionContentRole(of: type(of: tapped)) == .row)
+    #expect(declaredViewCount(of: type(of: tapped)) == .varies)
   }
 
   @Test("a changed transparent base result denies the outer reuse door")

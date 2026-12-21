@@ -1,4 +1,5 @@
 import Foundation
+import SwiftTUITestSupport
 import Testing
 
 @testable import SwiftTUICore
@@ -8,6 +9,63 @@ import Testing
 @MainActor
 @Suite
 struct GestureViewModifierTests {
+  private final class MaskLog {
+    var events: [String] = []
+  }
+
+  private struct MaskFixture: View {
+    let log: MaskLog
+    let start: Int
+    @State private var offset = 0
+
+    var body: some View {
+      let masks: [GestureMask] = [.all, .gesture, .none, .subviews]
+      let mask = masks[(start + offset) % masks.count]
+      VStack {
+        Button("Cycle") { offset += 1 }
+        VStack {
+          Text("Parent")
+          Text("Child")
+            .gesture(TapGesture().onEnded { log.events.append("child") }, including: .gesture)
+        }
+        .gesture(TapGesture().onEnded { log.events.append("parent") }, including: mask)
+      }
+    }
+  }
+
+  @Test("nested mask changes publish the same routes and handlers as a fresh mount")
+  func liveMaskMatchesFreshMount() throws {
+    func make(_ log: MaskLog, start: Int) throws -> StressRuntimeHarness<MaskFixture> {
+      try StressRuntimeHarness(
+        rootIdentity: testIdentity("MaskCycle"),
+        size: .init(width: 32, height: 10)
+      ) {
+        MaskFixture(log: log, start: start)
+      }
+    }
+    let log = MaskLog()
+    let live = try make(log, start: 0)
+    defer { live.shutdown() }
+    for (index, expected) in [
+      ["parent", "child"], ["parent", "parent"], [], ["child"], ["parent", "child"],
+    ].enumerated() {
+      if index > 0 { try live.clickText("Cycle") }
+      log.events = []
+      let freshLog = MaskLog()
+      let fresh = try make(freshLog, start: index)
+      defer { fresh.shutdown() }
+      #expect(live.gestureRecognizerCount == fresh.gestureRecognizerCount)
+      #expect(live.gestureRecognizerCount == Set(expected).count)
+      #expect(live.pointerHandlerCount == fresh.pointerHandlerCount)
+      for label in ["Parent", "Child"] {
+        try live.clickText(label)
+        try fresh.clickText(label)
+      }
+      #expect(log.events == expected)
+      #expect(log.events == freshLog.events)
+    }
+  }
+
   @Test(".gesture(TapGesture().onEnded) fires on pointer down+up")
   func tapGestureFires() throws {
     @MainActor final class Box { var count = 0 }

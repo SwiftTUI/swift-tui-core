@@ -146,7 +146,6 @@ extension ModifiedContent: DeclaredViewCounting where Content: View, Modifier: V
   static var declaredViewCount: DeclaredViewCount {
     let count = SwiftTUIViews.declaredViewCount(of: Content.self)
     if Modifier.self is any PerElementViewModifier.Type
-      || Modifier.self is any ContextEditingPrimitiveViewModifier.Type
       || Modifier.self is any StructurePreservingModifier.Type
     {
       return count

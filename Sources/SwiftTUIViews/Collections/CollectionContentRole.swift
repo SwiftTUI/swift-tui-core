@@ -188,6 +188,12 @@ package protocol StructurePreservingModifier: PrimitiveViewModifier {}
 private protocol RowSourceIdentityModifier {}
 extension IDModifier: RowSourceIdentityModifier {}
 
+// Preparing a same-node context is independent of preserving row structure.
+// Gesture attachments prepare suppression but resolve a single route owner.
+extension EnvironmentWritingModifier: StructurePreservingModifier {}
+extension EnvironmentTransformModifier: StructurePreservingModifier {}
+extension SubmitActionModifier: StructurePreservingModifier {}
+extension SubmitScopeModifier: StructurePreservingModifier {}
 extension AppearLifecycleModifier: StructurePreservingModifier {}
 extension DisappearLifecycleModifier: StructurePreservingModifier {}
 extension ChangeLifecycleModifier: StructurePreservingModifier {}
@@ -205,8 +211,7 @@ extension ModifiedContent: CollectionContentView where Content: View, Modifier: 
       defer { CollectionContentWalk.modifierContents.removeLast() }
       return SwiftTUIViews.collectionContentRole(of: Modifier.Body.self)
     }
-    if Modifier.self is any ContextEditingPrimitiveViewModifier.Type
-      || Modifier.self is any StructurePreservingModifier.Type
+    if Modifier.self is any StructurePreservingModifier.Type
       || (role.hasRowSource && Modifier.self is any RowSourceIdentityModifier.Type)
       || (role.isSection && Modifier.self is DrawMetadataModifier.Type)
     {

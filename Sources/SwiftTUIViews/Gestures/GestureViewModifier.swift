@@ -78,29 +78,40 @@ extension View {
 // MARK: - GestureAttachmentModifier
 
 @MainActor
-public struct GestureAttachmentModifier<G: Gesture>: IterativePrimitiveViewModifier {
+public struct GestureAttachmentModifier<G: Gesture>: IterativePrimitiveViewModifier,
+  ContextEditingPrimitiveViewModifier
+{
   let gesture: G
   let mask: GestureMask
   package let role: GestureAttachmentRole
 
-  package func makeResolveWork<Content: View>(
-    content: ModifierResolveInputs<Content>,
+  package func dynamicPropertyContentPreparation<Content: View>(
+    content _: ModifierResolveInputs<Content>,
     in context: ResolveContext
-  ) -> ResolveWork<[ResolvedNode]> {
+  ) -> ResolveContext {
     // A mask without `.subviews` (`.gesture`, `.none`) disables descendant
     // gesture attachments: record this chain node's suppression scope
     // before resolving the content so every subview attachment sees it.
     // Chain levels stacked on this same node share `context.identity` and
     // stay exempt — see `PropagatedRegistries.gestureSuppressionScopes`.
+    guard !mask.contains(.subviews) else { return context }
     var contentContext = context
-    if !mask.contains(.subviews) {
-      contentContext.gestureSuppressionScopes.append(context.identity)
-      contentContext = contentContext.settingEnvironment(
-        \.gestureSuppressionScopesForReuse,
-        to: contentContext.gestureSuppressionScopes
-      )
-    }
-    // Resolve the content first so its identity and region exist.
+    contentContext.gestureSuppressionScopes.append(context.identity)
+    return contentContext.settingEnvironment(
+      \.gestureSuppressionScopesForReuse,
+      to: contentContext.gestureSuppressionScopes
+    )
+  }
+
+  package func makeResolveWork<Content: View>(
+    content: ModifierResolveInputs<Content>,
+    in context: ResolveContext
+  ) -> ResolveWork<[ResolvedNode]> {
+    let contentContext =
+      content.preparedDynamicPropertyContext(in: context)
+      ?? dynamicPropertyContentPreparation(content: content, in: context)
+    // Only suppression participates in preparation. The resolved node supplies
+    // the route for the live recognizer and pointer registration.
     return content.resolveWork(in: contentContext).map { completed in
       var node = completed
 
