@@ -516,6 +516,131 @@ struct DormantTabStateTests {
     #expect(surfaceText(restored).contains("A count 1"))
   }
 
+  /// An independent inner control in the style stays mounted even while the
+  /// outer control changes its selected payload.
+  private struct NestedStyle: TabViewStyle {
+    let model: DormantTabModel
+    let probe: DormantTailWriteBindingProbe
+
+    func resolveStyle(for configuration: TabViewStyleConfiguration) -> ResolvedTabViewStyle {
+      .init(
+        stripHeight: 1, visibleOptionIndices: Array(configuration.options.indices),
+        overflowMenu: nil)
+    }
+
+    func makeBody(configuration: TabViewStyleBodyConfiguration) -> some View {
+      VStack(alignment: .leading, spacing: 0) {
+        HStack {
+          ForEach(Array(configuration.items.indices), id: \.self) { index in
+            let item = configuration.items[index]
+            item.route { Text(item.label.displayText) }
+          }
+        }
+        DormantTailWriteFixture(model: model, bindingProbe: probe, label: "inner")
+          .tabViewStyle(AutomaticTabViewStyle())
+        configuration.content
+      }
+    }
+  }
+
+  enum Departure: CaseIterable { case inner, outer, both }
+
+  @Test(
+    "Nested tab requests reach the candidate once per owner and only accepted writes return",
+    arguments: Departure.allCases, [false, true])
+  func nestedDepartures(departure: Departure, discard: Bool) async throws {
+    let outer = DormantTabModel()
+    let inner = DormantTabModel()
+    let outerProbe = DormantTailWriteBindingProbe()
+    let innerProbe = DormantTailWriteBindingProbe()
+    let renderer = DefaultRenderer()
+    let root = testIdentity("NestedDepartures")
+    let fixture = TabView(selection: outer.selectionBinding) {
+      Tab("A", value: "A") {
+        DormantTailWriteContent(label: "outer", bindingProbe: outerProbe)
+      }
+      Tab("B", value: "B") {
+        GeometryReader { proxy in Text("outer B \(proxy.size.width)") }.frame(height: 1)
+      }
+    }.tabViewStyle(NestedStyle(model: inner, probe: innerProbe))
+    func context() -> ResolveContext { dormantContext(root: root, actions: ActionRegistry()) }
+    let size = ProposedSize(width: 40, height: 10)
+    func render() async -> RenderResult {
+      await renderer.renderAsync(fixture, context: context(), proposal: size)
+    }
+    let initial = surfaceText(await render())
+    try #require(initial.contains("inner count 0") && initial.contains("outer count 0"))
+    let innerWrite = try #require(innerProbe.binding)
+    let outerWrite = try #require(outerProbe.binding)
+    let movesInner = departure != .outer
+    let movesOuter = departure != .inner
+    if movesInner { inner.selection = "B" }
+    if movesOuter { outer.selection = "B" }
+    let draft = renderer.prepareFrameHeadForCancellationTesting(
+      fixture, context: context(), proposal: size)
+    let gate = AsyncFrameTailBlockingGate()
+    renderer.setFrameTailRenderHooks(.init(beforeRaster: { gate.beforeRaster() }))
+    defer {
+      gate.release()
+      renderer.setFrameTailRenderHooks(nil)
+    }
+    let task = Task { @MainActor in
+      await renderer.frameTailCoordinator.renderFrameTailDraft(draft)
+    }
+    await gate.waitUntilBlocked()
+    if movesInner { innerWrite.wrappedValue = 11 }
+    if movesOuter { outerWrite.wrappedValue = 22 }
+    gate.release()
+    let tail = await task.value
+    renderer.setFrameTailRenderHooks(nil)
+    let candidate = renderer.makeCompletedFrameCandidate(
+      draft: draft, tailOutput: tail, newestDesiredGeneration: draft.renderGeneration,
+      completedFramePolicy: .orderedCommitOnly)
+    let requests = tail.frameTailInput.canonicalResolved.preferenceValues[
+      DormantTabArchiveRefreshPreferenceKey.self]
+    let expectedCount = departure == .both ? 2 : 1
+    #expect(requests.count == expectedCount)
+    #expect(Set(requests.map(\.owner)).count == expectedCount)
+    #expect(candidate.dormantTabArchiveRefreshes.count == expectedCount)
+    for request in requests {
+      #expect(request.key.value == AnyID("A"))
+      let matches = candidate.dormantTabArchiveRefreshes.filter {
+        $0.owner == request.owner && $0.key == request.key
+          && $0.refreshToken == request.refreshToken
+      }
+      #expect(matches.count == 1)
+    }
+    if discard {
+      renderer.discardCompletedFrameCandidate(candidate, reconciliation: .emptyVisualOnly)
+      _ = await render()
+    } else {
+      _ = renderer.commitCompletedFrameCandidate(candidate)
+    }
+    inner.selection = "A"
+    outer.selection = "A"
+    let restored = surfaceText(await render())
+    #expect(restored.contains("inner count \(movesInner && !discard ? 11 : 0)"), "\(restored)")
+    #expect(restored.contains("outer count \(movesOuter && !discard ? 22 : 0)"), "\(restored)")
+
+    // Retire both owners, then replay the old captures against a replacement
+    // at the same position. It must keep its own, newer archives.
+    _ = renderer.render(Text("removed"), context: context())
+    _ = await render()
+    innerProbe.binding?.wrappedValue = 33
+    outerProbe.binding?.wrappedValue = 44
+    _ = await render()
+    inner.selection = "B"
+    outer.selection = "B"
+    _ = await render()
+    applyDormantTabArchiveCommitRefreshes(
+      candidate.dormantTabArchiveRefreshes, in: renderer.viewGraph)
+    inner.selection = "A"
+    outer.selection = "A"
+    let replacement = surfaceText(await render())
+    #expect(replacement.contains("inner count 33"), "\(replacement)")
+    #expect(replacement.contains("outer count 44"), "\(replacement)")
+  }
+
   @Test("multiple departing tab owners refresh independently in one candidate")
   func multipleDepartingTabOwnersRefreshIndependently() async {
     let leftModel = DormantTabModel()

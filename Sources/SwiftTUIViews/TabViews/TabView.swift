@@ -332,10 +332,12 @@ extension TabView {
     var structure = AccessibilityStructure()
     structure.tabs = semanticTabs
     node.semanticMetadata.accessibilityStructure = structure
-    if let dormantArchiveRefreshRequest = tabs.dormantSelection.refreshRequest {
-      node.preferenceValues[DormantTabArchiveRefreshPreferenceKey.self] = [
-        dormantArchiveRefreshRequest
-      ]
+    if let request = tabs.dormantSelection.refreshRequest {
+      node.applyPreferenceOperation(
+        producing: [ObjectIdentifier(DormantTabArchiveRefreshPreferenceKey.self)]
+      ) {
+        $0.preferenceValues.merge(DormantTabArchiveRefreshPreferenceKey.self, value: [request])
+      }
     }
     reportOptionIssues(on: &node, tabs: tabs, in: context)
     return node
