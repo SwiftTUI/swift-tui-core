@@ -16,6 +16,60 @@ struct RuntimeIssueReportingTests {
       identity: testIdentity(name))
   }
 
+  @Test("View batches normalize on first store and report only new issues")
+  func viewIssueReduction() {
+    let a = Self.issue("test.first")
+    let b = Self.issue("test.second")
+    let c = Self.issue("test.second", at: "other")
+    var child = PreferenceValues()
+    #expect(child.mergeRuntimeIssues([]).isEmpty)
+    #expect(child.isEmpty)
+    #expect(child.mergeRuntimeIssues([a, a, b]) == [a, b])
+    var parent = PreferenceValues()
+    parent.merge(child)
+    #expect(parent.mergeRuntimeIssues([b, c]) == [c])
+    #expect(parent.mergeRuntimeIssues([a, b, c]).isEmpty)
+    #expect(parent[RuntimeIssuePreferenceKey.self] == [a, b, c])
+    parent.merge(child)
+    #expect(parent[RuntimeIssuePreferenceKey.self] == [a, b, c])
+  }
+
+  @Test("Nested stacks and tabs preserve distinct issues through layout", arguments: [false, true])
+  func nestedViewIssues(late: Bool) throws {
+    let renderer = DefaultRenderer()
+    let tabs = TabView(selection: .constant(1)) {
+      Tab("First", value: 1) { Text("visible") }
+      Tab("Second", value: 1) { Text("other") }
+    }
+    let stack = NavigationStack(path: .constant([1])) {
+      NavigationStack(path: .constant([2])) {
+        if late {
+          GeometryReader { _ in tabs }
+        } else {
+          tabs
+        }
+      }
+    }
+    for _ in 0..<2 {
+      let frame = renderer.render(stack, proposal: .init(width: 45, height: 8))
+      let authored = frame.resolvedTree.preferenceValues[RuntimeIssuePreferenceKey.self]
+      let relevant = authored.filter {
+        $0.typedCode == .Tab.duplicateTag || $0.typedCode == .Navigation.missingValueDestination
+      }
+      try #require(relevant.count == 3)
+      #expect(relevant[0].typedCode == .Tab.duplicateTag)
+      #expect(relevant[1].typedCode == .Navigation.missingValueDestination)
+      #expect(relevant[2].typedCode == .Navigation.missingValueDestination)
+      #expect(relevant[1].identity != relevant[2].identity)
+      for issue in relevant {
+        let reports = frame.diagnostics.runtime.issues.filter {
+          $0.typedCode == issue.typedCode && $0.identity == issue.identity
+        }
+        #expect(reports.count == 1)
+      }
+    }
+  }
+
   /// A button that raises one issue for each press, outside any frame, and a
   /// counter that shows how many presses were presented.
   private struct Raiser: View {

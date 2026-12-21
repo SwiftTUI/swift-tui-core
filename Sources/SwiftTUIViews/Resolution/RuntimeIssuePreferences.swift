@@ -15,21 +15,31 @@ package enum RuntimeIssuePreferenceKey: PreferenceKey {
   }
 }
 
-extension ResolvedNode {
-  /// Adds issues a view found while resolving to the node's runtime-issue
-  /// preference, skipping any the node already reports. Returns the issues
-  /// that were new to the node, in the order given.
+extension PreferenceValues {
+  /// Use the same reduction even for a first batch. Generic preference merging
+  /// stores the first value as supplied, which may already contain duplicates.
   @discardableResult
   mutating func mergeRuntimeIssues(_ issues: [RuntimeIssue]) -> [RuntimeIssue] {
-    var preferences = preferenceValues
-    var runtimeIssues = preferences[RuntimeIssuePreferenceKey.self]
-    var added: [RuntimeIssue] = []
-    for issue in issues where !runtimeIssues.contains(issue) {
-      runtimeIssues.append(issue)
-      added.append(issue)
+    guard !issues.isEmpty else { return [] }
+    var accumulated = self[RuntimeIssuePreferenceKey.self]
+    let start = accumulated.count
+    RuntimeIssuePreferenceKey.reduce(value: &accumulated) { issues }
+    guard accumulated.count > start else { return [] }
+    self[RuntimeIssuePreferenceKey.self] = accumulated
+    return Array(accumulated[start...])
+  }
+}
+
+extension ResolvedNode {
+  /// Only the initial additions are reported to the graph. A later layout
+  /// rebuilds the preference without repeating that side effect.
+  @MainActor @discardableResult
+  mutating func mergeRuntimeIssues(_ issues: [RuntimeIssue]) -> [RuntimeIssue] {
+    guard !issues.isEmpty else { return [] }
+    let added = preferenceValues.mergeRuntimeIssues(issues)
+    recordPreferenceOperation(producing: [ObjectIdentifier(RuntimeIssuePreferenceKey.self)]) {
+      $0.preferenceValues.mergeRuntimeIssues(issues)
     }
-    preferences[RuntimeIssuePreferenceKey.self] = runtimeIssues
-    preferenceValues = preferences
     return added
   }
 }

@@ -217,12 +217,7 @@ extension Picker {
       var node = node(
         hosting: child, options: options, selectedIndex: selectedIndex, inputs: inputs,
         in: context)
-      if !resolvedOptions.runtimeIssues.isEmpty {
-        node.preferenceValues.merge(
-          RuntimeIssuePreferenceKey.self,
-          value: resolvedOptions.runtimeIssues
-        )
-      }
+      node.mergeRuntimeIssues(resolvedOptions.runtimeIssues)
       return node
     }
   }

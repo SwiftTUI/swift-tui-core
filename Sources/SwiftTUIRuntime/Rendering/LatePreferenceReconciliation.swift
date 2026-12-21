@@ -419,17 +419,15 @@ func layoutRuntimeIssues(
   // Consume their diagnostics into this pass so they neither disappear from
   // this frame nor leak into an unrelated renderer's next frame.
   input.mailboxIssues.drainMailbox(into: input.layoutPassContext)
-  return input.layoutPassContext.runtimeIssues + rootRuntimeIssues(in: resolved)
-}
-
-@MainActor
-private func rootRuntimeIssues(
-  in resolved: ResolvedNode
-) -> [RuntimeIssue] {
-  var issues = resolved.duplicateEntityIdentityRuntimeIssues()
-  for issue in resolved.preferenceValues[RuntimeIssuePreferenceKey.self]
-  where !issues.contains(issue) {
-    issues.append(issue)
+  // The frame head can already have buffered an issue which also reaches
+  // the root through a view. Preserve both channels until this pass finishes,
+  // then keep the first occurrence of each equal issue.
+  var issues = input.layoutPassContext.runtimeIssues
+  RuntimeIssuePreferenceKey.reduce(value: &issues) {
+    resolved.duplicateEntityIdentityRuntimeIssues()
+  }
+  RuntimeIssuePreferenceKey.reduce(value: &issues) {
+    resolved.preferenceValues[RuntimeIssuePreferenceKey.self]
   }
   let unhostedToolbarItems = resolved.preferenceValues[ToolbarItemsPreferenceKey.self]
   guard !unhostedToolbarItems.isEmpty else {
@@ -455,9 +453,7 @@ private func rootRuntimeIssues(
       "\(unhostedToolbarItems.count) toolbar item(s) reached the scene root without an enclosing `ToolbarView`. The item(s) were not rendered.\(titleSummary)",
     identity: sourceIdentity
   )
-  if !issues.contains(unhostedIssue) {
-    issues.append(unhostedIssue)
-  }
+  RuntimeIssuePreferenceKey.reduce(value: &issues) { [unhostedIssue] }
   return issues
 }
 

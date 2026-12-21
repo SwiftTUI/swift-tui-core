@@ -96,19 +96,16 @@ public struct Image: PrimitiveView, ResolvableView {
     // the image silently measures zero. Absence of a resolver is a
     // renderer-configuration situation, not an authoring error.
     if resolver != nil, resolvedAsset == nil {
-      node.preferenceValues.merge(
-        RuntimeIssuePreferenceKey.self,
-        value: [
-          RuntimeIssue(
-            severity: .warning,
-            code: .Image.unresolvedSource, origin: .app,
-            message:
-              "Image source \(sourceDescription) did not resolve to a decodable asset; the image measures zero."
-              + (failureDescription.map { " Decode failed: " + $0 } ?? ""),
-            identity: context.identity
-          )
-        ]
-      )
+      node.mergeRuntimeIssues([
+        RuntimeIssue(
+          severity: .warning,
+          code: .Image.unresolvedSource, origin: .app,
+          message:
+            "Image source \(sourceDescription) did not resolve to a decodable asset; the image measures zero."
+            + (failureDescription.map { " Decode failed: " + $0 } ?? ""),
+          identity: context.identity
+        )
+      ])
     }
     return [node]
   }
