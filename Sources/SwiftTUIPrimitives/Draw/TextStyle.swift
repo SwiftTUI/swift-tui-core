@@ -50,6 +50,10 @@ public struct TextStyle: Equatable, Sendable {
 
   public var baseStyle: BaseStyle
 
+  /// Protected document text keeps its contrast against the painted surface
+  /// even when the control no longer accepts input.
+  package var maintainsDisabledContrast = false
+
   public init(
     foregroundStyle: AnyShapeStyle? = nil,
     backgroundStyle: AnyShapeStyle? = nil,
@@ -104,7 +108,7 @@ public struct TextStyle: Equatable, Sendable {
   }
 
   public var isDefault: Bool {
-    baseStyle.isDefault
+    baseStyle.isDefault && !maintainsDisabledContrast
   }
 }
 

@@ -6,7 +6,7 @@ public struct ScrollView<Content: View>: PrimitiveView, IterativeResolvableView 
   @State private var internalPosition = ScrollCellOffset.zero
   @State(dormantPolicy: .transient) private var panAnchor: ScrollPanAnchor? = nil
   private var explicitPosition: Binding<ScrollCellOffset>?
-  private var fitsContent = false
+  private var isEditorViewport = false
   private let contentAuthoringScope: CapturedSubviewScope
   private let interactionAuthoringScope: StateOwnerScope?
   private var content: Content
@@ -34,11 +34,11 @@ public struct ScrollView<Content: View>: PrimitiveView, IterativeResolvableView 
     contentAuthoringScope = makeCapturedSubviewScope()
     self.content = content()
   }
-  /// Protected editing surfaces keep their content-sized viewport contract.
-  /// Ordinary scroll views always accept the finite scrolling-axis proposal.
-  func fittingContent() -> Self {
+  /// A protected editing surface sizes to its content. The editor owns its
+  /// disabled text treatment, accessibility semantics and input paths.
+  func editorViewport() -> Self {
     var copy = self
-    copy.fitsContent = true
+    copy.isEditorViewport = true
     return copy
   }
   package func makeResolveWork(in context: ResolveContext) -> ResolveWork<[ResolvedNode]> {
@@ -228,11 +228,14 @@ public struct ScrollView<Content: View>: PrimitiveView, IterativeResolvableView 
       return withStateOwnerScope(contentAuthoringScope.stateOwnerScope) {
         content.resolveWork(in: context.child(component: .named("ScrollContent")))
       }.map { child in
+        // A protected editor owns its disabled text treatment. Dimming its
+        // viewport as well would fade the entire document a second time.
+        let opacity = isEditorViewport && !styleEnvironment.isEnabled ? 1 : resolvedStyle.opacity
         var drawMetadata = DrawMetadata(
           backgroundStyle: resolvedStyle.backgroundStyle,
           scrollIndicatorAxes: indicatorAxes.isEmpty ? nil : indicatorAxes,
           focusedScrollIndicatorAxes: focusedIndicatorAxes.isEmpty ? nil : focusedIndicatorAxes,
-          opacity: resolvedStyle.opacity, clipsToBounds: true)
+          opacity: opacity, clipsToBounds: true)
         drawMetadata.scrollIndicatorAppearance = .init(
           contentInsets: resolvedStyle.contentInsets,
           verticalGlyph: resolvedStyle.verticalIndicatorGlyph,
@@ -245,7 +248,7 @@ public struct ScrollView<Content: View>: PrimitiveView, IterativeResolvableView 
           accessibilityRole: indicatorAxes.isEmpty ? .scrollView : .scrollViewWithIndicators,
           capturesPointerOnPress: allowsPanning)
         // Protected editor surfaces own their text semantics and input paths.
-        if !fitsContent {
+        if !isEditorViewport {
           semantics.accessibilityControl = .init(
             actions: [.focus, .custom, .accessibilityFocus, .accessibilityBlur],
             customActions: ScrollAccessibilityCommand.names(for: axes))
@@ -265,7 +268,7 @@ public struct ScrollView<Content: View>: PrimitiveView, IterativeResolvableView 
                 indicatorAxes: indicatorAxes,
                 contentInsets: resolvedStyle.contentInsets,
                 reservesIndicatorSpace: resolvedStyle.reservesIndicatorSpace,
-                fitsContent: fitsContent
+                fitsContent: isEditorViewport
               )
             ).resolvedBehavior,
             drawMetadata: drawMetadata,

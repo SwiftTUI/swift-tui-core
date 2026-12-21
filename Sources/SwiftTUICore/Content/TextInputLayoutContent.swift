@@ -87,6 +87,8 @@ package struct TextInputLayoutContent: Equatable, Sendable {
             caret: isFocused && selection.isCollapsed && caret.y == row ? caret.x : nil))
       }
     }
+    var style = style
+    style.maintainsDisabledContrast = !isField
     return .styledPreformattedText(bounds: intersection, lines: rows, style: style)
   }
 

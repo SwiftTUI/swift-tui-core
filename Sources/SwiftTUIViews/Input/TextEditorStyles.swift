@@ -122,7 +122,7 @@ public struct TextEditorStyleConfiguration: Sendable {
         ScrollView(.vertical) {
           Text(displayText).fixedSize(horizontal: false, vertical: true)
         }
-        .fittingContent()
+        .editorViewport()
         .focusable(false)
         .ambientTextAttributesReset()
       }
@@ -137,8 +137,9 @@ public struct TextEditorStyleConfiguration: Sendable {
   public var editorContent: EditorContent
   /// Whether the editor accepts input.
   ///
-  /// A disabled editor keeps its text visible; the built-in chrome dims with
-  /// the control chrome's disabled paints.
+  /// A disabled editor uses muted ink checked against the painted background.
+  /// Its inner scroll view leaves dimming to the editor. An explicit
+  /// `opacity(_:)` on the content still fades the text.
   public var isEnabled: Bool
   /// Whether the editor is the focused control.
   ///

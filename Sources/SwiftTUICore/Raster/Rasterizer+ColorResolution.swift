@@ -294,8 +294,14 @@ extension Rasterizer {
     let preferences = environment.accessibilityPreferences
     let palette = preferences.accessibilityPalette ?? .standard
     // Semantic ink is readable by default even when it is used over a
-    // selected row or a tinted control surface. Preserve authored paints,
-    // fades and disabled treatments unless the user requests an override.
+    // selected row or a tinted control surface. A disabled editor still
+    // displays a document. Its frame can paint a different background from
+    // the host, so check that pair here while preserving authored fades.
+    let disabledDocument = !environment.isEnabled && style.maintainsDisabledContrast && opacity == 1
+    let maintainsContrast = environment.isEnabled || disabledDocument
+    // SGR truncates the underlying cell's channels while the contrast search
+    // rounds them. Leave room for that step on a custom editor background.
+    let minimumContrast = disabledDocument ? 4.6 : 4.5
     let semanticInk: Bool =
       switch style.foregroundStyle ?? environment.foregroundStyle ?? .semantic(.foreground) {
       case .semantic(let role):
@@ -306,10 +312,10 @@ extension Rasterizer {
       }
     let defaultBackground = backgroundColor ?? currentCellBackground ?? environment.theme.background
     let defaultContrast =
-      semanticInk && environment.isEnabled && opacity == 1
+      semanticInk && maintainsContrast && opacity == 1
       && (foregroundColor?.alpha ?? 1) == 1
       && (foregroundColor ?? environment.theme.foreground).accessibilityDisplayColor
-        .contrastRatio(to: defaultBackground.accessibilityDisplayColor) < 4.5
+        .contrastRatio(to: defaultBackground.accessibilityDisplayColor) < minimumContrast
     if preferences.contrast == .increased || palette != .standard || defaultContrast, opacity > 0 {
       // The user-selected policy applies to explicit paints and gradients too.
       // Inspect the composed pair, not the unblended authored color token.
@@ -319,10 +325,11 @@ extension Rasterizer {
         .accessibilityMapped(palette).accessibilityDisplayColor
       var foreground = (foregroundColor ?? environment.theme.foreground)
         .composited(over: background).accessibilityMapped(palette)
-      if environment.isEnabled {
-        let target = preferences.contrast == .increased ? 7.0 : 4.5
-        if max(Color.black.contrastRatio(to: background), Color.white.contrastRatio(to: background))
-          < target
+      if maintainsContrast {
+        let target = preferences.contrast == .increased ? 7.0 : minimumContrast
+        if environment.isEnabled,
+          max(Color.black.contrastRatio(to: background), Color.white.contrastRatio(to: background))
+            < target
         {
           // A middle-luminance background cannot support 7:1 with any text.
           // This explicit enhanced-contrast override may change that background.
