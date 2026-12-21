@@ -29,6 +29,7 @@ public final class HostedSceneSession {
   private var runGeneration: UInt64 = 0
   private var runTask: Task<RunLoopExitReason, any Error>?
   private var activeRunGeneration: UInt64?
+  private var viewTasks: HostedViewTasks?
 
   public init<A: App>(
     for app: A,
@@ -81,6 +82,8 @@ public final class HostedSceneSession {
       sceneHostKind: .custom("test-\(selection.identifier.rawValue)")
     )
     resources.runtimeIssueSink = runtimeIssueSink
+    viewTasks = HostedViewTasks()
+    resources.hostedViewTasks = viewTasks
 
     let task = Task {
       @MainActor [selection, sessionName, sceneStateStore, focusTracker, resources] in
@@ -122,17 +125,44 @@ public final class HostedSceneSession {
     signalReader.send(.windowChange)
   }
 
+  /// Closes input to request shutdown. Returns immediately, before the run
+  /// loop necessarily exits or cancels its remaining view tasks.
   public func stop() {
     _ = beginStop()
   }
 
+  /// Requests shutdown and waits for the current run loop to exit, or returns
+  /// nil if there is no active run. Shutdown requests cancellation of mounted
+  /// view tasks without synthesizing disappearances. Cleanup can still be
+  /// running when this method returns.
   public func stopAndWait() async throws -> RunLoopExitReason? {
+    try await stopAndWait(for: nil)
+  }
+
+  /// Also waits for this run's `.task` and `.task(id:)` operations to finish,
+  /// including cleanup after a prior removal or replacement. With no active
+  /// run, waits for the most recent run's cleanup and returns nil. A restart
+  /// does not extend an existing wait.
+  ///
+  /// Call from outside the view tasks being joined. A task that ignores
+  /// cancellation can keep this wait pending indefinitely. Use
+  /// ``stopAndWait()`` when you only need the run loop to exit.
+  public func stopAndWaitForViewTasks() async throws -> RunLoopExitReason? {
+    try await stopAndWait(for: viewTasks)
+  }
+
+  private func stopAndWait(for tasks: HostedViewTasks?) async throws -> RunLoopExitReason? {
     let generation = activeRunGeneration
-    guard let runTask = beginStop() else { return nil }
+    guard let runTask = beginStop() else {
+      await tasks?.waitForCompletion()
+      return nil
+    }
+    let result = await runTask.result
     // Every waiter settles the same generation idempotently before returning.
     // A late waiter from an old run cannot retire a newer run's readers.
-    defer { finishRun(generation: generation) }
-    return try await runTask.value
+    finishRun(generation: generation)
+    await tasks?.waitForCompletion()
+    return try result.get()
   }
 
   private func beginStop() -> Task<RunLoopExitReason, any Error>? {

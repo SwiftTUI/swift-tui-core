@@ -72,12 +72,17 @@ struct PlacedNodeMirrorTotalityTests {
   private func mirrorText(for mirror: String) throws -> String {
     switch mirror {
     case "signature":
-      // The signature struct's field list plus the `make` walk that populates
-      // it — a field is covered when either names it.
+      // All three walks use the same local signature. Check their connection
+      // to the helper as well as the fields it projects (including child count).
       let source = try sourceText(relativePath: Self.extractionPath)
       let structBody = try typeBody(kind: "struct", name: "NodeSignature", in: source)
-      let makeBody = functionBodyText(named: "make", in: source)
-      return structBody + "\n" + makeBody
+      for walk in ["make", "matches", "collectReusablePhaseSubtrees"] {
+        try #require(functionBodyText(named: walk, in: source).contains("signature(of:"))
+      }
+      return [
+        structBody, functionBodyText(named: "make", in: source),
+        functionBodyText(named: "signature", in: source),
+      ].joined(separator: "\n")
     case "==":
       let source = try sourceText(relativePath: Self.placedNodePath)
       // Equality walks the children. The retained index shares the per-node

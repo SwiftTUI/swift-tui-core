@@ -24,6 +24,26 @@ private struct DormantValueNamedType: Equatable, Sendable {
   let typeCode: Int
 }
 
+/// Reject both kinds of slot on the same owner, independently of what the
+/// collection review control actually stores.
+@MainActor
+func rejectedDormantSlotIssues(at root: Identity) -> [RuntimeIssue] {
+  let graph = ViewGraph()
+  graph.beginFrame()
+  let node = graph.beginEvaluation(identity: root, invalidator: nil)
+  withPersistentDormantStateSlot {
+    node.setStateSlotSilently(
+      ordinal: StateSlotOrdinals.collectionAccessibilityReview,
+      value: IndexedChildMeasurementSignature(elementPaths: ["row"]))
+  }
+  withOwnedDormantStateSlot {
+    node.setStateSlotSilently(
+      ordinal: StateSlotOrdinals.authored(line: 4, column: 1), value: Int.self)
+  }
+  _ = graph.captureDormantStateArchive(rootedAt: root)
+  return graph.frameRuntimeIssues
+}
+
 @MainActor
 @Suite(.serialized)
 struct DormantTabStateTests {
@@ -1220,6 +1240,114 @@ struct DormantTabStateTests {
       context: dormantContext(root: root, actions: ActionRegistry())
     )
     #expect(surfaceText(restored).contains("editor seed"))
+  }
+
+  @Test(
+    "tab switches preserve collection review without changing selection",
+    arguments: [false, true])
+  func collectionReviewBookmarks(table: Bool) throws {
+    let model = DormantTabModel()
+    var rows = Array(0..<1_000)
+    var realized = 0
+    var selection: Int? = 2
+    var selectionWrites = 0
+    let binding = Binding(
+      get: { selection },
+      set: {
+        selection = $0
+        selectionWrites += 1
+      })
+    let harness = try StressRuntimeHarness(
+      rootIdentity: testIdentity("DormantReview"), size: .init(width: 48, height: 12)
+    ) {
+      TabView(selection: model.selectionBinding) {
+        Tab("Data", value: "A") {
+          if table {
+            Table(rows, id: \.self, selection: binding, columns: [.init("Record")]) { id in
+              let _ = { realized += 1 }()
+              Text("Record \(id)")
+            }
+          } else {
+            List(rows, id: \.self, selection: binding) { id in
+              let _ = { realized += 1 }()
+              Text("Record \(id)")
+            }
+          }
+        }
+        Tab("Other", value: "B") { Text("Away") }
+      }.tabViewStyle(.literalTabs)
+    }
+    defer { harness.shutdown() }
+    func review() throws -> AccessibilityNode {
+      try #require(
+        harness.runLoop.presentedSemanticSnapshot.accessibilityNodes.first {
+          $0.label == "Review items"
+        })
+    }
+    let returnAction = "Return to previous item"
+    func send(_ action: AccessibilityAction) throws {
+      let target = try #require(try review().actionTarget)
+      try #require(
+        harness.runLoop.handleAccessibilityAction(.init(target: target, action: action))
+          == .accepted)
+      try harness.render()
+    }
+    func roundTrip(_ change: () -> Void = {}) throws {
+      model.selection = "B"
+      try harness.renderAfterExternalMutation()
+      try #require(harness.frame.contains("Away"))
+      change()
+      let before = realized
+      model.selection = "A"
+      try harness.renderAfterExternalMutation()
+      #expect(realized - before < 100)
+      #expect(selection == 2 && selectionWrites == 0)
+      #expect(
+        !harness.runLoop.reportedRuntimeIssues.issues.contains {
+          $0.typedCode == .Tab.dormantStateUnsupportedValue
+        })
+    }
+
+    let untouched = try review().control?.value
+    try roundTrip()
+    #expect(try review().control?.value == untouched)
+    #expect(try review().control?.customActions.contains(returnAction) == false)
+    try send(.setValue(.number(18)))
+    try send(.custom("Last item"))
+    for _ in 0..<2 {
+      try roundTrip()
+      #expect(try review().control?.value == .number(1_000))
+      #expect(try review().control?.customActions.contains(returnAction) == true)
+    }
+
+    // Both bookmarks follow their records, even though both ordinals moved.
+    try roundTrip { rows.reverse() }
+    #expect(try review().control?.value == .number(1))
+    try send(.custom(returnAction))
+    #expect(try review().control?.value == .number(983))
+    // Losing the previous record retires the action. Losing the current
+    // record falls back to its last index, clamped to the new bounds.
+    try roundTrip { rows.removeFirst() }
+    #expect(try review().control?.value == .number(982))
+    #expect(try review().control?.customActions.contains(returnAction) == false)
+    try roundTrip { rows = Array(0..<128).filter { $0 != 17 } }
+    #expect(try review().control?.value == .number(127))
+  }
+
+  @Test("a rejected tab slot identifies who can fix it")
+  func rejectedSlotOwnership() throws {
+    let root = testIdentity("DormantSlotOwner")
+    let issues = rejectedDormantSlotIssues(at: root)
+    #expect(issues.count == 2)
+    #expect(issues.allSatisfy { $0.typedCode == .Tab.dormantStateUnsupportedValue })
+    #expect(issues.allSatisfy { $0.identity == root })
+    let framework = try #require(issues.first { $0.origin == .framework })
+    #expect(framework.message.contains("IndexedChildMeasurementSignature"))
+    #expect(framework.message.contains("SwiftTUI"))
+    #expect(!framework.message.contains("hoist"))
+    let app = try #require(issues.first { $0.origin == .app })
+    #expect(app.message.contains("Swift.Int.Type"))
+    #expect(app.message.contains("hoist"))
   }
 
   @Test("collection scroll anchors are persistent archive values")

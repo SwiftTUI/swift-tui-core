@@ -37,72 +37,16 @@ struct FrameTailRetainedInput {
     else {
       return .none
     }
-    if let previousSignature = previous.signature,
-      let currentSignature = RetainedPhaseExtractionSignature.make(from: placed),
-      previousSignature == currentSignature
-    {
+    if previous.signature?.matches(placed) == true {
       return .wholeTreeIdentical
     }
     guard let previousFrameIndex = layoutReuse.previousFrameIndex else {
       return .none
     }
-
-    var reusableRoots: Set<Identity> = []
-    collectReusablePhaseSubtrees(
-      placed,
-      inheritedOpacity: 1,
-      previousFrameIndex: previousFrameIndex,
-      invalidationSummary: layoutReuse.invalidationSummary,
-      reusableRoots: &reusableRoots
-    )
-    return reusableRoots.isEmpty ? .none : .subtreesIdentical(reusableRoots)
-  }
-
-  private func collectReusablePhaseSubtrees(
-    _ node: PlacedNode,
-    inheritedOpacity: Double,
-    previousFrameIndex: RetainedFrameIndex,
-    invalidationSummary: RetainedInvalidationSummary,
-    reusableRoots: inout Set<Identity>
-  ) {
-    // Composite styles can produce deep placed trees. Keep traversal storage
-    // off the native frame-tail worker's limited call stack (STUI-1494).
-    var pending = [(node, inheritedOpacity)]
-    while let (node, inheritedOpacity) = pending.popLast() {
-      // Draw extraction bakes ancestor opacity into commands. Matching the
-      // subtree signature alone cannot prove reuse through a changed fade.
-      if !invalidationSummary.intersectsSubtree(at: node.identity),
-        let previousPlaced = previousFrameIndex.placedNode(for: node.identity),
-        previousInheritedOpacity(for: node.identity, in: previousFrameIndex) == inheritedOpacity,
-        let currentSignature = RetainedPhaseExtractionSignature.make(from: node),
-        let previousSignature = RetainedPhaseExtractionSignature.make(from: previousPlaced),
-        currentSignature == previousSignature
-      {
-        reusableRoots.insert(node.identity)
-        continue
-      }
-
-      let childInheritedOpacity = inheritedOpacity * (node.drawMetadata.explicitOpacity ?? 1)
-      for child in node.children.reversed() {
-        pending.append((child, childInheritedOpacity))
-      }
-    }
-  }
-
-  /// The product of `.opacity` factors STRICTLY ABOVE `identity` in the
-  /// previous committed placed tree, or `nil` when the ancestor chain cannot
-  /// be established unambiguously — the caller then denies reuse, which is
-  /// always safe.
-  private func previousInheritedOpacity(
-    for identity: Identity,
-    in previousFrameIndex: RetainedFrameIndex
-  ) -> Double? {
-    guard let path = previousFrameIndex.placedPath(to: identity) else {
-      return nil
-    }
-    return path.dropLast().reduce(1) { partial, ancestor in
-      partial * (ancestor.drawMetadata.explicitOpacity ?? 1)
-    }
+    let roots = RetainedPhaseExtractionSignature.collectReusablePhaseSubtrees(
+      placed, against: previousFrameIndex, invalidation: layoutReuse.invalidationSummary
+    ).roots
+    return roots.isEmpty ? .none : .subtreesIdentical(roots)
   }
 }
 

@@ -56,7 +56,8 @@ extension View {
   }
 
   /// Starts a task when this view appears. Removing the view or ending its
-  /// session requests cancellation of the task.
+  /// session requests cancellation of the task. A task outside a conditional
+  /// keeps its lifetime when the selected branch changes.
   public func task(
     priority: ViewTaskPriority = .userInitiated,
     @_inheritActorContext
@@ -73,7 +74,9 @@ extension View {
   }
 
   /// Starts a task when this view appears and restarts it when `value` changes.
-  /// Removing the view or ending its session requests cancellation of the task.
+  /// With an unchanged ID, a task outside a conditional keeps its lifetime
+  /// when the selected branch changes. Removing the view or ending its session
+  /// requests cancellation of the task.
   public func task<ID: Equatable>(
     id value: ID,
     priority: ViewTaskPriority = .userInitiated,
@@ -304,7 +307,9 @@ private struct TaskLifecycleDescriptorIdentity {
   }
 }
 
-public struct TaskLifecycleModifier: IterativePrimitiveViewModifier {
+public struct TaskLifecycleModifier: IterativePrimitiveViewModifier,
+  ContextEditingPrimitiveViewModifier
+{
   var priority: ViewTaskPriority
   fileprivate var descriptorIdentity: TaskLifecycleDescriptorIdentity?
   fileprivate var stateOwnerScope: ImperativeStateOwnerScopeSnapshot?
@@ -322,11 +327,23 @@ public struct TaskLifecycleModifier: IterativePrimitiveViewModifier {
     self.action = action
   }
 
+  package func dynamicPropertyContentPreparation<Base: View>(
+    content _: ModifierResolveInputs<Base>,
+    in context: ResolveContext
+  ) -> ResolveContext {
+    var contentContext = context
+    contentContext.hasEnclosingTask = true
+    return contentContext
+  }
+
   package func makeResolveWork<Base: View>(
     content: ModifierResolveInputs<Base>,
     in context: ResolveContext
   ) -> ResolveWork<[ResolvedNode]> {
-    return content.resolveWork(in: context).map { completed in
+    let prepared =
+      content.preparedDynamicPropertyContext(in: context)
+      ?? dynamicPropertyContentPreparation(content: content, in: context)
+    return content.resolveWork(in: prepared).map { completed in
       var node = completed
       let intake = HandlerDescriptorIntake(
         context: context,

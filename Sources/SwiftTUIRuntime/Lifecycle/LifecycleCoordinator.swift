@@ -285,6 +285,10 @@ package final class LifecycleCoordinator {
     taskRunner.cancelTasksForShutdown()
   }
 
+  func trackHostedViewTasks(in tasks: HostedViewTasks) {
+    taskRunner.hostedViewTasks = tasks
+  }
+
   /// Ends the coordinator. Cancels the tasks as ``cancelTasksForShutdown()``
   /// does, then clears the retained handlers and task registrations.
   package func shutdown() {

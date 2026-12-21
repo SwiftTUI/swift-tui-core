@@ -187,6 +187,23 @@ import Testing
 
     // MARK: The closing line
 
+    @Test("only rejected authored tab state contributes to the closing line")
+    func rejectedTabState() throws {
+      let fixture = try Fixture()
+      defer { fixture.remove() }
+      let issues = rejectedDormantSlotIssues(at: testIdentity("ReviewOwner"))
+      let framework = try #require(issues.first { $0.origin == .framework })
+      let app = try #require(issues.first { $0.origin == .app })
+      for _ in 0..<2 { fixture.log.reportWithoutScene(framework) }
+      #expect(fixture.log.closingLine == nil)
+      for _ in 0..<2 { fixture.log.reportWithoutScene(app) }
+      #expect(fixture.log.closingLine?.contains("raised 1 runtime issue.") == true)
+      fixture.log.finishRun()
+      let lines = try fixture.lines.filter { $0.contains("[tab.dormantStateUnsupportedValue]") }
+      #expect(lines.count == 4)
+      #expect(lines.filter { $0.contains("occurred 1 more time") }.count == 2)
+    }
+
     @Test("the closing line counts the issues of application code, and names the file")
     func closingLine() throws {
       let fixture = try Fixture()

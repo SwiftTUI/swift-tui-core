@@ -342,8 +342,9 @@ extension ResolvedNode {
   }
 
   /// Stage-1 memo alarm classifier: returns the first **content** field on
-  /// which the two nodes diverge, or nil when every divergence is per-resolve
-  /// identity bookkeeping (`entityIdentity`/`entityStructuralPath`) or
+  /// which the two nodes provably diverge. Ignore opaque layout and environment
+  /// values that deny reuse without proving an observable change, as well as
+  /// per-resolve identity bookkeeping (`entityIdentity`/`entityStructuralPath`) and
   /// committed registration bookkeeping (`handlerInventory`; plus
   /// `structuralPath`, which ``memoReuseEquivalent(to:)`` already ignores, and
   /// `transactionSnapshot` compared by reuse-equivalence).
@@ -387,7 +388,7 @@ extension ResolvedNode {
       if !Self.typeDiscriminatorsCompatible(lhs.typeDiscriminator, rhs.typeDiscriminator) {
         return diverged("typeDiscriminator")
       }
-      if lhs.environmentSnapshot != rhs.environmentSnapshot {
+      if lhs.environmentSnapshot.isKnownToDiffer(from: rhs.environmentSnapshot) {
         return diverged("environmentSnapshot")
       }
       if !lhs.transactionSnapshot.isReuseEquivalent(to: rhs.transactionSnapshot) {
@@ -463,15 +464,16 @@ extension ResolvedNode {
         return prefix + "entityStructuralPath"
       }
       if lhs.handlerInventory != rhs.handlerInventory { return prefix + "handlerInventory" }
+      if lhs.environmentSnapshot != rhs.environmentSnapshot {
+        return prefix + "environmentSnapshot"
+      }
       // Counts already proven equal by the content sweep above.
       for index in lhs.children.indices.reversed() {
         pending.append((lhs.children[index], rhs.children[index], depth + 1))
       }
     }
 
-    // Unreachable in practice — the content and bookkeeping field sets union to
-    // exactly `memoReuseEquivalent`'s — but kept as the recursion's own
-    // defensive tail rather than silently dropped.
+    // An opaque layout value can also deny reuse without proving a change.
     return memoReuseEquivalent(to: other) ? nil : "other"
   }
 

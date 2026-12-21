@@ -195,7 +195,7 @@ extension ViewGraph {
       viewNodeID: viewNodeID(for: identity),
       identity: identity,
       task: task,
-      stableTaskStartEvents: &stableTaskStartEvents
+      buffers: &eventBuffers
     )
   }
 

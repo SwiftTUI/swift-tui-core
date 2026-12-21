@@ -23,6 +23,8 @@ extension ViewGraph {
     package var viewportLifecycleOrder: [ViewportLifecycleKey]
     package var frameOrder: [ViewNodeID]
     package var evaluatedNodeIDsThisFrame: Set<ViewNodeID>
+    package var taskStartIndices: [TaskStartEventKey: Int]
+    package var taskCancelKeys: Set<TaskCancelEventKey>
     package var stableTaskCancelEvents: [LifecycleCommitEntry]
     package var stableTaskStartEvents: [LifecycleCommitEntry]
     package var structuralAppearEvents: [LifecycleCommitEntry]

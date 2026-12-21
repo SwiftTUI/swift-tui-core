@@ -152,14 +152,24 @@ extension ViewGraph {
         if let archived = slot.archivedSlot() {
           persistentSlots[identifier] = archived
         } else if slot.isInitialized {
+          // Authored wrappers such as @FocusState can use the same persistence
+          // policy as a synthetic framework slot. The ordinal names the owner.
+          let authored = identifier.authoredSourcePosition != nil
+          let guidance =
+            authored
+            ? "It will restart from its authored value. Use recursively value-only state "
+              + "or hoist this ownership above TabView."
+            : "SwiftTUI will reset this internal state. Please report this issue to SwiftTUI."
           recordFrameRuntimeIssue(
             RuntimeIssue(
               severity: .warning,
-              code: .Tab.dormantStateUnsupportedValue, origin: .app,
+              code: .Tab.dormantStateUnsupportedValue, origin: authored ? .app : .framework,
               message:
                 "TabView cannot archive persistent state slot \(identifier.ordinal) containing "
-                + "\(slot.storedTypeDescription); it will restart from its authored value. "
-                + "Use recursively value-only state or hoist this ownership above TabView.",
+                + "\(slot.storedTypeDescription). \(guidance)",
+              // A separate reason keeps both counts visible when the same
+              // view has both authored and framework slot failures.
+              reason: authored ? nil : .init(rawValue: "frameworkSlot"),
               identity: node.identity
             )
           )

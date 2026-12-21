@@ -60,46 +60,170 @@ package struct RetainedPhaseExtractionSignature: Equatable, Sendable {
 
   private var nodes: [NodeSignature]
 
-  package static func make(
-    from placed: PlacedNode
-  ) -> Self? {
+  private static func signature(of node: PlacedNode) -> NodeSignature? {
+    guard node.supportsRetainedPhaseExtraction else { return nil }
+    return NodeSignature(
+      identity: node.identity,
+      kind: node.kind,
+      environmentSnapshot: node.environmentSnapshot,
+      bounds: node.bounds,
+      contentBounds: node.contentBounds,
+      clipBounds: node.clipBounds,
+      childCount: node.children.count,
+      semanticRole: node.semanticRole,
+      layoutMetadata: node.layoutMetadata,
+      drawMetadata: .init(node.drawMetadata),
+      drawEffects: node.drawEffects,
+      surfaceComposition: node.surfaceComposition,
+      semanticMetadata: node.semanticMetadata,
+      lifecycleMetadata: node.lifecycleMetadata,
+      drawPayload: node.drawPayload,
+      layoutBehavior: node.layoutBehavior,
+      isTransient: node.isTransient,
+      matchedGeometry: node.matchedGeometry,
+      placementMetadata: node.placementMetadata
+    )
+  }
+
+  package static func make(from placed: PlacedNode) -> Self? {
     var nodes: [NodeSignature] = []
     nodes.reserveCapacity(placed.subtreeNodeCount)
-    var stack: [PlacedNode] = [placed]
+    placed.walkPreorder { node, _ in
+      guard let local = signature(of: node) else { return .stop }
+      nodes.append(local)
+      return .descend
+    }
+    return nodes.count == placed.subtreeNodeCount ? Self(nodes: nodes) : nil
+  }
 
-    while let node = stack.popLast() {
-      guard node.supportsRetainedPhaseExtraction else {
-        return nil
+  /// Compare against the committed effective tree without allocating another
+  /// signature array. A change near the root stops this fast path immediately.
+  package func matches(_ placed: PlacedNode) -> Bool {
+    guard nodes.count == placed.subtreeNodeCount else { return false }
+    var index = 0
+    placed.walkPreorder { node, _ in
+      guard let local = Self.signature(of: node), nodes[index] == local else { return .stop }
+      index += 1
+      return .descend
+    }
+    return index == nodes.count
+  }
+
+  /// Each open pair holds just the unvisited previous siblings and the
+  /// products of the opacity factors down to its children. A mismatch in
+  /// any descendant rules out this root but leaves clean siblings eligible.
+  private struct Pair {
+    let identity: Identity
+    var previousChildren: ArraySlice<PlacedNode>
+    let currentChildOpacity: Double
+    let previousChildOpacity: Double
+    let opacityMatches: Bool
+    var equal: Bool
+    let firstCandidate: Int
+  }
+
+  /// Compare each node locally once and fold equality up the worker's heap
+  /// stack (STUI-1494, STUI-751). A supported equal parent replaces its
+  /// candidate descendants, so only maximal reusable roots reach extraction.
+  package static func collectReusablePhaseSubtrees(
+    _ placed: PlacedNode,
+    against previous: RetainedFrameIndex,
+    invalidation: RetainedInvalidationSummary
+  ) -> (roots: Set<Identity>, visits: Int) {
+    var ancestors: [Pair] = []
+    var candidates: [Identity] = []
+    var visits = 0
+    var seen: Set<Identity> = []
+    var ambiguous: Set<Identity> = []
+    var previousOpacity: [Identity: Double]?
+
+    // Reparented or reordered nodes need a lookup outside the paired walk.
+    // Build it at most once, deriving opacity from real placed edges.
+    // If an identity occurs twice, a proof keyed by identity cannot safely
+    // name either occurrence. Positional comparison can still prove a parent.
+    func indexPreviousOpacity() {
+      var opacity: [Identity: Double] = [:]
+      var path: [Double] = []
+      previous.placedRoot.walkPreorder { node, depth in
+        visits += 1
+        path.removeLast(path.count - depth)
+        let inherited = path.last ?? 1
+        if opacity.updateValue(inherited, forKey: node.identity) != nil {
+          ambiguous.insert(node.identity)
+        }
+        path.append(inherited * (node.drawMetadata.explicitOpacity ?? 1))
+        return .descend
       }
-      nodes.append(
-        NodeSignature(
-          identity: node.identity,
-          kind: node.kind,
-          environmentSnapshot: node.environmentSnapshot,
-          bounds: node.bounds,
-          contentBounds: node.contentBounds,
-          clipBounds: node.clipBounds,
-          childCount: node.children.count,
-          semanticRole: node.semanticRole,
-          layoutMetadata: node.layoutMetadata,
-          drawMetadata: .init(node.drawMetadata),
-          drawEffects: node.drawEffects,
-          surfaceComposition: node.surfaceComposition,
-          semanticMetadata: node.semanticMetadata,
-          lifecycleMetadata: node.lifecycleMetadata,
-          drawPayload: node.drawPayload,
-          layoutBehavior: node.layoutBehavior,
-          isTransient: node.isTransient,
-          matchedGeometry: node.matchedGeometry,
-          placementMetadata: node.placementMetadata
-        )
-      )
-      for child in node.children.reversed() {
-        stack.append(child)
+      previousOpacity = opacity
+    }
+    if previous.placedStructuralIndex.count != previous.placedFrameEntryCount {
+      indexPreviousOpacity()
+    }
+
+    func closeSubtrees(to depth: Int) {
+      while ancestors.count > depth {
+        let pair = ancestors.removeLast()
+        if !pair.equal {
+          if !ancestors.isEmpty { ancestors[ancestors.count - 1].equal = false }
+        } else if pair.opacityMatches, !ambiguous.contains(pair.identity),
+          !invalidation.intersectsSubtree(at: pair.identity)
+        {
+          candidates.removeSubrange(pair.firstCandidate...)
+          candidates.append(pair.identity)
+        }
       }
     }
 
-    return Self(nodes: nodes)
+    placed.walkPreorder { node, depth in
+      visits += 1
+      closeSubtrees(to: depth)
+      if !seen.insert(node.identity).inserted { ambiguous.insert(node.identity) }
+      let inherited = ancestors.last?.currentChildOpacity ?? 1
+      var oldInherited = ancestors.last?.previousChildOpacity ?? 1
+      var old: PlacedNode?
+      if depth == 0 {
+        old = previous.placedRoot
+      } else if !ancestors[depth - 1].previousChildren.isEmpty {
+        old = ancestors[depth - 1].previousChildren.removeFirst()
+      }
+      if old?.identity != node.identity {
+        // A moved child may still match its own old subtree, but its parent
+        // cannot be equal if the ordered sequence of children changed.
+        if depth > 0 { ancestors[depth - 1].equal = false }
+        old = previous.placedNode(for: node.identity)
+        if old != nil {
+          if previousOpacity == nil { indexPreviousOpacity() }
+          if let opacity = previousOpacity?[node.identity] {
+            oldInherited = opacity
+          } else {
+            old = nil
+          }
+        }
+      }
+      let equal: Bool
+      // A reflow can move every node. Reject shifted pairs before copying
+      // their larger metadata fields into temporary signatures.
+      if let old, node.bounds == old.bounds,
+        let current = signature(of: node), let prior = signature(of: old)
+      {
+        equal = current == prior
+      } else {
+        equal = false
+      }
+      ancestors.append(
+        Pair(
+          identity: node.identity,
+          previousChildren: old?.children[...] ?? [],
+          currentChildOpacity: inherited * (node.drawMetadata.explicitOpacity ?? 1),
+          previousChildOpacity: oldInherited * (old?.drawMetadata.explicitOpacity ?? 1),
+          opacityMatches: inherited == oldInherited,
+          equal: equal,
+          firstCandidate: candidates.count
+        ))
+      return .descend
+    }
+    closeSubtrees(to: 0)
+    return (Set(candidates).subtracting(ambiguous), visits)
   }
 }
 

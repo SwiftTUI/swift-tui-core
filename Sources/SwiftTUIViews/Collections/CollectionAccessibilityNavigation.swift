@@ -28,7 +28,7 @@ private struct CollectionReviewBookmark: Equatable, Sendable {
   var index: Int
 }
 
-private struct CollectionReviewState: Equatable, Sendable {
+private struct CollectionReviewState: Equatable, Sendable, DormantStateProjecting {
   var signature: IndexedChildMeasurementSignature?
   var epoch: UInt64 = 0
   var current: CollectionReviewBookmark?
@@ -36,6 +36,15 @@ private struct CollectionReviewState: Equatable, Sendable {
   var requestGeneration: UInt64 = 0
   var requestPending = false
   var isReviewed = false
+
+  // The signature shares storage with the live row source. Archive only
+  // value state, forcing both bookmarks to reconcile against the returning
+  // source by identity, even if its membership changed while inactive.
+  func dormantStateProjection() -> Self? {
+    var copy = self
+    copy.signature = nil
+    return copy
+  }
 }
 
 /// Stores two logical bookmarks and one request, independent of dataset size.

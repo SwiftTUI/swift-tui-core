@@ -11,38 +11,55 @@ import Testing
 @Suite(.timeLimit(.minutes(1)))
 struct ConditionalTaskLifetimeTests {
   enum Placement {
-    case plain, keyed, stack, changingID, branches
+    case plain, keyed, transparent, stack, changingID, branches
   }
 
   @Test(
-    "A completed outer task runs once across a branch switch", arguments: [Placement.plain, .keyed])
+    "A completed outer task runs once across a branch switch",
+    arguments: [Placement.plain, .keyed, .transparent])
   func completedTask(_ placement: Placement) async throws {
     let log = try await switchBranch(placement)
-    let starts = log.starts
-    withKnownIssue("STUI-1874 repeats a completed outer task when Ready replaces Loading") {
-      #expect(starts == ["Loading"])
-    } matching: { _ in
-      starts == ["Loading", "Ready"]
-    }
+    #expect(log.starts == ["Loading"])
   }
 
-  @Test("An in-flight outer task survives a branch switch", arguments: [Placement.plain, .keyed])
+  @Test(
+    "An in-flight outer task survives a branch switch",
+    arguments: [Placement.plain, .keyed, .transparent])
   func runningTask(_ placement: Placement) async throws {
     let log = try await switchBranch(placement, suspendFirst: true)
-    withKnownIssue("STUI-1874 cancels the outer task when only the branch changes") {
-      #expect(!log.firstCancelled)
+    #expect(log.starts == ["Loading"])
+    #expect(!log.firstCancelled)
+  }
+
+  @Test(
+    "Removing the conditional cancels the task that survived its branch switch",
+    arguments: [Placement.plain, .keyed, .transparent])
+  func removal(_ placement: Placement) async throws {
+    let log = Log()
+    let scene = WindowGroup { RemovalProbe(placement: placement, log: log) }
+    let configuration = scene.windowSceneConfiguration()
+    let harness = try StressRuntimeHarness(
+      rootIdentity: configuration.rootIdentity, size: .init(width: 32, height: 4)
+    ) {
+      WindowHostView(content: configuration.makeScopedRootView())
     }
+    defer { harness.shutdown() }
+    try #require(harness.frame.contains("Loading"))
+    await log.firstStarted.wait()
+    try #require(try harness.render().contains("Ready"))
+    try #require(harness.activeTaskCount == 1)
+    let frame = try harness.clickText("Hide")
+    try #require(frame.contains("Removed"), "Frame after removing the conditional: \(frame)")
+    try #require(harness.activeTaskCount == 0)
+    await log.firstFinished.wait()
+    #expect(log.firstCancelled)
+    #expect(log.starts == ["Loading"])
   }
 
   @Test("The entering branch receives its own appearance callback")
   func enteringBranchAppears() async throws {
     let log = try await switchBranch(.keyed)
-    let appearances = log.appearances
-    withKnownIssue("STUI-1874 skips the entering branch's onAppear under the outer task") {
-      #expect(appearances == 1)
-    } matching: { _ in
-      appearances == 0
-    }
+    #expect(log.appearances == 1)
   }
 
   @Test("A stable stack keeps its task while the child appears")
@@ -82,6 +99,10 @@ struct ConditionalTaskLifetimeTests {
     // has installed any replacement, but its body cannot have run yet.
     let frame = try harness.render()
     try #require(frame.contains("Ready"))
+    if placement == .transparent {
+      #expect(log.outerAppearances == 1)
+      #expect(log.appearances == 1)
+    }
     let coordinator = harness.runLoop.lifecycleCoordinator
     #expect(coordinator.taskStartSkipCount == 0)
     #expect(coordinator.taskStartSupersededCount == 0)
@@ -109,6 +130,24 @@ struct ConditionalTaskLifetimeTests {
     var starts: [String] = []
     var firstCancelled = false
     var appearances = 0
+    var outerAppearances = 0
+  }
+
+  private struct RemovalProbe: View {
+    let placement: Placement
+    let log: Log
+    @State private var mounted = true
+
+    var body: some View {
+      VStack {
+        Button("Hide") { mounted = false }
+        if mounted {
+          Probe(placement: placement, log: log, suspendFirst: true)
+        } else {
+          Text("Removed")
+        }
+      }
+    }
   }
 
   private struct Probe: View {
@@ -123,10 +162,13 @@ struct ConditionalTaskLifetimeTests {
         content.task { @MainActor in await launch() }
       case .keyed:
         content.task(id: "fixed") { @MainActor in await launch() }
+      case .transparent:
+        content.onAppear { log.outerAppearances += 1 }
+          .task(id: "fixed") { @MainActor in await launch() }
       case .stack:
         ZStack { content }.task(id: "fixed") { @MainActor in await launch() }
       case .changingID:
-        ZStack { content }.task(id: ready) { @MainActor in await launch() }
+        content.task(id: ready) { @MainActor in await launch() }
       case .branches:
         if ready {
           editor.task(id: "fixed") { @MainActor in await launch() }

@@ -67,6 +67,7 @@ SwiftTUIRuntime.HostedSceneSession.sendInput(_:)
 SwiftTUIRuntime.HostedSceneSession.start()
 SwiftTUIRuntime.HostedSceneSession.stop()
 SwiftTUIRuntime.HostedSceneSession.stopAndWait()
+SwiftTUIRuntime.HostedSceneSession.stopAndWaitForViewTasks()
 SwiftTUIRuntime.HostedSceneSessionError
 SwiftTUIRuntime.HostedSceneSessionError.description
 SwiftTUIRuntime.HostedSceneSessionError.sceneNotFound(_:)

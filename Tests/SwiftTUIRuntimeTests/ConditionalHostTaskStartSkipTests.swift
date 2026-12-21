@@ -6,26 +6,11 @@ import Testing
 @testable import SwiftTUIRuntime
 @testable import SwiftTUIViews
 
-/// gifeditor launch repro: a `.task(id:)` attached to a `@ViewBuilder`
-/// if/else-if/else chain hosts its descriptor on the *active branch's*
-/// resolved node (`ConditionalContent` mints no node of its own), while its
-/// registration is recorded on the *ambient authoring node*. When the branch
-/// content carries its own `.task` on its root chain, the two registrations
-/// share one host identity but live on two view nodes. Publication restores
-/// per node (in `Set` iteration order), so a replace-per-identity restore let
-/// the last-iterated node erase its sibling's registrations — and the erased
-/// task's committed `.taskStart` skipped at commit and silently never ran.
-/// `TaskRegistry.restore` now merges per identity by descriptor id.
-///
-/// Observed in the wild (racy — hash-seed dependent, roughly a third of
-/// launches) as `[lifecycle.taskStartSkipped] … committed task
-/// '…/true/false#task[id:N]' never started: no task registration at commit`
-/// at gifeditor startup — `true/false` is the *editor* branch of the
-/// left-leaning `ConditionalContent<ConditionalContent<Recovery, Editor>,
-/// Loading>` tree, whose `EditorView` root chain has the playback
-/// `.task(id:)` beside the outer launch `.task(id:)`.
+/// The GIF editor starts its launch task outside a conditional. Its editor
+/// branch starts an independent playback task. Both must dispatch exactly
+/// once, regardless of registration publication order (STUI-1874).
 @MainActor
-@Suite
+@Suite(.timeLimit(.minutes(1)))
 struct ConditionalHostTaskStartSkipTests {
   @Test("task on a branch-flipping conditional never drops a committed start")
   func conditionalHostTaskStartSurvivesBranchFlip() async throws {
@@ -45,12 +30,15 @@ struct ConditionalHostTaskStartSkipTests {
     let terminal = ConditionalTaskRecordingHost(
       surfaceSize: .init(width: 60, height: 8)
     )
+    let counts = ConditionalTaskCounts()
+    let issues = ConditionalTaskIssueLog()
     let rootIdentity = testIdentity("ConditionalTaskRoot")
     let inputReader = ConditionalTaskAwaitedInputReader(
       frameSignal: terminal.frameSignal,
       steps: [
         .awaitCondition {
-          terminal.frames.contains { $0.contains("editor ready") }
+          issues.entries.contains { $0.contains("taskStartSkipped") }
+            || (counts.playback > 0 && terminal.frames.contains { $0.contains("editor ready") })
         },
         .press(KeyPress(.character("c"), modifiers: .ctrl)),
       ])
@@ -66,12 +54,12 @@ struct ConditionalHostTaskStartSkipTests {
       focusTracker: FocusTracker(invalidationIdentities: [rootIdentity]),
       proposal: .init(width: 60, height: 8),
       viewBuilder: { _, _ in
-        ConditionalTaskLaunchProbe(spinnerTicks: spinnerTicks)
+        ConditionalTaskLaunchProbe(spinnerTicks: spinnerTicks, counts: counts)
       }
     )
-    let issues = ConditionalTaskIssueLog()
     runLoop.runtimeIssueSink = RuntimeIssueSink { issue in
       issues.record(issue.description)
+      terminal.frameSignal.notify()
     }
 
     let result = try await runLoop.run()
@@ -83,8 +71,17 @@ struct ConditionalHostTaskStartSkipTests {
     if skips > 0 || issues.entries.contains(where: { $0.contains("taskStartSkipped") }) {
       return "skips=\(skips) issues=\(issues.entries)"
     }
+    if counts.launch != 1 || counts.playback != 1 {
+      return "launch=\(counts.launch) playback=\(counts.playback)"
+    }
     return nil
   }
+}
+
+@MainActor
+private final class ConditionalTaskCounts {
+  var launch = 0
+  var playback = 0
 }
 
 /// Mirrors `GIFEditor.body`: content is an if/else-if/else chain, the task is
@@ -93,6 +90,7 @@ struct ConditionalHostTaskStartSkipTests {
 /// document loads), then the flip to the editor branch.
 private struct ConditionalTaskLaunchProbe: View {
   let spinnerTicks: Int
+  let counts: ConditionalTaskCounts
   @State private var revision = 0
   @State private var dots = 0
   @State private var lifecycle: Int?
@@ -100,7 +98,9 @@ private struct ConditionalTaskLaunchProbe: View {
   var body: some View {
     _ = revision
     content
-      .task(id: "path") {
+      .task(id: "path") { @MainActor in
+        counts.launch += 1
+        guard counts.launch == 1 else { return }
         lifecycle = nil
         for _ in 0..<spinnerTicks {
           dots &+= 1
@@ -131,11 +131,7 @@ private struct ConditionalTaskLaunchProbe: View {
       .padding(1)
       .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     } else if lifecycle != nil {
-      // The editor analog. Crucially it carries its OWN `.task` on its root
-      // chain (like EditorView's playback task): after the flip, that task
-      // and the outer launch task share the same host identity while being
-      // recorded on different view nodes — the collision under test.
-      ConditionalTaskEditorPane(revision: $revision)
+      ConditionalTaskEditorPane(revision: $revision, counts: counts)
     } else {
       VStack(alignment: .leading, spacing: 1) {
         Text("gifeditor")
@@ -151,6 +147,7 @@ private struct ConditionalTaskLaunchProbe: View {
 /// with focusable content and its own `.task(id:)` on the root chain.
 private struct ConditionalTaskEditorPane: View {
   @Binding var revision: Int
+  let counts: ConditionalTaskCounts
   @State private var playbackTicks = 0
 
   var body: some View {
@@ -167,7 +164,8 @@ private struct ConditionalTaskEditorPane: View {
     }
     .padding(1)
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-    .task(id: false) {
+    .task(id: false) { @MainActor in
+      counts.playback += 1
       playbackTicks &+= 1
     }
   }

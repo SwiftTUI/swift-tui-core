@@ -338,7 +338,7 @@ package final class ViewGraph {
     set { eventBuffers.stableTaskCancelEvents = newValue }
     _modify { yield &eventBuffers.stableTaskCancelEvents }
   }
-  var stableTaskStartEvents: [LifecycleCommitEntry] {
+  private(set) var stableTaskStartEvents: [LifecycleCommitEntry] {
     get { eventBuffers.stableTaskStartEvents }
     set { eventBuffers.stableTaskStartEvents = newValue }
     _modify { yield &eventBuffers.stableTaskStartEvents }
@@ -589,6 +589,8 @@ package final class ViewGraph {
       viewportLifecycleOrder: viewportLifecycleOrder,
       frameOrder: frameOrder,
       evaluatedNodeIDsThisFrame: evaluatedNodeIDsThisFrame,
+      taskStartIndices: eventBuffers.taskStartIndices,
+      taskCancelKeys: eventBuffers.taskCancelKeys,
       stableTaskCancelEvents: stableTaskCancelEvents,
       stableTaskStartEvents: stableTaskStartEvents,
       structuralAppearEvents: structuralAppearEvents,
@@ -685,6 +687,8 @@ package final class ViewGraph {
     frameRuntimeIssues.removeAll(keepingCapacity: true)
     frameOrder.removeAll(keepingCapacity: true)
     evaluatedNodeIDsThisFrame.removeAll(keepingCapacity: true)
+    eventBuffers.taskStartIndices.removeAll(keepingCapacity: true)
+    eventBuffers.taskCancelKeys.removeAll(keepingCapacity: true)
     stableTaskCancelEvents.removeAll(keepingCapacity: true)
     stableTaskStartEvents.removeAll(keepingCapacity: true)
     structuralAppearEvents.removeAll(keepingCapacity: true)

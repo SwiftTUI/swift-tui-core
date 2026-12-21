@@ -1,5 +1,28 @@
 import SwiftTUICore
 
+/// One hosted run's unfinished tasks. A removal or ID change retires a task
+/// from the runner immediately, but its cancellation cleanup can outlive both
+/// that registration and the run loop itself.
+@MainActor
+final class HostedViewTasks {
+  private var tasks: [Int: Task<Void, Never>] = [:]
+
+  func track(_ task: Task<Void, Never>, generation: Int) {
+    tasks[generation] = task
+  }
+
+  func finished(generation: Int) {
+    tasks.removeValue(forKey: generation)
+  }
+
+  /// Called only after the run loop has stopped accepting new starts.
+  func waitForCompletion() async {
+    for task in tasks.values {
+      await task.value
+    }
+  }
+}
+
 @MainActor
 final class TaskRunner {
   private struct ActiveTaskKey: Hashable {
@@ -35,6 +58,7 @@ final class TaskRunner {
   private var keysByNode: [ViewNodeID: Set<ActiveTaskKey>] = [:]
   private var keyByLogicalTask: [LogicalTaskKey: ActiveTaskKey] = [:]
   private var nextGeneration = 0
+  var hostedViewTasks: HostedViewTasks?
 
   private(set) var isShuttingDown = false
   package private(set) var refusedStartsAfterShutdownCount = 0
@@ -86,14 +110,19 @@ final class TaskRunner {
     nextGeneration += 1
     let generation = nextGeneration
     let ownership = TaskOwnership(key: key)
-    let task = Task(priority: taskPriority(for: descriptor.priority)) { [weak self] in
-      defer { self?.finish(key: ownership.key, generation: generation) }
+    let task = Task(priority: taskPriority(for: descriptor.priority)) {
+      [weak self, weak hostedViewTasks] in
+      defer {
+        self?.finish(key: ownership.key, generation: generation)
+        hostedViewTasks?.finished(generation: generation)
+      }
       // Removal or shutdown can cancel this task before its first actor turn.
       // A retired operation must not enter user code and read released state.
       guard !Task.isCancelled else { return }
       await registration.run()
     }
 
+    hostedViewTasks?.track(task, generation: generation)
     activeTasks[key] = ActiveTask(
       identity: identity,
       descriptor: descriptor,

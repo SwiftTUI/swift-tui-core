@@ -79,6 +79,8 @@ extension ViewGraph {
     // this set so a re-evaluated node that dropped its `.transition()` modifier
     // is unregistered, while a reused node's registration is preserved.
     package var evaluatedNodeIDsThisFrame: Set<ViewNodeID> = []
+    package var taskStartIndices: [TaskStartEventKey: Int] = [:]
+    package var taskCancelKeys: Set<TaskCancelEventKey> = []
     package var stableTaskCancelEvents: [LifecycleCommitEntry] = []
     package var stableTaskStartEvents: [LifecycleCommitEntry] = []
     package var structuralAppearEvents: [LifecycleCommitEntry] = []
