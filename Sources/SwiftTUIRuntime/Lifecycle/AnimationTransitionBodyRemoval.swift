@@ -150,10 +150,10 @@ package struct RemovalFrozenContent: Sendable {
 ///
 /// - A value that cannot interpolate shows its `.didDisappear` value from the
 ///   first frame of the removal and holds it.
-/// - A view only the `.didDisappear` phase has is drawn from the first frame.
+/// - A view only the `.didDisappear` phase has fades in.
 ///   Nothing it declares runs: the scope has no graph and no registry. That
 ///   is reported when the view declares handlers (``Plan/issues``).
-/// - A view only the identity phase has is gone on the first frame.
+/// - A branch only the identity phase has fades out from the frozen drawing.
 /// - Each placement of `content` shows the frozen content.
 /// - The content was resolved before the removal and is not resolved again.
 ///   An environment value the `.didDisappear` phase writes for it does not
@@ -397,6 +397,13 @@ enum AnimationTransitionBodyRemoval {
       owned.insert(wrapper.identity)
       changes.append(
         .init(identity: wrapper.identity, viewNodeID: nil, previous: displayed, current: target))
+    }
+    if let drawing = TransitionBodyDrawing.change(
+      from: frozenRoot, to: working.root, frozen: frozenRootPlaced,
+      boundaries: Set(registration.boundaryIdentities))
+    {
+      changes.append(drawing)
+      owned.insert(rootIdentity)
     }
     // A view of the content that takes an inherited style animates there
     // when the style on screen and the new one both interpolate.
@@ -704,6 +711,13 @@ enum AnimationTransitionBodyRemoval {
     }
     var unmatched = 0
     placed = graftingContents(of: body, into: placed, unmatched: &unmatched)
+    if let drawing = body.samples[body.rootIdentity]?[.transitionBodyDrawing]?
+      .unwrap(as: TransitionBodyDrawing.self)
+    {
+      var overlay = PlacedAnimationOverlaySnapshot()
+      drawing.decorate(placed, in: &overlay)
+      applyPlacedAnimationOverlaySnapshot(overlay, to: &placed)
+    }
     var result = frozenTarget
     return replace(body.rootIdentity, in: &result, with: placed) ? result : frozenTarget
   }
@@ -776,7 +790,7 @@ enum AnimationTransitionBodyRemoval {
     }
   }
 
-  private static func resizingStandIns(
+  static func resizingStandIns(
     in node: ResolvedNode,
     to sizes: [Identity: CellSize]
   ) -> ResolvedNode {

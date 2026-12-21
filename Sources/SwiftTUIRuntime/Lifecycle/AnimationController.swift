@@ -545,7 +545,7 @@ package final class AnimationController: Sendable {
     }
     var refreshedBodies: [ViewNodeID: RemovalBodyState] = [:]
     var bodyEvaluations: RemovalBodyEvaluations = [:]
-    let result = PlacedAnimationOverlaySampling.sample(
+    var result = PlacedAnimationOverlaySampling.sample(
       removingNodes: removingNodes,
       activeAnimations: activeAnimations,
       registeredAnimations: registeredAnimations,
@@ -568,6 +568,14 @@ package final class AnimationController: Sendable {
         return placed
       }
     )
+    // Body geometry and phase-only branches need the current placement.
+    // Read the head's sample without advancing a stateful curve again.
+    for (identity, slots) in currentSampledTreeProjection.interpolatedByIdentity {
+      guard let drawing = slots[.transitionBodyDrawing]?.unwrap(as: TransitionBodyDrawing.self),
+        let root = AnimationTreeQueries.findPlacedSubtree(in: tree, identity: identity)
+      else { continue }
+      drawing.decorate(root, in: &result.snapshot)
+    }
     for (viewNodeID, body) in refreshedBodies {
       removingNodes[viewNodeID]?.body = body
     }
@@ -684,7 +692,8 @@ package final class AnimationController: Sendable {
     activeAnimations.keys.contains { key in
       guard case .treeSlot(let slot) = key.scope else { return false }
       switch slot {
-      case .padding, .offset, .position, .frameWidth, .frameHeight, .cellPlacement:
+      case .padding, .offset, .position, .frameWidth, .frameHeight, .cellPlacement,
+        .transitionBodyDrawing:
         return true
       case .opacity, .foregroundShapeStyle, .backgroundShapeStyle, .borderShapeStyle,
         .borderBlendPhase, .borderForegroundStyle, .strokeDashPhase, .shapeTrim, .shapeFillStyle,

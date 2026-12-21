@@ -129,16 +129,10 @@ extension AnyTransition {
 /// It carries the same `TransitionModifiers` value the effect channel of the
 /// erased transition holds for the phase.
 ///
-/// A body is made of nodes, so it can render the effects that have a node
-/// form. Opacity is the ordinary opacity modifier. A fixed offset is the
-/// ordinary offset layout behaviour, present in every phase (at zero in the
-/// identity phase), so it renders exactly and animates as a slot. An
-/// edge-relative move and a scale act on placed bounds: the distance of a move
-/// is the placed size of the view, and a scale crops the placed rectangle.
-/// Neither has a node form. Resolved with such a value, the modifier reports a
-/// runtime issue and renders the content without that effect. The engine
-/// plays those two through the effect channel of an erased transition, which
-/// is what `combined(with:)` builds.
+/// A move or scale needs the view's placed rectangle. The active phase
+/// carries these effects as layout values so the transition planner can
+/// sample them after placement. A standalone application with no transition
+/// host has no placed channel and reports that limitation.
 package struct TransitionPhaseEffectModifier: IterativePrimitiveViewModifier, Sendable, Equatable {
   /// The effect values for the phase. The identity phase carries the
   /// identity value of each channel the transition uses.
@@ -151,8 +145,7 @@ package struct TransitionPhaseEffectModifier: IterativePrimitiveViewModifier, Se
     self.transitionTypeName = transitionTypeName
   }
 
-  /// Whether the values include an effect a body cannot render: a move
-  /// relative to an edge, or a scale other than one.
+  /// Whether the values require placement in a transition host.
   package var hasPlacedOnlyEffect: Bool {
     !modifiers.moveEdges.isEmpty || modifiers.scale.map { $0.scale != 1 } == true
   }
@@ -162,6 +155,20 @@ package struct TransitionPhaseEffectModifier: IterativePrimitiveViewModifier, Se
     in context: ResolveContext
   ) -> ResolveWork<[ResolvedNode]> {
     if hasPlacedOnlyEffect {
+      if TransitionPhaseScratchScope.isActive {
+        return content.resolveWork(in: context).map { node in
+          var node = node
+          var effects = modifiers
+          effects.opacity = nil
+          node.layoutMetadata = node.layoutMetadata.settingLayoutValue(
+            effects, for: ObjectIdentifier(TransitionPhaseEffectModifier.self),
+            debugName: "transitionGeometry", debugValue: String(describing: effects))
+          if let opacity = modifiers.opacity {
+            node.drawMetadata = node.drawMetadata.merging(DrawMetadata(opacity: opacity))
+          }
+          return [node]
+        }
+      }
       reportPlacedOnlyEffect(in: context)
     }
     let hasOffset = modifiers.offsetX != nil || modifiers.offsetY != nil
@@ -202,7 +209,7 @@ package struct TransitionPhaseEffectModifier: IterativePrimitiveViewModifier, Se
       code: .Transition.unsupportedBuiltInBody, origin: .app,
       message:
         "\(name) was applied inside a transition body in a phase where it has \(effect). "
-        + "A transition body cannot render \(effect), so the content is shown without it. "
+        + "A standalone application has no transition host to place this effect. "
         + "Combine the transitions instead, for example "
         + "MyTransition().combined(with: .move(edge: .leading)), which plays the built-in "
         + "effect beside the body.",
@@ -269,10 +276,8 @@ nonisolated public struct IdentityTransition: Transition, ErasableTransition {
 
 /// A transition that moves the view in from an edge and back out to it.
 ///
-/// The distance is the size of the view itself along the edge's axis. The
-/// move acts on the placed frame of the view, so it cannot be part of another
-/// transition's body: combine it with that transition instead of applying it
-/// with ``Transition/apply(content:phase:)``.
+/// The distance is the size of the view itself along the edge's axis,
+/// including when applied inside another transition's body.
 nonisolated public struct MoveTransition: Transition, ErasableTransition {
   /// The edge the view moves from and to.
   public var edge: Edge
@@ -319,9 +324,8 @@ nonisolated public struct OffsetTransition: Transition, ErasableTransition {
 /// A transition that fades and moves the view in from an edge, and fades and
 /// moves it out toward the opposite edge.
 ///
-/// The move acts on the placed frame of the view, so only the fade can be
-/// part of another transition's body. Combine the push with that transition
-/// instead of applying it with ``Transition/apply(content:phase:)``.
+/// The move uses the placed frame of the view and plays alongside the
+/// fade, including when applied inside another transition's body.
 nonisolated public struct PushTransition: Transition, ErasableTransition {
   /// The edge the view enters from.
   public var edge: Edge
@@ -342,10 +346,8 @@ nonisolated public struct PushTransition: Transition, ErasableTransition {
 
 /// A transition that scales the view around an anchor.
 ///
-/// The scale changes the rendered bounds and clips to them. It does not take
-/// part in layout, so it cannot be part of another transition's body: combine
-/// it with that transition instead of applying it with
-/// ``Transition/apply(content:phase:)``.
+/// The scale changes the rendered bounds and clips to them after layout,
+/// including when applied inside a custom transition body.
 nonisolated public struct ScaleTransition: Transition, ErasableTransition {
   /// The scale the view has when it is not present.
   public var scale: Double
@@ -373,9 +375,7 @@ nonisolated public struct ScaleTransition: Transition, ErasableTransition {
 /// A transition that moves the view in from its leading edge and out toward
 /// its trailing edge.
 ///
-/// The move acts on the placed frame of the view, so it cannot be part of
-/// another transition's body: combine it with that transition instead of
-/// applying it with ``Transition/apply(content:phase:)``.
+/// Inside a custom transition, the view's placed size sets the distance.
 nonisolated public struct SlideTransition: Transition, ErasableTransition {
   /// Creates a slide transition.
   public init() {}

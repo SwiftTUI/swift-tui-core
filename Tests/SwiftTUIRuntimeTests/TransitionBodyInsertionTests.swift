@@ -204,51 +204,53 @@ struct TransitionBodyInsertionTests {
 
   // MARK: - Structure that differs between phases
 
-  @Test("a view only the willAppear phase has is reported once and never drawn")
-  func willAppearOnlyViewIsReportedAndAbsent() throws {
+  @Test("a willAppear decoration fades out while the identity decoration fades in")
+  func crossFadeInsertion() throws {
+    let frames = try TransitionBodyFrames.insertion(
+      of: Text("PRESENT").transition(ChangingBadges()), at: Self.instants)
+    func brightness(_ opacity: Double) -> Double {
+      opacity == 0 ? 0 : Color.white.mixed(with: Theme.default.background, amount: 1 - opacity).red
+    }
+    for (frame, progress) in zip(frames, Self.progress) {
+      let old = frame.foreground(row: 1, column: 0)?.red ?? 0
+      let new = frame.foreground(row: 1, column: 12)?.red ?? 0
+      #expect(abs(old - brightness(1 - progress)) < 1e-8, "\(frame.lines) \(old)")
+      #expect(abs(new - brightness(progress)) < 1e-8, "\(frame.lines) \(new)")
+      #expect(frame.lines[1].contains("PRESENT"))
+      #expect(frame.issues.isEmpty)
+    }
+  }
+
+  @Test("a willAppear sibling never registers as a live view")
+  func willAppearOnlyViewFades() throws {
     let probe = try TransitionBodyProbe(named: "will-appear-only") {
       Text("PRESENT").transition(GhostBefore())
     }
     defer { probe.shutdown() }
-    try probe.run { start in
+    try probe.run { _ in
       try probe.toggle(animation: Self.transactionAnimation)
-      for offset in Self.instants {
-        if offset > 0 { try probe.advance(to: start.advanced(by: .milliseconds(offset))) }
-        #expect(!probe.frame.contains("GHOST"), "\(offset) ms: \(probe.frame)")
-      }
+      #expect(probe.frame.contains("GHOST"), "\(probe.frame)")
+      try probe.settle()
       #expect(probe.frame.contains("PRESENT"))
-      try probe.settle()
-      let issues = probe.log.issues.filter { $0.code == "transition.phaseOnlyView" }
-      #expect(issues.count == 1)
-      let issue = try #require(issues.first)
-      // The issue names the transition type.
-      #expect(issue.message.contains("GhostBefore"), "\(issue.message)")
-      #expect(issue.severity == .warning)
-
-      // A second insertion of the same view raises the same issue, which the
-      // run loop reports once.
-      try probe.toggle(animation: nil)
-      try probe.toggle(animation: Self.transactionAnimation)
-      try probe.settle()
-      #expect(probe.log.issues.filter { $0.code == "transition.phaseOnlyView" }.count == 1)
+      #expect(!probe.frame.contains("GHOST"))
+      #expect(probe.log.issues.isEmpty)
+      #expect(probe.activeAnimationCount == 0)
+      #expect(probe.log.completions == 1)
     }
   }
 
-  @Test("a view only the identity phase has is present at the first frame")
-  func identityOnlyViewIsPresentAtOnce() throws {
+  @Test("an identity-only view starts transparent alongside animated content")
+  func identityOnlyViewFades() throws {
     let probe = try TransitionBodyProbe(named: "identity-only") {
       Text("PRESENT").transition(BadgeAfter())
     }
     defer { probe.shutdown() }
-    try probe.run { start in
+    try probe.run { _ in
       try probe.toggle(animation: Self.transactionAnimation)
-      // The badge exists only in the identity body. It is there at once,
-      // while the content is still at the willAppear opacity of zero.
-      #expect(probe.frame.contains("BADGE"), "\(probe.frame)")
+      #expect(!probe.frame.contains("BADGE"), "\(probe.frame)")
       #expect(!probe.frame.contains("PRESENT"), "\(probe.frame)")
-      try probe.advance(to: start.advanced(by: .milliseconds(800)))
-      #expect(probe.frame.contains("PRESENTBADGE"), "\(probe.frame)")
       try probe.settle()
+      #expect(probe.frame.contains("PRESENTBADGE"), "\(probe.frame)")
       #expect(probe.log.issues.isEmpty, "\(probe.log.issues)")
     }
   }
@@ -671,33 +673,51 @@ struct TransitionBodyInsertionTests {
     }
   }
 
-  @Test("a move applied inside a body is reported when the engine evaluates the willAppear phase")
-  func builtInMoveBodyReportsFromAnInsertion() throws {
-    let probe = try TransitionBodyProbe(named: "move-in-body") {
-      Text("PRESENT").transition(MovedAndFaded())
+  @Test("applied move, push, slide and scale match the placed effects on insertion")
+  func placedBuiltInsOnInsertion() throws {
+    func compare<T: Transition>(_ transition: T) throws {
+      let inside = try TransitionBodyFrames.insertion(
+        of: Text(Self.letters).transition(AppliedEffect(effect: transition)), at: Self.instants)
+      let outside = try TransitionBodyFrames.insertion(
+        of: Text(Self.letters).transition(transition), at: Self.instants)
+      for (frame, expected) in zip(inside, outside) {
+        #expect(
+          frame.row(1, matches: expected),
+          "\(T.self), \(frame.milliseconds) ms: \(frame.lines) vs \(expected.lines)")
+        #expect(frame.issues.isEmpty)
+      }
     }
-    defer { probe.shutdown() }
-    try probe.run { _ in
-      // At rest the identity phase has no move: nothing is reported.
-      try probe.toggle(animation: nil)
-      try probe.settle()
-      #expect(probe.log.issues.isEmpty, "\(probe.log.issues)")
-      try probe.toggle(animation: nil)
-
-      // An animated insertion evaluates the willAppear phase, where the move
-      // has a value the body cannot render.
-      try probe.toggle(animation: Self.transactionAnimation)
-      // The opacity of the same body still animates.
-      #expect(probe.animationIdentities(slot: .opacity).count == 1)
-      try probe.settle()
-      let issues = probe.log.issues.filter { $0.code == "transition.unsupportedBuiltInBody" }
-      #expect(issues.count == 1)
-      #expect(issues.first?.message.contains("MoveTransition") == true)
-    }
+    try compare(MoveTransition(edge: .leading))
+    try compare(PushTransition(edge: .leading))
+    try compare(SlideTransition())
+    try compare(ScaleTransition(0.5, anchor: .leading))
   }
+
 }
 
 // MARK: - Transitions
+
+struct AppliedEffect<Effect: Transition>: Transition {
+  let effect: Effect
+
+  func body(content: Content, phase: TransitionPhase) -> some View {
+    effect.apply(content: content, phase: phase)
+  }
+}
+
+struct ChangingBadges: Transition {
+  func body(content: Content, phase: TransitionPhase) -> some View {
+    HStack(spacing: 0) {
+      ZStack {
+        if !phase.isIdentity { Text("OLD").foregroundStyle(Color.white) }
+      }.frame(width: 5, alignment: .leading)
+      content
+      ZStack {
+        if phase.isIdentity { Text("NEW").foregroundStyle(Color.white) }
+      }.frame(width: 5, alignment: .leading)
+    }
+  }
+}
 
 /// A rectangle covering `fraction` of the width. Every fraction has the same
 /// element topology, so two of them interpolate.
@@ -904,15 +924,6 @@ private struct Brackets: Transition {
 private struct Nudge: Transition {
   func body(content: Content, phase: TransitionPhase) -> some View {
     OffsetTransition(CellSize(width: 8, height: 0)).apply(content: content, phase: phase)
-  }
-}
-
-/// Applies a built-in move, which a body cannot render, and a built-in
-/// opacity, which it can.
-private struct MovedAndFaded: Transition {
-  func body(content: Content, phase: TransitionPhase) -> some View {
-    MoveTransition(edge: .leading).apply(
-      content: OpacityTransition().apply(content: content, phase: phase), phase: phase)
   }
 }
 

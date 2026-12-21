@@ -24,20 +24,17 @@ public import SwiftTUICore
 /// While the view is present it shows the body of the
 /// ``TransitionPhase/identity`` phase. When the view is inserted inside an
 /// animation it appears through the body of ``TransitionPhase/willAppear``
-/// and moves to the identity body: the views on screen are those of the
-/// identity body from the first frame, and every modifier value SwiftTUI can
-/// interpolate (opacity, styles, padding, offset, position, frame, shape and
-/// clip paths, stroke dash phase and trim) animates from the value the
-/// `willAppear` body gives the same view. A value that cannot interpolate
-/// shows its identity value at once. Keep the same views in every phase and
-/// change their modifiers: a view that only the `willAppear` body has is
-/// never shown, and SwiftTUI reports a runtime issue for it.
+/// and moves to the identity body. On removal it moves from the last
+/// drawing to the body of ``TransitionPhase/didDisappear``. Matching views
+/// interpolate modifier values such as opacity, styles, padding, offset,
+/// frame and clip paths. Values that cannot interpolate switch immediately.
 ///
-/// When the view is removed inside an animation it leaves through the body
-/// of ``TransitionPhase/didDisappear``: the views drawn are those of that
-/// body from the first frame of the removal, and every modifier value that
-/// interpolates animates from the value on screen. A value that cannot
-/// interpolate shows its `didDisappear` value at once.
+/// Inside a stable root such as a stack, a branch present in only one
+/// phase fades in or out. The destination controls layout. The outgoing
+/// branch is drawn without mounting it or taking space from other views.
+/// Keep `content` in a stable position and put phase-specific decorations
+/// beside it. A separate top-level view unique to the starting phase has
+/// no destination root to host its drawing.
 ///
 /// A view or a view modifier in the body that conforms to `Animatable`
 /// animates its `animatableData` in the same way: from the data the
@@ -158,13 +155,10 @@ extension Transition {
   /// }
   /// ```
   ///
-  /// A body can render the opacity of a built-in transition and its fixed
-  /// offset. It cannot render a move relative to an edge or a scale, which
-  /// act on the placed frame of the view: ``MoveTransition``,
-  /// ``PushTransition``, ``SlideTransition`` and ``ScaleTransition`` report
-  /// a runtime issue when they are applied this way outside the identity
-  /// phase, and show the content without that effect. Use
-  /// ``combined(with:)`` for those.
+  /// Inside an animated transition, moves use the placed size of the
+  /// view you pass and scales clip around their anchor. Applying an active
+  /// phase directly outside a transition host supports only opacity and
+  /// fixed offsets.
   public func apply<V: View>(content: V, phase: TransitionPhase) -> some View {
     TransitionBodyHost(
       transition: self,

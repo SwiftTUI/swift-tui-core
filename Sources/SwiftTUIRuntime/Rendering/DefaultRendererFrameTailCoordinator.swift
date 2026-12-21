@@ -64,7 +64,7 @@ struct DefaultRendererFrameTailCoordinator: Sendable {
     animationOverlaySnapshot.placements = samples.placements
     animationOverlaySnapshot.textRolls = samples.textRolls
     animationOverlaySnapshot.tintStyles = samples.tintStyles
-    animationOverlaySnapshot.opacities = samples.opacities
+    animationOverlaySnapshot.opacities.merge(samples.opacities) { body, _ in body }
     animationOverlaySnapshot.rowOffsets = samples.offsets
     return (placed, animationOverlaySnapshot)
   }

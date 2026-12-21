@@ -11,14 +11,9 @@ import SwiftTUIViews
 /// value in the two trees becomes an ordinary property animation, which the
 /// controller enqueues through the path a changed slot of a live view takes.
 ///
-/// Three rules follow from pairing by identity:
-///
-/// - A slot that exists in one tree only cannot interpolate. The live value
-///   shows from the first frame.
-/// - A view that exists in the live tree only is present from the first frame.
-/// - A view that exists in the `.willAppear` body only is never displayed.
-///   That would be a silent no-op, so it is reported
-///   (``Origin/phaseOnlyIssue``).
+/// A slot that exists only in the destination has no origin and keeps its
+/// authored value. A branch only one phase has fades independently of its
+/// data, using the transition root's placed sample.
 ///
 /// The foreground style and the tint reach the content through the
 /// environment, where each view below reads them. A body that sets either one
@@ -67,6 +62,9 @@ enum AnimationTransitionBodyInsertion {
       var tintStyle: AnyShapeStyle?
     }
 
+    /// The scratch trees and the boundary identities needed for the placed drawing.
+    var roots: [ResolvedNode] = []
+    var boundaries: Set<Identity> = []
     /// Every node of the body except the content stand-ins, in tree order.
     var wrappers: [Wrapper] = []
     /// The content stand-ins, in tree order.
@@ -153,22 +151,19 @@ enum AnimationTransitionBodyInsertion {
     let roots =
       willAppearRoots
       ?? Self.willAppearRoots(of: registration, root: frame.root, parents: frame.parents)
+    origin.roots = roots
+    origin.boundaries = Set(registration.boundaryIdentities)
     for root in roots {
       collect(root, into: &origin)
     }
-    // A view of the origin phase that the live tree does not have is never
-    // displayed. The live tree came through the graph and the origin did not,
-    // so confirm against the identity phase evaluated the same way before
-    // reporting: a view the two scratch phases share is not phase-only.
-    let absent = origin.wrappers.filter { frame.snapshots[$0.identity] == nil }
+    // An extra top-level root has no corresponding insertion to own its
+    // drawing. Branches inside a paired root have a placed cross-fade.
+    let absent = roots.filter { registration.rootStamps[$0.identity] == nil }
     if !absent.isEmpty {
-      var identityPhase: Set<Identity> = []
-      for root in registration.resolve(phase: .identity).roots {
-        identityPhase.formUnion(AnimationTreeQueries.collectIdentities(in: root))
-      }
-      let phaseOnly = absent.filter { !identityPhase.contains($0.identity) }
-      if !phaseOnly.isEmpty {
-        origin.phaseOnlyIssue = phaseOnlyIssue(for: registration, viewCount: phaseOnly.count)
+      let shared = Set(registration.resolve(phase: .identity).roots.map(\.identity))
+      let count = absent.filter { !shared.contains($0.identity) }.count
+      if count > 0 {
+        origin.phaseOnlyIssue = phaseOnlyIssue(for: registration, viewCount: count)
       }
     }
     return origin
@@ -184,6 +179,13 @@ enum AnimationTransitionBodyInsertion {
     in frame: Frame
   ) -> [SlotChange] {
     var changes: [SlotChange] = []
+    if let source = origin.roots.first(where: { $0.identity == insertedIdentity }),
+      let destination = subtree(at: insertedIdentity, root: frame.root, parents: frame.parents),
+      let drawing = TransitionBodyDrawing.change(
+        from: source, to: destination, frozen: nil, boundaries: origin.boundaries)
+    {
+      changes.append(drawing)
+    }
     for wrapper in origin.wrappers {
       guard let current = frame.snapshots[wrapper.identity],
         animates(wrapper.identity, in: frame),
@@ -351,8 +353,8 @@ enum AnimationTransitionBodyInsertion {
     return node
   }
 
-  /// The issue for views that exist only in the `.willAppear` phase of a
-  /// body, which an insertion never displays.
+  /// A top-level starting view has no matching host in the destination.
+  /// Phase-only branches inside matching hosts cross-fade instead.
   static func phaseOnlyIssue(
     for registration: TransitionBodyRegistration,
     viewCount: Int
@@ -363,11 +365,8 @@ enum AnimationTransitionBodyInsertion {
       code: .Transition.phaseOnlyView, origin: .app,
       message:
         "The body of the transition \(registration.transitionTypeDescription) has \(views) "
-        + "in its willAppear phase that its identity phase does not have. An insertion "
-        + "shows the view structure of the identity phase from its first frame, so a view "
-        + "that exists only in the willAppear phase is never displayed. Keep the same "
-        + "views in every phase and change their modifiers instead, for example an "
-        + "opacity of 0.",
+        + "at the top level of willAppear with no matching root in identity. "
+        + "Place both phases inside a stable container to fade the extra views.",
       identity: registration.identity
     )
   }

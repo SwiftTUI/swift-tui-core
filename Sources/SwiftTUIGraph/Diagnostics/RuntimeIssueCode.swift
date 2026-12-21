@@ -237,9 +237,8 @@ extension RuntimeIssue {
 
     /// Issues about custom `Transition` bodies.
     public enum Transition {
-      /// A view exists only in the `willAppear` phase of a transition body.
-      /// An insertion shows the views of the identity phase, so that view is
-      /// never displayed.
+      /// A top-level view in `willAppear` has no corresponding root in
+      /// the identity phase to host its outgoing drawing.
       public static let phaseOnlyView = Code(rawValue: "transition.phaseOnlyView")
       /// The removal of a transition body could not find where the body
       /// placed its content in the departing view, so the body does not play.
@@ -256,8 +255,8 @@ extension RuntimeIssue {
       /// removal draws that view and never runs its handlers.
       public static let removalHandlersIgnored = Code(
         rawValue: "transition.removalHandlersIgnored")
-      /// A built-in move or scale transition was applied inside a transition
-      /// body with a value the body cannot render.
+      /// A standalone application of a move or scale has no transition
+      /// host to supply placed bounds.
       public static let unsupportedBuiltInBody = Code(
         rawValue: "transition.unsupportedBuiltInBody")
     }
