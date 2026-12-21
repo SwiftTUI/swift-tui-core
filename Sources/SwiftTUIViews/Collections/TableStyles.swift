@@ -1,11 +1,11 @@
 public import SwiftTUICore
 
-/// Resolves the border glyphs, header paints, and insets a table renders with.
+/// Resolves the border glyphs, paints, and insets of a table.
 ///
 /// A table style is a value style: it implements
 /// ``TableStyle/resolveStyle(for:)`` and returns a
-/// `ResolvedTableStyle` holding the border glyph set, the header foreground
-/// and background paints, the content insets, and the border paint. It never
+/// `ResolvedTableStyle` holding the border glyph set, content insets, and
+/// paints for the header, body, selected rows, and border. It never
 /// builds a body, so the table primitive keeps virtualization, selection, header
 /// semantics, cell layout, pointer routes, and scroll currency; a style cannot
 /// change them. List treatments are a separate family; see ``ListStyle``.
@@ -51,8 +51,7 @@ public protocol TableStyle: Sendable {
   ///
   /// - Parameter configuration: The table's column count, header visibility,
   ///   selectability, enablement, focus, and style environment for this resolve.
-  /// - Returns: The border glyphs, header paints, insets, and border paint for
-  ///   the table.
+  /// - Returns: The table's border glyphs, paints, and insets.
   @MainActor
   func resolveStyle(
     for configuration: TableStyleConfiguration

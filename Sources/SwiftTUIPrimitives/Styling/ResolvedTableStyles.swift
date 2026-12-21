@@ -50,6 +50,16 @@ public struct ResolvedTableStyle:
   /// authored chrome, then this paint, then the theme separator color.
   public var borderStyle: AnyShapeStyle?
 
+  /// Fill behind the table, including exposed cells between and around rows.
+  /// Header and row backgrounds draw over it. The default is the native control surface.
+  public var bodyBackgroundStyle: AnyShapeStyle?
+
+  /// Text paint for the selected rows while the table shows focus.
+  public var selectedRowForegroundStyle: AnyShapeStyle?
+
+  /// Fill behind the selected rows while the table shows focus.
+  public var selectedRowBackgroundStyle: AnyShapeStyle?
+
   /// Creates a resolved table style.
   ///
   /// Every parameter has a default, so a style can name only the fields it cares

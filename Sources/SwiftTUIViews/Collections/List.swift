@@ -211,10 +211,11 @@ extension List {
     {
       highlighted = [focusedRowIndex]
     }
+    let showsRowFocus = isListOrRowFocused && inputs.showsFocusEffect
     var payload = makePayload(
       for: resolvedContent, rows: rows, selectedIndices: highlighted,
       activeRowIndex: activeRowIndex,
-      showsRowFocus: isListOrRowFocused && inputs.showsFocusEffect, inputs: inputs)
+      showsRowFocus: showsRowFocus, inputs: inputs)
     payload.scrollAnchor = scrollCurrency?.storedAnchor
     var metadata = containerMetadata(
       for: resolvedContent, rowCount: rows.count, interactionBand: interactionBand)
@@ -232,7 +233,8 @@ extension List {
     )
     node.drawMetadata.clipsToBounds = true
     node.mergeRuntimeIssues(resolvedContent.runtimeIssues)
-    return node.retainingHostedRowDecoration()
+    return node.retainingHostedRowDecoration(
+      selectedForeground: showsRowFocus ? inputs.listStyle.selectedRowForegroundStyle : nil)
   }
 
   /// What layout realizes of a windowed list: its rows, and the section items
@@ -362,11 +364,14 @@ extension List {
       selectedRowIndex: activeRowIndex,
       style: inputs.listStyle,
       foregroundStyle: chrome.foregroundStyle,
-      backgroundStyle: chrome.backgroundStyle,
+      backgroundStyle: inputs.listStyle.containerBackgroundStyle ?? chrome.backgroundStyle,
       borderStyle: chrome.borderStyle,
-      selectedRowForegroundStyle: showsRowFocus ? rowChrome.foregroundStyle : nil,
-      selectedRowBackgroundStyle: showsRowFocus ? rowChrome.backgroundStyle : nil,
-      selectedRowMarkerStyle: showsRowFocus ? rowChrome.borderStyle : nil,
+      selectedRowForegroundStyle: showsRowFocus
+        ? inputs.listStyle.selectedRowForegroundStyle ?? rowChrome.foregroundStyle : nil,
+      selectedRowBackgroundStyle: showsRowFocus
+        ? inputs.listStyle.selectedRowBackgroundStyle ?? rowChrome.backgroundStyle : nil,
+      selectedRowMarkerStyle: inputs.listStyle.selectedRowMarkerStyle
+        ?? (showsRowFocus ? rowChrome.borderStyle : nil),
       // The gutter is structural: reserve it for any non-empty list whose
       // focus effects are enabled, regardless of whether focus is currently
       // inside the list. Toggling the gutter on focus arrival would shift
@@ -542,8 +547,47 @@ extension List {
 }
 
 extension ResolvedNode {
-  /// Eager row roles and selection belong to the collection that assembled them.
-  func retainingHostedRowDecoration() -> Self {
+  /// Hosted rows draw their own text. Apply an explicit highlight to their
+  /// content using the same row indices as the fill, including focus-only rows.
+  /// Keep the original node paints when the style leaves the foreground unset.
+  @MainActor
+  func retainingHostedRowDecoration(selectedForeground: AnyShapeStyle?) -> Self {
+    let payload = selectedForeground == nil ? .none : drawPayload
+    @Sendable func painted(_ child: ResolvedNode) -> ResolvedNode {
+      guard let selectedForeground else { return child }
+      switch (payload, child.semanticMetadata.hostedCollectionItem?.role) {
+      case (.list(let list), .listRow(let index)):
+        guard list.isRowSelected(index) else { return child }
+      case (.table(let table), .tableRow(let index)):
+        guard table.isRowSelected(index) else { return child }
+      default:
+        return child
+      }
+      return mapResolvedCollectionTree(child) { node in
+        switch node.drawPayload {
+        case .text, .textFigure:
+          node.drawMetadata.foregroundStyle = selectedForeground
+        case .richText(var text):
+          // Rich text draws the runs' paints directly.
+          for index in text.runs.indices {
+            text.runs[index].style.foregroundStyle = selectedForeground
+          }
+          node.drawPayload = .richText(text)
+        default:
+          break
+        }
+      }
+    }
+
+    if let source = indexedChildSource, selectedForeground != nil {
+      var node = self
+      node.indexedChildSource = HostedCollectionIndexedChildSource(base: source) { child, _ in
+        painted(child)
+      }
+      return node
+    }
+
+    // Eager row roles and selection belong to the collection that assembled them.
     guard !children.isEmpty else { return self }
     let rows = children.map { ($0.identity, $0.semanticMetadata.hostedCollectionItem) }
     return decoratingChildren { fresh in
@@ -552,6 +596,7 @@ extension ResolvedNode {
         let (identity, item) = rows[index]
         if fresh[index].identity == identity, let item {
           fresh[index].semanticMetadata.hostedCollectionItem = item
+          if selectedForeground != nil { fresh[index] = painted(fresh[index]) }
         }
       }
     }

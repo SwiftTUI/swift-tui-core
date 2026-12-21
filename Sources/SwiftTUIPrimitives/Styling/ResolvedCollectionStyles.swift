@@ -2,9 +2,8 @@
 ///
 /// It is the geometry half of a list's container: the shape to draw, how far it
 /// is inset, whether the fill covers the whole shape or only its interior, and
-/// how the outline is stroked. It carries no paint. The fill and outline colors
-/// come from the authored chrome on the list, falling back to the theme's fill
-/// and separator colors.
+/// how the outline is stroked. It carries no paint. The list style can set the
+/// fill through ``ResolvedListStyle/containerBackgroundStyle``.
 public struct ResolvedCollectionContainerChrome: Equatable, Sendable {
   /// The shape the chrome is drawn as, such as a rectangle or a rounded
   /// rectangle of a given corner radius.

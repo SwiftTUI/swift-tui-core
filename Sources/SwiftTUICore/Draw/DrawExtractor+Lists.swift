@@ -136,12 +136,17 @@ extension DrawExtractor {
     layout: ListVisibleLayout,
     effectiveOpacity: Double
   ) -> [DrawCommand] {
-    guard let container = payload.style.container else {
-      return []
-    }
-
     func fadedShape(_ style: AnyShapeStyle) -> AnyShapeStyle {
       effectiveOpacity == 1 ? style : style.opacity(effectiveOpacity)
+    }
+
+    guard let container = payload.style.container else {
+      guard let fill = payload.style.containerBackgroundStyle else { return [] }
+      return [
+        .fill(
+          bounds: bounds, geometry: .rectangle, insetAmount: 0,
+          style: fadedShape(fill), mode: .full)
+      ]
     }
 
     let chromeBounds = payload.style.listChromeBounds(for: layout, in: bounds)
