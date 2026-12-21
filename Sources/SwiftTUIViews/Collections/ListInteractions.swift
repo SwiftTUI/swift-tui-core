@@ -9,13 +9,8 @@
 /// registered it.
 @MainActor
 final class ListInteractions<SelectionValue: Hashable & Sendable> {
-  /// The resolve context of the pass that registered the handlers.
-  ///
-  /// The handlers read only its identity, but they must keep the whole
-  /// context alive, as they did when they were closures that captured it. The
-  /// context holds the pass's registries, and releasing those with the pass
-  /// is observable: a row-bound navigation destination inside a tab then
-  /// loses its state across a tab round trip (`DormantTabStateTests`).
+  /// Preserve the lifetime of the resolve pass's registries for as long
+  /// as its handlers are installed.
   private let context: ResolveContext
   private var identity: Identity { context.identity }
   /// The list view itself, held only for its lifetime. When the handlers were
