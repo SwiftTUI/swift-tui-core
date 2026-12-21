@@ -72,6 +72,7 @@ package struct PortalAttachmentSequenceView: PrimitiveView, IterativeResolvableV
 {
   package var payloads: [PortalAttachmentPayload]
   package var fixedSizeChildren = false
+  package var marksPresentationContent = false
   /// Installed on a prompt's action row: its buttons dismiss the prompt after
   /// their actions run (``PromptActionDismissal``).
   package var promptActionDismissal: PromptActionDismissal? = nil
@@ -99,6 +100,9 @@ package struct PortalAttachmentSequenceView: PrimitiveView, IterativeResolvableV
       result.nodes.map { completed in
         var node = completed
         node.semanticMetadata.isAccessibilityContent = true
+        if marksPresentationContent, result.nodes.count == 1 {
+          node.presentationTransitionRole = .content
+        }
         return node
       }
     }
@@ -272,12 +276,18 @@ package struct PortalAttachmentGroupView: PrimitiveView, IterativeResolvableView
       }.map {
         var metadata = SemanticMetadata()
         metadata.isAccessibilityContent = true
+        let marksContent = kindName == .presentationContent || kindName == .toastContent
         return [
           ResolvedNode(
             identity: context.identity, kind: .view(kindName),
             typeDiscriminator: ObjectIdentifier(SynthesizedGroupWrapperMarker.self),
             children: result.nodes, environmentSnapshot: context.environment,
-            transactionSnapshot: context.transaction, semanticMetadata: metadata)
+            transactionSnapshot: context.transaction, semanticMetadata: metadata
+          ).decoratingChildren { children in
+            if marksContent, children.count == 1 {
+              children[0].presentationTransitionRole = .content
+            }
+          }
         ]
       }
     }

@@ -244,6 +244,7 @@ package enum PlacedAnimationOverlaySampling {
           parentIdentity: parentId,
           childIndex: entry.childIndex,
           snapshot: placedSnapshot,
+          stationarySurface: entry.stationarySurface,
           modifiers: modifiers,
           matchedGeometryOffset: matchedGeometryOffset
         )

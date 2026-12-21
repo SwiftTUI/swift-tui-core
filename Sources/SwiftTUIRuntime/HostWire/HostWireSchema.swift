@@ -231,6 +231,7 @@ package enum HostWireSchema {
         wire: .derived("pre-blended PNG payload replaces the raw source when compositing is set")),
     ],
     "SemanticSnapshot": [
+      .init("presentationBoundaries", wire: .notSerialized("local presentation input routing")),
       .init("activeModalScopePath", wire: .notSerialized("local modal dispatch scope")),
       .init("mountedModalScopePaths", wire: .notSerialized("runtime modal lifetime tracking")),
       .init("accessibilityActionRegions", wire: .notSerialized("local action dispatch targets")),

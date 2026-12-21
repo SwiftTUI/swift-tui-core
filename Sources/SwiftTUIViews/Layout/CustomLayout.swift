@@ -80,6 +80,13 @@ public struct LayoutSubview {
     passContext?.placedFrameTable.renderedFrame(for: identity)
   }
 
+  /// The rendered frame and its visible extent after ancestor clipping.
+  func visibleSource(
+    for identity: Identity, in viewport: CellRect
+  ) -> (frame: CellRect, visible: CellRect)? {
+    passContext?.placedFrameTable.visibleSource(for: identity, in: viewport)
+  }
+
   /// The child's preferred surrounding spacing.
   ///
   /// For a child that is itself a custom-layout container this is the

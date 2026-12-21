@@ -69,6 +69,7 @@ private let resolvedNodePhaseOwnershipManifest:
     ("identity", .identity),
     ("structuralPath", .structure),
     ("structuralEdgeRole", .structure),
+    ("presentationTransitionRole", .resolve),
     ("entityIdentity", .identity),
     ("entityStructuralPath", .structure),
     ("_boxedDeclarationOwnerEdge", .structure),

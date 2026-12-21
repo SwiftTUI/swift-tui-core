@@ -241,7 +241,7 @@ extension DefaultRenderer {
       // state. Same hop the raster shadow comparison makes.
       verifyIndexPatch: viewGraph.frameSampling.soundnessOracles
     )
-    storeCommittedPresentationPortalState()
+    storeCommittedPresentationPortalState(for: artifacts.semanticSnapshot)
   }
 
   func commitFrameHeadDraftEffects(

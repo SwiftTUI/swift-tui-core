@@ -148,8 +148,12 @@ package final class PresentationPortalState {
     registry.overlayEntries()
   }
 
-  package func dismissStack() -> DismissStack {
-    registry.dismissStack()
+  fileprivate func dismissPresenter(id: PortalEntryID, activationOrdinal: Int) {
+    registry.sheet.activeItem(id: id, activationOrdinal: activationOrdinal)?.dismiss()
+  }
+
+  package func dismissStack(excluding hidden: Set<PortalEntryID> = []) -> DismissStack {
+    registry.dismissStack(excluding: hidden)
   }
 }
 
@@ -198,7 +202,19 @@ package final class PresentationPortalDraft {
 
   package func overlayEntries() -> [OverlayStackEntry] {
     precondition(!didCommit && !didDiscard)
-    return registry.overlayEntries()
+    var entries = registry.overlayEntries()
+    for index in entries.indices {
+      guard case .presentation(.sheet, _) = entries[index].id,
+        let id = entries[index].portalEntryID, registry.sheet.activeItem(id: id)?.inputPolicy != nil
+      else { continue }
+      // A captured environment action can outlive its draft, even across a
+      // close and reopen of the same ID. Resolve it against the live activation.
+      let ordinal = entries[index].ordering.activationOrdinal
+      entries[index].dismiss = { [weak liveState] in
+        liveState?.dismissPresenter(id: id, activationOrdinal: ordinal)
+      }
+    }
+    return entries
   }
 
   /// Sources with declaratively-synced items in this draft's (last committed)

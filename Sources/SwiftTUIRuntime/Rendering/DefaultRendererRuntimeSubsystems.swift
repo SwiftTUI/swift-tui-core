@@ -23,6 +23,11 @@ final class CommittedPresentationDismissStack {
     stack.topmostEscapeDismissAction()
   }
 
+  func outsidePressDismissAction(for target: OverlayEntryKey) -> (@MainActor @Sendable () -> Void)?
+  {
+    stack.entries.first { $0.id == target.description }?.dismiss
+  }
+
   func store(_ stack: DismissStack) {
     self.stack = stack
   }

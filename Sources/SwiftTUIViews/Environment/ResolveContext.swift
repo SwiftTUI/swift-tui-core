@@ -685,6 +685,27 @@ public struct ResolveContext: Equatable, Sendable {
     return stamped
   }
 
+  /// The detached entry is not a structural descendant of its presenter. Rebase
+  /// the current write's segment at the entry as well as the reader, so a child
+  /// refreshing its context sees the same timing (including explicit suppression).
+  /// A more specific write inside the entry still wins. A retained evaluator
+  /// cannot replay a segment absent from the next frame.
+  @MainActor
+  package func stampingPresentationTransaction(from source: Identity?) -> Self {
+    guard let source, let inputs = effectiveFrameResolveInputs,
+      !inputs.animationSegments.isEmpty, !propagated.authoredTransactionOverride.isAuthored
+    else { return self }
+    let reader = presentationTriggerObserver?.emitterIdentitiesBySource[source] ?? source
+    let plan = FrameAnimationTransactionPlan(
+      base: inputs.transaction, segments: inputs.animationSegments)
+    guard let segment = plan.segment(for: reader) else { return self }
+    var stamped = self
+    let scope = FrameTransactionEvaluationScope(root: identity, segment: segment)
+    stamped.propagated.frameTransactionScope = scope
+    stamped.transaction = inputs.frameTransaction(for: identity, within: scope)
+    return stamped
+  }
+
   /// Stores an invalidation set together with the summary already built from
   /// it, without the rebuild a public ``invalidatedIdentities`` write performs.
   /// Building a summary walks every ancestor of every invalidated identity, and

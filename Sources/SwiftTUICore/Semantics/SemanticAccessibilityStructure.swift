@@ -61,7 +61,9 @@ extension SemanticExtractor {
         // Text-editing/selection widgets retain an independent native interaction surface.
         let retained = Set(
           childIndices.filter {
-            guard let control = nodes[$0].control else { return false }
+            guard !structure.isPassivePresentation, let control = nodes[$0].control else {
+              return false
+            }
             let adjustable =
               control.actions.contains(.increment) || control.actions.contains(.decrement)
             return control.opensLink || control.selection != nil
@@ -78,7 +80,7 @@ extension SemanticExtractor {
           let child = nodes[childIndex]
           if let label = child.label, !label.isEmpty { labels.append(label) }
           if let value = child.readableValueDescription, !value.isEmpty { values.append(value) }
-          guard let control = child.control else { continue }
+          guard !structure.isPassivePresentation, let control = child.control else { continue }
           guard child.isEnabled, child.properties?.readOnly != true else { continue }
           let label = child.label ?? "Control"
           var operations: [(String, AccessibilityAction)] = []

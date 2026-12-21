@@ -159,6 +159,9 @@ package struct PortalEntryID: Hashable, Sendable, CustomStringConvertible,
 /// Typed back-edge from a placed portal entry to the node that declared it.
 package struct DeclarationOwnerEdge: Hashable, Sendable {
   package var sourceIdentity: Identity
+  /// The sibling leaf that reads the binding. It remains in the source tree
+  /// on the frame the entry leaves, and owns the dismissal's transaction.
+  package var triggerIdentity: Identity?
   package var sourceStructuralPath: StructuralPath
   package var sourceEntityIdentity: EntityIdentity?
   package var placementRoot: StructuralPath

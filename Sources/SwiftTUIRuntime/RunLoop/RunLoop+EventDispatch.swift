@@ -561,7 +561,9 @@ extension RunLoop {
       // A located miss must never deliver a file to a different, focused view.
       return liveDropDestinationRegistry.dispatch(
         paths: paths, context: context,
-        along: routingSemanticSnapshot.dropDestinations.path(at: point))
+        along: routingSemanticSnapshot.dropDestinations.path(
+          at: point,
+          startingAt: routingSemanticSnapshot.presentationBoundary(at: point)?.firstDropIndex ?? 0))
     }
     return dispatchNonSpatialDrop(paths: paths, context: context)
   }
@@ -582,9 +584,12 @@ extension RunLoop {
   /// Browser capture and key dispatch consult the same committed dismissal
   /// order. An eligible presentation takes precedence over the focused stack.
   func escapeFallbackAction(virtual: FocusRegion? = nil) -> (@MainActor @Sendable () -> Void)? {
-    renderer.topmostEscapeDismissAction()
-      ?? renderer.topmostNavigationDestinationPopAction(
-        along: virtual?.scopePath ?? currentFocusScopePath())
+    if let dismiss = renderer.topmostEscapeDismissAction() { return dismiss }
+    // With no focus target the navigation fallback uses the last destination
+    // in the scene, which may belong to a presenter behind a locked modal.
+    guard routingSemanticSnapshot.activeModalScopePath == nil else { return nil }
+    return renderer.topmostNavigationDestinationPopAction(
+      along: virtual?.scopePath ?? currentFocusScopePath())
   }
 
   /// Returns the scope path for the currently focused region, or an

@@ -1,5 +1,11 @@
 @_spi(Testing) import SwiftTUIPrimitives
 
+/// A presentation supplies its own presence boundary. Only these roots can
+/// opt into motion when their detached entry arrives or leaves.
+package enum PresentationTransitionRole: Sendable {
+  case panel, backdrop, content
+}
+
 /// A node produced by the resolve phase before measurement.
 ///
 /// Resolve owns the lowered tree shape, identity, environment, transaction,
@@ -21,6 +27,7 @@ package struct ResolvedNode: Equatable, Sendable {
   package var identity: Identity
   package var structuralPath: StructuralPath
   package var structuralEdgeRole: SurfaceCompositionRole
+  package var presentationTransitionRole: PresentationTransitionRole?
   package var entityIdentity: EntityIdentity?
   package var entityStructuralPath: StructuralPath?
   // Only portal entries have a declaration owner. Keep the typed token and

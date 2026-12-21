@@ -21,7 +21,8 @@ extension ViewGraph {
       return
     }
     consumeTeardownWork(.departedNavigationSurface, for: departed)
-    for nodeID in departed {
+    // Each materialization rebuilds the set. Emit lifecycle events in node order.
+    for nodeID in departed.sorted() {
       guard let node = nodeIfExists(for: nodeID) else {
         continue
       }

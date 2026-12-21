@@ -145,6 +145,11 @@ public final class DefaultRenderer {
     committedPresentationDismissStack.topmostEscapeDismissAction()
   }
 
+  func outsidePressDismissAction(for target: OverlayEntryKey) -> (@MainActor @Sendable () -> Void)?
+  {
+    committedPresentationDismissStack.outsidePressDismissAction(for: target)
+  }
+
   /// Package-only accessor so the run loop can route framework-reserved
   /// Escape handling to the active destination stack after modal presentation
   /// dismissal has had first claim.
@@ -930,8 +935,9 @@ public final class DefaultRenderer {
     )
   }
 
-  func storeCommittedPresentationPortalState() {
-    committedPresentationDismissStack.store(presentationPortalState.dismissStack())
+  func storeCommittedPresentationPortalState(for snapshot: SemanticSnapshot) {
+    committedPresentationDismissStack.store(
+      presentationPortalState.dismissStack(excluding: snapshot.hiddenPointingTips))
   }
 
   /// Bounds every later frame's raster surface by the proposal's finite

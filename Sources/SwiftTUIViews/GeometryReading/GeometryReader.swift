@@ -171,10 +171,19 @@ private final class GeometryReaderLayoutDependentContent<Content: View>:
         }
       }
     }
-    let contentContext =
+    var contentContext =
       context
       .child(component: .named("content"))
       .settingEnvironment(\.safeAreaInsets, to: realizationContext.safeAreaInsets)
+    // The layout closure can read a new panel configuration without changing
+    // its binding. Reusing the old wrapper would publish the previous rectangle
+    // alongside the live editor. Refresh only readers with a mounted presenter.
+    if let reader = context.viewGraph?.node(at: realizationContext.boundaryIdentity),
+      reader.committed.preferenceValues[PresentationCoordinatorDeclarationPreferenceKey.self]
+        .declarations.contains(where: { $0.presenterValues != nil })
+    {
+      contentContext.withinChurnedSubtree = true
+    }
     let resolved = resolveNode(
       view.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading),
       in: contentContext,

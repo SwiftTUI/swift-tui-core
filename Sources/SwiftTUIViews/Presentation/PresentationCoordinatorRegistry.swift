@@ -47,6 +47,12 @@ where C.Item: PortalPresentationItem, C.Item.ID: Sendable {
     coordinator?.activeItem(id: id)
   }
 
+  func activeItem(id: C.Item.ID, activationOrdinal: Int) -> C.Item? {
+    coordinator?.overlayItemsOldestFirst.first {
+      $0.activationOrdinal == activationOrdinal && $0.item.id == id
+    }?.item
+  }
+
   package func beginSynchronizing() {
     // Eagerly instantiate: the coordinator's store tracks the open pass
     // (`sync` buffers within one, so same-source declarations merge). A
@@ -140,19 +146,28 @@ where C.Item: PortalPresentationItem, C.Item.ID: Sendable {
     activationOrdinal: Int,
     coordinator: C
   ) -> OverlayStackEntry {
-    let stableID = OverlayEntryKey.presentation(C.overlayKind, item.portalEntryID.ownerStableKey)
+    // The newest row sets an aggregate's paint order. It cannot own the host:
+    // changing that row would tear down every surviving row and restart its timer.
+    let owner: PortalEntryID? =
+      C.overlayCompositionPolicy == .aggregateNewestItem ? nil : item.portalEntryID
+    let stableID =
+      owner.map { OverlayEntryKey.presentation(C.overlayKind, $0.ownerStableKey) }
+      ?? .unowned(C.overlayKind.overlayEntryKindName)
+    let dismiss = coordinator.dismissAction(for: item)
+    let policy = item.inputPolicy
     return OverlayStackEntry(
       id: stableID,
-      portalEntryID: item.portalEntryID,
+      portalEntryID: owner,
       ordering: PortalOrdering(
         zIndex: C.zIndex,
         activationOrdinal: activationOrdinal,
         stableTieBreaker: stableID.description
       ),
       kindName: C.overlayKind.overlayEntryKindName,
-      modalPolicy: coordinator.modalPolicy(for: item),
-      acceptsEscape: coordinator.dismissAction(for: item) != nil,
-      dismiss: coordinator.dismissAction(for: item),
+      modalPolicy: policy?.modalPolicy ?? coordinator.modalPolicy(for: item),
+      isPassive: policy?.interaction == .passive,
+      acceptsEscape: dismiss != nil && (policy?.dismissOn.contains(.escape) ?? true),
+      dismiss: dismiss,
       onDismiss: item.entryDismissObserver,
       payload: PortalAttachmentPayload {
         coordinator.makeBody(for: item)
@@ -372,9 +387,13 @@ package final class PresentationCoordinatorRegistry {
     }
   }
 
-  package func dismissStack() -> DismissStack {
-    DismissStack(
-      entries: overlayEntries().compactMap { entry in
+  package func dismissStack(excluding hidden: Set<PortalEntryID> = []) -> DismissStack {
+    let entries = overlayEntries()
+    // A modal that refuses Escape must not expose the dismiss action below it.
+    let start = entries.lastIndex { $0.modalPolicy == .disablesBaseInteraction } ?? 0
+    return DismissStack(
+      entries: entries[start...].compactMap { entry in
+        if let id = entry.portalEntryID, hidden.contains(id) { return nil }
         guard let dismiss = entry.dismiss else {
           return nil
         }

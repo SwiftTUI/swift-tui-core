@@ -63,9 +63,17 @@ extension SemanticExtractor {
       nodes[index].properties = (nodes[index].properties ?? .init()).merging(.init(modal: true))
     }
     let retained = Set(nodes.map(\.identity))
+    let modal = nodes.last { $0.properties?.modal == true }?.identity
     for index in nodes.indices {
       if let parent = nodes[index].parentIdentity, !retained.contains(parent) {
         nodes[index].parentIdentity = nil
+      }
+      // A modeless panel or passive announcement above a modal is a sibling
+      // in paint order, but readers must encounter it inside the modal domain.
+      if nodes[index].parentIdentity == nil, nodes[index].identity != modal,
+        nodes[index].role == .region || nodes[index].role == .status
+      {
+        nodes[index].parentIdentity = modal
       }
     }
   }

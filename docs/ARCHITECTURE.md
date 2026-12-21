@@ -735,6 +735,22 @@ ancestor rectangles and retains all enclosing paths; keyboard focus is independe
 its custom layout reads the source's current rendered frame during placement,
 so nested declarations reach presentation reconciliation before layout.
 
+Alerts and confirmation dialogs each admit one prompt at a time. At compact
+sizes the prompt host gives up outer margins and reduces the scrolling
+message viewport. `PromptActionsLayout` measures the buttons as a row and
+places the same controls in a column when the row would overflow. The chosen
+action runs before dismissal, which targets only its original activation.
+
+The Boolean and item forms of `presentation` use the sheet coordinator. Their
+input policy controls modality and interactive dismissal independently of
+paint and programmatic dismissal. `PresentationInputBoundary.swift` records
+the placed panel bounds and the first eligible pointer, scroll and drop routes.
+A press in a modeless panel's empty cells cannot reach the underlying control.
+An outside press that dismisses the panel consumes the entire click. A modeless
+panel above a modal shares its assistive scope. Passive content contributes a
+polite status message and no input routes. A hidden source hint stays mounted
+at zero size and leaves the accessibility tree until it can be placed again.
+
 ```
 Sources/
   SwiftTUIPrimitives/  Geometry, Identity, Support, Pointer, Styling (values),
@@ -912,6 +928,20 @@ does not. A conditional child in a row that stays visible can also enter or
 leave. Its custom transition can supply the initial data before its live body
 runs. Departures use the same draw-only overlay as eager views, so a tap
 reaches the live row underneath.
+
+Presentation entry and exit are opt-in. `Presentation/PresentationTransition.swift`
+registers the sized panel before its placement wrapper and gives the backdrop
+only a fade on the panel's timing. `Lifecycle/PresentationTransitionIndex.swift`
+records those targets during the existing animation walk. A presenter transition,
+including explicit identity, takes precedence over the single builder root.
+No implicit fade applies to the host, the entry or an individual notification.
+
+The entry rebases the current binding reader's animation segment through
+`ResolveContext.stampingPresentationTransaction`. This preserves timing and
+explicit suppression on a live content refresh. The previous declaration
+edge identifies the reader for dismissal. An exit keeps only transient drawing
+in the placed pass. Content-only exits keep the surrounding surface stationary
+while the sampled content changes. Input, focus and callbacks follow the live tree.
 
 `Animation/ScopedStyleAnimation.swift` records the authoring transaction for
 foreground and tint writes in scoped modifier bodies. Placeholder restoration
@@ -1107,7 +1137,8 @@ registries. Dispatch does not ask the view graph, with three exceptions:
   So `RunLoop` first asks `ViewGraph.occurrenceActionRegistration` for the
   action of the node that was hit. It asks the registry when that node has
   none.
-- **Escape in a navigation stack.** When no presentation takes Escape,
+- **Escape in a navigation stack.** A modal that declines Escape blocks
+  navigation behind it. With no modal and no presentation that takes Escape,
   `DefaultRenderer.topmostNavigationDestinationPopAction(along:)` looks for the
   pop action of the active destination in `ViewGraph.resolvedTree()`.
 

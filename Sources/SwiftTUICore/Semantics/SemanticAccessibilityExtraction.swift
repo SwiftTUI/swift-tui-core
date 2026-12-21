@@ -125,7 +125,7 @@ extension SemanticExtractor {
     let node = frame.node
     let traversalOrdinal = state.nextTraversalOrdinal
     state.nextTraversalOrdinal += 1
-    if node.isTransient || node.semanticMetadata.accessibilityHidden {
+    if node.isExcludedFromAccessibility {
       return
     }
 
@@ -370,7 +370,7 @@ extension SemanticExtractor {
     while let node = stack.popLast() {
       let traversalOrdinal = nextTraversalOrdinal
       nextTraversalOrdinal += 1
-      if node.isTransient || node.semanticMetadata.accessibilityHidden {
+      if node.isExcludedFromAccessibility {
         continue
       }
 
@@ -552,7 +552,7 @@ extension SemanticExtractor {
     var result: [String: CellRect] = [:]
     var stack: [(PlacedNode, CellRect?)] = [(owner, nil)]
     while let (node, inheritedClip) = stack.popLast() {
-      if node.isTransient || node.semanticMetadata.accessibilityHidden { continue }
+      if node.isExcludedFromAccessibility { continue }
       var clip = inheritedClip
       if let next = node.clipBounds {
         if let previous = clip {
@@ -591,7 +591,7 @@ extension SemanticExtractor {
     var stack = [root]
 
     while let node = stack.popLast() {
-      if node.isTransient || node.semanticMetadata.accessibilityHidden {
+      if node.isExcludedFromAccessibility {
         continue
       }
 
@@ -781,4 +781,16 @@ extension SemanticExtractor {
     }
   }
 
+}
+
+extension PlacedNode {
+  /// A pointing hint that cannot be placed stays mounted at zero size. The
+  /// naming and emission walks must skip the same subtree so their ordinals
+  /// remain aligned when the hint disappears or returns.
+  var isExcludedFromAccessibility: Bool {
+    if isTransient || semanticMetadata.accessibilityHidden { return true }
+    guard bounds.isEmpty else { return false }
+    return semanticMetadata.accessibilityStructure?.isPassivePresentation == true
+      || (semanticMetadata.accessibilityRole == .popover && !semanticMetadata.focusScopeBoundary)
+  }
 }

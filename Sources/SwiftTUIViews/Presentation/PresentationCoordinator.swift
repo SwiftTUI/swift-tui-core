@@ -287,6 +287,7 @@ package struct PresentationCoordinatorDeclaration: Sendable {
   /// An item replacement can change the active presentation without
   /// changing the identity of the view declaring it.
   package var selectedItemID: AnyID?
+  package var presenterValues: PresenterSurfaceValues?
   /// A new payload for the same ID keeps its lifetime but refreshes its
   /// content. Only whole-slot bindings can certify that write.
   package var selectedItemWrite: StateValueIdentity?
@@ -302,9 +303,11 @@ package struct PresentationCoordinatorDeclaration: Sendable {
 
   package init(
     backgroundIdentity: Identity,
+    presenterValues: PresenterSurfaceValues? = nil,
     apply: @escaping @MainActor @Sendable (PresentationCoordinatorRegistry) -> Void
   ) {
     self.backgroundIdentity = backgroundIdentity
+    self.presenterValues = presenterValues
     mintGeneration = PresentationDeclarationGenerationMint.next()
     self.apply = apply
   }

@@ -605,6 +605,10 @@ classifications:
     - SwiftTUIViews.PickerStyle
     - SwiftTUIViews.PickerStyleConfiguration
     - SwiftTUIViews.PowerlineTabViewStyle
+    - SwiftTUIViews.PresentationBackdrop
+    - SwiftTUIViews.PresentationDismissalTriggers
+    - SwiftTUIViews.PresentationInteraction
+    - SwiftTUIViews.PresentationLayout
     - SwiftTUIViews.PresentationChrome
     - SwiftTUIViews.RadioGroupPickerStyle
     - SwiftTUIViews.RoundedBorderTextFieldStyle

@@ -1687,6 +1687,7 @@ package final class AnimationController: Sendable {
     previousParentByIdentity = diff.parents
     previousChildIndexByIdentity = diff.childIndices
     previousFrame.graphAnimationInputToken = graphAnimationInputToken
+    previousFrame.presentations = diff.presentations
 
     // Drain stranded completions.  Any batch that has a registered
     // completion closure but no live ref count (no property, no
@@ -1711,6 +1712,7 @@ package final class AnimationController: Sendable {
   /// previous frame.
   private struct ResolvedTreeDiff {
     var root: ResolvedNode
+    var presentations = PresentationTransitionIndex()
     var transactionPlan: FrameAnimationTransactionPlan
     var timestamp: MonotonicInstant
 
@@ -1799,6 +1801,7 @@ package final class AnimationController: Sendable {
       processNode(
         node, parentIdentity: parentIdentity, childIndex: childIndex, transactions: transactions,
         activeKeysByOwnerNodeID: activeKeysByOwnerNodeID, diff: &diff)
+      diff.presentations.record(node, parents: diff.parents)
     }
 
     // Bring the registrations in line with the committed tree: re-home the
@@ -1952,6 +1955,7 @@ package final class AnimationController: Sendable {
     var bodyPass = BodyInsertionPass()
     let insertionCensus = InsertionCensus(
       root: diff.root,
+      presentations: diff.presentations,
       identities: diff.identities,
       parents: diff.parents,
       nodeIDs: diff.nodeIDs,
@@ -2116,6 +2120,23 @@ package final class AnimationController: Sendable {
       guard removingNodes[candidate.nodeID] == nil,
         candidate.channel == .departedNode || !removingIdentitySet.contains(candidate.identity)
       else { continue }
+      // The portal can disappear together with every ancestor of the panel.
+      // Only its declared target may bypass the ordinary wrapper walk. Attach
+      // the frozen drawing to the live scene; no portal or actions stay alive.
+      let presentations = previousFrame.presentations
+      var presentation: PresentationTransitionIndex.Target?
+      var transaction = transactionForDepartedIdentity(
+        candidate.identity, liveTransactions: diff.transactions,
+        transactionPlan: diff.transactionPlan)
+      if let owner = presentations.owner(of: candidate.identity, parents: previousParentByIdentity),
+        !diff.identities.contains(owner)
+      {
+        guard let target = presentations.selectedTarget(candidate.identity) else { continue }
+        presentation = target
+        if let reader = presentations.reader(of: owner) {
+          transaction = diff.transactions[reader] ?? diff.transactionPlan.transaction(for: reader)
+        }
+      }
       planRemovalOverlay(
         removedNodeID: candidate.nodeID,
         identity: candidate.identity,
@@ -2124,11 +2145,11 @@ package final class AnimationController: Sendable {
         newIdentities: diff.identities,
         newLiveNodeIDs: diff.liveNodeIDs,
         matchedDestinationsByKey: matchedDestinationsByKey,
-        removalTransaction: transactionForDepartedIdentity(
-          candidate.identity, liveTransactions: diff.transactions,
-          transactionPlan: diff.transactionPlan),
+        removalTransaction: transaction,
         timestamp: diff.timestamp,
-        plannedSites: &plannedSites
+        plannedSites: &plannedSites,
+        realizedParent: presentation == nil ? nil : diff.root.identity,
+        presentation: presentation
       )
     }
   }
@@ -2234,6 +2255,7 @@ package final class AnimationController: Sendable {
       let removalTransaction = transactionForDepartedIdentity(
         previousNode.identity, liveTransactions: diff.transactions,
         transactionPlan: diff.transactionPlan)
+      guard !previousFrame.presentations.isBoundary(previousNode.identity) else { continue }
       guard removalTransaction.animationRequest.animationBoxIfAny != nil else { continue }
       let subtreeIdentities = AnimationTreeQueries.collectIdentities(in: previousNode)
       let hasExplicitTransition = previousTransitionIdentitiesByNodeID.values.contains {
@@ -2406,6 +2428,7 @@ package final class AnimationController: Sendable {
   /// tree for that (``insertionCensus(of:transactionPlan:evaluatedNodeIDs:)``).
   private struct InsertionCensus {
     var root: ResolvedNode
+    var presentations = PresentationTransitionIndex()
     var identities: Set<Identity> = []
     var parents: [Identity: Identity] = [:]
     var nodeIDs: [Identity: ViewNodeID] = [:]
@@ -2426,6 +2449,7 @@ package final class AnimationController: Sendable {
       if let parentIdentity {
         census.parents[node.identity] = parentIdentity
       }
+      census.presentations.record(node, parents: census.parents)
       if let viewNodeID = node.viewNodeID {
         census.nodeIDs[node.identity] = viewNodeID
         census.liveNodeIDs.insert(viewNodeID)
@@ -2459,6 +2483,17 @@ package final class AnimationController: Sendable {
     registry: TransitionRegistry,
     transactionPlan: FrameAnimationTransactionPlan
   ) -> QualifiedInsertion? {
+    if let target = census.presentations.selectedTarget(identity),
+      insertedIdentities.contains(target.owner),
+      let nodeID = census.nodeIDs[identity],
+      registry.identitiesByNodeID[nodeID] == identity,
+      let transition = registry.byNodeID[nodeID]
+    {
+      return QualifiedInsertion(
+        identity: identity, viewNodeID: nodeID, transition: transition,
+        transaction: census.transactions[identity] ?? transactionPlan.transaction(for: identity))
+    }
+    guard !census.presentations.isBoundary(identity) else { return nil }
     // Structural first-appearance guard: if the parent identity is
     // also freshly inserted, this view appeared as part of a bulk
     // mount, not a conditional toggle.
@@ -3169,7 +3204,8 @@ package final class AnimationController: Sendable {
     removalTransaction: TransactionSnapshot,
     timestamp: MonotonicInstant,
     plannedSites: inout [AnimationKey: AnimationTransitionBodyRemoval.LiveSite],
-    realizedParent: Identity? = nil
+    realizedParent: Identity? = nil,
+    presentation: PresentationTransitionIndex.Target? = nil
   ) {
     let effects = transition.removalModifiers()
     let registration = transition.bodyRegistration
@@ -3490,13 +3526,26 @@ package final class AnimationController: Sendable {
       bodyState = state
     }
 
+    // For content-only motion keep the surrounding chrome stationary. Store
+    // its placed image, never a live presentation or a new layout request.
+    var stationarySurface: PlacedNode?
+    if let presentation, presentation.role == .content, let previousPlacedRoot {
+      stationarySurface = AnimationTreeQueries.findPlacedSubtree(
+        in: previousPlacedRoot, identity: presentation.owner)
+    }
+    // A placement-time overlay paints above the live children. Leave one
+    // earlier paint slot for a fading backdrop so it never dims its own panel.
+    let childIndex: Int
+    if realizedParent == nil {
+      childIndex = previousChildIndexByIdentity[injectionTarget] ?? 0
+    } else {
+      childIndex = presentation?.role == .backdrop ? Int.max - 1 : Int.max
+    }
     removingNodes[removedNodeID] = RemovalEntry(
       identity: identity,
       snapshot: subtree,
       parentIdentity: injectionParent,
-      // A collection may already have filled the vacated slot. Paint the
-      // departing image over that row without adding an interactive child.
-      childIndex: realizedParent == nil ? previousChildIndexByIdentity[injectionTarget] ?? 0 : .max,
+      childIndex: childIndex,
       transition: transition,
       animationBox: animationBox,
       startTime: timestamp,
@@ -3504,6 +3553,7 @@ package final class AnimationController: Sendable {
       startScale: initialScale, handoff: handoff,
       completionBatchID: completionBatchID,
       placedSnapshot: placedSnapshot,
+      stationarySurface: stationarySurface.map(Boxed.init),
       matchedTravel: matchedTravel,
       body: bodyState
     )

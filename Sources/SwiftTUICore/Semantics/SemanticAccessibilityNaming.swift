@@ -169,7 +169,7 @@ extension SemanticExtractor {
     let node = frame.node
     let traversalOrdinal = state.nextTraversalOrdinal
     state.nextTraversalOrdinal += 1
-    if node.isTransient || node.semanticMetadata.accessibilityHidden {
+    if node.isExcludedFromAccessibility {
       return
     }
 

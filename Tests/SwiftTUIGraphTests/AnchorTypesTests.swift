@@ -72,6 +72,28 @@ struct AnchorTypesTests {
     #expect(table.frame(for: testIdentity("Root", "B")) == rect(5, 6, 7, 8))
   }
 
+  @Test("a translated retained source keeps its anchor coordinates and ancestor clips")
+  func retainedSourceClipping() throws {
+    let root = testIdentity("Root")
+    let source = testIdentity("Root", "Scroll", "Anchor")
+    let entries = [
+      PlacedFrameTableEntry(
+        identity: root, bounds: rect(0, 0, 7, 8), clipsToBounds: true, namedCoordinateSpace: nil),
+      PlacedFrameTableEntry(
+        identity: testIdentity("Root", "Scroll"), bounds: rect(1, 2, 8, 3),
+        clipsToBounds: true, namedCoordinateSpace: nil),
+      PlacedFrameTableEntry(
+        identity: source, bounds: rect(4, 0, 4, 4), namedCoordinateSpace: nil),
+    ]
+    var table = PlacedFrameTable()
+    table.record(PlacedFrameTableFragment(entries: entries[...]).translated(by: .init(x: 3, y: 1)))
+    let result = try #require(table.visibleSource(for: source, in: rect(0, 0, 32, 10)))
+    #expect(result.frame == rect(7, 1, 4, 4))
+    #expect(result.visible == rect(7, 3, 3, 2))
+    #expect(table.visibleSource(for: source, in: rect(0, 0, 32, 3)) == nil)
+    #expect(table.visibleSource(for: testIdentity("Absent"), in: rect(0, 0, 32, 10)) == nil)
+  }
+
   @Test("payload lookup prefers the node ID and falls back to identity")
   func payloadLookupPrefersNodeID() {
     let nodeID = ViewNodeID(rawValue: 7)

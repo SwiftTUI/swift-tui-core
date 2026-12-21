@@ -195,6 +195,7 @@ enum CommittedFrameArtifactBuilder {
         by: {
           $0.backgroundIdentity == $1.backgroundIdentity && $0.selectedItemID == $1.selectedItemID
             && $0.selectedItemWrite === $1.selectedItemWrite
+            && $0.presenterValues == $1.presenterValues
         })
       {
         artifacts.latePresentationPortal = draft.graphRootIdentity

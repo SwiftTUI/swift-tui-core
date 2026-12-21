@@ -91,6 +91,7 @@ extension LayoutEngine {
       viewNodeID: node.viewNodeID,
       identity: node.identity,
       bounds: bounds,
+      clipsToBounds: node.drawMetadata.clipsToBounds,
       namedCoordinateSpace: node.semanticMetadata.namedCoordinateSpace
     )
 

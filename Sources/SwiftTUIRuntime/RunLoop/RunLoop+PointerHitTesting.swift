@@ -61,7 +61,8 @@ extension RunLoop {
     deltaX: Int = 0,
     deltaY: Int = 0
   ) -> ScrollRoute? {
-    let routes = routingSemanticSnapshot.scrollRoutes
+    let boundary = routingSemanticSnapshot.presentationBoundary(at: location.location)
+    let routes = routingSemanticSnapshot.scrollRoutes.dropFirst(boundary?.firstScrollIndex ?? 0)
       .filter { route in
         guard
           !excludedIdentities.contains(route.identity),
@@ -95,9 +96,11 @@ extension RunLoop {
   package func hitTarget(
     at location: PointerLocation
   ) -> HitTarget? {
+    let minimumOrder =
+      routingSemanticSnapshot.presentationBoundary(at: location.location)?.firstHitOrder ?? 0
     guard
       let region = routingSemanticSnapshot.interactionRegions
-        .filter({ $0.contains(location) })
+        .filter({ $0.hitTestOrder >= minimumOrder && $0.contains(location) })
         .max(by: InteractionRegion.isBehind)
     else {
       return nil

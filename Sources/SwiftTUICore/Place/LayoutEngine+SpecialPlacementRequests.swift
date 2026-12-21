@@ -170,6 +170,7 @@ extension LayoutEngine {
         origin: primaryOrigin,
         size: measured.childMeasurements[primaryIndex].measuredSize
       ),
+      clipsToBounds: resolved.children[primaryIndex].drawMetadata.clipsToBounds,
       namedCoordinateSpace: resolved.children[primaryIndex]
         .semanticMetadata.namedCoordinateSpace
     )
