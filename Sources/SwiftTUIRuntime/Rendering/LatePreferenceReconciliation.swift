@@ -221,9 +221,7 @@ struct LatePreferenceReconciliationStage {
       )
     }
 
-    if let workerSnapshot = reconciliation.resolved.layoutRealizationWorkerSnapshot(
-      using: realizations
-    ) {
+    if let workerSnapshot = reconciliation.resolved.layoutRealizationWorkerSnapshot() {
       let nextInput = relayoutInput(
         basedOn: input,
         canonicalResolved: workerSnapshot

@@ -177,6 +177,9 @@ package struct ResolvedNode: Equatable, Sendable {
       recomputeReuseSupport()
     }
   }
+  // Only nodes enclosing layout-realized content need the authored order of
+  // operations and observations. The value above each operation is a cache.
+  var preferenceOperations: [PreferenceOperation] = []
   package var preferenceValues: PreferenceValues
   package private(set) var subtreeNodeCount: Int
   package private(set) var customLayoutFallbackSummary: CustomLayoutFallbackSummary

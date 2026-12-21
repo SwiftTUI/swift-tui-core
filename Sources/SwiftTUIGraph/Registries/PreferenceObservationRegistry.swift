@@ -34,17 +34,17 @@ package struct PreferenceObservationRegistrationSnapshot: Sendable {
   package var key: PreferenceObservationKey
   package var handlerID: String { "\(identity)#\(key.suffix)" }
   fileprivate var box: any PreferenceObservationBox
-  fileprivate let observedSubtree: Boxed<ResolvedNode>?
+  fileprivate let observesLayout: Bool
 
   fileprivate init(
     identity: Identity,
     key: PreferenceObservationKey,
-    box: any PreferenceObservationBox, observedSubtree: ResolvedNode? = nil
+    box: any PreferenceObservationBox, observesLayout: Bool = false
   ) {
     self.identity = identity
     self.key = key
     self.box = box
-    self.observedSubtree = observedSubtree.map(Boxed.init)
+    self.observesLayout = observesLayout
   }
 }
 
@@ -102,20 +102,32 @@ package final class PreferenceObservationRegistry: Equatable {
     lhs === rhs
   }
 
+  @discardableResult
   package func register<K: PreferenceKey>(
     identity: Identity,
     key: K.Type,
     value: K.Value,
-    observedSubtree: ResolvedNode? = nil,
+    observesLayout: Bool = false,
     action: @escaping @MainActor (K.Value) -> Void
-  ) where K.Value: Equatable {
+  ) -> PreferenceObservationKey where K.Value: Equatable {
     let keyID = ObjectIdentifier(key)
-    let ordinal = registrations.values.count { registration in
-      registration.identity == identity
-        && registration.key.suffix.preferenceKeyID == keyID
+    // A selective evaluation can be followed by a root evaluation in the
+    // same draft. The registry still contains the first pass. Count within
+    // the owner's current capture so the second pass replaces the same
+    // observation instead of changing its identity and firing twice.
+    let owner = ViewNodeContext.current
+    let ordinal: Int
+    if let owner {
+      ordinal = owner.registeredHandlers.preferenceObservation.registrations.count {
+        $0.key.ownerNodeID == owner.viewNodeID && $0.key.suffix.preferenceKeyID == keyID
+      }
+    } else {
+      ordinal = registrations.keys.count {
+        $0.ownerNodeID == nil && $0.suffix.preferenceKeyID == keyID
+      }
     }
     let registrationKey = PreferenceObservationKey(
-      ownerNodeID: ViewNodeContext.current?.viewNodeID,
+      ownerNodeID: owner?.viewNodeID,
       suffix: .init(
         key: key,
         ordinal: ordinal
@@ -127,12 +139,11 @@ package final class PreferenceObservationRegistry: Equatable {
       box: TypedPreferenceObservationBox<K>(
         value: value,
         action: action
-      ), observedSubtree: observedSubtree
+      ), observesLayout: observesLayout
     )
     registrations[registrationKey] = registration
-    ViewNodeContext.current?.recordPreferenceObservationRegistration(
-      registration
-    )
+    owner?.recordPreferenceObservationRegistration(registration)
+    return registrationKey
   }
 
   package func applyChanges(
@@ -143,24 +154,23 @@ package final class PreferenceObservationRegistry: Equatable {
       uniqueKeysWithValues: previous.map { ($0.key, $0) }
     )
 
-    // The render head registers the value it can read then. GeometryReader
-    // supplies its children during layout, including on a resize that reuses
-    // the observer. Re-fold the observer's own subtree so preferences on
-    // modifiers outside that observation stay outside its value.
-    var realizations: [Identity: [ResolvedNode]] = [:]
-    if let committedTree, registrations.values.contains(where: { $0.observedSubtree != nil }) {
+    // Read the values materialized at each modifier position in this
+    // accepted frame. A worker snapshot can remove the reader boundary,
+    // and a consuming host can replace its entire provisional child.
+    var observed: [PreferenceObservationKey: PreferenceValues] = [:]
+    if let committedTree, registrations.values.contains(where: { $0.observesLayout }) {
       var pending = [committedTree]
       while let node = pending.popLast() {
-        guard node.customLayoutFallbackSummary.layoutRealizedContentCount > 0 else { continue }
-        if node.layoutRealizedContent != nil { realizations[node.identity] = node.children }
+        for case .observe(let key, let values) in node.preferenceOperations {
+          observed[key] = values
+        }
         pending.append(contentsOf: node.children)
       }
     }
     var appliedChange = false
     for var registration in sortedRegistrations() {
-      if let observed = registration.observedSubtree, !realizations.isEmpty {
-        let realized = observed.value.applyingLayoutDependentRealizations(realizations)
-        registration.box = registration.box.reading(realized.preferenceValues)
+      if let values = observed[registration.key] {
+        registration.box = registration.box.reading(values)
         registrations[registration.key] = registration
       }
       if registration.box.changed(from: previousByID[registration.key]?.box) {

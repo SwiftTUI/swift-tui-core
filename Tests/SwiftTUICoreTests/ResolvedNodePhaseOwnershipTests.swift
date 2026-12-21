@@ -91,6 +91,7 @@ private let resolvedNodePhaseOwnershipManifest:
     ("intrinsicSize", .measurement),
     ("indexedChildSource", .measurement),
     ("layoutRealizedContent", .measurement),
+    ("preferenceOperations", .resolve),
     ("preferenceValues", .derivedCache),
     ("subtreeNodeCount", .derivedCache),
     ("customLayoutFallbackSummary", .derivedCache),

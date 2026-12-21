@@ -96,6 +96,35 @@ extension View {
   }
 }
 
+extension ResolvedNode {
+  @MainActor
+  fileprivate mutating func writePreference<Key: PreferenceKey>(
+    _ key: Key.Type, value: Key.Value
+  ) {
+    applyPreferenceOperation(for: key) { $0.preferenceValues[key] = value }
+  }
+
+  @MainActor
+  fileprivate mutating func transformPreference<Key: PreferenceKey>(
+    _ key: Key.Type, scope: StateOwnerScope?, context: ResolveContext,
+    transform: @escaping @MainActor (inout Key.Value) -> Void
+  ) {
+    // The author owns state reads. The evaluating node owns the observation
+    // certificate, including reads reached only with the realized input.
+    let author = scope ?? currentStateOwnerScope()
+    applyPreferenceOperation(for: key) {
+      [weak evaluating = ViewNodeContext.current] node in
+      node.preferenceValues.transform(key) { value in
+        withStateOwnerScope(author) {
+          ViewNodeContext.withCurrentValue(evaluating) {
+            context.trackingObservableAccess { transform(&value) }
+          }
+        }
+      }
+    }
+  }
+}
+
 public struct AnchorPreferenceWritingModifier<Key: PreferenceKey, Value: Sendable>:
   IterativePrimitiveViewModifier
 {
@@ -113,11 +142,12 @@ public struct AnchorPreferenceWritingModifier<Key: PreferenceKey, Value: Sendabl
         identity: node.identity,
         kind: source.kind
       )
-      node.preferenceValues[Key.self] = content.withAuthoredClosureScope {
+      let value = content.withAuthoredClosureScope {
         context.trackingObservableAccess {
           transform(anchor)
         }
       }
+      node.writePreference(Key.self, value: value)
       return [node]
 
     }
@@ -141,12 +171,10 @@ public struct AnchorPreferenceTransformModifier<Key: PreferenceKey, Value: Senda
         identity: node.identity,
         kind: source.kind
       )
-      node.preferenceValues.transform(Key.self) { value in
-        content.withAuthoredClosureScope {
-          context.trackingObservableAccess {
-            transform(&value, anchor)
-          }
-        }
+      node.transformPreference(
+        Key.self, scope: content.authoringScope?.stateOwnerScope, context: context
+      ) { value in
+        transform(&value, anchor)
       }
       return [node]
 
@@ -165,7 +193,7 @@ public struct PreferenceWritingModifier<Key: PreferenceKey>: IterativePrimitiveV
       var node = completed
       // A declaration replaces this subtree's fold. Reduction belongs only
       // to sibling composition; chained declarations therefore obey order.
-      node.preferenceValues[Key.self] = value
+      node.writePreference(Key.self, value: value)
       return [node]
 
     }
@@ -181,12 +209,10 @@ public struct PreferenceTransformModifier<Key: PreferenceKey>: IterativePrimitiv
   ) -> ResolveWork<[ResolvedNode]> {
     return content.resolveWork(in: context).map { completed in
       var node = completed
-      node.preferenceValues.transform(Key.self) { value in
-        content.withAuthoredClosureScope {
-          context.trackingObservableAccess {
-            transform(&value)
-          }
-        }
+      node.transformPreference(
+        Key.self, scope: content.authoringScope?.stateOwnerScope, context: context
+      ) { value in
+        transform(&value)
       }
       return [node]
 
@@ -206,16 +232,17 @@ where
     in context: ResolveContext
   ) -> ResolveWork<[ResolvedNode]> {
     return content.resolveWork(in: context).map { completed in
-      let node = completed
+      var node = completed
+      let observesLayout = node.customLayoutFallbackSummary.layoutRealizedContentCount > 0
       let intake = HandlerDescriptorIntake(context: context, preferringSnapshot: callbackScope)
-      intake.registerPreferenceObservation(
+      let key = intake.registerPreferenceObservation(
         identity: node.identity,
         key: Key.self,
         value: node.preferenceValues[Key.self],
-        observedSubtree: node.customLayoutFallbackSummary.layoutRealizedContentCount > 0
-          ? node : nil,
+        observesLayout: observesLayout,
         action: action
       )
+      if observesLayout, let key { node.recordPreferenceObservation(key) }
       return [node]
 
     }

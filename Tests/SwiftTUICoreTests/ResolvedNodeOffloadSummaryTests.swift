@@ -193,9 +193,7 @@ struct ResolvedNodeOffloadSummaryTests {
     #expect(target.customLayoutFallbackSummary.layoutRealizedContentCount == 1)
     #expect(target.customLayoutFallbackSummary.mainActorOnlyIndexedChildSourceCount == 0)
     // Realizations rewrite ordinary children, never an indexed worker snapshot.
-    #expect(
-      target.layoutRealizationWorkerSnapshot(using: [workerChild.identity: [makeNode("new")]])
-        == nil)
+    #expect(target.layoutRealizationWorkerSnapshot() == nil)
   }
 }
 
@@ -207,6 +205,25 @@ struct ResolvedNodeOffloadSummaryTests {
 @MainActor
 @Suite
 struct ResolvedNodeRealizationPreferenceTests {
+  @Test("realization and worker snapshots leave unrelated transforms alone")
+  func unrelatedPreferenceOperation() throws {
+    var evaluations = 0
+    var boundary = makeNode("boundary")
+    boundary.layoutRealizedContent = makeBoundary(for: boundary.identity)
+    boundary.applyPreferenceOperation(for: RealizationLocalKey.self) { node in
+      evaluations += 1
+      node.preferenceValues.transform(RealizationLocalKey.self) { $0.append("local") }
+    }
+    var child = makeNode("child")
+    child.preferenceValues[RealizationContentKey.self] = ["changed"]
+    let realized = boundary.applyingLayoutDependentRealizations([boundary.identity: [child]])
+    let snapshot = try #require(realized.layoutRealizationWorkerSnapshot())
+
+    #expect(evaluations == 1)
+    #expect(snapshot.preferenceValues[RealizationLocalKey.self] == ["local"])
+    #expect(snapshot.preferenceValues[RealizationContentKey.self] == ["changed"])
+  }
+
   @Test("deep realizations and worker snapshots preserve siblings and refold preferences")
   func deepRealizationPaths() throws {
     var boundary = makeNode("boundary")
@@ -221,7 +238,7 @@ struct ResolvedNodeRealizationPreferenceTests {
     current.preferenceValues[RealizationContentKey.self] = ["current"]
     let realizations = [boundary.identity: [current]]
     var realized = root.applyingLayoutDependentRealizations(realizations)
-    var snapshot = try #require(realized.layoutRealizationWorkerSnapshot(using: realizations))
+    var snapshot = try #require(realized.layoutRealizationWorkerSnapshot())
     defer {
       snapshot.flattenForRelease()
       realized.flattenForRelease()
@@ -235,20 +252,17 @@ struct ResolvedNodeRealizationPreferenceTests {
     #expect(snapshot.preferenceValues[RealizationLocalKey.self] == ["root"])
     #expect(snapshot.preferenceValues[RealizationContentKey.self] == ["current"])
     #expect(snapshot.children.map(\.identity) == root.children.map(\.identity))
-    #expect(snapshot.layoutRealizationWorkerSnapshot(using: realizations) == nil)
+    #expect(snapshot.layoutRealizationWorkerSnapshot() == nil)
   }
 
   @Test("a multi-child boundary keeps its layout but snapshots eligible descendants")
   func workerSnapshotDescendsThroughIneligibleBoundary() throws {
-    var inner = makeNode("inner")
-    inner.layoutRealizedContent = makeBoundary(for: inner.identity)
-    var outer = makeNode("outer", children: [inner])
-    outer.layoutRealizedContent = makeBoundary(for: outer.identity)
     let current = makeNode("current")
-    let snapshot = try #require(
-      outer.layoutRealizationWorkerSnapshot(using: [
-        outer.identity: [makeNode("a"), makeNode("b")], inner.identity: [current],
-      ]))
+    var inner = makeNode("inner", children: [current])
+    inner.layoutRealizedContent = makeBoundary(for: inner.identity)
+    var outer = makeNode("outer", children: [inner, makeNode("other")])
+    outer.layoutRealizedContent = makeBoundary(for: outer.identity)
+    let snapshot = try #require(outer.layoutRealizationWorkerSnapshot())
     #expect(snapshot.layoutRealizedContent != nil)
     #expect(snapshot.children.first?.layoutRealizedContent == nil)
     #expect(snapshot.children.first?.children.first?.identity == current.identity)
@@ -311,7 +325,7 @@ struct ResolvedNodeRealizationPreferenceTests {
     #expect(relaidOut.preferenceValues[RealizationLocalKey.self] == ["ancestor"])
 
     // The worker snapshot rewrites the same path.
-    let snapshot = try #require(realized.layoutRealizationWorkerSnapshot(using: realizations))
+    let snapshot = try #require(realized.layoutRealizationWorkerSnapshot())
     #expect(snapshot.children[0].children[0].layoutRealizedContent == nil)
     #expect(snapshot.preferenceValues[RealizationLocalKey.self] == ["ancestor"])
     #expect(snapshot.preferenceValues[RealizationContentKey.self] == ["content"])

@@ -473,15 +473,15 @@ package struct HandlerDescriptorIntake {
     identity: Identity,
     key: K.Type,
     value: K.Value,
-    observedSubtree: ResolvedNode? = nil,
+    observesLayout: Bool,
     action: @escaping @MainActor (K.Value) -> Void
-  ) where K.Value: Equatable {
+  ) -> PreferenceObservationKey? where K.Value: Equatable {
     let scope = dispatchScope
-    context.draftPreferenceObservationRegistry?.register(
+    return context.draftPreferenceObservationRegistry?.register(
       identity: identity,
       key: key,
       value: value,
-      observedSubtree: observedSubtree,
+      observesLayout: observesLayout,
       action: { newValue in
         withImperativeStateOwnerScope(scope) {
           action(newValue)

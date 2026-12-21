@@ -1,4 +1,5 @@
 import Foundation
+import Observation
 @_spi(Testing) import SwiftTUITestSupport
 import Testing
 
@@ -9,6 +10,130 @@ import Testing
 @MainActor
 @Suite
 struct GeometryReaderSurfaceTests {
+  @Test("a replacement masks the late child only above the write")
+  func replacementKeepsItsPosition() throws {
+    let log = LatePreferenceLog()
+    let harness = try RunLoopTestHarness(size: .init(width: 30, height: 8)) {
+      LatePreferenceScene(log: log, replace: true)
+    }
+    defer { harness.shutdown() }
+
+    #expect(harness.lines.first?.contains("observed 77") == true)
+    try harness.resize(to: .init(width: 20, height: 8))
+    #expect(harness.lines.first?.contains("observed 77") == true)
+    try harness.press(KeyPress(.character("w")))
+    #expect(harness.lines.first?.contains("observed 77") == true)
+    #expect(log.inner == [30, 20, 0])
+    #expect(log.outer == [77])
+  }
+
+  @Test("an enclosing transform runs on the default after the writer goes away")
+  func transformIncludesLateWriterAndItsRemoval() throws {
+    let log = LatePreferenceLog()
+    let harness = try RunLoopTestHarness(size: .init(width: 30, height: 8)) {
+      LatePreferenceScene(log: log, replace: false)
+    }
+    defer { harness.shutdown() }
+
+    #expect(harness.lines.first?.contains("observed 35") == true)
+    try harness.resize(to: .init(width: 20, height: 8))
+    #expect(harness.lines.first?.contains("observed 25") == true)
+    try harness.press(KeyPress(.character("w")))
+    #expect(harness.lines.first?.contains("observed 5") == true)
+    #expect(log.inner == [30, 20, 0])
+    #expect(log.outer == [35, 25, 5])
+  }
+
+  @Test("a late transform tracks its author's state and conditional observable reads")
+  func lateTransformTracksAuthorAndRearmsObservation() throws {
+    let log = LatePreferenceLog()
+    let model = LatePreferenceModel()
+    let harness = try RunLoopTestHarness(size: .init(width: 30, height: 8)) {
+      LatePreferenceScene(log: log, replace: false, model: model)
+    }
+    defer { harness.shutdown() }
+
+    try harness.press(KeyPress(.character("a")))
+    #expect(harness.lines.first?.contains("observed 36") == true)
+    for extra in [2, 7] {
+      model.extra = extra
+      #expect(harness.nextWake == harness.now)
+      try harness.advance(by: .zero)
+      #expect(harness.lines.first?.contains("observed \(36 + extra)") == true)
+    }
+    #expect(log.outer == [35, 36, 38, 43])
+  }
+
+  @Test("anchor and ordinary preference operations share the same modifier order")
+  func anchorAndOrdinaryPreferenceOperations() async {
+    let renderer = DefaultRenderer()
+    let log = LatePreferenceLog()
+    let registry = PreferenceObservationRegistry()
+    var context = ResolveContext(identity: testIdentity("MixedPreferenceOperations"))
+    context.draftPreferenceObservationRegistry = registry
+    let frame = await renderer.renderArtifactsAsync(
+      GeometryReader { _ in
+        Text("writer").preference(key: OrderedTokens.self, value: ["child"])
+      }
+      .transformAnchorPreference(OrderedTokens.self, value: .bounds) { values, _ in
+        values.append("first")
+      }
+      .onPreferenceChange(OrderedTokens.self) { log.tokens.append($0) }
+      .anchorPreference(key: OrderedTokens.self, value: .bounds) { _ in ["replacement"] }
+      .transformPreference(OrderedTokens.self) { $0.append("last") }
+      .onPreferenceChange(OrderedTokens.self) { log.ordered.append($0) },
+      context: context, proposal: .init(width: 30, height: 8)
+    )
+    _ = registry.applyChanges(since: [], committedTree: frame.resolvedTree)
+    #expect(log.tokens == [["child", "first"]])
+    #expect(log.ordered == [["replacement", "last"]])
+    #expect(frame.resolvedTree.preferenceValues[OrderedTokens.self] == log.ordered.last)
+  }
+
+  @Test("nested readers agree with eager siblings in the completed tree and at the observer")
+  func nestedPreferenceOrder() async {
+    for late in [false, true] {
+      let renderer = DefaultRenderer()
+      let registry = PreferenceObservationRegistry()
+      let log = LatePreferenceLog()
+      var previous: [PreferenceObservationRegistrationSnapshot] = []
+      for writes in [false, true, false] {
+        registry.reset()
+        var context = ResolveContext(identity: testIdentity("OrderedPreferences"))
+        context.draftPreferenceObservationRegistry = registry
+        let artifacts = await renderer.renderArtifactsAsync(
+          VStack(spacing: 0) {
+            Text("left").preference(key: OrderedTokens.self, value: ["A"])
+            Group {
+              if late {
+                GeometryReader { _ in
+                  GeometryReader { _ in
+                    TokenWriter(writes: writes)
+                  }
+                }
+              } else {
+                TokenWriter(writes: writes)
+              }
+            }
+            .onPreferenceChange(OrderedTokens.self) { log.tokens.append($0) }
+            .transformPreference(OrderedTokens.self) { $0.append("T") }
+            Text("right").preference(key: OrderedTokens.self, value: ["C"])
+          }
+          .onPreferenceChange(OrderedTokens.self) { log.ordered.append($0) }
+          .preference(key: OrderedTokens.self, value: ["outside"]),
+          context: context, proposal: .init(width: 30, height: 8)
+        )
+        let tree = artifacts.resolvedTree
+        _ = registry.applyChanges(since: previous, committedTree: tree)
+        previous = registry.snapshot()
+        #expect(tree.preferenceValues[OrderedTokens.self] == ["outside"])
+        #expect(log.ordered.last == (writes ? ["A", "B", "T", "C"] : ["A", "T", "C"]))
+      }
+      #expect(log.tokens == [["B"], []])
+      #expect(log.ordered == [["A", "T", "C"], ["A", "B", "T", "C"], ["A", "T", "C"]])
+    }
+  }
+
   @Test("a preference tracks the reader width on resize during a transition")
   func resizeDeliversRealizedPreference() throws {
     let harness = try RunLoopTestHarness(size: .init(width: 30, height: 8)) {
@@ -643,5 +768,91 @@ private struct WidthPreferenceScene: View {
       if expanded { Text("extra").transition(.move(edge: .leading)) }
     }
     .onPreferenceChange(RealizedWidthPreference.self) { measured = $0 }
+  }
+}
+
+private enum LateWidth: PreferenceKey {
+  static let defaultValue = 0
+  static func reduce(value: inout Int, nextValue: () -> Int) { value += nextValue() }
+}
+
+private enum OrderedTokens: PreferenceKey {
+  static let defaultValue: [String] = []
+  static func reduce(value: inout [String], nextValue: () -> [String]) {
+    value.append(contentsOf: nextValue())
+  }
+}
+
+private struct TokenWriter: View {
+  let writes: Bool
+
+  var body: some View {
+    if writes {
+      Text("middle").preference(key: OrderedTokens.self, value: ["B"])
+    } else {
+      Text("middle")
+    }
+  }
+}
+
+@MainActor
+private final class LatePreferenceLog {
+  var inner: [Int] = []
+  var outer: [Int] = []
+  var tokens: [[String]] = []
+  var ordered: [[String]] = []
+}
+
+@MainActor
+@Observable
+private final class LatePreferenceModel {
+  var extra = 0
+}
+
+private struct LatePreferenceScene: View {
+  let log: LatePreferenceLog
+  let replace: Bool
+  var model: LatePreferenceModel?
+  @State private var writes = true
+  @State private var measured = 0
+  @State private var offset = 5
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 0) {
+      Text("observed \(measured)").focusable()
+        .onKeyPress(.character("w")) { _ in
+          writes.toggle()
+          return .handled
+        }
+        .onKeyPress(.character("a")) { _ in
+          offset += 1
+          return .handled
+        }
+      Group {
+        if replace {
+          reader.preference(key: LateWidth.self, value: 77)
+        } else {
+          reader.transformPreference(LateWidth.self) { value in
+            if value > 0 { value += model?.extra ?? 0 }
+            value += offset
+          }
+        }
+      }
+      .onPreferenceChange(LateWidth.self) { value in
+        log.outer.append(value)
+        measured = value
+      }
+    }
+  }
+
+  private var reader: some View {
+    GeometryReader { proxy in
+      if writes {
+        Text("child").preference(key: LateWidth.self, value: proxy.size.width)
+      } else {
+        Text("no writer")
+      }
+    }
+    .onPreferenceChange(LateWidth.self) { log.inner.append($0) }
   }
 }

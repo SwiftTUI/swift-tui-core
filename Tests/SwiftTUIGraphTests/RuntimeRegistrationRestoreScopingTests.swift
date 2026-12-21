@@ -1841,7 +1841,7 @@ struct RuntimeRegistrationRestoreScopingTests {
     ViewNodeContext.withCurrentValue(
       ViewNode(viewNodeID: ViewNodeID(rawValue: 1), identity: preservedIdentity)
     ) {
-      registry.register(
+      _ = registry.register(
         identity: preservedIdentity,
         key: RuntimeRegistrationPathCollisionPreferenceKey.self,
         value: 1
@@ -1850,7 +1850,7 @@ struct RuntimeRegistrationRestoreScopingTests {
     ViewNodeContext.withCurrentValue(
       ViewNode(viewNodeID: ViewNodeID(rawValue: 2), identity: removedIdentity)
     ) {
-      registry.register(
+      _ = registry.register(
         identity: removedIdentity,
         key: RuntimeRegistrationPathCollisionPreferenceKey.self,
         value: 2
