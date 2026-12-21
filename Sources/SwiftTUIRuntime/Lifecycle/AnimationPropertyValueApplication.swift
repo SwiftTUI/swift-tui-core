@@ -397,7 +397,7 @@ package enum AnimationPropertyValueApplication {
       drawMetadata.shapeClips = clips
       node.drawMetadata = drawMetadata
 
-    case .cellPlacement:
+    case .cellPlacement, .transitionBodyDrawing:
       // Parent-relative frames are known only after placement.
       return
     case .textRoll:

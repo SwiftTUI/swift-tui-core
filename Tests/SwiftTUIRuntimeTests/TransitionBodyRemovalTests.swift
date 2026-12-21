@@ -246,6 +246,69 @@ extension TransitionBodyRemovalTests {
     #expect(opacities.count == 4 && opacities == opacities.sorted(by: >), "\(opacities)")
   }
 
+  @Test("the removal body fits added siblings into its original proposal")
+  func addedViewsShareTheFrozenProposal() throws {
+    let frames = try RemovalBodyFrames.removal(
+      of: Text("PRESENT").transition(RemovalCrowded()), at: [0, 400, 800])
+    for frame in frames.dropLast() {
+      let root = try #require(frame.overlayRoots.first)
+      let sibling = try #require(frame.transientText("EXTRA"))
+      #expect(root.bounds.size.width == 7)
+      #expect(sibling.size.width < 5)
+      #expect(frame.transientText("PRESENT")?.size.width == 7)
+    }
+    #expect(frames.last?.overlayRoots.isEmpty == true)
+  }
+
+  @Test("a departing transaction modifier can change insertion only")
+  func departingTransactionTiming() throws {
+    for mode in ["plain", "localShort", "localOff", "parentShort", "parentOff"] {
+      let probe = try RemovalProbe(named: "timing-\(mode)") { step in
+        VStack(alignment: .leading, spacing: 0) {
+          Text("STAYS")
+          if step == 1 {
+            Text("PRESENT").transition(.opacity).transaction {
+              if mode == "localShort" { $0.animation = .linear(duration: .milliseconds(400)) }
+              if mode == "localOff" { $0.animation = nil }
+            }
+          }
+        }
+        .transaction {
+          if mode == "parentShort" { $0.animation = .linear(duration: .milliseconds(400)) }
+          if mode == "parentOff" { $0.animation = nil }
+        }
+      }
+      defer { probe.shutdown() }
+      try probe.run { start in
+        try probe.set(1, animation: Self.transactionAnimation, completion: "entry")
+        let inserts = mode.hasSuffix("Off") ? 0 : mode.hasSuffix("Short") ? 400 : 800
+        if inserts > 0 {
+          #expect(!probe.frame.contains("PRESENT"))
+          try probe.advance(to: start.advanced(by: .milliseconds(inserts - 1)))
+          #expect(probe.activeAnimationCount == 1, "\(mode)")
+          try probe.advance(to: start.advanced(by: .milliseconds(inserts)))
+        }
+        #expect(probe.frame.contains("PRESENT"), "\(mode)")
+        #expect(probe.activeAnimationCount == 0, "\(mode)")
+        try probe.settle()
+        let exit = probe.clock.now
+        try probe.set(0, animation: Self.transactionAnimation, completion: "exit")
+        let removes = mode == "parentOff" ? 0 : mode == "parentShort" ? 400 : 800
+        if removes > 0 {
+          try probe.advance(to: exit.advanced(by: .milliseconds(removes / 2)))
+          #expect(probe.frame.contains("PRESENT"), "\(mode)")
+          #expect(probe.removingCount == 1, "\(mode)")
+          #expect(!probe.log.completions.contains("exit"))
+          try probe.advance(to: exit.advanced(by: .milliseconds(removes)))
+        }
+        #expect(!probe.frame.contains("PRESENT"), "\(mode)")
+        #expect(probe.removingCount == 0, "\(mode)")
+        try probe.settle()
+        #expect(probe.log.completions == ["entry", "exit"], "\(mode)")
+      }
+    }
+  }
+
   @Test("modifiers applied outside the transition stay on the departing view")
   func modifiersOutsideTheTransitionAreKept() throws {
     let view = Text(Self.letters).foregroundStyle(Color.white)
@@ -921,31 +984,46 @@ extension TransitionBodyRemovalTests {
     }
   }
 
-  @Test("a view only the identity phase has is gone on the first frame of the removal")
-  func identityOnlyViewLeavesAtOnce() throws {
-    let probe = try RemovalProbe(named: "identity-only") { step in
-      VStack(alignment: .leading, spacing: 0) {
-        Text("TITLE")
-        if step == 0 { Text("PRESENT").transition(RemovalBadgeBefore()) }
+  @Test("a removal fades both phase-only branches even with no other effect")
+  func crossFadeRemoval() throws {
+    let frames = try RemovalBodyFrames.removal(
+      of: Text("PRESENT").transition(ChangingBadges()), at: Self.instants)
+    func brightness(_ opacity: Double) -> Double {
+      opacity == 0 ? 0 : Color.white.mixed(with: Theme.default.background, amount: 1 - opacity).red
+    }
+    for (frame, progress) in zip(frames.dropLast(), Self.progress) {
+      let added = frame.foreground(row: 1, column: 0)?.red ?? 0
+      let departing = frame.foreground(row: 1, column: 12)?.red ?? 0
+      #expect(abs(added - brightness(progress)) < 1e-8, "\(frame.lines) \(added)")
+      #expect(abs(departing - brightness(1 - progress)) < 1e-8, "\(frame.lines) \(departing)")
+      #expect(frame.lines[1].contains("PRESENT"))
+      #expect(frame.issues.isEmpty)
+    }
+    #expect(frames.last?.overlayRoots.isEmpty == true)
+  }
+
+  @Test("applied move, push, slide and scale match the placed effects on removal")
+  func placedBuiltInsOnRemoval() throws {
+    func compare<T: Transition>(_ transition: T) throws {
+      let inside = try RemovalBodyFrames.removal(
+        of: Text(Self.letters).transition(AppliedEffect(effect: transition)), at: Self.instants)
+      let outside = try RemovalBodyFrames.removal(
+        of: Text(Self.letters).transition(transition), at: Self.instants)
+      for (frame, expected) in zip(inside, outside) {
+        #expect(
+          frame.row(1, matches: expected),
+          "\(T.self), \(frame.milliseconds) ms: \(frame.lines) vs \(expected.lines)")
+        #expect(frame.issues.isEmpty)
       }
     }
-    defer { probe.shutdown() }
-    try probe.run { start in
-      #expect(probe.line(1) == "PRESENTBADGE")
-      try probe.set(1, animation: Self.transactionAnimation)
-      // The badge exists only in the identity body. The removal draws the
-      // didDisappear body, which has no badge.
-      #expect(probe.line(1) == "PRESENT", "\(probe.frame)")
-      #expect(probe.removingCount == 1)
-      try probe.advance(to: start.advanced(by: .milliseconds(400)))
-      #expect(probe.line(1) == "PRESENT", "\(probe.frame)")
-      try probe.settle()
-      #expect(probe.log.issues.isEmpty, "\(probe.log.issues)")
-    }
+    try compare(MoveTransition(edge: .leading))
+    try compare(PushTransition(edge: .leading))
+    try compare(SlideTransition())
+    try compare(ScaleTransition(0.5, anchor: .leading))
   }
 
   @Test(
-    "a view only the didDisappear phase has is drawn at once, and its handlers are reported",
+    "a didDisappear-only view fades in and its handlers are reported",
     arguments: RemovalGhostKind.allCases)
   func didDisappearOnlyView(kind: RemovalGhostKind) throws {
     let log = RemovalProbeLog()
@@ -962,14 +1040,11 @@ extension TransitionBodyRemovalTests {
     try probe.run { start in
       #expect(probe.line(1) == "PRESENT")
       try probe.set(1, animation: Self.transactionAnimation)
-      // The ghost is part of the didDisappear body, so it is drawn from the
-      // first frame of the removal to the last.
-      #expect(
-        probe.line(1).hasPrefix("PRESENT") && probe.line(1).contains("GHOST"), "\(probe.frame)")
-      try probe.harness.clickText("GHOST")
+      #expect(!probe.line(1).contains("GHOST"), "\(probe.frame)")
       try probe.advance(to: start.advanced(by: .milliseconds(400)))
       #expect(
         probe.line(1).hasPrefix("PRESENT") && probe.line(1).contains("GHOST"), "\(probe.frame)")
+      try probe.harness.clickText("GHOST")
       try probe.settle()
       // Nothing it declares ever ran.
       #expect(log.taps == 0 && log.appears == 0)
@@ -1791,12 +1866,11 @@ private struct RemovalWithButton: Transition {
   }
 }
 
-/// A view only the identity phase has.
-private struct RemovalBadgeBefore: Transition {
+private struct RemovalCrowded: Transition {
   func body(content: Content, phase: TransitionPhase) -> some View {
     HStack(spacing: 0) {
-      content.opacity(phase.isIdentity ? 1 : 0.5)
-      if phase.isIdentity { Text("BADGE") }
+      content.opacity(phase.isIdentity ? 1 : 0.5).layoutPriority(1)
+      if phase == .didDisappear { Text("EXTRA") }
     }
   }
 }

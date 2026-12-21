@@ -24,20 +24,17 @@ public import SwiftTUICore
 /// While the view is present it shows the body of the
 /// ``TransitionPhase/identity`` phase. When the view is inserted inside an
 /// animation it appears through the body of ``TransitionPhase/willAppear``
-/// and moves to the identity body: the views on screen are those of the
-/// identity body from the first frame, and every modifier value SwiftTUI can
-/// interpolate (opacity, styles, padding, offset, position, frame, shape and
-/// clip paths, stroke dash phase and trim) animates from the value the
-/// `willAppear` body gives the same view. A value that cannot interpolate
-/// shows its identity value at once. Keep the same views in every phase and
-/// change their modifiers: a view that only the `willAppear` body has is
-/// never shown, and SwiftTUI reports a runtime issue for it.
+/// and moves to the identity body. On removal it moves from the last
+/// drawing to the body of ``TransitionPhase/didDisappear``. Matching views
+/// interpolate modifier values such as opacity, styles, padding, offset,
+/// frame and clip paths. Values that cannot interpolate switch immediately.
 ///
-/// When the view is removed inside an animation it leaves through the body
-/// of ``TransitionPhase/didDisappear``: the views drawn are those of that
-/// body from the first frame of the removal, and every modifier value that
-/// interpolates animates from the value on screen. A value that cannot
-/// interpolate shows its `didDisappear` value at once.
+/// Inside a stable root such as a stack, a branch present in only one
+/// phase fades in or out. The destination controls layout. The outgoing
+/// branch is drawn without mounting it or taking space from other views.
+/// Keep `content` in a stable position and put phase-specific decorations
+/// beside it. A separate top-level view unique to the starting phase has
+/// no destination root to host its drawing.
 ///
 /// A view or a view modifier in the body that conforms to `Animatable`
 /// animates its `animatableData` in the same way: from the data the
@@ -46,6 +43,21 @@ public import SwiftTUICore
 /// the transition with the interpolated data, so it can draw what no
 /// modifier value interpolates to. ``AnyTransition/modifier(active:identity:)``
 /// is the short form for one such modifier.
+///
+/// Only sites at the same identity and position with the same data type
+/// share samples. If either phase lacks a site or the types differ, each
+/// body uses its own authored data. Other matching sites keep animating.
+/// No sample from a replaced type is forwarded to the new one.
+///
+/// Put an animating view or modifier directly in the transition body.
+/// A view created during layout inside a `GeometryReader` or a lazy stack
+/// row has no matching data from the other phase. It draws with the
+/// destination value while siblings outside that container can animate.
+/// Move the conformer above the reader or lazy stack and pass its sampled
+/// value into the content closure. For one modifier shared by several
+/// views, apply it to a stack that contains them. An unwrapped `Group`
+/// can animate each view's style separately without interpolating the
+/// shared modifier's data.
 ///
 /// SwiftTUI ends the life of the view when its removal starts: that frame
 /// cancels its tasks, runs `onDisappear` and drops its state, where SwiftUI
@@ -73,6 +85,33 @@ public protocol Transition: Sendable {
   /// view state: a `@State` property in a view the body adds reads its
   /// initial value there, and no lifecycle handler, task or action of the
   /// result ever runs.
+  ///
+  /// Treat the phase as input to drawing. The calls are not lifecycle
+  /// events. SwiftTUI first builds the live identity tree, then evaluates
+  /// ``TransitionPhase/willAppear`` if the insertion plays. A body with
+  /// animatable data can run again with the starting sample on that frame.
+  /// A change that snaps needs only the identity body on insertion
+  /// and no body on removal. SwiftUI on macOS can evaluate the active
+  /// phases even on a plain write and can evaluate `willAppear` first.
+  ///
+  /// During removal, SwiftTUI proposes the last on-screen size to the body
+  /// so constrained text keeps its wrapping. Reserve space in the identity
+  /// phase for extra views or place them in an overlay. The frozen content
+  /// keeps its environment. A new foreground or tint can still change at
+  /// draw time, while other environment writes such as `underline` cannot
+  /// change that content. Omitting a style does not clear its frozen value.
+  ///
+  /// An outer opacity multiplies the body's opacity. Outer clips and draw
+  /// effects follow the body's own. The body keeps any surface, layout or
+  /// matched-geometry metadata it changes between phases. Otherwise the
+  /// outer value survives. Wrap the transition in a container if both
+  /// levels must control the same metadata.
+  ///
+  /// Views added by the removal body are drawing only, including controls.
+  /// They cannot regain focus, run tasks or receive input after dismissal.
+  /// To preserve a value in the drawing, capture it in the transition
+  /// while the view is mounted. A diagnostic for ignored handlers is
+  /// best-effort and does not determine whether they run.
   ///
   /// - Parameters:
   ///   - content: A stand-in for the view the transition is applied to. Place
@@ -126,13 +165,10 @@ extension Transition {
   /// }
   /// ```
   ///
-  /// A body can render the opacity of a built-in transition and its fixed
-  /// offset. It cannot render a move relative to an edge or a scale, which
-  /// act on the placed frame of the view: ``MoveTransition``,
-  /// ``PushTransition``, ``SlideTransition`` and ``ScaleTransition`` report
-  /// a runtime issue when they are applied this way outside the identity
-  /// phase, and show the content without that effect. Use
-  /// ``combined(with:)`` for those.
+  /// Inside an animated transition, moves use the placed size of the
+  /// view you pass and scales clip around their anchor. Applying an active
+  /// phase directly outside a transition host supports only opacity and
+  /// fixed offsets.
   public func apply<V: View>(content: V, phase: TransitionPhase) -> some View {
     TransitionBodyHost(
       transition: self,
@@ -155,8 +191,10 @@ extension Transition {
   /// on a plain state change. SwiftUI on macOS can instead take the position
   /// curve from the transaction.
   ///
-  /// If the transition already carries its own animation, that animation
-  /// stays in effect.
+  /// An attachment on a combination fills only channels that still
+  /// inherit. A prior request on opacity, position, scale or a custom body
+  /// stays in effect, including an explicit `nil`. A disabled transaction
+  /// suppresses all channels. The completion waits for the last channel.
   public func animation(_ animation: Animation?) -> some Transition {
     AnimatedTransition(base: self, animation: animation)
   }
@@ -164,7 +202,11 @@ extension Transition {
   /// Combines this transition with another.
   ///
   /// The body of `other` wraps the body of this transition. The result has
-  /// motion when either part has motion.
+  /// motion when either part has motion. Opacity, position, scale and
+  /// custom body changes keep separate timing. Parts that share a channel
+  /// compose before animation and use its first explicit request. A later
+  /// scale replaces the earlier one, timing included. Nested custom bodies
+  /// share one clock because both can write the same modifier value.
   public func combined<T: Transition>(with other: T) -> some Transition {
     CombinedTransition(first: self, second: other)
   }

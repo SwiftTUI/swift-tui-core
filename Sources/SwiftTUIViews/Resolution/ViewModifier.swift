@@ -5,6 +5,13 @@ public import SwiftTUICore
 /// A modifier is a value type — a struct or an enum — for the same reason a
 /// ``View`` is: its composed body evaluates through a private per-mount copy
 /// the state passes bind.
+///
+/// An `Animatable` modifier needs a view that keeps its identity between
+/// frames. If it only sets an inherited style on a `Group` of multiple
+/// views, each view can animate its own style while the modifier receives
+/// only the destination data. To run the modifier with each intermediate
+/// sample, apply it to a shared container such as `VStack`. This also
+/// applies when a transition body returns multiple views.
 @MainActor
 public protocol ViewModifier {
   associatedtype Body: View

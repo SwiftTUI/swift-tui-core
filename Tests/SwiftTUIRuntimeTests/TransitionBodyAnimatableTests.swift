@@ -1153,35 +1153,65 @@ struct TransitionBodyAnimatableTests {
 
   // MARK: - A conformer that resolves during layout
 
-  @Test("a conformer inside a GeometryReader of the body gets its destination data at once")
-  func layoutRealizedConformerSnaps() throws {
-    let probe = try AnimatableValueProbe(named: "layout-realized", showsSibling: false) {
+  enum GaugePlacement: CaseIterable, Sendable {
+    case direct, reader, lazyRow
+  }
+
+  @Test(
+    "a transition samples a direct gauge but layout-created gauges read the destination",
+    arguments: GaugePlacement.allCases)
+  func layoutRealizedConformerSnaps(placement: GaugePlacement) throws {
+    let probe = try AnimatableValueProbe(named: "layout-realized-\(placement)", showsSibling: false)
+    {
       shown, log in
       if shown > 0.5 {
-        Text("PRESENT").transition(GaugeInGeometry(log: log))
+        Text("PRESENT").foregroundStyle(Color.white)
+          .transition(GaugeAtLayout(log: log, placement: placement))
       }
     }
     defer { probe.shutdown() }
     try probe.run { _ in
-      // The content of a `GeometryReader` resolves while it lays out, after
-      // the frame head. On insertion the conformer runs with the identity
-      // data from the first frame, and the rest of the body animates.
-      let inserted = try Self.insertion(probe, Self.linear)
-      #expect(Set(inserted.flatMap(\.values)) == [1], "\(inserted.map(\.values))")
-      #expect(inserted.first?.propertyAnimations == 1)
-      #expect(inserted.allSatisfy { $0.frame.contains("##########") })
-
-      // On removal it is drawn with the `didDisappear` data from the first
-      // frame. It is part of a body that is drawn and not mounted: nothing
-      // of it is left with the live sites when the removal has ended.
-      let before = probe.log.values.count
-      let removed = [try probe.set(0, animation: Self.linear)] + (try probe.runToEnd())
-      #expect(Set(probe.log.values[before...]) == [0], "\(probe.log.values[before...])")
-      #expect(removed.first?.frame.contains("PRESENT") == true)
-      #expect(removed.allSatisfy { !$0.frame.contains("#") })
+      for entering in [true, false] {
+        let target = entering ? 1.0 : 0.0
+        let before = probe.log.values.count
+        let start = try probe.set(target, animation: Self.linear)
+        for time in [0, 198, 396, 594, 792] {
+          let frame = time == 0 ? start : try probe.advance(toMilliseconds: time)
+          let fraction = Double(time) / 800
+          let progress = entering ? fraction : 1 - fraction
+          let data = placement == .direct ? progress : target
+          let surface = try #require(probe.harness.runLoop.previousPresentedRasterSurface)
+          let gauge = surface.cells[1].filter { $0.character == "#" }.count
+          #expect(gauge == traceGaugeWidth(data), "\(time) ms: \(frame.frame)")
+          let sibling = surface.cells[0][0]
+          #expect(sibling.character == "P")
+          let color = try #require(sibling.style?.foregroundColor)
+          let expected = Color.white.mixed(
+            with: Theme.default.background, amount: (1 - progress) / 2)
+          #expect(abs(color.red - expected.red) < 1e-8, "\(time) ms: \(color)")
+          #expect(probe.controller.activeValueAnimationCount == (placement == .direct ? 1 : 0))
+          if placement == .direct {
+            let current = try #require(frame.values.last, "\(time) ms")
+            #expect(abs(current - data) < 1e-9)
+          }
+        }
+        _ = try probe.runToEnd()
+        if placement != .direct {
+          // An indexed row can also evaluate the other phase on the flip
+          // frame. No intermediate value ever reaches either layout site.
+          let observed = Set(probe.log.values[before...])
+          #expect(observed.contains(target))
+          #expect(observed.isSubset(of: placement == .lazyRow && entering ? [0, 1] : [target]))
+        }
+        #expect(probe.log.completions == (entering ? 1 : 2))
+        #expect(probe.controller.debugStateSnapshot().activeAnimationKeys.isEmpty)
+      }
       #expect(probe.controller.valueSiteCount == 0)
-      #expect(probe.controller.debugStateSnapshot().activeAnimationKeys.isEmpty)
-      #expect(probe.log.completions == 2)
+      #expect(probe.controller.activeValueAnimationCount == 0)
+      // The final frame still remembers the preceding frame's samples.
+      _ = try probe.framesAtRest(1)
+      Self.expectNoValueRecords(probe.controller)
+      #expect(!probe.frame.contains("PRESENT"))
     }
   }
 
@@ -1206,6 +1236,40 @@ struct TransitionBodyAnimatableTests {
       // starts. No frame of the removal evaluates the body again.
       #expect(probe.log.evaluations["body"] == before + 1)
       #expect(probe.log.completions == 1)
+    }
+  }
+
+  @Test("transition phase order follows the live tree, independently of modifier samples")
+  func orderedPhaseCalls() throws {
+    for mode in ["plain", "disabled", "animated"] {
+      let trace = PhaseTrace()
+      let probe = try AnimatableValueProbe(named: "calls-\(mode)", showsSibling: false) {
+        shown, log in
+        if shown > 0.5 {
+          Text("PRESENT").transition(CountedShift(log: log, trace: trace))
+        }
+      }
+      defer { probe.shutdown() }
+      try probe.run { _ in
+        let animation = mode == "animated" ? Self.linear : nil
+        let frame = try probe.set(1, animation: animation, disabling: mode == "disabled")
+        if animation == nil {
+          #expect(trace.calls == [.identity])
+          #expect(frame.line(0) == "PRESENT")
+        } else {
+          #expect(trace.calls.prefix(3) == [.identity, .willAppear, .identity])
+          _ = try probe.runToEnd()
+        }
+        trace.calls.removeAll()
+        let removed = try probe.set(0, animation: animation, disabling: mode == "disabled")
+        if animation == nil {
+          #expect(trace.calls.isEmpty)
+          #expect(!removed.frame.contains("PRESENT"))
+        } else {
+          #expect(trace.calls == [.didDisappear])
+          _ = try probe.runToEnd()
+        }
+      }
     }
   }
 
@@ -1823,6 +1887,99 @@ struct TransitionBodyAnimatableTests {
     #expect(scene.controller.valueSiteCount == 0)
   }
 
+  @Test(
+    "a shared stack keeps data live while an unwrapped Group animates its two styles",
+    arguments: [true, false], [true, false])
+  func sharedTintSamples(wrapped: Bool, transitioning: Bool) throws {
+    let probe = try AnimatableValueProbe(
+      named: "shared-tint-\(wrapped)-\(transitioning)", showsSibling: false
+    ) { value, log in
+      if transitioning {
+        if value > 0.5 {
+          if wrapped {
+            Text("PRESENT").transition(TintAroundStack(log: log))
+          } else {
+            Text("PRESENT").transition(TintAroundBoth(log: log))
+          }
+        }
+      } else if value >= 0 {
+        if wrapped {
+          VStack(alignment: .leading, spacing: 0) {
+            Text("PRESENT")
+            Text("TAIL")
+          }
+          .modifier(TraceTint(progress: value, log: log))
+        } else {
+          Group {
+            Text("PRESENT")
+            Text("TAIL")
+          }
+          .modifier(TraceTint(progress: value, log: log))
+        }
+      }
+    }
+    defer { probe.shutdown() }
+    try probe.run { _ in
+      for increasing in [true, false] {
+        let target = increasing ? 1.0 : 0.0
+        let start = try probe.set(target, animation: Self.linear)
+        let keys = probe.controller.debugStateSnapshot().activeAnimationKeys
+        #expect(Self.count(.bodyData, in: keys) == (wrapped ? 1 : 0))
+        if wrapped {
+          #expect(Self.count(.treeSlot(.foregroundShapeStyle), in: keys) == 0)
+        } else {
+          // The two leaves animate separately. In a transition their
+          // content boundary carries the inherited style as well.
+          #expect(Self.count(.treeSlot(.foregroundShapeStyle), in: keys) == (transitioning ? 3 : 2))
+        }
+        if !wrapped && !transitioning { #expect(Set(start.values) == [target]) }
+        for time in [0, 200, 400, 600, 792] {
+          let frame = time == 0 ? start : try probe.advance(toMilliseconds: time)
+          let fraction = Double(time) / 800
+          let progress = increasing ? fraction : 1 - fraction
+          if wrapped {
+            let current = try #require(frame.values.last, "\(time) ms")
+            #expect(abs(current - progress) < 1e-9, "\(time) ms: \(frame.values)")
+          } else {
+            #expect(Set(frame.values).isSubset(of: [0, 1]), "\(time) ms: \(frame.values)")
+            if animatableProbeEvaluatesSelectively && !transitioning && time > 0 {
+              #expect(frame.values.isEmpty)
+            }
+          }
+          let surface = try #require(probe.harness.runLoop.previousPresentedRasterSurface)
+          for row in [0, 1] {
+            let cell = surface.cells[row][0]
+            #expect(cell.character == (row == 0 ? "P" : "T"))
+            let color = try #require(cell.style?.foregroundColor)
+            // The modifier writes RGB components directly. In the Group
+            // case the style animations interpolate between colors in OKLab.
+            let red = Color(red: 1, green: 0, blue: 0)
+            let blue = Color(red: 0, green: 0, blue: 1)
+            let expected =
+              wrapped
+              ? Color(red: progress, green: 0, blue: 1 - progress)
+              : (increasing ? blue : red).interpolated(
+                to: increasing ? red : blue, progress: fraction, method: .perceptual)
+            #expect(abs(color.red - expected.red) < 2e-6, "row \(row), \(time) ms")
+            #expect(abs(color.green - expected.green) < 2e-6, "row \(row), \(time) ms")
+            #expect(abs(color.blue - expected.blue) < 2e-6, "row \(row), \(time) ms")
+          }
+        }
+        _ = try probe.runToEnd()
+        #expect(probe.log.completions == (increasing ? 1 : 2))
+        #expect(probe.controller.debugStateSnapshot().activeAnimationKeys.isEmpty)
+      }
+      if !transitioning { try probe.set(-1, animation: nil) }
+      #expect(!probe.frame.contains("PRESENT"))
+      #expect(!probe.frame.contains("TAIL"))
+      #expect(probe.controller.valueSiteCount == 0)
+      #expect(probe.controller.activeValueAnimationCount == 0)
+      // The final frame still remembers the preceding frame's samples.
+      _ = try probe.framesAtRest(1)
+      Self.expectNoValueRecords(probe.controller)
+    }
+  }
+
   @Test("on insertion a site animates only when the root that holds it plays")
   func holderRootDecidesWhetherItsSiteAnimatesOnInsertion() throws {
     // The root that holds the site has animations disabled, and the body's
@@ -2083,6 +2240,23 @@ struct TransitionBodyAnimatableTests {
     frame.line(0).prefix { $0 == " " }.count
   }
 
+  /// A finished exit must release the owner and samples as well as the target.
+  private static func expectNoValueRecords(_ controller: AnimationController) {
+    let checkpoint = controller.beginFrameHeadTransaction()
+    defer { controller.abortFrameHeadTransaction(checkpoint) }
+    let sites = checkpoint.valueSites
+    #expect(sites.targets.isEmpty)
+    #expect(sites.ownerNodeIDs.isEmpty)
+    #expect(sites.samples.isEmpty)
+    #expect(sites.previousSamples.isEmpty)
+    #expect(sites.freshKeys.isEmpty)
+    #expect(sites.headResolvedKeys.isEmpty)
+    #expect(sites.lateKeys.isEmpty)
+    #expect(sites.indexedKeys.isEmpty)
+    #expect(sites.unresolvedKeys.isEmpty)
+    #expect(checkpoint.removingNodes.isEmpty)
+  }
+
   /// Every explicit opacity in a placed tree, in tree order.
   private static func explicitOpacities(in node: PlacedNode) -> [Double] {
     (node.drawMetadata.baseStyle.explicitOpacity.map { [$0] } ?? [])
@@ -2327,18 +2501,28 @@ private struct LiveTwoRoots: Transition {
   }
 }
 
-/// A body that dims its content and places an `Animatable` view inside a
-/// `GeometryReader`, whose content resolves during layout.
-private struct GaugeInGeometry: Transition {
+/// The gauge is a sibling of the fading content in all three cases.
+private struct GaugeAtLayout: Transition {
   let log: AnimatableValueLog
+  let placement: TransitionBodyAnimatableTests.GaugePlacement
 
   func body(content: Content, phase: TransitionPhase) -> some View {
     VStack(alignment: .leading, spacing: 0) {
       content.opacity(phase.isIdentity ? 1 : 0.5)
-      GeometryReader { _ in
+      switch placement {
+      case .reader:
+        GeometryReader { _ in
+          TraceGauge(level: phase.isIdentity ? 1 : 0, log: log)
+        }
+        .frame(width: 12, height: 1)
+      case .lazyRow:
+        LazyVStack(alignment: .leading, spacing: 0) {
+          TraceGauge(level: phase.isIdentity ? 1 : 0, log: log)
+        }
+        .frame(width: 12, height: 1, alignment: .topLeading)
+      case .direct:
         TraceGauge(level: phase.isIdentity ? 1 : 0, log: log)
       }
-      .frame(width: 12, height: 1)
     }
   }
 }
@@ -2355,11 +2539,18 @@ private struct ShiftAndFade: Transition {
   }
 }
 
+@MainActor
+private final class PhaseTrace {
+  var calls: [TransitionPhase] = []
+}
+
 /// `ShiftIn`, counting the evaluations of its body by phase.
 private struct CountedShift: Transition {
   let log: AnimatableValueLog
+  var trace: PhaseTrace? = nil
 
   func body(content: Content, phase: TransitionPhase) -> some View {
+    let _ = trace?.calls.append(phase)
     let _ = log.count(
       phase == .willAppear ? "willAppear" : phase == .didDisappear ? "didDisappear" : "identity")
     content.modifier(TraceShift(progress: phase.isIdentity ? 1 : 0, log: log))
@@ -2497,6 +2688,19 @@ private struct BadgedShift: Transition {
   func body(content: Content, phase: TransitionPhase) -> some View {
     content.modifier(TraceShift(progress: phase.isIdentity ? 1 : 0, log: log))
     HidingBadge(box: box)
+  }
+}
+
+/// A single root supplies the identity where the modifier samples its data.
+private struct TintAroundStack: Transition {
+  let log: AnimatableValueLog
+
+  func body(content: Content, phase: TransitionPhase) -> some View {
+    VStack(alignment: .leading, spacing: 0) {
+      content
+      Text("TAIL")
+    }
+    .modifier(TraceTint(progress: phase.isIdentity ? 1 : 0, log: log))
   }
 }
 

@@ -4,6 +4,58 @@ import SwiftTUIViews
 enum AnimationTransitionOverlay {
   typealias ResolvedInjection = (childIndex: Int, snapshot: ResolvedNode)
 
+  /// A combined exit has one removal entry. Each channel with a different
+  /// curve gets a separate clock inside the entry's checkpointed state.
+  /// A snapped coordinate always presents its destination while siblings run.
+  private struct Clock: Sendable {
+    var animation: Animation?
+    var state = AnimationState()
+    var progress: Double? = 0
+  }
+
+  private enum ExtraClocks: AnimationStateKey {
+    static let defaultValue: [TransitionChannel: Clock] = [:]
+  }
+
+  private enum PrimaryFinished: AnimationStateKey {
+    static let defaultValue = false
+  }
+
+  static func initialState(
+    timing: TransitionTiming, primary: Animation, transaction: Animation?
+  ) -> AnimationState {
+    var state = AnimationState()
+    for (channel, request) in timing where channel != .body {
+      let animation: Animation?
+      switch request {
+      case .inherit: animation = transaction
+      case .explicit(let value): animation = value
+      }
+      if animation != primary {
+        state[ExtraClocks.self][channel] = Clock(animation: animation)
+      }
+    }
+    return state
+  }
+
+  static func advance(_ animation: Animation, elapsed: Duration, state: inout AnimationState)
+    -> Double?
+  {
+    var clocks = state[ExtraClocks.self]
+    guard !clocks.isEmpty else { return animation.evaluate(elapsed: elapsed, state: &state) }
+    let primary =
+      state[PrimaryFinished.self] ? nil : animation.evaluate(elapsed: elapsed, state: &state)
+    if primary == nil { state[PrimaryFinished.self] = true }
+    var running = false
+    for (channel, var clock) in clocks where clock.progress != nil {
+      clock.progress = clock.animation?.evaluate(elapsed: elapsed, state: &clock.state)
+      clocks[channel] = clock
+      if clock.progress != nil { running = true }
+    }
+    state[ExtraClocks.self] = clocks
+    return primary ?? (running ? 1 : nil)
+  }
+
   /// Interpolates from a starting opacity toward removal modifiers.
   ///
   /// `progress == 0` means the removal is just starting from the displayed
@@ -51,29 +103,40 @@ enum AnimationTransitionOverlay {
   /// offset can keep moving forward while its opacity reverses.
   static func removalSample(
     _ entry: RemovalEntry, animation: Animation, elapsed: Duration, progress: Double,
-    edgeBasis: CellSize?, readingVelocity: Bool = false
+    edgeBasis: CellSize?, sampledState: AnimationState? = nil, readingVelocity: Bool = false
   ) -> TransitionEffectSample {
     let target = entry.transition.removalModifiers()
     let offset = target.resolvedOffset(edgeBasis: edgeBasis)
-    func sample(_ start: TransitionScalarSample?, from: Double, to: Double)
+    let clocks = (sampledState ?? entry.customState)[ExtraClocks.self]
+    func sample(
+      _ channel: TransitionChannel, _ start: TransitionScalarSample?, from: Double, to: Double
+    )
       -> TransitionScalarSample
     {
-      (start ?? .init(value: from)).sample(
+      if let clock = clocks[channel] {
+        guard let curve = clock.animation, let fraction = clock.progress else {
+          return .init(value: to)
+        }
+        return (start ?? .init(value: from)).sample(
+          toward: to, animation: curve, elapsed: elapsed, state: clock.state,
+          progress: fraction, readingVelocity: readingVelocity)
+      }
+      return (start ?? .init(value: from)).sample(
         toward: to, animation: animation, elapsed: elapsed,
         state: entry.customState, progress: progress, readingVelocity: readingVelocity)
     }
     var result = TransitionEffectSample()
     if target.opacity != nil || entry.handoff.opacity != nil {
       result.opacity = sample(
-        entry.handoff.opacity, from: entry.startOpacity, to: target.opacity ?? 1)
+        .opacity, entry.handoff.opacity, from: entry.startOpacity, to: target.opacity ?? 1)
     }
     if target.hasOffsetEffect || entry.handoff.x != nil {
-      result.x = sample(entry.handoff.x, from: 0, to: Double(offset.x))
-      result.y = sample(entry.handoff.y, from: 0, to: Double(offset.y))
+      result.x = sample(.position, entry.handoff.x, from: 0, to: Double(offset.x))
+      result.y = sample(.position, entry.handoff.y, from: 0, to: Double(offset.y))
     }
     if target.scale != nil || entry.startScale != nil {
       result.scale = sample(
-        entry.handoff.scale, from: entry.startScale?.scale ?? 1,
+        .scale, entry.handoff.scale, from: entry.startScale?.scale ?? 1,
         to: target.scale?.scale ?? 1)
     }
     return result
@@ -81,18 +144,20 @@ enum AnimationTransitionOverlay {
 
   static func removalModifiers(
     _ entry: RemovalEntry, animation: Animation, elapsed: Duration, progress: Double,
-    edgeBasis: CellSize?
+    edgeBasis: CellSize?, sampledState: AnimationState? = nil
   ) -> TransitionModifiers {
     var modifiers = interpolatedRemovalModifiers(
       from: entry.startOpacity, startScale: entry.startScale,
       to: entry.transition.removalModifiers(), progress: progress, edgeBasis: edgeBasis)
-    guard entry.handoff.opacity != nil || entry.handoff.x != nil || entry.handoff.scale != nil
+    guard
+      !(sampledState ?? entry.customState)[ExtraClocks.self].isEmpty
+        || entry.handoff.opacity != nil || entry.handoff.x != nil || entry.handoff.scale != nil
     else {
       return modifiers
     }
     let sample = removalSample(
       entry, animation: animation, elapsed: elapsed, progress: progress,
-      edgeBasis: edgeBasis)
+      edgeBasis: edgeBasis, sampledState: sampledState)
     modifiers.opacity = sample.opacity?.value
     modifiers.offsetX = sample.x.map {
       SaturatingConversion.int($0.value, rounding: .toNearestOrAwayFromZero)

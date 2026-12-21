@@ -289,6 +289,120 @@ struct TransitionSurfaceRuntimeTests {
     }
   }
 
+  enum CombinedWrite: CaseIterable {
+    case plain, animated, disabled
+  }
+
+  @MainActor
+  private final class CombinedLog {
+    var completions = 0
+  }
+
+  private struct CombinedScene: View {
+    let transition: AnyTransition
+    let write: CombinedWrite
+    let log: CombinedLog
+    @State private var visible = false
+
+    var body: some View {
+      VStack(alignment: .leading, spacing: 0) {
+        Text("toggle").focusable().onKeyPress(.character("t")) { _ in
+          switch write {
+          case .plain: visible.toggle()
+          case .animated:
+            withAnimation(TransitionSurfaceRuntimeTests.transactionAnimation) {
+              visible.toggle()
+            } completion: { [log] in
+              log.completions += 1
+            }
+          case .disabled: withAnimation(nil) { visible.toggle() }
+          }
+          return .handled
+        }
+        if visible {
+          Text("X").foregroundStyle(Color.white)
+            .frame(width: 20, height: 1, alignment: .leading)
+            .transition(transition)
+        }
+      }.frame(width: 44, height: 2, alignment: .topLeading)
+    }
+  }
+
+  private struct BodyFade: Transition {
+    func body(content: Content, phase: TransitionPhase) -> some View {
+      content.opacity(phase.isIdentity ? 1 : 0)
+    }
+  }
+
+  enum CombinedPair: CaseIterable {
+    case fadeFirst, moveFirst, fastMove, bodyFade, slowBodyFade, snapFade, inheritedMove
+  }
+
+  @Test(
+    "combined entry and exit keep per-channel values and the last wake",
+    arguments: CombinedPair.allCases, CombinedWrite.allCases)
+  func combinedTiming(pair: CombinedPair, write: CombinedWrite) throws {
+    let slow = Self.transactionAnimation
+    let fast = Animation.linear(duration: .milliseconds(200))
+    let fade = AnyTransition.opacity.animation(fast)
+    let move = AnyTransition.offset(x: 20).animation(slow)
+    let transition: AnyTransition =
+      switch pair {
+      case .fadeFirst: fade.combined(with: move)
+      case .moveFirst: move.combined(with: fade)
+      case .fastMove: .offset(x: 20).animation(fast).combined(with: .opacity.animation(slow))
+      case .bodyFade: AnyTransition(BodyFade()).animation(fast).combined(with: move)
+      case .slowBodyFade:
+        AnyTransition(BodyFade()).animation(slow).combined(with: .offset(x: 20).animation(fast))
+      case .snapFade: .opacity.animation(nil).combined(with: move)
+      case .inheritedMove: fade.combined(with: .offset(x: 20))
+      }
+    let log = CombinedLog()
+    let harness = try RunLoopTestHarness(size: .init(width: 44, height: 2)) {
+      CombinedScene(transition: transition, write: write, log: log)
+    }
+    defer { harness.shutdown() }
+
+    let slowFade = pair == .fastMove || pair == .slowBodyFade
+    let snapMove = pair == .inheritedMove && write == .plain
+    func check(at milliseconds: Double, inserting: Bool) throws {
+      let row = try #require(harness.frame.cells.last)
+      let x = row.firstIndex { $0.character == "X" }
+      if write == .disabled {
+        #expect(x == (inserting ? 0 : nil))
+        #expect(harness.nextWake == nil)
+        return
+      }
+      let fadeFraction = pair == .snapFade ? 1 : min(1, milliseconds / (slowFade ? 800 : 200))
+      let moveFraction = snapMove ? 1 : min(1, milliseconds / (slowFade ? 200 : 800))
+      let opacity = inserting ? fadeFraction : 1 - fadeFraction
+      if opacity == 0 {
+        #expect(x == nil)
+      } else {
+        let column = try #require(x)
+        #expect(column == Int((20 * (inserting ? 1 - moveFraction : moveFraction)).rounded()))
+        let expected = Color.white.mixed(with: Theme.default.background, amount: 1 - opacity)
+        let brightness = try #require(row[column].style?.foregroundColor?.red)
+        #expect(abs(brightness - expected.red) < 1e-9)
+      }
+      #expect((harness.nextWake != nil) == (milliseconds < (snapMove ? 200 : 800)))
+      if write == .animated {
+        let previous = inserting ? 0 : 1
+        #expect(log.completions == previous + (milliseconds >= 800 ? 1 : 0))
+      }
+    }
+
+    for inserting in [true, false] {
+      try harness.press(KeyPress(.character("t")))
+      var previous = 0
+      for time in [99, 198, 231, 792, 825] {
+        try harness.advance(by: .milliseconds(time - previous))
+        try check(at: Double(time), inserting: inserting)
+        previous = time
+      }
+    }
+  }
+
   // MARK: - One engine path for built-in types
 
   @Test("a built-in transition type resolves to the same tree as its AnyTransition static")

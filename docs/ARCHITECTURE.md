@@ -989,6 +989,17 @@ collected first, a view inside another of them plans nothing, and the rest
 are planned in the order of their identities
 (`AnimationController.departingTransitionRoots(of:)`).
 
+A custom body's move and scale effects need placed bounds. The scratch
+phase records these effects as layout values. A single property sample at
+the body root drives both those effects and the fades of decorations that
+only one phase contains (`Lifecycle/TransitionBodyDrawing.swift`).
+The outgoing drawing uses the last placement on removal and a scratch
+placement on insertion. Neither participates in the destination layout.
+Combined transitions can supply separate curves for opacity, position,
+scale and the custom body. On removal, the overlay keeps the state of
+the other built-in curves beside its primary curve, and remains visible
+until those curves and the body's driving animations have settled.
+
 A view or a view modifier that conforms to `Animatable` is found where a
 body is about to be evaluated (`Resolution/ViewResolutionWork.swift`), with
 one cached lookup per view type (`Animation/AnimatableSiteResolution.swift`).
