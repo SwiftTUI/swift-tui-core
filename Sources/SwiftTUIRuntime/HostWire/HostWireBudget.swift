@@ -214,6 +214,10 @@ package enum HostWireBudget {
       }
     }
     try charge(model.focusedIdentity?.path)
+    // Full and delta frames carry these targets even when the accessibility
+    // tree is omitted. Check their escaped size before constructing either.
+    try charge(model.accessibilityFocusRequest?.target)
+    try charge(model.accessibilityActionResponse?.target)
     if let damage = model.damage {
       guard damage.textRows.count <= model.gridSize.height else { throw Exceeded.limit }
       for row in damage.textRows {

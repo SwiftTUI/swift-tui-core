@@ -13,10 +13,18 @@ package enum AccessibilityActionWire {
       requestID = parsedID
       parts.remove(at: 1)
     }
-    guard parts.count >= 3, parts[0] == "accessibility",
-      let target = percentDecodedString(parts[1]), !target.isEmpty,
+    guard parts.count >= 3, parts[0] == "accessibility" else {
+      throw .malformedAccessibilityAction
+    }
+    // A correlated request echoes its target on subsequent frames. Bound it
+    // like the same control token in editing input, allowing %HH expansion.
+    guard parts[1].utf8.count <= 3 * HostContract.editingTargetBytes else {
+      throw .oversizedRecord
+    }
+    guard let target = percentDecodedString(parts[1]), !target.isEmpty,
       let kind = AccessibilityActionKind(rawValue: parts[2])
     else { throw .malformedAccessibilityAction }
+    guard target.utf8.count <= HostContract.editingTargetBytes else { throw .oversizedRecord }
     let action: AccessibilityAction
     switch kind {
     case .focus, .activate, .increment, .decrement, .accessibilityFocus, .accessibilityBlur:

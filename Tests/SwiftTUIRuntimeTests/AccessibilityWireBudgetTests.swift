@@ -65,6 +65,32 @@ struct AccessibilityWireBudgetTests {
     #expect(state.recordsEncoded == 1)
   }
 
+  @Test func focusAndResponseTargetsAreChargedBeforeEscaping() throws {
+    let limit = HostWireBudget.recordBytes
+    let escaped = String(repeating: "\u{0}", count: limit / 6 + 1)
+    let half = String(repeating: "x", count: limit / 2)
+    for (focus, response) in [(escaped, ""), ("", escaped), (half, half)] {
+      var snapshot = SemanticSnapshot()
+      snapshot.accessibilityFocusRequest = .init(generation: 1, target: focus)
+      snapshot.accessibilityActionResponse = .init(
+        requestID: 1, target: response, result: .accepted)
+      let frame = HostWireFrameModel(
+        surface: .init(size: .init(width: 1, height: 1), lines: ["A"]),
+        sequence: 1, semanticSnapshot: snapshot, focusedIdentity: nil, damage: .init(),
+        preferredLayoutSize: nil)
+      #expect(throws: HostWireBudget.Exceeded.self) {
+        try HostWireBudget.validate(frame, relativeAccessibilityPaths: false)
+      }
+      var state = HostWireCapabilities(acceptsDeltaFrames: true).negotiatedEncodingState()
+      _ = HostWireFrameEncoder.encode(model([]), fallbackBackground: .black, state: &state)
+      let result = HostWireFrameEncoder.encodeReportingFailure(
+        frame, fallbackBackground: .black, state: &state)
+      #expect(result.record == HostWireBudget.rejectionRecord)
+      #expect(state.recordsEncoded == 1)
+      #expect(!state.hasBaseline)
+    }
+  }
+
   @Test func omissionAndRecoveryKeepContiguousDeltaGenerations() throws {
     var state = HostWireCapabilities(acceptsDeltaFrames: true, styleAppend: true)
       .negotiatedEncodingState()

@@ -4,6 +4,23 @@ import Testing
 @testable import SwiftTUIWASIHostWireBridge
 
 @Suite struct AccessibilityActionWireTests {
+  @Test func oversizedTargetsAreDroppedBeforeDispatchAndTheNextRequestSurvives() throws {
+    let limit = HostContract.editingTargetBytes
+    let encoded = String(repeating: "%61", count: limit)
+    let exact = try AccessibilityActionWire.parseCommand("accessibility:1:\(encoded):focus")
+    #expect(exact.target.utf8.count == limit)
+    for target in [encoded + "x", String(repeating: "é", count: limit / 2 + 1)] {
+      let command = "accessibility:2:\(target):activate"
+      #expect(throws: HostRecordDropReason.oversizedRecord) {
+        try AccessibilityActionWire.parseCommand(command)
+      }
+      var parser = HostWireInputParser()
+      let events = parser.feed(Array("\u{1E}\(command)\n\u{1E}accessibility:3:t:focus\n".utf8))
+        .events
+      #expect(events == [.accessibility(.init(target: "t", action: .focus, requestID: 3))])
+    }
+  }
+
   @Test func fragmentedRequestsPreserveTypedValuesAndOrder() {
     var parser = HostWireInputParser()
     #expect(parser.feed(Array("\u{1E}accessibility:12%3Aroot:se".utf8)).events.isEmpty)

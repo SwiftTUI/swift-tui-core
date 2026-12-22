@@ -248,6 +248,7 @@ restore the full window as soon as it fits.
 | One style's content | 1,024 accounting units: 8 for each JSON value (including strings and containers), plus UTF-8 bytes in object keys and string values | Before retaining a style; avoids host-specific JSON number spelling or slash escaping |
 | Image placements / recovery IDs | 1,024 entries; image/recovery ID at most 1,024 UTF-8 bytes | Before image mapping/retention and recovery admission |
 | Accessibility nodes, announcements, scroll regions, link targets | 65,536 entries per table, also subject to the record byte cap | Before consumer model construction |
+| Accessibility action request target | 16,384 UTF-8 bytes after percent decoding, as for editing targets | Before dispatch or acknowledgement. The producer counts escaped focus and response targets against the record limit even without a tree. |
 | Link and damage rows/ranges | At most grid height rows, unique row indexes; at most grid width ranges per row, endpoints within grid | Before range expansion; link runs ordered/nonoverlapping, damage ranges may be unordered/overlapping |
 | Preferred grid dimensions | Same axis/area limits as the grid when both dimensions are supplied | Before passing preferences to host layout |
 | Consumer JSON nesting | 32 object/array levels, including unknown additive values | Lexical scan before JSON parsing |
