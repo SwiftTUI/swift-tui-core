@@ -349,7 +349,8 @@ package enum HostWireFrameEncoder {
       model.imageAttachments,
       fallbackBackground: fallbackBackground,
       knownImageIDs: &knownImageIDs,
-      paintLayers: model.surface.paintLayers
+      paintLayers: model.surface.paintLayers,
+      byteLimit: json.remainingBytes
     ).joined(separator: ",")
     json += "]"
     if let damage = model.damage {
@@ -450,7 +451,8 @@ package enum HostWireFrameEncoder {
       model.imageAttachments,
       fallbackBackground: fallbackBackground,
       knownImageIDs: &candidate.knownImageIDs,
-      paintLayers: model.surface.paintLayers
+      paintLayers: model.surface.paintLayers,
+      byteLimit: json.remainingBytes
     ).joined(separator: ",")
     json += "]"
     json += ",\"damage\":"

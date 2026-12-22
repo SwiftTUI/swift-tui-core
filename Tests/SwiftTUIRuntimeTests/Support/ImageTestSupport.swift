@@ -46,6 +46,19 @@ func makePNGBytes(
   return out
 }
 
+/// One pixel with a distinct RGB value. A shared ancillary chunk lets budget
+/// tests vary encoded size independently of pixel count.
+func wireTestPNG(_ index: Int, commentChunk: [UInt8] = []) throws -> [UInt8] {
+  let pixel = rgbaPixel(red: UInt8(index >> 8), green: UInt8(index & 255), blue: 0)
+  var bytes = try makePNGBytes(width: 1, height: 1, pixels: [pixel])
+  bytes.insert(contentsOf: commentChunk, at: bytes.count - 12)  // before IEND
+  return bytes
+}
+
+func wireTestCommentChunk(textBytes: Int) -> [UInt8] {
+  makePNGChunk(type: "tEXt", data: Array("Comment\0".utf8) + Array(repeating: 65, count: textBytes))
+}
+
 func makeRasterImageAttachment(
   pngBytes: [UInt8],
   pixelSize: PixelSize,

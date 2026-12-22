@@ -1,4 +1,5 @@
 import SwiftTUICore
+import SwiftTUIVendorGIF
 import Synchronization
 
 #if canImport(Darwin)
@@ -29,19 +30,42 @@ struct ImageContentOwnerID: Hashable, Sendable {
 
   private static let nextID = Mutex<UInt64>(0)
 
-  fileprivate init(bytes: [UInt8]) {
+  // Validation belongs to these immutable bytes, never a path, placement, or
+  // digest. The shared asset cache usually already holds the decoded pixels.
+  private let wireValidation = Mutex<Bool?>(nil)
+
+  var isDecodableForWire: Bool {
+    wireValidation.withLock { valid in
+      if let valid { return valid }
+      let result: Bool
+      switch format {
+      case .png, .jpeg:
+        result = sharedImageAssetRepository.decodedImage(for: self) != nil
+      case .gif:
+        // Raw GIF is a wire format but not a static Image asset.
+        // recovery-ok: omit malformed GIFs just like other undecodable images.
+        result = (try? GIF.Image.decompress(bytes: bytes)) != nil
+      }
+      valid = result
+      return result
+    }
+  }
+
+  fileprivate init?(bytes: [UInt8]) {
+    if bytes.starts(with: [0xFF, 0xD8, 0xFF]) {
+      format = .jpeg
+    } else if bytes.starts(with: [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]) {
+      format = .png
+    } else if bytes.starts(with: "GIF87a".utf8) || bytes.starts(with: "GIF89a".utf8) {
+      format = .gif
+    } else {
+      return nil
+    }
     self.bytes = bytes
     ownerID = Self.nextID.withLock { next in
       precondition(next < UInt64.max, "Image content identity exhausted")
       next += 1
       return ImageContentOwnerID(ordinal: next)
-    }
-    if bytes.starts(with: [0xFF, 0xD8, 0xFF]) {
-      format = .jpeg
-    } else if bytes.starts(with: Array("GIF87a".utf8)) || bytes.starts(with: Array("GIF89a".utf8)) {
-      format = .gif
-    } else {
-      format = .png
     }
     func addingCount(to seed: UInt64) -> UInt64 {
       var hash = seed
@@ -159,6 +183,7 @@ struct ImageContentOwnerID: Hashable, Sendable {
       if let cached = lookup(key) { return cached }
       return admit(bytes, for: key, keyBytes: bytes.count)
     case .filePath(let path):
+      guard !path.utf8.contains(0) else { return nil }
       // Platforms without a reliable high-resolution revision use byte-exact
       // lookup after reading. They preserve correctness without claiming the
       // unchanged-file read elimination provided by POSIX revision keys.
@@ -217,8 +242,8 @@ struct ImageContentOwnerID: Hashable, Sendable {
     return bytes
   }
 
-  private func admit(_ bytes: [UInt8], for key: Key, keyBytes: Int) -> ImageContent {
-    let content = ImageContent(bytes: bytes)
+  private func admit(_ bytes: [UInt8], for key: Key, keyBytes: Int) -> ImageContent? {
+    guard let content = ImageContent(bytes: bytes) else { return nil }
     return storage.withLockUnchecked { storage in
       storage.contentBytesHashed += bytes.count
       if let cached = storage.cache.recordAccess(key) { return cached }
@@ -247,7 +272,9 @@ private struct ImageFileRevision: Hashable, Sendable {
     static func read(_ path: String) -> Self? {
       var info = stat()
       let result = path.withCString { unsafe stat($0, &info) }
-      guard result == 0 else { return nil }
+      guard result == 0, info.st_mode & mode_t(S_IFMT) == mode_t(S_IFREG),
+        info.st_size >= 0, info.st_size <= HostWireBudget.imageBytes
+      else { return nil }
       #if canImport(Darwin)
         let modified = info.st_mtimespec
         let changed = info.st_ctimespec

@@ -149,19 +149,6 @@ extension ImageLookupKey: Hashable {
   }
 #endif
 
-/// Returns `true` if `bytes` begins with the JPEG SOI marker (`FF D8 FF`).
-private func isJPEGBytes(_ bytes: [UInt8]) -> Bool {
-  bytes.count >= 3 && bytes[0] == 0xFF && bytes[1] == 0xD8 && bytes[2] == 0xFF
-}
-
-/// Returns `true` if `bytes` begins with the PNG signature
-/// (`89 50 4E 47 0D 0A 1A 0A`).
-private func isPNGBytes(_ bytes: [UInt8]) -> Bool {
-  bytes.count >= 8
-    && bytes[0] == 0x89 && bytes[1] == 0x50 && bytes[2] == 0x4E && bytes[3] == 0x47
-    && bytes[4] == 0x0D && bytes[5] == 0x0A && bytes[6] == 0x1A && bytes[7] == 0x0A
-}
-
 final class ImageAssetRepository: Sendable {
   private enum DecodedKey: Hashable, Sendable {
     case content(ImageContentOwnerID)
@@ -283,7 +270,7 @@ final class ImageAssetRepository: Sendable {
       return cached
     }
 
-    guard let decoded = try decodeImageBytes(content.bytes) else {
+    guard let decoded = try decodeImageBytes(content) else {
       return nil
     }
 
@@ -355,11 +342,11 @@ final class ImageAssetRepository: Sendable {
     }
   }
 
-  /// Decodes a raster image from its bytes, dispatching by magic bytes
-  /// between PNG (89 50 4E 47…) and JPEG (FF D8 FF…). Unknown formats return
-  /// nil; recognized formats retain their decoder's actionable failure.
-  private func decodeImageBytes(_ bytes: [UInt8]) throws -> DecodedImage? {
-    if isJPEGBytes(bytes) {
+  /// Preserve the decoder's actionable failure for a recognized container.
+  private func decodeImageBytes(_ content: ImageContent) throws -> DecodedImage? {
+    let bytes = content.bytes
+    switch content.format {
+    case .jpeg:
       #if canImport(SwiftTUIVendorJPEG)
         var source = InMemoryJPEGSource(bytes)
         let image = try JPEG.Image.decompress(stream: &source)
@@ -373,8 +360,7 @@ final class ImageAssetRepository: Sendable {
       #else
         return nil
       #endif
-    }
-    if isPNGBytes(bytes) {
+    case .png:
       #if canImport(SwiftTUIVendorPNG)
         var source = InMemoryPNGSource(bytes)
         let image = try PNG.Image.decompress(stream: &source)
@@ -388,8 +374,9 @@ final class ImageAssetRepository: Sendable {
       #else
         return nil
       #endif
+    case .gif:
+      return nil
     }
-    return nil
   }
 
   func occupancy() -> (

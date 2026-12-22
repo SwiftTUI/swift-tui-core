@@ -47,6 +47,22 @@ struct ImageSurfaceTests {
     #expect(wireNode.roleToken == AccessibilityRole.image.description)
   }
 
+  @Test("STUI-856: a resizable unresolved path cannot send the file to a web client")
+  func unresolvedPathIsOmittedFromHostWire() throws {
+    let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: file) }
+    try Data("private text".utf8).write(to: file)
+    let surface = DefaultRenderer().render(
+      Image(path: file.path).resizable().frame(width: 4, height: 2)
+    ).rasterSurface
+    let attachment = try #require(surface.imageAttachments.first)
+    #expect(!attachment.visibleBounds.isEmpty)
+    #expect(attachment.resolvedReference == nil)
+    let record = HostWireFrameEncoder.encode(surface)
+    #expect(record.contains("\"images\":[]"))
+    #expect(!record.contains("dataBase64"))
+  }
+
   @Test("embedded PNG bytes resolve into a raster image attachment")
   func embeddedImageBytesResolveIntoAttachment() throws {
     let pngBytes = try makePNGBytes(

@@ -8,16 +8,34 @@
   import WASILibc
 #elseif canImport(ucrt)
   import CRT
+  import WinSDK
 #endif
 
 // POSIX shims shared by the WASI transport and the runtime image encoder.
+// Image paths open nonblocking so a FIFO cannot stall the open itself.
+// Check the opened descriptor as a path can change after the cache lookup.
+func hostWireRegularFileSize(_ fileDescriptor: Int32) -> Int? {
+  #if canImport(ucrt)
+    guard let handle = unsafe win32Handle(for: fileDescriptor),
+      unsafe GetFileType(handle) == DWORD(FILE_TYPE_DISK)
+    else { return nil }
+    let size = _filelengthi64(fileDescriptor)
+  #else
+    var info = stat()
+    guard unsafe fstat(fileDescriptor, &info) == 0,
+      info.st_mode & mode_t(S_IFMT) == mode_t(S_IFREG)
+    else { return nil }
+    let size = info.st_size
+  #endif
+  return size >= 0 ? Int(exactly: size) : nil
+}
 
 #if canImport(Darwin)
   package func hostWireOpenRead(
     _ path: String
   ) -> Int32 {
     path.withCString { pathPointer in
-      unsafe Darwin.open(pathPointer, O_RDONLY)
+      unsafe Darwin.open(pathPointer, O_RDONLY | O_NONBLOCK)
     }
   }
 
@@ -47,7 +65,7 @@
     _ path: String
   ) -> Int32 {
     path.withCString { pathPointer in
-      unsafe Musl.open(pathPointer, Musl.O_RDONLY)
+      unsafe Musl.open(pathPointer, Musl.O_RDONLY | Musl.O_NONBLOCK)
     }
   }
 
@@ -77,7 +95,7 @@
     _ path: String
   ) -> Int32 {
     path.withCString { pathPointer in
-      unsafe Glibc.open(pathPointer, Glibc.O_RDONLY)
+      unsafe Glibc.open(pathPointer, Glibc.O_RDONLY | Glibc.O_NONBLOCK)
     }
   }
 
@@ -142,7 +160,7 @@
     _ path: String
   ) -> Int32 {
     path.withCString { pathPointer in
-      unsafe WASILibc.open(pathPointer, WASILibc.O_RDONLY)
+      unsafe WASILibc.open(pathPointer, WASILibc.O_RDONLY | WASILibc.O_NONBLOCK)
     }
   }
 

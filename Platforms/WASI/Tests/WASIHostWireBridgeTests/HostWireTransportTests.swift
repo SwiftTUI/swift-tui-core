@@ -567,7 +567,7 @@
       let imageID = try #require(image["id"] as? String)
 
       #expect(frame["encoding"] == nil)
-      #expect(image["dataBase64"] as? String == "iVBORw==")
+      #expect(image["dataBase64"] as? String == Data(Self.redPixelPNGBytes()).base64EncodedString())
       #expect(state.knownImageIDs == Set([ImageWireID(rawValue: imageID)]))
     }
 
@@ -1004,7 +1004,8 @@
       #expect(firstImage["pixelSize"] as? [Int] == [3, 2])
       #expect(firstImage["scalingMode"] as? String == "stretch")
       #expect(firstImage["opacity"] as? Double == 1)
-      #expect(firstImage["dataBase64"] as? String == "iVBORw==")
+      #expect(
+        firstImage["dataBase64"] as? String == Data(Self.redPixelPNGBytes()).base64EncodedString())
 
       #expect(secondImage["id"] as? String == firstImage["id"] as? String)
       #expect(secondImage["dataBase64"] == nil)
@@ -1189,7 +1190,7 @@
       #expect(image["format"] as? String == "gif")
       let id = try #require(image["id"] as? String)
       #expect(id.hasPrefix("gif:"))
-      #expect(image["dataBase64"] as? String == "R0lGODlhAQABAIAAAA==")
+      #expect(image["dataBase64"] as? String == Data(Self.gifBytes()).base64EncodedString())
     }
 
     @Test("encoder leaves blended raw GIF bytes as GIF pass-through when no frame decoder exists")
@@ -1218,7 +1219,7 @@
       let id = try #require(image["id"] as? String)
       #expect(id.hasPrefix("gif:"))
       #expect(!id.hasPrefix("blend:png:"))
-      #expect(image["dataBase64"] as? String == "R0lGODlhAQABAIAAAA==")
+      #expect(image["dataBase64"] as? String == Data(Self.gifBytes()).base64EncodedString())
       #expect(state.knownImageIDs == Set([ImageWireID(rawValue: id)]))
     }
 
@@ -1579,7 +1580,7 @@
     }
 
     private static func imageSurface(opacity: Double = 1) -> RasterSurface {
-      let bytes: [UInt8] = [0x89, 0x50, 0x4E, 0x47]
+      let bytes = redPixelPNGBytes()
       return RasterSurface(
         size: .init(width: 4, height: 2),
         lines: [
@@ -1604,7 +1605,7 @@
     private static func gifSurface(
       compositing: RasterImageCompositing?
     ) -> RasterSurface {
-      let gifBytes = gifHeaderBytes()
+      let gifBytes = Self.gifBytes()
       return RasterSurface(
         size: .init(width: 4, height: 2),
         lines: ["    ", "    "],
@@ -1623,14 +1624,13 @@
       )
     }
 
-    private static func gifHeaderBytes() -> [UInt8] {
-      // GIF89a header followed by a few palette/data bytes, long enough
-      // to trip the 6-byte magic check so the encoder picks .gif over
-      // the .png default.
+    private static func gifBytes() -> [UInt8] {
+      // A complete one-pixel GIF89a, including palette, image data and trailer.
       [
-        0x47, 0x49, 0x46, 0x38, 0x39, 0x61,  // GIF89a
-        0x01, 0x00, 0x01, 0x00,  // 1x1 logical screen
-        0x80, 0x00, 0x00,
+        0x47, 0x49, 0x46, 0x38, 0x39, 0x61, 0x01, 0x00, 0x01, 0x00, 0x80, 0x00,
+        0x00, 0x00, 0x00, 0x00, 0xff, 0xff, 0xff, 0x21, 0xf9, 0x04, 0x00, 0x0a,
+        0x00, 0x00, 0x00, 0x2c, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x01, 0x00,
+        0x00, 0x02, 0x02, 0x44, 0x01, 0x00, 0x3b,
       ]
     }
 

@@ -246,6 +246,7 @@ restore the full window as soon as it fits.
 | Cell text | 256 UTF-8 bytes per lead cell | Before producer escaping or consumer row retention |
 | Retained styles | `max(1,024, grid area + 1)` entries, including null; append base plus append count must fit | Before concatenating an appended table |
 | One style's content | 1,024 accounting units: 8 for each JSON value (including strings and containers), plus UTF-8 bytes in object keys and string values | Before retaining a style; avoids host-specific JSON number spelling or slash escaping |
+| File-backed `Image` source | 3,145,725 bytes, the largest payload whose quoted Base64 fits one record before metadata | Swift checks the open descriptor for regular-file type and size on every host, then bounds reads against growth |
 | Image placements / recovery IDs | 1,024 entries; image/recovery ID at most 1,024 UTF-8 bytes | Before image mapping/retention and recovery admission |
 | Accessibility nodes, announcements, scroll regions, link targets | 65,536 entries per table, also subject to the record byte cap | Before consumer model construction |
 | Accessibility action request target | 16,384 UTF-8 bytes after percent decoding, as for editing targets | Before dispatch or acknowledgement. The producer counts escaped focus and response targets against the record limit even without a tree. |
@@ -381,6 +382,13 @@ variant. The upper image's own opacity remains placement metadata. This does not
 add a general ordered cell/image scene to the wire format.
 
 ### Transmit-once images
+
+The Swift encoder validates each immutable PNG, JPEG or GIF payload with the
+corresponding decoder. Unknown and undecodable sources are omitted. A file
+replacement gets a new content owner and must pass validation again. The
+encoder charges placement metadata and the exact padded Base64 length against
+the remaining record budget before encoding each new payload. It tracks the
+placed IDs so a repeated placement or a known ID incurs only metadata cost.
 
 `knownImageIDs` records which payloads were transmitted within one encoding
 state. The first appearance of an image ID includes `dataBase64`. Later

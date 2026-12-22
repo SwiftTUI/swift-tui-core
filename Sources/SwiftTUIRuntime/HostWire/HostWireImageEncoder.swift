@@ -4,7 +4,7 @@ import SwiftTUICore
 //
 // This is the image-attachment half of the host wire JSON encoder: it
 // resolves an attachment's bytes (embedded, file path, or inline data),
-// sniffs the container format from the magic bytes, derives a stable
+// checks that the exact bytes decode, derives a stable
 // source-owned image ID so unchanged images are transmitted only once, and
 // base64-encodes the payload.
 //
@@ -48,17 +48,23 @@ extension HostWireFrameEncoder {
     fallbackBackground: Color,
     knownImageIDs: inout Set<ImageWireID>,
     contentRepository: ImageContentRepository = .shared,
-    paintLayers: [RasterPaintLayer] = []
+    paintLayers: [RasterPaintLayer] = [],
+    byteLimit: Int = HostWireBudget.recordBytes
   ) throws -> [String] {
     guard attachments.count <= HostWireBudget.images else { throw HostWireBudget.Exceeded.limit }
     var surface = RasterSurface(size: .zero, cells: [], imageAttachments: attachments)
     surface.paintLayers = paintLayers
     let prepared = hostWireImageBlendCompositor.orderedAttachments(
       in: surface, fallbackBackground: fallbackBackground)
-    var placements: [(attachment: RasterImageAttachment, payload: ImagePayload)] = []
+    // Record each ID as it is placed, but keep the prior history intact until
+    // the full set of placements is known. Only the current payload needs to
+    // stay alive outside the caches and the bounded encoded output.
+    var referencedIDs: Set<ImageWireID> = []
+    var result: [String] = []
+    var remaining = byteLimit
     for attachment in prepared where !attachment.visibleBounds.isEmpty {
       guard
-        let payload = imagePayload(
+        let payload = try imagePayload(
           for: attachment,
           fallbackBackground: fallbackBackground,
           contentRepository: contentRepository
@@ -66,25 +72,17 @@ extension HostWireFrameEncoder {
       else { continue }
       guard payload.id.rawValue.utf8.count <= 1024 else { throw HostWireBudget.Exceeded.limit }
       _ = try HostWireBudget.jsonStringBytes(payload.id.rawValue)
-      guard payload.bytes.count <= (HostWireBudget.recordBytes - 2) / 4 * 3 else {
-        throw HostWireBudget.Exceeded.limit
-      }
-      placements.append((attachment, payload))
-    }
-    forgetUnreferencedImageIDs(
-      toAdmit: Set(placements.map(\.payload.id)), knownImageIDs: &knownImageIDs)
-    var result: [String] = []
-    var bytes = 0
-    for placement in placements {
-      let encoded = encodeImage(
-        placement.attachment, payload: placement.payload, knownImageIDs: &knownImageIDs)
-      let count = encoded.utf8.count + (result.isEmpty ? 0 : 1)
-      guard count <= HostWireBudget.recordBytes - bytes else {
-        throw HostWireBudget.Exceeded.limit
-      }
-      bytes += count
+      let firstPlacement = referencedIDs.insert(payload.id).inserted
+      if !result.isEmpty { remaining -= 1 }  // comma
+      let encoded = try encodeImage(
+        attachment, payload: payload,
+        shouldTransmitData: firstPlacement && !knownImageIDs.contains(payload.id),
+        byteLimit: remaining)
+      remaining -= encoded.utf8.count
       result.append(encoded)
     }
+    forgetUnreferencedImageIDs(toAdmit: referencedIDs, knownImageIDs: &knownImageIDs)
+    knownImageIDs.formUnion(referencedIDs)
     return result
   }
 
@@ -111,10 +109,10 @@ extension HostWireFrameEncoder {
   private static func encodeImage(
     _ attachment: RasterImageAttachment,
     payload: ImagePayload,
-    knownImageIDs: inout Set<ImageWireID>
-  ) -> String {
+    shouldTransmitData: Bool,
+    byteLimit: Int
+  ) throws -> String {
     let imageID = payload.id
-    let shouldTransmitData = knownImageIDs.insert(imageID).inserted
     var fields = [
       "\"id\":\(jsonString(imageID.rawValue))",
       "\"format\":\(jsonString(payload.format.rawValue))",
@@ -126,10 +124,19 @@ extension HostWireFrameEncoder {
     if let pixelSize = payload.pixelSize {
       fields.append("\"pixelSize\":\(encodeSize(pixelSize))")
     }
+    var encoded = "{" + fields.joined(separator: ",")
     if shouldTransmitData {
-      fields.append("\"dataBase64\":\(jsonString(base64Encoded(payload.bytes)))")
+      // Base64 is unescaped ASCII. Charge its exact padded length plus the
+      // closing quote and brace before allocating the encoded copy.
+      encoded += ",\"dataBase64\":\""
+      guard payload.bytes.count <= HostWireBudget.imageBytes,
+        (payload.bytes.count + 2) / 3 * 4 + 2 <= byteLimit - encoded.utf8.count
+      else { throw HostWireBudget.Exceeded.limit }
+      encoded += base64Encoded(payload.bytes)
+      encoded += "\""
     }
-    return "{" + fields.joined(separator: ",") + "}"
+    guard encoded.utf8.count < byteLimit else { throw HostWireBudget.Exceeded.limit }
+    return encoded + "}"
   }
 
   private struct ImagePayload {
@@ -145,7 +152,7 @@ extension HostWireFrameEncoder {
     for attachment: RasterImageAttachment,
     fallbackBackground: Color,
     contentRepository: ImageContentRepository
-  ) -> ImagePayload? {
+  ) throws -> ImagePayload? {
     if let blended = HostWireFrameModel.blendedImagePayload(
       for: attachment,
       compositor: hostWireImageBlendCompositor,
@@ -164,9 +171,12 @@ extension HostWireFrameEncoder {
     guard let content = contentRepository.content(for: attachment) else {
       return nil
     }
-    let bytes = content.bytes
+    guard content.bytes.count <= HostWireBudget.imageBytes else {
+      throw HostWireBudget.Exceeded.limit
+    }
+    guard content.isDecodableForWire else { return nil }
     return ImagePayload(
-      bytes: bytes,
+      bytes: content.bytes,
       format: content.format,
       id: content.encodedID,
       pixelSize: attachment.pixelSize,
@@ -211,6 +221,7 @@ extension HostWireFrameEncoder {
 func imageContentReadFileBytes(
   at path: String
 ) -> [UInt8]? {
+  guard !path.utf8.contains(0) else { return nil }
   let fileDescriptor = hostWireOpenRead(path)
   guard fileDescriptor >= 0 else {
     return nil
@@ -219,10 +230,17 @@ func imageContentReadFileBytes(
     _ = hostWireClose(fileDescriptor)
   }
 
+  guard let size = hostWireRegularFileSize(fileDescriptor),
+    size <= HostWireBudget.imageBytes
+  else { return nil }
   var bytes: [UInt8] = []
+  bytes.reserveCapacity(size)
   var buffer = [UInt8](repeating: 0, count: 8 * 1024)
-  let bufferCount = buffer.count
   while true {
+    // A file may grow after fstat. Probe at most one byte beyond its
+    // reported size and reject a changed snapshot without appending it.
+    let remaining = size - bytes.count
+    let bufferCount = min(buffer.count, remaining + 1)
     let readCount = buffer.withUnsafeMutableBytes { rawBuffer in
       unsafe hostWireRead(
         fileDescriptor,
@@ -230,11 +248,11 @@ func imageContentReadFileBytes(
         bufferCount
       )
     }
-    if readCount < 0 {
+    if readCount < 0 || readCount > remaining {
       return nil
     }
     if readCount == 0 {
-      return bytes
+      return remaining == 0 ? bytes : nil
     }
     bytes.append(contentsOf: buffer.prefix(readCount))
   }

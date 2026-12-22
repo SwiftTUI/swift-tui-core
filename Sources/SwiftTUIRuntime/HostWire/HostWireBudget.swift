@@ -6,6 +6,8 @@ package enum HostWireBudget {
   package static let gridDimension = HostContract.gridDimension
   package static let gridCells = HostContract.gridCells
   package static let images = HostContract.images
+  // Largest raw payload whose quoted base64 alone fits a record.
+  static let imageBytes = (recordBytes - 2) / 4 * 3
   package static let metadataEntries = HostContract.metadataEntries
   package static let cellTextBytes = HostContract.cellTextBytes
   package static let styleBytes = HostContract.styleBytes
@@ -267,6 +269,8 @@ package struct HostWireRecord {
   private var text: String
   private var count: Int
   private var exceeded = false
+
+  var remainingBytes: Int { exceeded ? 0 : max(0, HostWireBudget.recordBytes - count) }
 
   package init(_ prefix: String) {
     text = prefix

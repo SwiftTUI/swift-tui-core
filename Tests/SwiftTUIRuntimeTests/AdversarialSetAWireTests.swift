@@ -135,7 +135,7 @@ struct AdversarialSetAWireTests {
 
   @Test("A159 selective image resync resends only the requested live payload")
   func setA159SelectiveImageResyncPreservesOtherPayloads() throws {
-    let raster = imageSurface()
+    let raster = try imageSurface()
     var state = deltaState(159)
     let initial = try record(raster, state: &state)
     let originalImages = try #require(initial["images"] as? [[String: Any]])
@@ -156,7 +156,7 @@ struct AdversarialSetAWireTests {
 
   @Test("A160 all-image resync repairs payloads without resetting row delivery")
   func setA160AllImageResyncPreservesDeltaBaseline() throws {
-    let raster = imageSurface()
+    let raster = try imageSurface()
     var state = deltaState(160)
     _ = try record(raster, state: &state)
     let cached = try record(raster, state: &state)
@@ -432,10 +432,10 @@ struct AdversarialSetAWireTests {
     return node
   }
 
-  private func imageSurface() -> RasterSurface {
+  private func imageSurface() throws -> RasterSurface {
     let bounds = CellRect(origin: .zero, size: .init(width: 1, height: 1))
-    let images = [UInt8(21), 22].map { byte in
-      let bytes: [UInt8] = [0x89, 0x50, byte]
+    let images = try [21, 22].map { byte in
+      let bytes = try wireTestPNG(byte)
       return RasterImageAttachment(
         identity: Identity(components: ["image-\(byte)"]), bounds: bounds,
         visibleBounds: bounds, source: .data(bytes), resolvedReference: .embeddedImage(bytes),

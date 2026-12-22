@@ -103,6 +103,7 @@ let swiftTUIRuntimeDependencies: [Target.Dependency] = [
   "SwiftTUIViews",
   "SwiftTUIPlatformIO",
   "SwiftTUIVendorFigletEmbeddedFonts",
+  "SwiftTUIVendorGIF",
   "SwiftTUIVendorJPEG",
   "SwiftTUIVendorPNG",
 ]

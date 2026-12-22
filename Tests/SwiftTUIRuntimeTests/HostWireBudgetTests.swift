@@ -248,11 +248,12 @@ import Testing
       RasterSurface(size: .init(width: 1, height: 1), lines: [" "], imageAttachments: images)
     }
     // Each large payload fits one record alone; all four together do not.
-    let large = (0..<4).map { index in
-      image("large\(index)", [0x89, 0x50] + Array(repeating: UInt8(index), count: 900 * 1024))
+    let comment = wireTestCommentChunk(textBytes: 900 * 1024)
+    let large = try (0..<4).map { index in
+      image("large\(index)", try wireTestPNG(index, commentChunk: comment))
     }
-    let history = (0..<(HostWireBudget.images - large.count)).map { index in
-      image("history\(index)", [0x89, 0x51, UInt8(index >> 8), UInt8(index & 0xFF)])
+    let history = try (0..<(HostWireBudget.images - large.count)).map { index in
+      image("history\(index)", try wireTestPNG(index))
     }
     var state = HostWireEncodingState(deltaEnabled: false, epochID: 9)
     for placement in large {
@@ -271,7 +272,7 @@ import Testing
     // the placed large IDs to admit it would re-send all four payloads in one
     // over-budget record, and a rejected record keeps the history, so every
     // frame of the scene would be rejected alike.
-    let scene = surface([image("new", [0x89, 0x52])] + large)
+    let scene = surface([image("new", try wireTestPNG(1024))] + large)
     let first = HostWireFrameEncoder.encode(scene, state: &state)
     #expect(first.hasPrefix("\u{1E}surface:"))
     #expect(first.components(separatedBy: "dataBase64").count == 2)
