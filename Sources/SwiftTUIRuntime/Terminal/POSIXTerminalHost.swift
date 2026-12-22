@@ -59,9 +59,20 @@ public enum TerminalHostError: Error, Equatable, Sendable, CustomStringConvertib
         if controller.isATTY(outputFileDescriptor) { reportFailedTerminalQuery(error) }
         return fallbackSize
       }
-      guard size.width > 0, size.height > 0 else { return fallbackSize }
-      return size
+      return Self.boundedSize(size) ?? fallbackSize
     }
+
+    /// Keep the terminal's columns for wrapping, then fit as many rows as the
+    /// native raster can hold. Never multiply unchecked host dimensions.
+    private static func boundedSize(_ size: CellSize) -> CellSize? {
+      guard size.width > 0, size.height > 0 else { return nil }
+      let maximumDimension = 1_024
+      let maximumCells = 262_144
+      let width = min(size.width, maximumDimension)
+      return CellSize(
+        width: width, height: min(size.height, maximumDimension, maximumCells / width))
+    }
+
     public let capabilityProfile: TerminalCapabilityProfile
     public private(set) var appearance: TerminalAppearance
     public var theme: Theme? { nil }
@@ -220,7 +231,7 @@ public enum TerminalHostError: Error, Equatable, Sendable, CustomStringConvertib
       let environment = environment ?? currentProcessEnvironment()
       self.inputFileDescriptor = inputFileDescriptor
       self.outputFileDescriptor = outputFileDescriptor
-      self.fallbackSize = fallbackSize
+      self.fallbackSize = Self.boundedSize(fallbackSize) ?? .init(width: 80, height: 24)
       self.baseController = controller
       self.usesNativeAccessibilityPreferences = usesNativeAccessibilityPreferences
       self.environment = environment

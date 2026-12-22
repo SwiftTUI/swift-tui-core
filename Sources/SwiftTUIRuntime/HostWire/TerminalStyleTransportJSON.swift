@@ -23,18 +23,22 @@ extension StyleTransportJSONValue {
 }
 
 struct StyleTransportJSONParser {
+  // Render styles carry a theme and a 16-color palette. Leave room for
+  // additive metadata without accepting a whole wire record as one style.
+  static let maximumBytes = 64 * 1_024
   private let scalars: [Unicode.Scalar]
   private var index = 0
 
   init(
     _ json: String
   ) {
-    scalars = Array(json.unicodeScalars)
+    // An empty document fails parse() without expanding oversized input.
+    scalars = json.utf8.count <= Self.maximumBytes ? Array(json.unicodeScalars) : []
   }
 
   mutating func parse() -> StyleTransportJSONValue? {
     skipWhitespace()
-    guard let value = parseValue() else {
+    guard let value = parseValue(depth: 0) else {
       return nil
     }
     skipWhitespace()
@@ -54,14 +58,15 @@ struct StyleTransportJSONParser {
     }
   }
 
-  private mutating func parseValue() -> StyleTransportJSONValue? {
+  private mutating func parseValue(depth: Int) -> StyleTransportJSONValue? {
     guard index < scalars.count else {
       return nil
     }
 
     switch scalars[index].value {
     case 0x7B:
-      return parseObject()
+      guard depth < HostContract.jsonDepth else { return nil }
+      return parseObject(depth: depth + 1)
     case 0x22:
       guard let string = parseString() else {
         return nil
@@ -77,7 +82,7 @@ struct StyleTransportJSONParser {
     }
   }
 
-  private mutating func parseObject() -> StyleTransportJSONValue? {
+  private mutating func parseObject(depth: Int) -> StyleTransportJSONValue? {
     guard consume(0x7B) else {
       return nil
     }
@@ -100,7 +105,7 @@ struct StyleTransportJSONParser {
       }
 
       skipWhitespace()
-      guard let value = parseValue() else {
+      guard let value = parseValue(depth: depth) else {
         return nil
       }
       object[key] = value

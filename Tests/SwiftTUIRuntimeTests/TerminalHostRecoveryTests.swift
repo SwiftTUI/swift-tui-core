@@ -80,6 +80,50 @@
       #expect(mailbox.takeRepeats().map(\.repeatCount) == (isTerminal ? [2] : []))
     }
 
+    @Test("native layout bounds the current window and recovers on the next resize")
+    func oversizedWindow() {
+      let controller = FaultyController()
+      let host = makeHost(controller)
+      for (reported, expected) in [
+        (CellSize(width: 65_535, height: 65_535), CellSize(width: 1_024, height: 256)),
+        (.init(width: 512, height: 513), .init(width: 512, height: 512)),
+        (.init(width: 40, height: .max), .init(width: 40, height: 1_024)),
+        (.init(width: 512, height: 256), .init(width: 512, height: 256)),
+        (.init(width: 120, height: 40), .init(width: 120, height: 40)),
+      ] {
+        controller.faults.withLock { $0.windowSize = reported }
+        #expect(host.captureHostLayoutConfiguration().size == expected)
+      }
+    }
+
+    #if canImport(Darwin) || canImport(Glibc)
+      @Test("a PTY can recover from its maximum window size without allocating that grid")
+      func oversizedPTY() throws {
+        try withSetHPTY { pty in
+          let host = POSIXTerminalHost(
+            inputFileDescriptor: pty.slave, outputFileDescriptor: pty.slave, environment: [:])
+          try setHSetWindowSize(pty.master, columns: 65_535, rows: 65_535, xPixels: 0, yPixels: 0)
+          #expect(host.surfaceSize == CellSize(width: 1_024, height: 256))
+          try setHSetWindowSize(pty.master, columns: 120, rows: 40, xPixels: 0, yPixels: 0)
+          #expect(host.surfaceSize == CellSize(width: 120, height: 40))
+        }
+      }
+    #endif
+
+    @Test("invalid controller sizes and redirected output use bounded fallback geometry")
+    func oversizedFallback() {
+      let controller = FaultyController()
+      let host = makeHost(controller, fallbackSize: .init(width: .max, height: .max))
+      controller.faults.withLock { $0.windowSize = .zero }
+      #expect(host.surfaceSize == CellSize(width: 1_024, height: 256))
+      controller.faults.withLock {
+        $0.isTerminal = false
+        $0.size = true
+      }
+      #expect(host.surfaceSize == CellSize(width: 1_024, height: 256))
+      #expect(makeHost(controller, fallbackSize: .zero).surfaceSize == .init(width: 80, height: 24))
+    }
+
     @Test("an entry that fails throws its own error when the rollback fails too")
     func failedRollback() {
       let controller = FaultyController()
@@ -96,10 +140,12 @@
       #expect(mailbox.drain().contains { $0.typedCode == .Terminal.restoreFailed })
     }
 
-    private func makeHost(_ controller: FaultyController) -> POSIXTerminalHost {
+    private func makeHost(
+      _ controller: FaultyController, fallbackSize: CellSize = .init(width: 80, height: 24)
+    ) -> POSIXTerminalHost {
       POSIXTerminalHost(
         inputFileDescriptor: 0, outputFileDescriptor: 1,
-        fallbackSize: CellSize(width: 80, height: 24), controller: controller,
+        fallbackSize: fallbackSize, controller: controller,
         capabilityProfile: .trueColor, environment: [:], usesTerminalEditOperations: false,
         pointerPrecisionPolicy: .cellOnly)
     }
@@ -112,6 +158,7 @@
       var reads = false
       var writes = false
       var size = false
+      var windowSize = CellSize(width: 40, height: 10)
       var restores = false
       var reply: [UInt8] = []
     }
@@ -129,7 +176,7 @@
     }
     func windowSize(of _: Int32) throws -> CellSize {
       if faults.withLock(\.size) { throw Fault.size }
-      return CellSize(width: 40, height: 10)
+      return faults.withLock(\.windowSize)
     }
     func cellPixelSize(of _: Int32) throws -> PixelSize? { nil }
     func write(_: String, to _: Int32) throws {

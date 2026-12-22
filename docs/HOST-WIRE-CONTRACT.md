@@ -224,13 +224,21 @@ negotiation. There is no encoder-side version ceiling.
 The wire has fixed admission limits, independent of version/capability
 negotiation. These limits apply to legacy unstamped records too. Ordinary
 records keep their existing bytes; over-budget records that older hosts
-accepted are now refused. Native terminal grids are outside this host-wire
-policy.
+accepted are now refused.
+
+Native terminals have a separate limit so large desktop windows can use more
+cells. Before layout, the host caps the reported width and height at 1,024
+cells each, then reduces the height as needed to fit 262,144 cells. The POSIX
+controller rounds a zero kernel dimension up to one. If the controller fails
+or returns a nonpositive dimension, the host applies the same limits to the
+configured fallback. An invalid fallback uses 80×24. Each new query can
+restore the full window as soon as it fits.
 
 | Resource | Inclusive limit | Admission point |
 | --- | --- | --- |
 | Encoded record | 4 MiB (4,194,304 UTF-8 bytes), including RS and record name, excluding terminal LF | Browser byte framing before text decoding/JSON parsing; Swift before growing encoded output |
 | Incomplete input/output record | Same 4 MiB; the input introducer counts as one byte | Swift WASI/WebHost input parser and browser output parser, across arbitrary chunk boundaries |
+| Render style input (`style` and `SWIFTTUI_RENDER_STYLE`) | 87,384 Base64 bytes, 64 KiB of decoded UTF-8 JSON, 32 nested objects including the root | Swift checks before Base64 decoding, before allocating JSON scalars and before descending into each object |
 | WebSocket message envelope | 8 MiB, possibly containing several records | Server frame/message admission; browser before copying a string or Blob to bytes |
 | Grid | Each axis 0…1,024 cells; area at most 65,536 cells | Producer size ingress before raster creation; consumer before baseline retention, row expansion, or painting |
 | Full rows / delta rows | At most grid height; delta row indexes unique and inside the grid | Before copying a delta baseline |

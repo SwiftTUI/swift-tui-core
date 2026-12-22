@@ -1,4 +1,4 @@
-import SwiftTUIRuntime
+@_spi(Launch) import SwiftTUIRuntime
 import Testing
 
 @testable import SwiftTUIWASIHostWireBridge
@@ -74,9 +74,24 @@ import Testing
     #expect(parser.bufferedCommandBytes.isEmpty)
   }
 
+  @Test func oversizedStyleIsDroppedBeforeTheNextControl() throws {
+    let style = try #require(TerminalRenderStyleCodec.encodeBase64(.init(appearance: .fallback)))
+    // Each complete Base64 group adds three bytes of legal leading JSON whitespace.
+    let oversized = String(repeating: "ICAg", count: 22_000) + style
+    var parser = HostWireInputParser()
+    #expect(parser.feedRecords(Array("\u{1E}style:\(oversized)".utf8)).isEmpty)
+    let result = parser.feed(Array("\n\u{1E}style:\(style)\n".utf8))
+    #expect(result.controlMessages == [.style(.init(appearance: .fallback))])
+    #expect(parser.drops.reasons == [.malformedStyle])
+    #expect(parser.bufferedCommandBytes.isEmpty)
+  }
+
   @Test func oversizedResizeNeverReachesRasterAllocation() {
     var parser = HostWireInputParser()
-    for command in ["resize:1025:1", "resize:257:256", "resize:9223372036854775807:2"] {
+    for command in [
+      "resize:1025:1", "resize:257:256", "resize:2147483647:2147483647",
+      "resize:9223372036854775807:2",
+    ] {
       #expect(parser.feed(Array("\u{1E}\(command)\n".utf8)).controlMessages.isEmpty)
     }
     #expect(parser.feed(Array("\u{1E}resize:256:256\n".utf8)).controlMessages.count == 1)

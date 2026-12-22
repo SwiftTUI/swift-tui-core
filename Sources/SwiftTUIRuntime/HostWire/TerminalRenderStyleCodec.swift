@@ -3,7 +3,12 @@
   @_spi(Launch) public static func decodeBase64(
     _ encoded: String
   ) -> TerminalRenderStyle? {
-    guard let bytes = StyleTransportBase64.decode(encoded) else {
+    // Check before the Base64 decoder allocates its scalar and output buffers.
+    // Padding can change the decoded count by two bytes at the last quartet.
+    let limit = StyleTransportJSONParser.maximumBytes
+    guard encoded.utf8.count <= ((limit + 2) / 3) * 4,
+      let bytes = StyleTransportBase64.decode(encoded), bytes.count <= limit
+    else {
       return nil
     }
 

@@ -9,6 +9,31 @@ import Testing
   FailOnSoundnessViolationGrowth()
 )
 struct FrameworkStressStyleTransportTests {
+  @Test("style JSON counts UTF-8 bytes before allocating scalar storage")
+  func jsonSizeLimit() {
+    let exact = "\"" + String(repeating: "é", count: 32_767) + "\""
+    var allowed = StyleTransportJSONParser(exact)
+    var refused = StyleTransportJSONParser(exact + " ")
+    #expect(allowed.parse()?.stringValue?.utf8.count == 65_534)
+    #expect(refused.parse() == nil)
+  }
+
+  @Test("style JSON counts nested objects even in unknown fields")
+  func jsonNestingLimit() {
+    let appearance =
+      ##""appearance":{"foregroundColor":"#112233","backgroundColor":"#445566","tintColor":"#778899","colorSchemeContrast":"standard","source":"fallback"}"##
+    func decode(depth: Int) -> TerminalRenderStyle? {
+      let nested =
+        String(repeating: #"{"x":"#, count: depth - 1)
+        + "null" + String(repeating: "}", count: depth - 1)
+      let json = "{\(appearance),\"ignored\":\(nested)}"
+      return TerminalRenderStyleCodec.decodeBase64(StyleTransportBase64.encode(Array(json.utf8)))
+    }
+    #expect(decode(depth: 32) != nil)
+    #expect(decode(depth: 33) == nil)
+    #expect(decode(depth: 4_096) == nil)
+  }
+
   @Test("stress style transport 001 empty Base64 round trip stays empty")
   func styleTransport001EmptyBase64RoundTripStaysEmpty() {
     // Hypothesis: the zero-chunk fast path can encode or decode a phantom byte.
