@@ -6285,6 +6285,7 @@ SwiftTUIWebHost.WebHostConfig
 SwiftTUIWebHost.WebHostConfig.bind
 SwiftTUIWebHost.WebHostConfig.browserAssetsPath
 SwiftTUIWebHost.WebHostConfig.init(_:)
+SwiftTUIWebHost.WebHostConfig.init(bind:openBrowser:sceneID:browserAssetsPath:)
 SwiftTUIWebHost.WebHostConfig.init(bind:port:openBrowser:sceneID:browserAssetsPath:)
 SwiftTUIWebHost.WebHostConfig.openBrowser
 SwiftTUIWebHost.WebHostConfig.port

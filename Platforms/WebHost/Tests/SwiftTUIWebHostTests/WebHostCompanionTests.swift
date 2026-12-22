@@ -8,6 +8,63 @@ import Testing
 
 @Suite(.serialized) @MainActor
 struct WebHostCompanionTests {
+  @Test("only an omitted port falls back when 9123 is occupied", .timeLimit(.minutes(1)))
+  func occupiedPreferredPort() async throws {
+    let server = WebHostLoopbackServer()
+    func listen(_ config: WebHostConfig) async throws -> WebHostServerSession {
+      try await server.start(
+        configuration: config, token: WebHostToken(), scenes: [.init(id: "main")])
+    }
+    // The default listener either occupies 9123 or finds it already in use.
+    let owner = try await listen(.init())
+    do {
+      if owner.baseURL.port == 9123 {
+        let fallback = try await listen(.init())
+        #expect((9124...9132).contains(fallback.baseURL.port ?? 0))
+        await fallback.stop()
+      } else {
+        #expect((9124...9132).contains(owner.baseURL.port ?? 0))
+      }
+      do {
+        let unexpected = try await listen(.init(port: 9123))
+        await unexpected.stop()
+        Issue.record("Explicit 9123 moved to another port")
+      } catch WebHostServerError.listenerSetupFailed {
+        // The occupied socket must surface the normal bind failure.
+      }
+
+      var configuration = RuntimeConfiguration.default
+      configuration.companion = .on
+      configuration.companionPort = 9123
+      let services = TerminalLaunchServices(
+        terminalAttachments: false,
+        companion: { endpoints, configuration in
+          try await WebHostCompanion.start(endpoints: endpoints, configuration: configuration)
+        },
+        makeTerminal: { scene, attachments in
+          let input = CompanionTestInput()
+          input.finish()
+          return try TerminalSceneSupervisor(
+            scene: scene, terminalAttachments: attachments,
+            resources: .init(host: CompanionTestHost(), terminalInputReader: input))
+        })
+      let scenes = collectWindowSceneSelections(
+        from: WindowGroup(id: "main") { SharedCounterView() })
+      do {
+        try await TerminalLaunch.launchApp(
+          selections: scenes, sessionName: "Port", appName: "Port", instanceName: nil,
+          configuration: configuration, services: services)
+        Issue.record("The companion silently changed ports")
+      } catch {
+        #expect(String(describing: error).contains("Retry with --companion-port 0"))
+      }
+    } catch {
+      await owner.stop()
+      throw error
+    }
+    await owner.stop()
+  }
+
   @Test("a companion forwards listener failures to its launch", .timeLimit(.minutes(1)))
   func listenerFailure() async throws {
     let selection = try #require(

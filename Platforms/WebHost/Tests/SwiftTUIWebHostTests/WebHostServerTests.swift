@@ -74,6 +74,13 @@ struct WebHostServerTests {
   func defaultPortPolicyUsesPreferredRangeWhileExplicitZeroIsKernelAssigned() {
     #expect(WebHostConfig().candidatePorts == Array(9123...9132))
     #expect(WebHostConfig(port: 0).candidatePorts == [0])
+    #expect(WebHostConfig(port: 9123).candidatePorts == [9123])
+    #expect(WebHostConfig(.init(port: 9123)).candidatePorts == [9123])
+    var assigned = WebHostConfig()
+    #expect(assigned.port == 9123)
+    assigned.port = 9123
+    #expect(assigned == WebHostConfig(port: 9123))
+    #expect(assigned != WebHostConfig())
     #expect(WebHostConfig().sceneID == nil)
   }
 
