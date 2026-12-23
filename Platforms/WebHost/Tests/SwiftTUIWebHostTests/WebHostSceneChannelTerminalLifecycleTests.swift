@@ -49,9 +49,11 @@ struct WebHostSceneChannelTerminalLifecycleTests {
     let secondToken = try #require(await channel.currentConnectionToken())
     #expect(secondToken == firstToken + 1)
 
+    let processed = await channel.processedInboundCallbackCount()
     firstClient?.yield(.normalClose)
     firstClient?.yield(.data(Array("\u{001E}caps:{\"acceptsDeltaFrames\":true}\n".utf8)))
-    let afterStaleCallbacks = await pollObservations(channel) { $0.ignoredStaleCallbackCount > 0 }
+    await channel.waitForProcessedInboundCallbacks(atLeast: processed + 2)
+    let afterStaleCallbacks = await channel.consumeObservations()
     #expect(afterStaleCallbacks.ignoredStaleCallbackCount >= 1)
     #expect(afterStaleCallbacks.currentToken == secondToken)
     #expect(afterStaleCallbacks.phase == .preCapabilities)
@@ -116,7 +118,7 @@ struct WebHostSceneChannelTerminalLifecycleTests {
     lateClient?.yield(.data(Array("\u{001E}key:character:Z:0\n".utf8)))
     lateClient?.yield(.normalClose)
 
-    let terminal = await pollObservations(channel) { _ in true }
+    let terminal = await channel.consumeObservations()
     #expect(terminal.phase == .terminal)
     #expect(terminal.currentToken == nil)
     #expect(terminal.detachedNonSurfaceBacklogCount == 0)
@@ -124,39 +126,6 @@ struct WebHostSceneChannelTerminalLifecycleTests {
     #expect(terminal.capsProcessedCount == 0)
     #expect(terminal.refreshRequestCount == 0)
     withExtendedLifetime(output) {}
-  }
-
-  /// Bounded condition wait over consumed intervals: callbacks travel real
-  /// async paths, so an assertion has to be allowed to arrive late — but never
-  /// on a sleep.
-  private func pollObservations(
-    _ channel: WebHostSceneChannel,
-    until predicate: (WebHostChannelObservations) -> Bool
-  ) async -> WebHostChannelObservations {
-    var latest = await channel.consumeObservations()
-    for _ in 0..<512 {
-      if predicate(latest) {
-        return latest
-      }
-      await Task.yield()
-      let next = await channel.consumeObservations()
-      latest = WebHostChannelObservations(
-        suppressedSurfaceRecords: latest.suppressedSurfaceRecords
-          + next.suppressedSurfaceRecords,
-        discardedInboundChunks: latest.discardedInboundChunks + next.discardedInboundChunks,
-        detachedNonSurfaceBacklogCount: next.detachedNonSurfaceBacklogCount,
-        detachedNonSurfaceBacklogBytes: next.detachedNonSurfaceBacklogBytes,
-        refreshRequestCount: latest.refreshRequestCount + next.refreshRequestCount,
-        capsProcessedCount: latest.capsProcessedCount + next.capsProcessedCount,
-        ignoredStaleCallbackCount: latest.ignoredStaleCallbackCount
-          + next.ignoredStaleCallbackCount,
-        currentToken: next.currentToken,
-        lastIssuedToken: next.lastIssuedToken,
-        phase: next.phase,
-        sceneInputFinished: next.sceneInputFinished
-      )
-    }
-    return latest
   }
 
   private actor StopHandlerSpy {

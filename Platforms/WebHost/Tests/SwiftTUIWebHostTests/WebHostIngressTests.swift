@@ -90,7 +90,9 @@ struct WebHostIngressTests {
     await drain.value
   }
 
-  @Test("decoded reservations bound events even after a stalled runtime pump dequeues them")
+  @Test(
+    "decoded reservations bound events even after a stalled runtime pump dequeues them",
+    .timeLimit(.minutes(1)))
   func heldRuntimeEvents() async throws {
     let channel = WebHostSceneChannel()
     let probe = IngressProbe()
@@ -113,7 +115,10 @@ struct WebHostIngressTests {
     #expect(reader.admittedInputSnapshot.refused > 0)
     #expect(reader.admittedInputSnapshot.highWaterRecords == 256)
     #expect(reader.admittedInputSnapshot.highWaterBytes <= 4 * 1024 * 1024)
-    #expect(held.withLock { $0.allSatisfy { !$0.isCurrent } })
+    // The connection can retire before the pump dequeues even its first event.
+    // Wait for every reservation before releasing them to make room for the next client.
+    await arrivals.wait(until: { held.withLock { $0.count == 256 } })
+    #expect(held.withLock { $0.count == 256 && $0.allSatisfy { !$0.isCurrent } })
     held.withLock { $0.removeAll() }
     let (next, nextContinuation) = AsyncStream<WebHostSocketMessage>.makeStream()
     let nextOutput = await channel.attach(client: next)
