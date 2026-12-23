@@ -93,8 +93,8 @@ package struct KeyframeTrackTimeline<Value: Animatable> {
       }
     }
 
-    // Every velocity except a defaulted cubic side is fixed by its own
-    // keyframe, so those sides are filled in a second pass.
+    // Record authored velocities first. A defaulted cubic or spring can
+    // depend on the segment on either side of a join.
     var segments: [Segment] = []
     segments.reserveCapacity(specs.count)
     for (offset, spec) in specs.enumerated() {
@@ -131,35 +131,39 @@ package struct KeyframeTrackTimeline<Value: Animatable> {
       )
     }
 
-    // SwiftUI's `CubicKeyframe` rule: adjacent defaulted cubic sides share
-    // the Catmull-Rom tangent, and a defaulted side next to any other
-    // velocity (another kind of keyframe, or an authored cubic side) takes
-    // that segment's velocity at the shared keyframe. The track's two ends
-    // rest unless the first segment is seeded.
-    func isDefaultedCubicSide(_ offset: Int, start: Bool) -> Bool {
-      guard case .cubic(let startVelocity, let endVelocity) = specs[offset].kind else {
-        return false
-      }
-      return (start ? startVelocity : endVelocity) == nil
+    // Resolve left to right so each spring inherits a resolved exit velocity.
+    // When a cubic end and the following cubic or spring start both depend
+    // on each other, use the Catmull-Rom tangent at their shared point.
+    func hasDefaultCubicEnd(_ offset: Int) -> Bool {
+      if case .cubic(_, nil) = specs[offset].kind { return true }
+      return false
     }
     for offset in segments.indices {
+      if case .spring(let spring, _) = segments[offset].interpolator,
+        segments[offset].startVelocityIsDefault, offset > 0
+      {
+        let previous = segments[offset - 1]
+        segments[offset].interpolator = .spring(
+          spring, startVelocity: Self.sampleVelocity(previous, at: previous.endTime))
+        continue
+      }
       guard case .cubic(var startTangent, var endTangent) = segments[offset].interpolator else {
         continue
       }
-      if isDefaultedCubicSide(offset, start: true) {
+      if segments[offset].startVelocityIsDefault {
         if offset == 0 {
           startTangent = leadingVelocity ?? .zero
-        } else if isDefaultedCubicSide(offset - 1, start: false) {
+        } else if hasDefaultCubicEnd(offset - 1) {
           startTangent = tangents[offset]
         } else {
           let previous = segments[offset - 1]
           startTangent = Self.sampleVelocity(previous, at: previous.endTime)
         }
       }
-      if isDefaultedCubicSide(offset, start: false) {
+      if hasDefaultCubicEnd(offset) {
         if offset == segments.count - 1 {
           endTangent = .zero
-        } else if isDefaultedCubicSide(offset + 1, start: true) {
+        } else if segments[offset + 1].startVelocityIsDefault {
           endTangent = tangents[offset + 1]
         } else {
           let next = segments[offset + 1]

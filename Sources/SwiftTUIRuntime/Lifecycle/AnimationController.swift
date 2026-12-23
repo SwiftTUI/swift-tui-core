@@ -753,14 +753,10 @@ package final class AnimationController: Sendable {
     }
   }
 
-  /// A clip mask animating toward a mask that encloses area can uncover
-  /// content its node never drew. The rasterizer records a masked node as
-  /// drawn only through its mask's regions (`Rasterizer+Paint.swift`), and an
-  /// empty mask has none, so a previous visibility snapshot cannot prove the
-  /// next sample stays hidden, just as it cannot for a geometry slot (T252).
-  /// The slot stays draw-only (it never needs layout); only elision consults
-  /// this. A mask whose destination encloses no area reveals nothing and keeps
-  /// elision (STUI-1318).
+  /// A mask can uncover content between two empty endpoints. The rasterizer
+  /// records no drawn identity through an empty mask, so a previous visibility
+  /// snapshot cannot prove the next sample stays hidden. Only elide a frame
+  /// when the mask stays empty throughout the morph. The slot remains draw-only.
   ///
   /// A mask of an `Animatable` shape always counts: its shape decides what
   /// each sample covers, so no end value proves the samples stay empty.
@@ -768,10 +764,12 @@ package final class AnimationController: Sendable {
     activeAnimations.contains { key, animation in
       if case .treeSlot(.clipShapeData) = key.scope { return true }
       guard key.scope == .treeSlot(.clipShapePaths),
-        case .treeSlot(_, let destination) = animation.kind
+        case .treeSlot(let source, let destination) = animation.kind
       else { return false }
-      guard let mask = destination.unwrap(as: ClipMaskPaths.self) else { return true }
-      return !mask.enclosesNoArea
+      guard let from = source.unwrap(as: ClipMaskPaths.self),
+        let to = destination.unwrap(as: ClipMaskPaths.self)
+      else { return true }
+      return !from.staysEmpty(through: to)
     }
   }
 

@@ -362,16 +362,18 @@ package struct ClipMaskPaths: Animatable, Equatable, Sendable {
     }
   }
 
-  /// Whether some clip's custom path encloses no area: it has no elements,
-  /// or its bounds have zero width or height (a collapsed reveal mask). Nested
-  /// clips intersect, so such a mask covers no cell. A path with non-finite
-  /// coordinates is not known to be empty.
-  package var enclosesNoArea: Bool {
-    paths.contains { path in
-      guard let path else { return false }
-      guard !path.elements.isEmpty else { return true }
-      guard let bounds = path.boundingRect else { return false }
-      return bounds.size.width <= 0 || bounds.size.height <= 0
+  /// Nested clips intersect. One path that stays collapsed at the same
+  /// position in the stack therefore hides the whole node. Linear point
+  /// interpolation preserves a common collapsed axis, even if the line
+  /// moves. A zero-width path can open up on its way to zero height.
+  package func staysEmpty(through other: ClipMaskPaths) -> Bool {
+    guard paths.count == other.paths.count else { return false }
+    return zip(paths, other.paths).contains { from, to in
+      guard let from, let to else { return false }
+      if to.elements.isEmpty { return true }
+      guard let a = from.boundingRect, let b = to.boundingRect else { return false }
+      return (a.size.width == 0 && b.size.width == 0)
+        || (a.size.height == 0 && b.size.height == 0)
     }
   }
 
