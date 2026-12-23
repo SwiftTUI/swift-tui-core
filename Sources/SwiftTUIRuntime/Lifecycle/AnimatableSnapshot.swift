@@ -66,13 +66,13 @@ package struct AnimatableSnapshot: Sendable {
     if let axes = node.drawMetadata.scrollIndicatorAxes,
       let appearance = node.drawMetadata.scrollIndicatorAppearance
     {
-      let focused = node.drawMetadata.focusedScrollIndicatorAxes ?? []
-      if !axes.subtracting(focused).isEmpty {
-        snapshot[.scrollIndicator] = extractAnimatableShapeStyle(from: appearance.foregroundStyle)
+      if axes.contains(.vertical) {
+        snapshot[.verticalScrollIndicator] = extractAnimatableShapeStyle(
+          from: appearance.verticalStyle)
       }
-      if !axes.intersection(focused).isEmpty {
-        snapshot[.focusedScrollIndicator] = extractAnimatableShapeStyle(
-          from: appearance.focusedForegroundStyle)
+      if axes.contains(.horizontal) {
+        snapshot[.horizontalScrollIndicator] = extractAnimatableShapeStyle(
+          from: appearance.horizontalStyle)
       }
     }
     if case .table(let table) = node.drawPayload, table.showsHeaders {

@@ -229,12 +229,12 @@ package enum AnimationPropertyValueApplication {
       drawMetadata.baseStyle.backgroundStyle = style
       node.drawMetadata = drawMetadata
 
-    case .scrollIndicator, .focusedScrollIndicator:
+    case .verticalScrollIndicator, .horizontalScrollIndicator:
       guard let style = unwrapShapeStyle(value) else { return }
-      if slot == .scrollIndicator {
-        node.drawMetadata.scrollIndicatorAppearance?.foregroundStyle = style
+      if slot == .verticalScrollIndicator {
+        node.drawMetadata.scrollIndicatorAppearance?.verticalStyle = style
       } else {
-        node.drawMetadata.scrollIndicatorAppearance?.focusedForegroundStyle = style
+        node.drawMetadata.scrollIndicatorAppearance?.horizontalStyle = style
       }
 
     case .tableHeaderForeground, .tableHeaderBackground:

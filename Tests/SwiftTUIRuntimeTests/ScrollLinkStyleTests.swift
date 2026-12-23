@@ -661,3 +661,75 @@ extension ScrollLinkStyleTests {
     #expect(try header() == initial)
   }
 }
+
+extension ScrollLinkStyleTests {
+  private struct FocusedIndicator: View {
+    @FocusState private var focused: Bool
+
+    var body: some View {
+      VStack(spacing: 0) {
+        Text("start").focusable().onKeyPress(.character("a")) { _ in
+          withAnimation(.linear(duration: .milliseconds(330))) {
+            focused = true
+          }
+          return .handled
+        }
+        ScrollView { Text(String(repeating: "x\n", count: 12)) }
+          .scrollViewStyle(ConsumerScrollViewStyle(insets: .zero))
+          .focused($focused)
+      }
+    }
+  }
+
+  @Test("The same scroll indicator interpolates when its focused paint becomes active")
+  func indicatorFocus() throws {
+    let h = try RunLoopTestHarness(size: .init(width: 12, height: 6)) { FocusedIndicator() }
+    defer { h.shutdown() }
+    func ink() throws -> Color {
+      try #require(h.frame.cells.joined().first { $0.character == "|" }?.style?.foregroundColor)
+    }
+    let start = try ink()
+    try h.press(.init(.character("a")))
+    let initial = try ink()
+    try h.advance(by: .milliseconds(165))
+    let middle = try ink()
+    try h.advance(by: .milliseconds(198))
+    let end = try ink()
+    #expect(abs(initial.red - start.red) < 0.000_001)
+    #expect(start.red > middle.red && middle.red > end.red)
+    #expect(start.green < middle.green && middle.green < end.green)
+    #expect(h.nextWake == nil)
+  }
+
+  private struct OptionalLinkPaint: View {
+    @State private var explicit = false
+
+    var body: some View {
+      Link("L", destination: "https://example.com")
+        .linkStyle(ConsumerLinkStyle(foreground: explicit ? .color(.red) : nil))
+        .foregroundStyle(Color.green)
+        .onKeyPress(.character("a")) { _ in
+          withAnimation(.linear(duration: .milliseconds(330))) {
+            explicit.toggle()
+          }
+          return .handled
+        }
+    }
+  }
+
+  @Test("A Link switches immediately between inherited and explicit ink")
+  func optionalLinkPaint() throws {
+    let h = try RunLoopTestHarness(size: .init(width: 8, height: 2)) { OptionalLinkPaint() }
+    defer { h.shutdown() }
+    func ink() throws -> Color {
+      try #require(h.frame.cells.joined().first { $0.character == "L" }?.style?.foregroundColor)
+    }
+    #expect(try ink() == .green)
+    try h.press(.init(.character("a")))
+    #expect(try ink() == .red)
+    #expect(h.nextWake == nil)
+    try h.press(.init(.character("a")))
+    #expect(try ink() == .green)
+    #expect(h.nextWake == nil)
+  }
+}

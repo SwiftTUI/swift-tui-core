@@ -281,8 +281,10 @@ public struct ScrollView<Content: View>: PrimitiveView, IterativeResolvableView 
           contentInsets: resolvedStyle.contentInsets,
           verticalGlyph: resolvedStyle.verticalIndicatorGlyph,
           horizontalGlyph: resolvedStyle.horizontalIndicatorGlyph,
-          foregroundStyle: resolvedStyle.indicatorStyle,
-          focusedForegroundStyle: resolvedStyle.focusedIndicatorStyle,
+          verticalStyle: focusedIndicatorAxes.contains(.vertical)
+            ? resolvedStyle.focusedIndicatorStyle : resolvedStyle.indicatorStyle,
+          horizontalStyle: focusedIndicatorAxes.contains(.horizontal)
+            ? resolvedStyle.focusedIndicatorStyle : resolvedStyle.indicatorStyle,
           reservesSpace: resolvedStyle.reservesIndicatorSpace)
 
         var semantics = scrollViewMetadata(
