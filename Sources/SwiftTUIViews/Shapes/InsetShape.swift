@@ -1,6 +1,10 @@
 @_spi(Testing) public import SwiftTUICore
 
 /// A shape wrapper that insets its base geometry before rendering.
+///
+/// The whole-cell inset changes on the first frame of an animated update.
+/// The base shape's animatable data continues to interpolate inside the
+/// new bounds.
 public struct InsetShape<Base: InsettableShape>: InsettableShape, ResolvableView {
   public var base: Base
   public var amount: Int
@@ -62,6 +66,8 @@ extension InsetShape: AnimatableShapeForwarding {
 }
 
 extension InsettableShape {
+  /// Insets the shape by a whole number of cells. The inset changes
+  /// immediately, even when the base shape is animating.
   public func inset(by amount: Int) -> some InsettableShape {
     InsetShape(
       base: self,

@@ -12,6 +12,11 @@
 /// A fill of a trimmed shape closes the trimmed outline with a straight line
 /// and fills it, as SwiftUI does. It takes the path route, so it stretches to
 /// its frame and a trimmed `Circle` fill is not aspect-corrected.
+///
+/// In an animated transaction a stroke interpolates the trim interval,
+/// including a change to or from the whole outline. A fill uses the new
+/// interval on the first frame. Both continue to animate the base shape's
+/// data, including through an inset.
 public struct TrimmedShape<Base: Shape>: Shape, ResolvableView {
   public var base: Base
   public var from: Double
@@ -105,7 +110,8 @@ extension Shape {
   /// ```
   ///
   /// Both fractions are clamped to `0...1`, and nothing is drawn when `from` is
-  /// not less than `to`. The interval is animatable on a stroke.
+  /// not less than `to`. The interval animates on a stroke and changes
+  /// immediately on a fill.
   public func trim(from startFraction: Double = 0, to endFraction: Double = 1) -> some Shape {
     TrimmedShape(base: self, from: startFraction, to: endFraction)
   }
