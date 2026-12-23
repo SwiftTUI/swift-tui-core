@@ -1,9 +1,14 @@
 /// Selects which profiling signals run, with what cadence, and where their
 /// records go. Every signal is off unless explicitly named.
 public struct ProfileConfig: Sendable, Equatable {
+  // One day keeps conversion to a timer deadline in range on every host.
+  // The environment grammar uses whole milliseconds. Code can ask for a finer tick.
+  static let timerIntervals = Duration.nanoseconds(1)...Duration.seconds(86_400)
+
   /// A profiling signal.
   /// `frames` is event-driven and records one value for each committed frame.
-  /// `memory` and `cpu` are periodic signals with an explicit interval.
+  /// Memory and CPU sampling accept intervals from one nanosecond to one day.
+  /// Activation skips an invalid timer and reports a warning.
   public enum Signal: Sendable, Hashable {
     case frames
     case memory(interval: Duration)

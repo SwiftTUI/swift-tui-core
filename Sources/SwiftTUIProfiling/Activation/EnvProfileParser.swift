@@ -6,7 +6,7 @@
 /// signal           = "frames" | "memory" [ "@" duration ] | "cpu" [ "@" duration ]
 /// sink-list        = sink *( "," sink )
 /// sink             = "tsv" [ "=" path ] | "jsonl" [ "=" path ] | "summary"
-/// duration         = e.g. 100ms, 1s, 2s500ms
+/// duration         = 1ms through 86400s, e.g. 100ms, 1s, 2s500ms
 /// ```
 ///
 /// A bare `tsv` / `jsonl` (no `=path`) writes `profile.tsv` / `profile.jsonl`
@@ -145,7 +145,7 @@ package enum EnvProfileParser {
     }
     var total: Duration = .zero
     var index = string.startIndex
-    var sawComponent = false
+    let maximum = ProfileConfig.timerIntervals.upperBound
     while index < string.endIndex {
       var numberEnd = index
       while numberEnd < string.endIndex, string[numberEnd].isNumber {
@@ -155,18 +155,20 @@ package enum EnvProfileParser {
         return nil
       }
       let rest = string[numberEnd...]
+      let component: Duration
       if rest.hasPrefix("ms") {
-        total += .milliseconds(value)
+        component = .milliseconds(value)
         index = string.index(numberEnd, offsetBy: 2)
       } else if rest.hasPrefix("s") {
-        total += .seconds(value)
+        component = .seconds(value)
         index = string.index(after: numberEnd)
       } else {
         return nil
       }
-      sawComponent = true
+      guard component <= maximum - total else { return nil }
+      total += component
     }
-    return sawComponent && total > .zero ? total : nil
+    return total > .zero ? total : nil
   }
 
   private static func trimmed(_ string: String) -> String {

@@ -5,9 +5,81 @@ import Testing
 @_spi(Launch) @testable import SwiftTUIProfiling
 @_spi(Launch) @testable import SwiftTUIRuntime
 
+#if canImport(Darwin)
+  import Darwin
+#elseif canImport(Glibc)
+  import Glibc
+#elseif canImport(Musl)
+  import Musl
+#endif
+
 @MainActor
 @Suite
 struct ProfileActivationTests {
+  #if canImport(Darwin) || canImport(Glibc) || canImport(Musl)
+    @Test("profile outputs reject symlinks and nonregular files before truncating")
+    func regularFilesOnly() throws {
+      let files = FileManager.default
+      let root = files.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+      try files.createDirectory(at: root, withIntermediateDirectories: true)
+      defer { try? files.removeItem(at: root) }
+      let target = root.appendingPathComponent("original")
+      let link = root.appendingPathComponent("link")
+      try "original".write(to: target, atomically: true, encoding: .utf8)
+      try files.createSymbolicLink(at: link, withDestinationURL: target)
+      for path in [link.path, "/dev/null", target.path + "\0suffix"] {
+        #expect(FileProfileSink(path: path, format: .jsonl) == nil)
+        #expect(TSVFileSink(path: path) == nil)
+        #expect(TerminalOutputWriteTSVSink(path: path) == nil)
+      }
+      #expect(try String(contentsOf: target, encoding: .utf8) == "original")
+    }
+
+    @Test("a readerless FIFO cannot block activation of the frames sink or its sidecar")
+    func readerlessFIFO() throws {
+      let files = FileManager.default
+      let root = files.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+      try files.createDirectory(at: root, withIntermediateDirectories: true)
+      defer { try? files.removeItem(at: root) }
+      let frames = root.appendingPathComponent("frames.tsv")
+      let fifo = root.appendingPathComponent("presents.tsv").path
+      try #require(fifo.withCString { unsafe mkfifo($0, 0o600) } == 0)
+      let previousFrame = ProfilingRegistry.shared.frameSink
+      let previousOutput = ProfilingRegistry.shared.outputWriteSink
+      defer {
+        ProfilingRegistry.shared.frameSink = previousFrame
+        ProfilingRegistry.shared.outputWriteSink = previousOutput
+      }
+      ProfilingRegistry.shared.outputWriteSink = nil
+      // Release a regressed blocking open so the test can fail without hanging the suite.
+      let rescue = DispatchWorkItem {
+        let fd = unsafe open(fifo, O_RDONLY | O_NONBLOCK)
+        if fd >= 0 { close(fd) }
+      }
+      DispatchQueue.global().asyncAfter(deadline: .now() + 2, execute: rescue)
+      defer { rescue.cancel() }
+      let mailbox = RuntimeIssueMailbox.Contents()
+      RuntimeIssueMailbox.$substitute.withValue(mailbox) {
+        let activation = ProfileActivation()
+        activation.activateIfNeeded(
+          config: .init(signals: [.frames], sinks: [.tsv(path: frames.path)]))
+        activation.finish()
+      }
+      #expect(files.fileExists(atPath: frames.path))
+      #expect(ProfilingRegistry.shared.outputWriteSink == nil)
+      #expect(mailbox.drain().map(\.reason) == [.init(ProfileActivation.Gap.sinkFile)])
+
+      // An existing reader lets a nonblocking writer open. The descriptor
+      // type must still be checked before giving the sink a way to write.
+      let reader = unsafe open(fifo, O_RDONLY | O_NONBLOCK)
+      try #require(reader >= 0)
+      defer { close(reader) }
+      #expect(FileProfileSink(path: fifo, format: .tsv) == nil)
+      #expect(TSVFileSink(path: fifo) == nil)
+      #expect(TerminalOutputWriteTSVSink(path: fifo) == nil)
+    }
+  #endif
+
   #if os(Linux)
     @Test("relative and symlinked sinks share one sidecar and protect authored files")
     func aliasedSinks() throws {
@@ -86,6 +158,21 @@ struct ProfileActivationTests {
     #expect(issues.map(\.typedCode) == [.Configuration.unrecognizedValue])
     #expect(issues.map(\.reason) == [.init(SwiftTUIEnvironmentVariable.profile)])
     #expect(mailbox.takeRepeats().isEmpty)
+  }
+
+  @Test("explicit configs skip unsupported memory and CPU timers")
+  func invalidIntervals() {
+    for interval in [Duration.zero, .seconds(-1), .seconds(Int.max)] {
+      for signal in [ProfileConfig.Signal.memory(interval: interval), .cpu(interval: interval)] {
+        let mailbox = RuntimeIssueMailbox.Contents()
+        RuntimeIssueMailbox.$substitute.withValue(mailbox) {
+          let activation = ProfileActivation()
+          activation.activateIfNeeded(config: .init(signals: [signal], sinks: [.summary]))
+          activation.finish()
+        }
+        #expect(mailbox.drain().map(\.reason) == [.init(ProfileActivation.Gap.interval)])
+      }
+    }
   }
 
   @Test("collectMemory emits a memory record to the sinks")

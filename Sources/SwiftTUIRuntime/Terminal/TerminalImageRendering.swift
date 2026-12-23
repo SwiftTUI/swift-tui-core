@@ -534,7 +534,8 @@ final class TerminalImageRenderer: Sendable {
     storage.withLockUnchecked { storage in
       storage.fallbackOverlays.store(
         overlay,
-        approxBytes: overlay.size.width * overlay.size.height,
+        // Each covered or uncovered slot stores one optional cell.
+        approxBytes: overlay.size.width * overlay.size.height * MemoryLayout<RasterCell?>.stride,
         for: key,
         policy: cachePolicy
       )

@@ -363,8 +363,7 @@ struct AdversarialSetBDiagnosticsTests {
   }
 
   // The SWIFTTUI_PROFILE grammar fails closed on zero intervals, sums duration
-  // units in any order, and keeps units case-sensitive (overflowing multi
-  // component intervals are STUI-801 and are not probed).
+  // units in any order, and keeps units case-sensitive.
   @Test func setB329ProfileGrammarBoundsFailClosedAndSumUnits() {
     #expect(EnvProfileParser.parse("cpu@0ms") == nil)
     #expect(EnvProfileParser.parse("memory@0s") == nil)
@@ -380,7 +379,7 @@ struct AdversarialSetBDiagnosticsTests {
     #expect(EnvProfileParser.parse("memory@1s,memory@2s")?.signals.count == 2)
     #expect(EnvProfileParser.parse("frames;tsv=/a;summary") == nil)
     #expect(EnvProfileParser.parse(" frames ; summary ")?.sinks == [.summary])
-    #expect(EnvProfileParser.parseDuration("9223372036854775807s") == .seconds(Int.max))
+    #expect(EnvProfileParser.parseDuration("9223372036854775807s") == nil)
     #expect(EnvProfileParser.parseDuration("1ms1ms1ms") == .milliseconds(3))
   }
 

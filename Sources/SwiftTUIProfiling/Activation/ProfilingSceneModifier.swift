@@ -27,8 +27,13 @@ extension Scene {
   ///
   /// With no argument, it reads `SWIFTTUI_PROFILE`.
   /// If the variable is not set, the modifier adds no sinks or timers, and the runtime registry stays empty.
-  /// Pass an
-  /// explicit ``ProfileConfig`` to activate regardless of the environment.
+  /// Pass an explicit ``ProfileConfig`` to activate regardless of the environment.
+  ///
+  /// To capture frames in a private directory, set `SWIFTTUI_DEBUG_DIR` to that
+  /// directory and `SWIFTTUI_PROFILE` to `frames;tsv`. On POSIX, all file sinks
+  /// require regular files and reject symbolic links at the destination.
+  /// Sampling periods in the environment range from `1ms` to `86400s`.
+  /// An invalid period disables the entire environment configuration.
   public func profiling(_ config: ProfileConfig? = nil) -> ProfilingScene<Self> {
     ProfilingScene(wrapped: self, config: config)
   }

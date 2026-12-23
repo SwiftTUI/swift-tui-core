@@ -28,6 +28,10 @@ final class FrameTailRenderer: Sendable {
     retainedState.memoryMetricSnapshot
   }
 
+  var rasterMemoryMetricSnapshot: MemoryMetricSnapshot {
+    retainedState.rasterMemoryMetricSnapshot
+  }
+
   /// The set of identities drawn in the last committed frame; empty before the first commit.
   ///
   /// Reads the `Mutex`-guarded retained state directly rather than via

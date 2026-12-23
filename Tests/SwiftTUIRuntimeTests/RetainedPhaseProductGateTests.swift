@@ -157,6 +157,26 @@ struct RetainedPhaseProductGateTests {
     #expect(compare(current, against: unique).roots == [clean.identity])
   }
 
+  @Test("retained raster bytes describe the cell grid independently of the frame index")
+  func rasterOccupancy() {
+    let state = FrameTailRetainedState()
+    #expect(state.rasterMemoryMetricSnapshot.count == 0)
+    #expect(state.rasterMemoryMetricSnapshot.approxBytes == 0)
+    let size = CellSize(width: 17, height: 3)
+    let root = PlacedNode(identity: testIdentity("root"), bounds: .init(origin: .zero, size: size))
+    var frame = artifacts(placed: root, draw: .init(identity: root.identity, bounds: root.bounds))
+    frame.rasterSurface = .init(size: size, lines: ["hello"])
+    state.storeCommittedFrame(frame, baselinePlacedTree: root, proposal: .unspecified)
+
+    let raster = state.rasterMemoryMetricSnapshot
+    #expect(raster.name == "RasterSurface.cells")
+    #expect(raster.count == 51)
+    #expect(raster.approxBytes == 51 * MemoryLayout<RasterCell>.stride)
+    let index = state.memoryMetricSnapshot
+    #expect(index.name == "RetainedFrameIndex.placedByNodeID")
+    #expect(index.approxBytes == nil)
+  }
+
   @Test("a canvas-containing tree still retains phase products for partial reuse")
   func canvasTreeRetainsProducts() {
     let rootID = testIdentity("root")

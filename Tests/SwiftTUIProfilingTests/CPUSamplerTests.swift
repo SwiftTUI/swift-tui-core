@@ -33,6 +33,35 @@ struct CPUSamplerTests {
     #expect(sample.maxResidentBytes == end.maxResidentBytes)
   }
 
+  @Test("restart cancels the old task and stop ends the new series once")
+  func restartAndStop() async throws {
+    let collector = CPUSampleCollector(interval: .seconds(60))
+    try await collector.start()
+    let first = try #require(await collector.samplerTask)
+    try await collector.start()
+    let second = try #require(await collector.samplerTask)
+    #expect(first.isCancelled)
+    #expect(!second.isCancelled)
+    let samples = try await collector.stop()
+    #expect(second.isCancelled)
+    await first.value
+    await second.value
+    #expect(await collector.samplerTask == nil)
+    #expect(samples.count == 1)
+    #expect(try await collector.stop() == samples)
+  }
+
+  @Test("unsupported sampling intervals use the default cadence")
+  @MainActor
+  func invalidIntervals() async throws {
+    for interval in [Duration.zero, .seconds(-1), .seconds(Int.max)] {
+      let collector = CPUSampleCollector(interval: interval)
+      #expect(await collector.interval == CPUSampler.defaultSampleInterval)
+      let samples = try await CPUSampler.collect(interval: interval) {}
+      #expect(!samples.isEmpty)
+    }
+  }
+
   @Test("deltas produces one sample per consecutive reading pair")
   func deltasCount() throws {
     let readings = try (0..<3).map { _ in try CPUSampler.readCurrentUsage() }

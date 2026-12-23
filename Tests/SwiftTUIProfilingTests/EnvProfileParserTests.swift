@@ -94,6 +94,20 @@ struct EnvProfileParserTests {
     #expect(EnvProfileParser.parse("frames;bogus") == nil)
   }
 
+  @Test("a timer interval must fit before any component is added")
+  func intervalBounds() {
+    #expect(EnvProfileParser.parseDuration("86399s1000ms") == .seconds(86_400))
+    let maximum = "\(Int.max)s"
+    for interval in [
+      maximum, String(repeating: maximum, count: 19), "\(Int.max)ms", "86400s1ms",
+      "80000s6401s", "86400001ms",
+    ] {
+      #expect(EnvProfileParser.parseDuration(interval) == nil)
+      #expect(EnvProfileParser.parse("frames,memory@\(interval);summary") == nil)
+      #expect(EnvProfileParser.parse("cpu@\(interval)") == nil)
+    }
+  }
+
   @Test("Duration grammar")
   func durations() {
     #expect(EnvProfileParser.parseDuration("100ms") == .milliseconds(100))

@@ -773,6 +773,23 @@ struct TerminalGraphicsProtocolTests {
     return renderer.occupancy().kitty
   }
 
+  @Test("fallback image storage counts the bytes of optional raster cells")
+  func fallbackImageBytes() throws {
+    let renderer = TerminalImageRenderer(repository: ImageAssetRepository())
+    let png = try makePNGBytes(
+      width: 1, height: 1, pixels: [rgbaPixel(red: 255, green: 0, blue: 0)])
+    let size = CellSize(width: 4, height: 2)
+    let attachment = makeRasterImageAttachment(
+      pngBytes: png, pixelSize: .init(width: 1, height: 1), bounds: .init(origin: .zero, size: size)
+    )
+    _ = renderer.preparedSurface(
+      for: RasterSurface(size: size, imageAttachments: [attachment]),
+      capabilityProfile: .trueColor, graphicsCapabilities: .none, fallbackBackground: .black)
+    let occupancy = renderer.occupancy()
+    #expect(occupancy.fallback == 1)
+    #expect(occupancy.approxBytes == 8 * MemoryLayout<RasterCell?>.stride)
+  }
+
   @Test("Renderer payload cache evicts least-recently-used variants past the entry cap")
   func rendererPayloadCacheEvictsPastEntryCap() throws {
     let renderer = TerminalImageRenderer(

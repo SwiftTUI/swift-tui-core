@@ -44,7 +44,6 @@ final class FrameTailRetainedState: Sendable {
       MemoryMetricSnapshot(
         name: "RetainedFrameIndex.placedByNodeID",
         count: state.previousFrameIndex?.placedByNodeID.count ?? 0,
-        approxBytes: state.previousRasterSurface.map { $0.size.width * $0.size.height },
         detail: [
           "resolved": state.previousFrameIndex?.resolvedByNodeID.count ?? 0,
           "measured": state.previousFrameIndex?.measuredByNodeID.count ?? 0,
@@ -53,6 +52,20 @@ final class FrameTailRetainedState: Sendable {
           "phaseProducts": state.previousPhaseProducts == nil ? 0 : 1,
         ]
       )
+    }
+  }
+
+  /// Logical cell storage of the committed raster's rectangular grid. This
+  /// counts inline cell values only, excluding array overhead, spare capacity,
+  /// separately allocated text, images and paint layers. Shared rows count once
+  /// per occurrence, so this is not a measure of physically resident pages.
+  var rasterMemoryMetricSnapshot: MemoryMetricSnapshot {
+    state.withLock { state in
+      let rows = state.previousRasterSurface?.cells ?? []
+      let count = rows.count * (rows.first?.count ?? 0)
+      let (bytes, overflow) = count.multipliedReportingOverflow(by: MemoryLayout<RasterCell>.stride)
+      return MemoryMetricSnapshot(
+        name: "RasterSurface.cells", count: count, approxBytes: overflow ? nil : bytes)
     }
   }
 

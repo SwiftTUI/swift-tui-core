@@ -433,6 +433,14 @@ public final class RunLoop<State: Equatable & Sendable, Content: View>:
         }
       )
     )
+    memoryMetricTokens.append(
+      MemoryMetricRegistry.shared.register(
+        ClosureMemoryMetricProvider { [weak frameTailRenderer] in
+          frameTailRenderer?.rasterMemoryMetricSnapshot
+            ?? MemoryMetricSnapshot(name: "RasterSurface.cells", count: 0, approxBytes: 0)
+        }
+      )
+    )
   }
 
   @MainActor

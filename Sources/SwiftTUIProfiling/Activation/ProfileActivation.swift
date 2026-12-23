@@ -27,6 +27,7 @@ public final class ProfileActivation {
   /// What a profile misses.
   package enum Gap: String, RuntimeIssueReason {
     case cpuReading
+    case interval
     case sinkFile
   }
 
@@ -167,7 +168,12 @@ public final class ProfileActivation {
   /// outcome. A synchronous host's "write latency" would be a fabricated zero.
   private func installOutputWriteSinkIfNeeded(_ signals: Set<ProfileConfig.Signal>) {
     guard signals.contains(.frames) else { return }
-    let destinations = presentsPaths.compactMap { TerminalOutputWriteTSVSink(path: $0) }
+    let destinations = presentsPaths.compactMap { path -> TerminalOutputWriteTSVSink? in
+      if let sink = TerminalOutputWriteTSVSink(path: path) { return sink }
+      report(
+        .sinkFile, message: "The terminal write profile could not be opened.", detail: path)
+      return nil
+    }
     guard !destinations.isEmpty else { return }
     let sink = TerminalOutputWriteFanout(sinks: destinations)
     outputWriteSink = sink
@@ -202,11 +208,23 @@ public final class ProfileActivation {
       case .frames:
         break
       case .memory(let interval):
+        guard accepts(interval) else { continue }
         startTimer(interval) { [weak self] in self?.collectMemory() }
       case .cpu(let interval):
+        guard accepts(interval) else { continue }
         startCPUTimer(interval)
       }
     }
+  }
+
+  private func accepts(_ interval: Duration) -> Bool {
+    guard ProfileConfig.timerIntervals.contains(interval) else {
+      report(
+        .interval, message: "Profiling skipped a timer outside the range of 1 ns to 24 hours.",
+        detail: String(describing: interval))
+      return false
+    }
+    return true
   }
 
   /// Snapshots occupancy once and emits it to every sink. Extracted so tests can
@@ -243,6 +261,7 @@ public final class ProfileActivation {
           // recovery-ok: cancelled, because the profile ends.
           break
         }
+        guard !Task.isCancelled else { break }
         tick()
       }
     }
@@ -259,6 +278,7 @@ public final class ProfileActivation {
           // recovery-ok: cancelled, because the profile ends.
           break
         }
+        guard !Task.isCancelled else { break }
         guard let end = self?.cpuReading() else { continue }
         if let previous { self?.emit(.cpu(CPUSampler.sampleDelta(from: previous, to: end))) }
         previous = end

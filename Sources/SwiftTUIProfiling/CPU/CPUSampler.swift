@@ -178,7 +178,8 @@ public enum CPUSampler {
 
   /// Samples CPU at `interval` across `operation`, returning the per-interval
   /// deltas. This function supports scripted runs. The periodic profiling signal uses
-  /// the lower-level primitives directly.
+  /// the lower-level primitives directly. An interval outside 1 ns to 24 hours
+  /// selects the default sample interval.
   @MainActor
   public static func collect(
     interval: Duration = defaultSampleInterval,
@@ -223,17 +224,28 @@ public enum CPUSampler {
 /// per-interval deltas. The activation layer uses the lower-level
 /// ``CPUSampler`` primitives directly for the long-lived periodic signal.
 public actor CPUSampleCollector {
-  private let interval: Duration
+  let interval: Duration
   private var readings: [ProcessCPUReading] = []
-  private var samplerTask: Task<Void, Never>?
+  private(set) var samplerTask: Task<Void, Never>?
 
+  /// An interval outside 1 ns to 24 hours selects the default sample interval.
   public init(interval: Duration = CPUSampler.defaultSampleInterval) {
-    self.interval = interval
+    self.interval =
+      ProfileConfig.timerIntervals.contains(interval)
+      ? interval : CPUSampler.defaultSampleInterval
   }
 
+  deinit {
+    samplerTask?.cancel()
+  }
+
+  /// Begin a new series. A successful restart cancels the previous sampler
+  /// and discards its readings. A failed first reading leaves it running.
   public func start() throws {
-    readings = [try CPUSampler.readCurrentUsage()]
-    samplerTask = Task { [interval] in
+    let first = try CPUSampler.readCurrentUsage()
+    samplerTask?.cancel()
+    readings = [first]
+    samplerTask = Task { [weak self, interval] in
       while !Task.isCancelled {
         do {
           try await Task.sleep(for: interval)
@@ -241,19 +253,28 @@ public actor CPUSampleCollector {
           // recovery-ok: cancelled by stop().
           break
         }
-        // recovery-ok: stop() reads once more, and throws.
-        guard (try? self.record()) != nil else {
-          break
-        }
+        guard let self else { break }
+        // recovery-ok: cancellation ends the series. A failed CPU reading is retried by stop().
+        guard (try? await self.recordTick()) != nil else { break }
       }
     }
   }
 
+  /// End the current series. Repeated calls return the same samples.
   public func stop() throws -> [CPUSample] {
-    samplerTask?.cancel()
-    samplerTask = nil
-    try record()
+    if let samplerTask {
+      samplerTask.cancel()
+      self.samplerTask = nil
+      try record()
+    }
     return CPUSampler.deltas(from: readings)
+  }
+
+  private func recordTick() throws {
+    // Stop or restart may have won the actor after sleep returned. Check
+    // cancellation inside the same actor turn as the append.
+    try Task.checkCancellation()
+    try record()
   }
 
   private func record() throws {
