@@ -276,6 +276,7 @@ let package = Package(
     .target(
       name: "SwiftTUIWebHost",
       dependencies: [
+        "SwiftTUIPlatformIO",
         "SwiftTUIRuntime",
         "SwiftTUIWASIHostWireBridge",
         .target(name: "SwiftTUIWebHostEmbedded", condition: .when(platforms: [.linux])),

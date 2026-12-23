@@ -3,6 +3,34 @@
 
   typealias WebHostSocketDescriptor = SOCKET
 
+  /// FD_ACCEPT and shutdown signal the same manual-reset event. The coordinator
+  /// rechecks admission after every wake, including a stop racing the reset.
+  final class WebHostListenerReadiness: Sendable {
+    private let eventValue: UInt
+    private var event: HANDLE? { unsafe HANDLE(bitPattern: eventValue) }
+
+    init?(_ descriptor: SOCKET) {
+      guard let handle = unsafe WSACreateEvent() else { return nil }
+      eventValue = UInt(bitPattern: handle)
+      guard unsafe WSAEventSelect(descriptor, handle, Int32(FD_ACCEPT)) == 0 else { return nil }
+    }
+
+    deinit { _ = unsafe WSACloseEvent(event) }
+
+    func stop() { _ = unsafe WSASetEvent(event) }
+
+    func wait(for descriptor: SOCKET) -> WebHostSocket.PollOutcome {
+      guard unsafe WaitForSingleObject(event, DWORD.max) == 0 else {
+        return .failed(errno: Int32(bitPattern: GetLastError()))
+      }
+      var events = WSANETWORKEVENTS()
+      guard unsafe WSAEnumNetworkEvents(descriptor, event, &events) == 0 else {
+        return .failed(errno: WSAGetLastError())
+      }
+      return .ready
+    }
+  }
+
   /// Winsock counterpart of the dedicated-thread POSIX transport. SOCKET is
   /// pointer-sized; it must never pass through a CRT file descriptor or Int32.
   enum WebHostSocket {
@@ -133,7 +161,9 @@
     static func accept(_ fd: SOCKET) -> SOCKET {
       let client = WinSDK.accept(fd, nil, nil)
       guard isValid(client) else { return invalidDescriptor }
-      guard retainWinsock() else {
+      // Accepted sockets inherit event selection. Clear it before the
+      // dedicated connection worker restores blocking mode.
+      guard WSAEventSelect(client, nil, 0) == 0, retainWinsock() else {
         _ = closesocket(client)
         return invalidDescriptor
       }

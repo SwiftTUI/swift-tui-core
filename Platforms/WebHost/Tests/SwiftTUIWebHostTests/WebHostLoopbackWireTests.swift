@@ -212,6 +212,26 @@ struct WebHostLoopbackServerProtocolTests {
     #expect(WebHostSocket.bindAndListen(next, bind: address, port: UInt16(port)).success)
   }
 
+  @Test("stopping an idle listener wakes its worker and releases its port", .timeLimit(.minutes(1)))
+  func idleListenerStop() async throws {
+    let address = "127.0.0.1"
+    let fd = WebHostSocket.createTCPSocket()
+    try #require(WebHostSocket.isValid(fd))
+    try #require(WebHostSocket.bindAndListen(fd, bind: address, port: 0).success)
+    let port = try #require(WebHostSocket.boundPort(fd))
+    let routes = WebHostRouteTable(
+      bind: address, token: WebHostToken(), scenes: [], port: port, maxMessageBytes: 1024)
+    let coordinator = WebHostConnectionCoordinator(listenerFD: fd, routes: routes, channels: [:])
+    try coordinator.startAccepting()
+    coordinator.stopAdmission()
+    await coordinator.stop()
+    await coordinator.stop()
+    let next = WebHostSocket.createTCPSocket()
+    try #require(WebHostSocket.isValid(next))
+    defer { WebHostSocket.close(next) }
+    #expect(WebHostSocket.bindAndListen(next, bind: address, port: UInt16(port)).success)
+  }
+
   @Test("a stale readiness hint cannot strand the accept worker", .timeLimit(.minutes(1)))
   func staleListenerReadiness() async throws {
     let fd = WebHostSocket.createTCPSocket()

@@ -358,6 +358,26 @@
       _ = try? await secondTask.value
     }
 
+    @Test("withdrawal wakes an idle listener without task cancellation", .timeLimit(.minutes(1)))
+    func withdrawIdleListener() async throws {
+      let server = makeServer(appName: uniqueAppName(), identifier: "withdraw")
+      let listener = try server.listen()
+      defer { listener.close() }
+      let task = Task { try await listener.run() }
+      defer { task.cancel() }
+      // A completed request proves the accept loop started. No further client
+      // should be necessary to get the worker back when admission closes.
+      let path = server.socketPath
+      let response = try await Task.detached {
+        try sendListRequest(socketPath: path, request: "LIST\n")
+      }.value
+      #expect(response.contains("Primary"))
+      listener.withdraw()
+      listener.withdraw()
+      try await task.value
+      #expect(!FileManager.default.fileExists(atPath: path))
+    }
+
     @Test("Server shutdown removes its socket path")
     func shutdownRemovesSocketPath() async throws {
       let appName = uniqueAppName()

@@ -208,6 +208,7 @@ final class WebHostConnectionCoordinator: Sendable {
     var running = true
     var handshakes = WebHostHandshakeBudget()
     var connections: [ObjectIdentifier: WebHostLoopbackConnection] = [:]
+    var readiness: WebHostListenerReadiness?
     var acceptThreadExited = false
     var stopWaiters: [CheckedContinuation<Void, Never>] = []
 
@@ -239,18 +240,21 @@ final class WebHostConnectionCoordinator: Sendable {
 
   func startAccepting(
     start: WebHostWorker.Start = WebHostWorker.start,
-    poll: @escaping @Sendable (WebHostSocketDescriptor) -> WebHostSocket.PollOutcome = {
-      WebHostSocket.poll($0, events: WebHostSocket.readEvents, timeoutMilliseconds: 100)
-    }
+    poll: (@Sendable (WebHostSocketDescriptor) -> WebHostSocket.PollOutcome)? = nil
   ) throws {
     // Readiness can expire before accept. Only this worker closes the listener,
     // so a blocking accept here could strand stop() waiting for another client.
-    guard WebHostSocket.setBlocking(listenerFD, false) else {
+    guard WebHostSocket.setBlocking(listenerFD, false),
+      let readiness = WebHostListenerReadiness(listenerFD)
+    else {
       let code = WebHostSocket.lastError
       finishAccepting()
       throw WebHostServerError.listenerSetupFailed(code: code)
     }
-    let status = start { [self] in acceptLoop(poll: poll) }
+    state.withLock { $0.readiness = readiness }
+    let status = start { [self] in
+      acceptLoop(poll: poll ?? { readiness.wait(for: $0) })
+    }
     guard status == 0 else {
       finishAccepting()
       throw WebHostServerError.listenerSetupFailed(code: status)
@@ -258,14 +262,17 @@ final class WebHostConnectionCoordinator: Sendable {
   }
 
   func stopAdmission() {
-    state.withLock { $0.running = false }
+    state.withLock { state in
+      state.running = false
+      state.readiness?.stop()
+    }
   }
 
   /// Do not release the launch until the listener and all admitted sockets
   /// have closed. A new launch can immediately reuse the same port.
   func stop() async {
+    stopAdmission()
     let connections = state.withLock { state in
-      state.running = false
       return Array(state.connections.values)
     }
     for connection in connections {
@@ -295,6 +302,7 @@ final class WebHostConnectionCoordinator: Sendable {
       case .invalidDescriptor:
         reportStoppedListener("The descriptor is not valid.")
       case .ready:
+        guard state.withLock(\.running) else { break }
         let connectionFD = WebHostSocket.accept(listenerFD)
         guard WebHostSocket.isValid(connectionFD) else {
           let code = WebHostSocket.lastError
@@ -326,6 +334,7 @@ final class WebHostConnectionCoordinator: Sendable {
   private func finishAccepting() {
     WebHostSocket.close(listenerFD)
     let waiters = state.withLock { state in
+      state.readiness = nil
       state.acceptThreadExited = true
       return state.takeWaitersIfDrained()
     }

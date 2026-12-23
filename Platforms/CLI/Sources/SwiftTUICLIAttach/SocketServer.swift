@@ -16,6 +16,7 @@
     }
   }
 
+  import Dispatch
   import SwiftTUIPlatformIO
   package import SwiftTUIPrimitives
   import Synchronization
@@ -310,7 +311,7 @@
     package final class Listener: Sendable {
       private struct State {
         var withdrawn = false
-        var running = false
+        var readiness: ListenerReadiness?
         var closing = false
       }
 
@@ -331,6 +332,7 @@
         state.withLock { state in
           guard !state.withdrawn else { return }
           state.withdrawn = true
+          state.readiness?.stop()
           _ = entry.removeIfUnchanged()
         }
       }
@@ -340,35 +342,42 @@
         state.withLock { state in
           guard !state.closing else { return }
           state.closing = true
-          if !state.running { sceneClose(descriptor) }
+          if state.readiness == nil { sceneClose(descriptor) }
         }
       }
 
       package func run() async throws {
+        guard let readiness = ListenerReadiness() else {
+          throw SceneDiscoveryServerError.failedToListen(errno: errno)
+        }
         let started = state.withLock { state in
-          guard !state.withdrawn, !state.running else { return false }
-          state.running = true
+          guard !state.withdrawn, state.readiness == nil else { return false }
+          state.readiness = readiness
           return true
         }
         guard started else { return }
         defer {
           state.withLock { state in
-            state.running = false
+            state.readiness = nil
             if state.closing { sceneClose(descriptor) }
           }
         }
-        try await server.acceptClients(descriptor) { self.state.withLock { !$0.withdrawn } }
+        try await withTaskCancellationHandler {
+          try await server.acceptClients(descriptor, readiness: readiness) {
+            self.state.withLock { !$0.withdrawn }
+          }
+        } onCancel: {
+          readiness.stop()
+        }
       }
     }
 
-    private func acceptClients(_ serverFD: Int32, admitting: @Sendable () -> Bool) async throws {
-      // Accept loop. Probe with a zero timeout and sleep between probes: a
-      // blocking `poll` holds a cooperative executor worker for its whole
-      // timeout, and that pool is only as wide as the core count. Because every
-      // CLI app runs this server, a blocking probe permanently consumed one
-      // worker — invisible on a developer machine, but half the pool on a
-      // two-core CI runner, where it starved the run loop before first paint.
-      // `Task.sleep` suspends instead of blocking, so the worker stays free.
+    private func acceptClients(
+      _ serverFD: Int32, readiness: ListenerReadiness, admitting: @Sendable () -> Bool
+    ) async throws {
+      // The queue runs the blocking syscall outside Swift's cooperative pool.
+      // Waiting only when there is room also bounds the outstanding accepts.
+      let worker = DispatchQueue(label: "SwiftTUI.scene-discovery")
       try await withThrowingTaskGroup(of: Void.self) { clients in
         var pendingClients = 0
         while !Task.isCancelled && admitting() {
@@ -378,17 +387,20 @@
             pendingClients -= 1
             continue
           }
-          var pfd = pollfd(fd: serverFD, events: Int16(POLLIN), revents: 0)
-          let ready = unsafe poll(&pfd, 1, 0)
-          if ready < 0 && errno != EINTR {
-            throw SceneDiscoveryServerError.failedToAccept(errno: errno)
+          let outcome = await withCheckedContinuation { continuation in
+            worker.async { continuation.resume(returning: readiness.wait(for: serverFD)) }
           }
-          guard ready > 0 else {
-            // recovery-ok: cancelled, and the loop asks for that.
-            try? await Task.sleep(for: .milliseconds(20))
-            continue
+          switch outcome {
+          case .ready: break
+          case .stopped:
+            clients.cancelAll()
+            return
+          case .invalidDescriptor:
+            throw SceneDiscoveryServerError.failedToAccept(errno: EBADF)
+          case .failed(let code):
+            throw SceneDiscoveryServerError.failedToAccept(errno: code)
           }
-          guard admitting() else { break }
+          guard !Task.isCancelled, admitting() else { break }
           let clientFD = accept(serverFD)
           guard clientFD >= 0 else {
             let failure = errno

@@ -7,7 +7,28 @@
     import Musl
   #endif
 
+  import SwiftTUIPlatformIO
+
   typealias WebHostSocketDescriptor = Int32
+
+  struct WebHostListenerReadiness: Sendable {
+    private let readiness: ListenerReadiness
+
+    init?(_ descriptor: Int32) {
+      guard let readiness = ListenerReadiness() else { return nil }
+      self.readiness = readiness
+    }
+
+    func stop() { readiness.stop() }
+
+    func wait(for descriptor: Int32) -> WebHostSocket.PollOutcome {
+      switch readiness.wait(for: descriptor) {
+      case .ready, .stopped: .ready  // The coordinator checks admission before accept.
+      case .invalidDescriptor: .invalidDescriptor
+      case .failed(let code): .failed(errno: code)
+      }
+    }
+  }
 
   /// Blocking POSIX socket primitives for the loopback WebHost server.
   ///
