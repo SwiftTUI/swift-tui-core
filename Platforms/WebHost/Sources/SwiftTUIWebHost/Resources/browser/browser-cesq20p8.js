@@ -721,6 +721,33 @@ function encodeGeometryControlMessage(request) {
 `);
 }
 
+// dist/src/AccessibilityParents.js
+function accessibilityParentIndices(nodes) {
+  let positions = /* @__PURE__ */ new Map;
+  for (let [index, node] of nodes.entries())
+    if (!node.hidden && !positions.has(node.id))
+      positions.set(node.id, index);
+  return nodes.map((node, i) => {
+    if (node.hidden)
+      return;
+    let parent = node.parentId === void 0 ? void 0 : positions.get(node.parentId);
+    return positions.set(node.id, i), parent;
+  });
+}
+function hasCyclicAccessibilityParents(nodes) {
+  if (!nodes.some((node) => node.parentId !== void 0))
+    return !1;
+  let parents = accessibilityParentIndices(nodes), visited = new Uint32Array(nodes.length);
+  for (let start = 0;start < nodes.length; start++) {
+    let current = start;
+    while (current !== void 0 && !visited[current])
+      visited[current] = start + 1, current = parents[current];
+    if (current !== void 0 && visited[current] === start + 1)
+      return !0;
+  }
+  return !1;
+}
+
 // dist/src/EditingWire.js
 function browserEditingConvention(platform = globalThis.window?.navigator?.userAgentData?.platform ?? globalThis.window?.navigator?.platform ?? "") {
   if (/^(Mac|iPhone|iPad|iPod|iOS)/i.test(platform))
@@ -1473,17 +1500,31 @@ function encodeMouseInputMessage(input, geometryRevision, viewportRevision) {
 function formatCellCoordinate(value) {
   return Number.isFinite(value) ? String(value) : "0";
 }
+function isHostWireLineStyle(value) {
+  if (!value || typeof value !== "object" || Array.isArray(value))
+    return !1;
+  let line = value;
+  return typeof line.pattern === "string" && (line.color === void 0 || typeof line.color === "string");
+}
+function isHostWireStyle(value) {
+  if (value === null)
+    return !0;
+  if (typeof value !== "object" || Array.isArray(value))
+    return !1;
+  let style = value;
+  return (style.fg === void 0 || typeof style.fg === "string") && (style.bg === void 0 || typeof style.bg === "string") && isOptionalFiniteNumber(style.em) && isOptionalFiniteNumber(style.opacity) && (style.underline === void 0 || isHostWireLineStyle(style.underline)) && (style.strikethrough === void 0 || isHostWireLineStyle(style.strikethrough));
+}
 function isHostWireFrame(value) {
   if (!value || typeof value !== "object")
     return !1;
   let frame = value;
-  return frame.version === 4 && frame.encoding === void 0 && frame.epoch === void 0 === (frame.gen === void 0) && (frame.sequence === void 0 || Number.isSafeInteger(frame.sequence) && frame.sequence >= 0) && isSurfaceGridDimension(frame.width) && isSurfaceGridDimension(frame.height) && Array.isArray(frame.styles) && Array.isArray(frame.rows) && frame.rows.every(isHostWireRow) && (frame.images === void 0 || isHostWireImages(frame.images)) && (frame.damage === void 0 || isHostWireDamage(frame.damage)) && (frame.accessibilityActionResponse === void 0 || isAccessibilityActionResponse(frame.accessibilityActionResponse)) && (frame.accessibilityTree === void 0 || isHostWireAccessibilityNodes(frame.accessibilityTree)) && (frame.accessibilityAnnouncements === void 0 || isHostWireAccessibilityAnnouncements(frame.accessibilityAnnouncements)) && (frame.scrollRegions === void 0 || isHostWireScrollRegions(frame.scrollRegions)) && hasValidAdditiveFrameFields(frame);
+  return frame.version === 4 && frame.encoding === void 0 && frame.epoch === void 0 === (frame.gen === void 0) && (frame.sequence === void 0 || Number.isSafeInteger(frame.sequence) && frame.sequence >= 0) && isSurfaceGridDimension(frame.width) && isSurfaceGridDimension(frame.height) && Array.isArray(frame.styles) && frame.styles.every(isHostWireStyle) && Array.isArray(frame.rows) && frame.rows.every(isHostWireRow) && (frame.images === void 0 || isHostWireImages(frame.images)) && (frame.damage === void 0 || isHostWireDamage(frame.damage)) && (frame.accessibilityActionResponse === void 0 || isAccessibilityActionResponse(frame.accessibilityActionResponse)) && (frame.accessibilityTree === void 0 || isHostWireAccessibilityNodes(frame.accessibilityTree)) && (frame.accessibilityAnnouncements === void 0 || isHostWireAccessibilityAnnouncements(frame.accessibilityAnnouncements)) && (frame.scrollRegions === void 0 || isHostWireScrollRegions(frame.scrollRegions)) && hasValidAdditiveFrameFields(frame);
 }
 function isHostWireDeltaFrame(value) {
   if (!value || typeof value !== "object")
     return !1;
   let frame = value;
-  return frame.version === 4 && frame.encoding === "delta" && (frame.sequence === void 0 || Number.isSafeInteger(frame.sequence) && frame.sequence >= 0) && isSurfaceGridDimension(frame.width) && isSurfaceGridDimension(frame.height) && Array.isArray(frame.styles) && Array.isArray(frame.deltaRows) && frame.deltaRows.every(isHostWireDeltaRow) && isOptionalSafeInteger(frame.baselineGen) && isOptionalSafeInteger(frame.stylesBase) && (frame.images === void 0 || isHostWireImages(frame.images)) && (frame.damage === void 0 || isHostWireDamage(frame.damage)) && (frame.accessibilityActionResponse === void 0 || isAccessibilityActionResponse(frame.accessibilityActionResponse)) && (frame.accessibilityTree === void 0 || isHostWireAccessibilityNodes(frame.accessibilityTree)) && (frame.accessibilityAnnouncements === void 0 || isHostWireAccessibilityAnnouncements(frame.accessibilityAnnouncements)) && (frame.scrollRegions === void 0 || isHostWireScrollRegions(frame.scrollRegions)) && hasValidAdditiveFrameFields(frame);
+  return frame.version === 4 && frame.encoding === "delta" && (frame.sequence === void 0 || Number.isSafeInteger(frame.sequence) && frame.sequence >= 0) && isSurfaceGridDimension(frame.width) && isSurfaceGridDimension(frame.height) && Array.isArray(frame.styles) && frame.styles.every(isHostWireStyle) && Array.isArray(frame.deltaRows) && frame.deltaRows.every(isHostWireDeltaRow) && isOptionalSafeInteger(frame.baselineGen) && isOptionalSafeInteger(frame.stylesBase) && (frame.images === void 0 || isHostWireImages(frame.images)) && (frame.damage === void 0 || isHostWireDamage(frame.damage)) && (frame.accessibilityActionResponse === void 0 || isAccessibilityActionResponse(frame.accessibilityActionResponse)) && (frame.accessibilityTree === void 0 || isHostWireAccessibilityNodes(frame.accessibilityTree)) && (frame.accessibilityAnnouncements === void 0 || isHostWireAccessibilityAnnouncements(frame.accessibilityAnnouncements)) && (frame.scrollRegions === void 0 || isHostWireScrollRegions(frame.scrollRegions)) && hasValidAdditiveFrameFields(frame);
 }
 function isSurfaceGridDimension(value) {
   return typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= 2147483647;
@@ -1531,10 +1572,12 @@ function isHostWireCell(value) {
   return Array.isArray(value) && value.length === 4 && Number.isSafeInteger(value[0]) && value[0] >= 0 && typeof value[1] === "string" && Number.isSafeInteger(value[2]) && value[2] >= 1 && Number.isSafeInteger(value[3]) && value[3] >= 0;
 }
 function expandRelativeAccessibilityPaths(tree) {
-  if (!Array.isArray(tree) || !tree.some((node) => Array.isArray(node?.id)))
+  if (!Array.isArray(tree))
     return "admitted";
   if (tree.length > HOST_WIRE_MAX_METADATA_ENTRIES)
     return "budgetExceeded";
+  if (!tree.some((node) => Array.isArray(node?.id)))
+    return "admitted";
   let idBytes = [], remaining = HOST_WIRE_MAX_RECORD_BYTES;
   for (let node of tree) {
     let id = node?.id, length;
@@ -1567,7 +1610,7 @@ function expandRelativeAccessibilityPaths(tree) {
   return "admitted";
 }
 function isHostWireAccessibilityNodes(value) {
-  return Array.isArray(value) && value.every(isHostWireAccessibilityNode);
+  return Array.isArray(value) && value.every(isHostWireAccessibilityNode) && !hasCyclicAccessibilityParents(value);
 }
 function isHostWireAccessibilityNode(value) {
   if (!value || typeof value !== "object")
@@ -3003,11 +3046,9 @@ function presentationNodes(nodes) {
   }), unique = (id) => {
     let group = keysByWireId.get(id);
     return group?.length === 1 ? group[0] : group ? void 0 : id;
-  }, references = (ids) => ids?.flatMap((id) => unique(id) ?? []), preceding = /* @__PURE__ */ new Map;
+  }, references = (ids) => ids?.flatMap((id) => unique(id) ?? []), parents = accessibilityParentIndices(nodes);
   return nodes.map((node, index) => {
-    let key = keys[index] ?? node.id, parentId = node.parentId === void 0 ? void 0 : preceding.get(node.parentId) ?? keysByWireId.get(node.parentId)?.[0] ?? node.parentId;
-    preceding.set(node.id, key);
-    let properties = node.properties && {
+    let key = keys[index] ?? node.id, parent = parents[index], parentId = parent === void 0 ? void 0 : keys[parent], properties = node.properties && {
       ...node.properties,
       labelledBy: references(node.properties.labelledBy),
       describedBy: references(node.properties.describedBy),
@@ -4467,6 +4508,24 @@ function firstGifFrame(bytes) {
 }
 
 // dist/src/TextDecorationGeometry.js
+var dashes = /* @__PURE__ */ new Map([
+  ["dot", [1, 3]],
+  ["dash", [4, 3]],
+  ["dashDot", [
+    4,
+    3,
+    1,
+    3
+  ]],
+  ["dashDotDot", [
+    4,
+    3,
+    1,
+    3,
+    1,
+    3
+  ]]
+]);
 function emitTextDecoration(sink, pattern, x, y, width) {
   if (pattern === "double") {
     sink.fillRect(x, y - 1.5, width, 1), sink.fillRect(x, y + 0.5, width, 1);
@@ -4480,26 +4539,8 @@ function emitTextDecoration(sink, pattern, x, y, width) {
     sink.stroke();
     return;
   }
-  let patternLengths = {
-    solid: [width],
-    dot: [1, 3],
-    dash: [4, 3],
-    dashDot: [
-      4,
-      3,
-      1,
-      3
-    ],
-    dashDotDot: [
-      4,
-      3,
-      1,
-      3,
-      1,
-      3
-    ]
-  }[pattern] ?? [width];
-  if (pattern === "solid") {
+  let patternLengths = dashes.get(pattern);
+  if (!patternLengths) {
     sink.fillRect(x, y - 0.5, width, 1);
     return;
   }
@@ -5563,7 +5604,9 @@ function registerCanvasSurfacePainterConformanceControl(painter, control) {
 }
 
 // dist/src/CanvasSurfacePainter.js
-var MAX_DECODED_IMAGE_CACHE_BYTES = 67108864, CanvasSurfacePainter = class {
+var MAX_DECODED_IMAGE_CACHE_BYTES = 67108864, MAX_SHADE_TILES = 128, MAX_SHADE_TILE_PIXELS = 4096, MAX_NEW_SHADE_TILES_PER_PAINT = 32, CanvasSurfacePainter = class {
+  shadeTiles = /* @__PURE__ */ new Map;
+  remainingNewShadeTiles;
   imageCache = /* @__PURE__ */ new Map;
   unresolvedImageIds = /* @__PURE__ */ new Set;
   unresolvedImagePayloadCharacters = 0;
@@ -5621,7 +5664,7 @@ var MAX_DECODED_IMAGE_CACHE_BYTES = 67108864, CanvasSurfacePainter = class {
       return;
     }
     let scale = metrics.pixelScale ?? (globalThis.window?.devicePixelRatio || 1);
-    if (context.setTransform(scale, 0, 0, scale, 0, 0), context.textBaseline = "alphabetic", context.fillStyle = forcedColors ? "Canvas" : webTUITerminalBackgroundColor(metrics.style), dirtyRegion)
+    if (context.setTransform(scale, 0, 0, scale, 0, 0), this.remainingNewShadeTiles = scale > 0 && Number.isInteger(scale) ? MAX_NEW_SHADE_TILES_PER_PAINT : void 0, context.textBaseline = "alphabetic", context.fillStyle = forcedColors ? "Canvas" : webTUITerminalBackgroundColor(metrics.style), dirtyRegion)
       for (let rect2 of dirtyRegion.rects)
         context.clearRect(rect2.x, rect2.y, rect2.width, rect2.height), context.fillRect(rect2.x, rect2.y, rect2.width, rect2.height);
     else
@@ -5644,7 +5687,7 @@ var MAX_DECODED_IMAGE_CACHE_BYTES = 67108864, CanvasSurfacePainter = class {
   dispose() {
     if (this.disposed)
       return;
-    this.disposed = !0, this.canvas = void 0, this.requestRedraw = () => {};
+    this.disposed = !0, this.canvas = void 0, this.shadeTiles.clear(), this.requestRedraw = () => {};
     for (let id of this.imageCache.keys())
       this.removeCachedImage(id);
     this.visibleImageIds.clear(), this.inactiveDecodedImageIds.clear(), this.pendingImagePayloadMissIds.clear();
@@ -5832,7 +5875,7 @@ var MAX_DECODED_IMAGE_CACHE_BYTES = 67108864, CanvasSurfacePainter = class {
     if (text !== " " || style?.underline || style?.strikethrough) {
       context.save(), context.beginPath(), context.rect(rectX, rectY, width, metrics.cellHeight), context.clip();
       try {
-        if (context.globalAlpha = opacity, text !== " ") {
+        if (context.globalAlpha = opacity, text !== " " && !this.drawShadeTile(context, text, foreground, rectX, rectY, width, metrics.cellHeight)) {
           if (context.fillStyle = foreground, context.strokeStyle = foreground, !canRenderGeometricGlyph(text) || !emitGlyphGeometry(context, text, {
             x: rectX,
             y: rectY,
@@ -5847,6 +5890,31 @@ var MAX_DECODED_IMAGE_CACHE_BYTES = 67108864, CanvasSurfacePainter = class {
       }
     }
     context.globalAlpha = 1;
+  }
+  drawShadeTile(context, text, foreground, x, y, width, height) {
+    if (text !== "░" && text !== "▒" && text !== "▓" || this.remainingNewShadeTiles === void 0 || !Number.isInteger(x) || !Number.isInteger(y) || !Number.isInteger(width) || !Number.isInteger(height) || width <= 0 || height <= 0 || width * height > MAX_SHADE_TILE_PIXELS || context.globalAlpha !== 1 || context.globalCompositeOperation !== "source-over" || !/^#[\da-f]{6}(?:ff)?$/i.test(foreground) || typeof OffscreenCanvas > "u")
+      return !1;
+    let key = `${text}:${width}:${height}:${foreground}`, tile = this.shadeTiles.get(key);
+    if (!tile) {
+      if (this.remainingNewShadeTiles === 0)
+        return !1;
+      this.remainingNewShadeTiles--, tile = new OffscreenCanvas(width, height);
+      let ink = tile.getContext("2d");
+      if (!ink)
+        return !1;
+      if (ink.fillStyle = foreground, emitGlyphGeometry(ink, text, {
+        x: 0,
+        y: 0,
+        width,
+        height
+      }), this.shadeTiles.size >= MAX_SHADE_TILES) {
+        let oldest = this.shadeTiles.keys().next().value;
+        if (oldest !== void 0)
+          this.shadeTiles.delete(oldest);
+      }
+      this.shadeTiles.set(key, tile);
+    }
+    return context.imageSmoothingEnabled = !1, context.drawImage(tile, x, y), !0;
   }
   dirtyRegionForDamage(damage, frame, metrics) {
     if (!damage || damage.requiresFullTextRepaint || damage.requiresFullGraphicsReplay)
@@ -6182,12 +6250,18 @@ var SurfacePaintScheduler = class {
         next.recoveredImagePayloadIds.delete(next.recoveredImagePayloadIds.values().next().value);
       next.recoveredImagePayloadIds.add(id);
     }
-    let announcements = frame.accessibilityAnnouncements ?? [], bytes = announcements.reduce((total, item) => total + item.message.length * 2, 0);
+    let announcements = frame.accessibilityAnnouncements ?? [], bytes = announcements.reduce((total, item) => total + (item.message.length + item.politeness.length) * 2, 0);
     if (next.accessibilityAnnouncements.length + announcements.length > 1024 || next.announcementBytes + bytes > 262144) {
       this.resourceLimitExceeded = !0, this.dispose(), this.onResourceLimit("WebHost stopped: the pending announcement queue exceeded 1,024 messages or 256 KiB. Reload the scene to restart.");
       return;
     }
-    next.announcementBytes += bytes, next.accessibilityAnnouncements.push(...announcements), this.pending = next, this.schedule();
+    next.announcementBytes += bytes;
+    for (let { message, politeness } of announcements)
+      next.accessibilityAnnouncements.push({
+        message,
+        politeness
+      });
+    this.pending = next, this.schedule();
   }
   requestRepaint() {
     if (this.disposed)
@@ -6210,7 +6284,7 @@ var SurfacePaintScheduler = class {
       return;
     this.pending = void 0;
     let frame = pending.frame ? spliceCarriedImagePayloads(pending.frame, pending.carriedImagePayloads) : void 0;
-    this.lastPaintedFrame = frame, this.paints += 1, this.paint({
+    this.deliverPaint({
       frame,
       damage: pending.damage,
       recoveredImagePayloadIds: [...pending.recoveredImagePayloadIds].sort(),
@@ -6221,13 +6295,27 @@ var SurfacePaintScheduler = class {
   reprojectVisible() {
     if (this.disposed || !this.lastPaintedFrame)
       return;
-    this.paints++, this.paint({
+    this.deliverPaint({
       frame: this.lastPaintedFrame,
       damage: void 0,
       recoveredImagePayloadIds: [],
       accessibilityAnnouncements: [],
       coalescedFrameCount: 0
     });
+  }
+  deliverPaint(request) {
+    this.lastPaintedFrame = request.frame, this.paints += 1;
+    try {
+      this.paint(request);
+    } catch {
+      if (this.lastPaintedFrame === request.frame)
+        this.lastPaintedFrame = void 0;
+      if (this.pending && this.pending.frame === request.frame)
+        this.cancelScheduled(), this.pending = void 0;
+      else if (this.pending)
+        this.pending.damage = void 0;
+      console.error("SwiftTUI could not paint the surface. The next frame will repaint it fully.");
+    }
   }
   resetSession() {
     this.cancelScheduled(), this.pending = void 0, this.lastPaintedFrame = void 0;
@@ -7060,12 +7148,16 @@ var WebHostSceneRuntime = class {
         });
     }
     let resized = this.resizeSurface();
-    if (this.painter.paint(this.surfaceMetrics(), request.frame, resized ? void 0 : request.damage, request.recoveredImagePayloadIds), this.syncTouchMoveListener?.(request.frame), this.onSurfacePainted?.({
-      frame: request.frame,
-      paintedAt: performance.now(),
-      coalescedFrameCount: request.coalescedFrameCount
-    }), this.syncAccessibilityTree(request.frame, request.accessibilityAnnouncements), this.focusOverlay?.present(request.frame, this.surfaceMetrics(), this.geometry?.presented?.content.offsetX, this.geometry?.presented?.content.offsetY), this.geometry && !this.reprojecting)
-      this.finishGeometryWait(), this.terminalMount.removeAttribute("aria-busy");
+    try {
+      this.painter.paint(this.surfaceMetrics(), request.frame, resized ? void 0 : request.damage, request.recoveredImagePayloadIds), this.syncTouchMoveListener?.(request.frame), this.onSurfacePainted?.({
+        frame: request.frame,
+        paintedAt: performance.now(),
+        coalescedFrameCount: request.coalescedFrameCount
+      });
+    } finally {
+      if (this.syncAccessibilityTree(request.frame, request.accessibilityAnnouncements), this.focusOverlay?.present(request.frame, this.surfaceMetrics(), this.geometry?.presented?.content.offsetX, this.geometry?.presented?.content.offsetY), this.geometry && !this.reprojecting)
+        this.finishGeometryWait(), this.terminalMount.removeAttribute("aria-busy");
+    }
   }
   syncAccessibilityTree(frame, announcements) {
     let tree = this.accessibilityTree;

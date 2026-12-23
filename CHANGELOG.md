@@ -2,6 +2,20 @@
 
 ## [Unreleased]
 
+## [1.0.0-alpha.7] - 2026-12-23
+
+Use [`@AppStorage` and `@SceneStorage`](docs/PUBLIC-API.md#app-and-scene-storage)
+to keep preferences across launches or retain values for the life of one
+scene. The browser runtime persists WASI app preferences in local storage.
+
+Visible rows can animate into their new order. Disclosure groups animate
+height changes, and custom transitions preserve separate timing curves.
+Focus changes repaint collections inside a modified `Group`. Navigation
+and tab switches preserve the actions and state of the active view.
+
+WebHost honors explicit ports and waits for connections without polling.
+The runtime bounds image reads and validates GIF data before transmission.
+
 List and Table styles can set the background and the highlighted row's
 text and fill independently of the terminal palette. List styles can also
 set the selection bar color. Unset colors keep their native treatment.

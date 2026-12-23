@@ -184,7 +184,7 @@ the surviving notices' tasks and dismissal callbacks.
 
 ## Migrating an existing application
 
-Use Core `1.0.0-alpha.6` directly or select launcher `1.0.0-alpha.5`, which
+Use Core `1.0.0-alpha.7` directly or select launcher `1.0.0-alpha.6`, which
 includes it. Core releases through `1.0.0-alpha.5` predate the modifier.
 Keep existing helper calls on those releases.
 
