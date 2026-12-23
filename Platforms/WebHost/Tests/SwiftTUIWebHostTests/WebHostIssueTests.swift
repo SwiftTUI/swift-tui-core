@@ -9,6 +9,22 @@ import Testing
 /// the connection that failed cannot carry the report.
 @Suite("The issues of the web host", .serialized)
 struct WebHostIssueTests {
+  @Test("finishing a capture reports only issues raised in that capture")
+  func isolatedCapture() async throws {
+    let outer = RuntimeIssueMailbox.Contents()
+    try await RuntimeIssueMailbox.$substitute.withValue(outer) {
+      RuntimeIssueMailbox.record(
+        RuntimeIssue(severity: .warning, code: "test.outer", origin: .host, message: "outside"))
+      let log = try await reports {
+        RuntimeIssueMailbox.record(
+          RuntimeIssue(severity: .warning, code: "test.inner", origin: .host, message: "inside"))
+      }
+      #expect(log.text.contains("[test.inner]"))
+      #expect(!log.text.contains("[test.outer]"))
+      #expect(outer.drain().map(\.code) == ["test.outer"])
+    }
+  }
+
   @Test("a refused request is reported once for each reason, without the token")
   func requests() async throws {
     let log = try await reports {
@@ -161,7 +177,10 @@ struct WebHostReports {
 func reports(of body: () async throws -> Void) async throws -> WebHostReports {
   let capture = try TestOutputFile()
   let log = RunLog(files: nil, standardError: capture.descriptor)
-  try await RunLog.$substitute.withValue(log) { try await body() }
-  log.finishRun()
+  // finishRun drains the current mailbox. Capture only this test's pending issues.
+  try await RuntimeIssueMailbox.$substitute.withValue(RuntimeIssueMailbox.Contents()) {
+    try await RunLog.$substitute.withValue(log) { try await body() }
+    log.finishRun()
+  }
   return WebHostReports(text: try capture.text())
 }
