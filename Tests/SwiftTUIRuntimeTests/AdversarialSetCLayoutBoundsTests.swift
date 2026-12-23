@@ -340,8 +340,7 @@ struct AdversarialSetCLayoutBoundsTests {
 
   /// STUI-796's acceptance: a menu far taller than the terminal presents a
   /// 40×16 surface at 40×16. Before the bound, 100 items presented 102 rows.
-  /// The 10,000-item form of the acceptance passes too but takes minutes in a
-  /// debug build, so the committed case uses 300 items (wave-4 FW-I evidence).
+  /// The opt-in release benchmark below exercises the wide button frontier.
   @Test func tallMenuPresentsTheTerminalSize() throws {
     let harness = try StressRuntimeHarness(
       rootIdentity: testIdentity("setCSurface", "menu"),
@@ -356,6 +355,32 @@ struct AdversarialSetCLayoutBoundsTests {
     #expect(frame.contains("Item 0"))
     let rows = frame.split(separator: "\n", omittingEmptySubsequences: false)
     #expect(rows.count == 16)
+  }
+
+  /// STUI-1334. Run separately on a quiet machine with SWIFTTUI_MENU_BENCH=1,
+  /// swift test -c release -Xswiftc -enable-testing --filter wideMenuOpenBudget.
+  /// Time the input through the visible frame, excluding harness creation.
+  @Test(
+    "opening 10,000 menu buttons stays within the release budget",
+    .enabled(if: ProcessInfo.processInfo.environment["SWIFTTUI_MENU_BENCH"] == "1")
+  )
+  func wideMenuOpenBudget() throws {
+    let harness = try StressRuntimeHarness(
+      rootIdentity: testIdentity("setCSurface", "menu"),
+      size: .init(width: 40, height: 16)
+    ) {
+      Menu("Commands") {
+        ForEach(0..<10_000, id: \.self) { item in Button("Item \(item)") {} }
+      }
+    }
+    defer { harness.shutdown() }
+    let start = ContinuousClock.now
+    let frame = try harness.clickText("Commands")
+    let elapsed = start.duration(to: .now)
+    #expect(frame.contains("Item 0"))
+    #expect(frame.split(separator: "\n", omittingEmptySubsequences: false).count == 16)
+    print("[menu-open] buttons=10000 viewport=40x16 elapsed=\(elapsed)")
+    #expect(elapsed < .seconds(60))
   }
 
   // MARK: - Wave 4 FW-M regressions (STUI-1333)

@@ -12,6 +12,30 @@ import Testing
 @MainActor
 @Suite(.serialized)
 struct RuntimeRegistrationRestoreScopingTests {
+  @Test("wide publication coalesces descendants and preserves deterministic root order")
+  func widePublication() {
+    let roots =
+      (0..<128).map { testIdentity("root", "button-\($0)") }
+      + [testIdentity("root/button-1", "label"), testIdentity("independent")]
+    var current = RuntimeRegistrationGraphFingerprint()
+    for (index, root) in roots.enumerated() {
+      let id = ViewNodeID(rawValue: UInt64(index + 1))
+      current.entriesByNodeID[id] = .init(
+        viewNodeID: id, subtreeRoot: root,
+        resolvedIdentity: .init(rawValue: root.child(.named("label"))), mutationGeneration: 1)
+    }
+    let expected = roots.sorted { lhs, rhs in
+      lhs.depth == rhs.depth ? lhs < rhs : lhs.depth < rhs.depth
+    }
+    let empty = RuntimeRegistrationGraphFingerprint()
+    let addition = empty.publicationDelta(to: current)
+    #expect(addition.restorationRoots == expected)
+    #expect(addition.removalRoots == expected)
+    let removal = current.publicationDelta(to: empty)
+    #expect(removal.removalRoots == expected)
+    #expect(removal.restorationRoots.isEmpty)
+  }
+
   @Test("live publication preserves joined-path ordering for nontrivial identities")
   func livePublicationPathOrdering() {
     let identities = [

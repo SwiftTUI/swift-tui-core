@@ -67,14 +67,12 @@ private func coalescedSubtreeRoots(
     }
     return lhs < rhs
   }
-  var roots: [Identity] = []
-  for identity in sortedIdentities {
-    if roots.contains(where: { existing in
-      identity == existing || identity.isDescendant(of: existing)
-    }) {
-      continue
-    }
+  // Processing shallower identities first means an accepted root can never
+  // be displaced by a later ancestor. Keep the same publication order while
+  // sharing prefixes across the many sibling registrations of a large menu.
+  var roots = RuntimeRegistrationSubtreeRoots([])
+  for identity in sortedIdentities where !roots.covers(identity) {
     roots.append(identity)
   }
-  return roots
+  return roots.identities
 }
