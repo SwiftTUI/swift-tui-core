@@ -9,6 +9,34 @@ import Testing
 @MainActor
 @Suite("AnimationController snapshot extraction")
 struct AnimationControllerSnapshotTests {
+  @Test("a collection pass can register ten thousand transitions and completion batches")
+  func bulkRegistration() {
+    let controller = AnimationController()
+    let count = 10_000
+    let fade = AnyTransition.opacity
+    let rows = (1...count).map { (Identity(components: ["row", String($0)]), UInt64($0)) }
+    let before = controller.beginFrameHeadTransaction()
+    let elapsed = ContinuousClock().measure {
+      controller.beginTransitionCollection()
+      for (identity, number) in rows {
+        controller.registerTransition(
+          for: identity, viewNodeID: ViewNodeID(rawValue: number), transition: fade)
+        controller.registerCompletion(batchID: AnimationBatchID(number)) {}
+      }
+      controller.finishTransitionCollection()
+    }
+    // Deliberately generous for debug and shared CI. Copying the growing
+    // completion dictionary at each registration moves billions of bytes.
+    #expect(elapsed < .seconds(2))
+    let registered = controller.debugStateSnapshot()
+    #expect(registered.transitionNodeIDs.count == count)
+    #expect(registered.completionClosureBatchIDs.count == count)
+    controller.abortFrameHeadTransaction(before)
+    let restored = controller.debugStateSnapshot()
+    #expect(restored.transitionNodeIDs.isEmpty)
+    #expect(restored.completionClosureBatchIDs.isEmpty)
+  }
+
   @Test("Matched geometry keeps equal descriptions of different types in separate slots")
   func typedGeometryKeys() {
     let slots = [MatchedGeometryKey(id: 1): "number", MatchedGeometryKey(id: "1"): "text"]
@@ -3318,6 +3346,62 @@ struct AnimationControllerPropertyTests {
 @MainActor
 @Suite("AnimationController removal injection")
 struct AnimationControllerRemovalTests {
+  @Test(
+    "a bulk exit interrupts every in-flight sibling under a surviving parent",
+    arguments: [false, true])
+  func bulkExit(explicit: Bool) throws {
+    let count = 2_000
+    let controller = AnimationController()
+    let animation = Animation.linear(duration: .seconds(1))
+    let root = Identity(components: ["Root"])
+    let empty = ResolvedNode(identity: root, kind: .view(.init("Root")))
+    let rows = (1...count).map { row in
+      ResolvedNode(
+        viewNodeID: ViewNodeID(rawValue: UInt64(row)),
+        identity: root.child(.indexed("Row", index: row)),
+        kind: .view(.init("Row")))
+    }
+    let tree = ResolvedNode(identity: root, kind: empty.kind, children: rows)
+    let bounds = CellRect(origin: .zero, size: CellSize(width: 8, height: 1))
+    let placed = PlacedNode(
+      identity: root, kind: empty.kind, bounds: bounds,
+      children: rows.map { PlacedNode(identity: $0.identity, kind: $0.kind, bounds: bounds) })
+
+    let start = MonotonicInstant.now()
+    controller.processResolvedTree(empty, transaction: .init(), timestamp: start)
+    controller.beginTransitionCollection()
+    if explicit {
+      let fade = AnyTransition.opacity
+      for row in rows {
+        controller.registerTransition(
+          for: row.identity, viewNodeID: row.viewNodeID, transition: fade)
+      }
+    }
+    controller.finishTransitionCollection()
+    var insertion = TransactionSnapshot()
+    insertion.animationRequest = .animate(animation.animationBox)
+    controller.processResolvedTree(tree, transaction: insertion, timestamp: start)
+    controller.capturePlacedTree(placed)
+    try #require(controller.activeAnimationCount == count)
+
+    controller.beginTransitionCollection()
+    controller.finishTransitionCollection()
+    let elapsed = withAnimation(animation) {
+      var transaction = TransactionSnapshot()
+      transaction.animationRequest = AnimationContextStorage.currentRequest
+      return ContinuousClock().measure {
+        controller.processResolvedTree(
+          empty, transaction: transaction, timestamp: start.advanced(by: .milliseconds(50)))
+      }
+    }
+    // Includes the head diff, registration pruning and completion accounting.
+    // A repeated scan of both old trees is far slower, even in release.
+    #expect(elapsed < .seconds(3))
+    let state = controller.debugStateSnapshot()
+    #expect(state.removingNodeIDs.count == count)
+    #expect(state.activeAnimationKeys.isEmpty)
+  }
+
   @Test("removed identity with .opacity transition is re-injected into the tree")
   func removedIdentityIsReinjectedIntoTree() throws {
     let controller = AnimationController()

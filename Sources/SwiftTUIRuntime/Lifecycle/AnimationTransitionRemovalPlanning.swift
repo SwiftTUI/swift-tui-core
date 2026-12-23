@@ -40,7 +40,7 @@ enum AnimationTransitionRemovalPlanning {
   /// still-removed identity, which the caller converts into a skip.
   static func injectionPoint(
     for identity: Identity,
-    previousRoot: ResolvedNode,
+    previousNode: (Identity) -> ResolvedNode?,
     previousParentByIdentity: [Identity: Identity],
     newIdentities: Set<Identity>
   ) -> InjectionPoint {
@@ -48,12 +48,7 @@ enum AnimationTransitionRemovalPlanning {
     var injectionParent = previousParentByIdentity[identity]
     while let parent = injectionParent, !newIdentities.contains(parent) {
       // Stop before climbing through a multi-child container.
-      if let parentNode = AnimationTreeQueries.findResolvedNode(
-        in: previousRoot,
-        identity: parent
-      ),
-        parentNode.children.count > 1
-      {
+      if let parentNode = previousNode(parent), parentNode.children.count > 1 {
         break
       }
       injectionTarget = parent

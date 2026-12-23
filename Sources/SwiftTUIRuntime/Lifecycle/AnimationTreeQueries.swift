@@ -55,22 +55,30 @@ enum AnimationTreeQueries {
     findResolvedSubtree(in: root, identity: identity)
   }
 
-  /// Recursively searches a resolved tree for the node carrying `viewNodeID`
-  /// and returns a copy of it. Removal detection keys on occurrences
-  /// (`ViewNodeID`), not `Identity`, so a departed occurrence of a still-live
-  /// duplicate `.id` and a reparented node can be told apart. Returns the
-  /// first match in pre-order; distinct nodes never share a `ViewNodeID`.
-  static func findResolvedNode(
-    in root: ResolvedNode,
-    viewNodeID: ViewNodeID
-  ) -> ResolvedNode? {
-    if root.viewNodeID == viewNodeID { return root }
-    for child in root.children {
-      if let match = findResolvedNode(in: child, viewNodeID: viewNodeID) {
-        return match
+  /// The first node at each identity, in the same pre-order as the single
+  /// lookup helpers. Store a slice into the original sibling run instead of
+  /// copying each large node into a dictionary. The index lasts one pass.
+  struct SubtreeIndex<Node: DeeplyNestedValueTree> {
+    private var nodes: [Identity: ArraySlice<Node>] = [:]
+
+    init(_ root: Node?, identity: (Node) -> Identity) {
+      guard let root else { return }
+      var pending: [ArraySlice<Node>] = [[root]]
+      while var siblings = pending.popLast() {
+        while let node = siblings.first {
+          let key = identity(node)
+          if nodes[key] == nil { nodes[key] = siblings }
+          siblings = siblings.dropFirst()
+          let children = node._treeChildren
+          if !children.isEmpty {
+            if !siblings.isEmpty { pending.append(siblings) }
+            siblings = children[...]
+          }
+        }
       }
     }
-    return nil
+
+    subscript(identity: Identity) -> Node? { nodes[identity]?.first }
   }
 
   /// Recursively searches a placed tree for the subtree rooted at
