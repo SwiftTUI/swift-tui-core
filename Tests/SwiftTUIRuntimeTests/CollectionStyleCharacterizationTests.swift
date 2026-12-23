@@ -329,3 +329,237 @@ extension CollectionStyleCharacterizationTests {
     }
   }
 }
+
+extension CollectionStyleCharacterizationTests {
+  @MainActor
+  private final class RowBuilds {
+    var count = 0
+    var indices: Set<Int> = []
+  }
+
+  private struct HighlightScene: View {
+    let table: Bool
+    let animatedArrows: Bool
+    let hideFocus: Bool
+    let builds: RowBuilds
+    var native = false
+    @State private var selection: Int? = 0
+    @FocusState private var elsewhere: Bool
+
+    private var timing: Animation { .linear(duration: .milliseconds(330)) }
+
+    private func row(_ index: Int) -> some View {
+      builds.count += 1
+      builds.indices.insert(index)
+      return Text(index == 0 ? "A" : index == 1 ? "B" : index == 2 ? "C" : "r\(index)")
+        .foregroundStyle(Color.black)
+    }
+
+    var body: some View {
+      if animatedArrows {
+        scene.animation(timing, value: selection)
+      } else {
+        scene
+      }
+    }
+
+    private var scene: some View {
+      VStack(spacing: 0) {
+        Group {
+          if table {
+            Table(
+              0..<1_000, id: \.self, selection: $selection, columns: [.init("Header", width: 8)]
+            ) {
+              row($0)
+            }
+            .tableStyle(native ? Paints.native : .custom)
+          } else {
+            List(0..<1_000, id: \.self, selection: $selection) { row($0) }
+              .listStyle(native ? Paints.native : .plain)
+          }
+        }
+        .focusEffectDisabled(hideFocus)
+        .onKeyPress(.character("p")) { _ in
+          withAnimation(timing) { selection = 1 }
+          return .handled
+        }
+        .onKeyPress(.character("l")) { _ in
+          withAnimation(timing) { elsewhere = true }
+          return .handled
+        }
+        Button("Leave") {}.focused($elsewhere)
+        Text("selected \(selection ?? -1)")
+      }
+      .background(Color.white)
+    }
+  }
+
+  @Test("Scaling or subtracting away the last highlight leaves no row entries")
+  func zeroHighlight() {
+    var highlight = CollectionHighlight(indices: [1, 3]) { testIdentity("row-\($0)") }
+    #expect(highlight.amounts { testIdentity("row-\($0)") } == [1: 1, 3: 1])
+    #expect(highlight.amounts { testIdentity("row-\(4 - $0)") } == nil)
+    #expect(highlight - highlight == .zero)
+    highlight.scale(by: 0)
+    #expect(highlight == .zero)
+  }
+
+  @Test("The native row fill fades over the underlying surface", arguments: [false, true])
+  func nativeHighlight(table: Bool) throws {
+    let h = try RunLoopTestHarness(size: .init(width: 20, height: 15)) {
+      HighlightScene(
+        table: table, animatedArrows: true, hideFocus: false, builds: RowBuilds(), native: true)
+    }
+    defer { h.shutdown() }
+    let selected = try paint("A", in: h.frame).backgroundColor
+    let idle = try paint("B", in: h.frame).backgroundColor
+    #expect(selected != idle)
+    try h.press(.init(.arrowDown))
+    try h.advance(by: .milliseconds(165))
+    for glyph: Character in ["A", "B"] {
+      let fill = try paint(glyph, in: h.frame).backgroundColor
+      #expect(fill != selected && fill != idle)
+    }
+    try h.advance(by: .milliseconds(198))
+    #expect(try paint("A", in: h.frame).backgroundColor == idle)
+    #expect(try paint("B", in: h.frame).backgroundColor == selected)
+    #expect(h.nextWake == nil)
+  }
+
+  @Test(
+    "An animated selection moves both row paints while the binding and marker move immediately",
+    arguments: [false, true], [false, true])
+  func animatedHighlight(table: Bool, reduced: Bool) throws {
+    let builds = RowBuilds()
+    let h = try RunLoopTestHarness(size: .init(width: 20, height: 15)) {
+      HighlightScene(table: table, animatedArrows: true, hideFocus: false, builds: builds)
+        .environment(\.accessibilityPreferences.reduceMotion, reduced)
+    }
+    defer { h.shutdown() }
+    func paints() throws -> [ResolvedTextStyle] {
+      try [paint("A", in: h.frame), paint("B", in: h.frame)]
+    }
+    let initial = try paints()
+    #expect(initial[0].backgroundColor == .cyan && initial[0].foregroundColor == .blue)
+    #expect(initial[1].backgroundColor == .white && initial[1].foregroundColor == .black)
+    try h.press(.init(.arrowDown))
+    #expect(h.lines.joined().contains("selected 1"))
+    if !table { #expect(h.lines.contains { $0.contains("▌ B") }) }
+    let first = try paints()
+    try h.advance(by: .milliseconds(165))
+    let middle = try paints()
+    try h.advance(by: .milliseconds(198))
+    let settled = try paints()
+    for index in initial.indices {
+      #expect(settled[index].foregroundColor == initial[1 - index].foregroundColor)
+      #expect(settled[index].backgroundColor == initial[1 - index].backgroundColor)
+      if reduced {
+        #expect(first[index] == settled[index] && middle[index] == settled[index])
+      } else {
+        #expect(first[index] == initial[index])
+        let foreground = try #require(middle[index].foregroundColor)
+        let background = try #require(middle[index].backgroundColor)
+        #expect(foreground != .black && foreground != .blue)
+        #expect(background != .white && background != .cyan)
+      }
+    }
+    #expect(h.nextWake == nil)
+    #expect(builds.indices.count < 60)
+    #expect(builds.count <= h.frameCount * 12)
+  }
+
+  @Test(
+    "A second arrow retargets the displayed highlight and scrolling leaves no old fill",
+    arguments: [false, true])
+  func retargetHighlight(table: Bool) throws {
+    let builds = RowBuilds()
+    let h = try RunLoopTestHarness(size: .init(width: 20, height: 15)) {
+      HighlightScene(table: table, animatedArrows: true, hideFocus: false, builds: builds)
+    }
+    defer { h.shutdown() }
+    try h.press(.init(.arrowDown))
+    try h.advance(by: .milliseconds(132))
+    let first = try paint("A", in: h.frame)
+    #expect(first.backgroundColor != .white && first.backgroundColor != .cyan)
+    try h.press(.init(.arrowDown))
+    #expect(h.lines.joined().contains("selected 2"))
+    #expect(try paint("A", in: h.frame) == first)
+    try h.advance(by: .milliseconds(363))
+    for glyph: Character in ["A", "B"] {
+      #expect(try paint(glyph, in: h.frame).backgroundColor == .white)
+    }
+    #expect(try paint("C", in: h.frame).backgroundColor == .cyan)
+    for _ in 0..<14 {
+      try h.press(.init(.arrowDown))
+      try h.advance(by: .milliseconds(33))
+    }
+    try h.advance(by: .milliseconds(363))
+    #expect(h.lines.joined().contains("selected 16"))
+    let visible = h.frame.cells.filter { $0.contains { $0.character == "r" } }
+    let highlighted = visible.filter { $0.contains { $0.style?.backgroundColor == .cyan } }
+    #expect(highlighted.count == 1)
+    #expect(highlighted.first.map { String($0.map(\.character)).contains("r16") } == true)
+    #expect(h.nextWake == nil)
+    #expect(builds.indices.count < 100)
+    #expect(builds.count <= h.frameCount * 12)
+  }
+
+  @Test(
+    "A programmatic selection keeps the List cursor and changes Table membership",
+    arguments: [false, true], [false, true])
+  func selectionAndFocus(table: Bool, hidden: Bool) throws {
+    let h = try RunLoopTestHarness(size: .init(width: 20, height: 15)) {
+      HighlightScene(table: table, animatedArrows: false, hideFocus: hidden, builds: RowBuilds())
+    }
+    defer { h.shutdown() }
+    try h.press(.init(.character("p")))
+    #expect(h.lines.joined().contains("selected 1"))
+    try h.advance(by: .milliseconds(165))
+    let middle = try paint("B", in: h.frame)
+    if table && !hidden {
+      #expect(middle.backgroundColor != .white && middle.backgroundColor != .cyan)
+    } else {
+      #expect(middle.backgroundColor == .white)
+    }
+    try h.advance(by: .milliseconds(198))
+    let highlighted: Character = table ? "B" : "A"
+    #expect(try paint(highlighted, in: h.frame).backgroundColor == (hidden ? .white : .cyan))
+    try h.press(.init(.character("l")))
+    try h.advance(by: .milliseconds(165))
+    let departing = try paint(highlighted, in: h.frame)
+    if !hidden {
+      #expect(departing.backgroundColor != .white && departing.backgroundColor != .cyan)
+    }
+    try h.advance(by: .milliseconds(198))
+    #expect(try paint(highlighted, in: h.frame).backgroundColor == .white)
+    #expect(h.nextWake == nil)
+  }
+
+  @Test(
+    "Entering by Tab paints the current row immediately unless focus effects are hidden",
+    arguments: [false, true], [false, true])
+  func enteringHighlight(table: Bool, hidden: Bool) throws {
+    let h = try RunLoopTestHarness(size: .init(width: 20, height: 15)) {
+      VStack(spacing: 0) {
+        Text("Start").focusable()
+        if table {
+          Table(0..<2, id: \.self, selection: .constant(0), columns: [.init("Header", width: 8)]) {
+            Text($0 == 0 ? "A" : "B")
+          }
+          .tableStyle(Paints.custom)
+          .focusEffectDisabled(hidden)
+        } else {
+          List(0..<2, id: \.self, selection: .constant(0)) { Text($0 == 0 ? "A" : "B") }
+            .listStyle(Paints.plain)
+            .focusEffectDisabled(hidden)
+        }
+      }
+      .background(Color.white)
+    }
+    defer { h.shutdown() }
+    #expect(try paint("A", in: h.frame).backgroundColor == .white)
+    try h.press(.init(.tab))
+    #expect(try paint("A", in: h.frame).backgroundColor == (hidden ? .white : .cyan))
+    #expect(h.nextWake == nil)
+  }
+}

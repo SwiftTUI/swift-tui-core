@@ -20,6 +20,14 @@
 /// With single selection, a change of value highlights all rows that share
 /// that value. When the arrow keys move between those rows without changing
 /// the value, only the focused row is highlighted.
+///
+/// Keyboard movement is immediate by default. An explicit animation, such as
+/// `animation(_:value:)` keyed to the selection, fades the old and new row
+/// fills and interpolates custom text colors. The keyboard cursor, marker
+/// and selection binding update immediately. While a single row owns focus,
+/// changing just the bound value leaves the highlight at the cursor. Focus
+/// departure removes the fill. Disabling focus effects hides the highlight,
+/// and Reduce Motion applies the target paint immediately.
 public struct List<SelectionValue: Hashable & Sendable, Content: View>: PrimitiveView,
   IterativeResolvableView
 {
@@ -221,7 +229,7 @@ extension List {
     var payload = makePayload(
       for: resolvedContent, rows: rows, selectedIndices: highlighted,
       activeRowIndex: activeRowIndex,
-      showsRowFocus: showsRowFocus, inputs: inputs)
+      showsRowFocus: showsRowFocus, inputs: inputs, in: context)
     payload.scrollAnchor = scrollCurrency?.storedAnchor
     var metadata = containerMetadata(
       for: resolvedContent, rowCount: rows.count, interactionBand: interactionBand)
@@ -240,7 +248,8 @@ extension List {
     node.drawMetadata.clipsToBounds = true
     node.mergeRuntimeIssues(resolvedContent.runtimeIssues)
     return node.retainingHostedRowDecoration(
-      selectedForeground: showsRowFocus ? inputs.listStyle.selectedRowForegroundStyle : nil)
+      selectedForeground: showsRowFocus || payload.sampledHighlight != nil
+        ? inputs.listStyle.selectedRowForegroundStyle : nil)
   }
 
   /// What layout realizes of a windowed list: its rows, and the section items
@@ -352,7 +361,8 @@ extension List {
     selectedIndices: Set<Int>,
     activeRowIndex: Int?,
     showsRowFocus: Bool,
-    inputs: EnvironmentInputs
+    inputs: EnvironmentInputs,
+    in context: ResolveContext
   ) -> ListPayload {
     // Focus is signalled at the row layer (caret + selected-row chrome);
     // the list container itself stays neutral so the row signal stays visible.
@@ -388,6 +398,12 @@ extension List {
     )
     if selectionPolicy.isMultiple || selectedIndices.count > 1 {
       payload.selectedRowIndices = selectedIndices
+    }
+    if selectionPolicy.isSelectable {
+      payload.sampleHighlight(
+        rows: rows, focused: showsRowFocus, enabled: inputs.showsFocusEffect,
+        background: inputs.listStyle.selectedRowBackgroundStyle ?? rowChrome.backgroundStyle,
+        in: context)
     }
     payload.isViewportBacked = resolvedContent.indexedSource != nil
     if resolvedContent.indexedSource != nil {
@@ -561,22 +577,38 @@ extension ResolvedNode {
     let payload = selectedForeground == nil ? .none : drawPayload
     @Sendable func painted(_ child: ResolvedNode) -> ResolvedNode {
       guard let selectedForeground else { return child }
+      let amount: Double
       switch (payload, child.semanticMetadata.hostedCollectionItem?.role) {
       case (.list(let list), .listRow(let index)):
-        guard list.isRowSelected(index) else { return child }
+        amount = list.highlightAmount(at: index)
       case (.table(let table), .tableRow(let index)):
-        guard table.isRowSelected(index) else { return child }
+        amount = table.highlightAmount(at: index)
       default:
         return child
       }
+      guard amount > 0 else { return child }
       return mapResolvedCollectionTree(child) { node in
+        let environment = node.environmentSnapshot.style
+        func foreground(over base: AnyShapeStyle?) -> AnyShapeStyle {
+          guard amount < 1 else { return selectedForeground }
+          let base = base ?? environment.foregroundStyle ?? .semantic(.foreground)
+          guard
+            let from = resolveStyleColor(
+              style: base, theme: environment.theme, appearance: environment.appearance),
+            let to = resolveStyleColor(
+              style: selectedForeground, theme: environment.theme,
+              appearance: environment.appearance)
+          else { return selectedForeground }
+          return .color(from.interpolated(to: to, progress: amount))
+        }
         switch node.drawPayload {
         case .text, .textFigure:
-          node.drawMetadata.foregroundStyle = selectedForeground
+          node.drawMetadata.foregroundStyle = foreground(over: node.drawMetadata.foregroundStyle)
         case .richText(var text):
           // Rich text draws the runs' paints directly.
           for index in text.runs.indices {
-            text.runs[index].style.foregroundStyle = selectedForeground
+            text.runs[index].style.foregroundStyle = foreground(
+              over: text.runs[index].style.foregroundStyle ?? node.drawMetadata.foregroundStyle)
           }
           node.drawPayload = .richText(text)
         default:

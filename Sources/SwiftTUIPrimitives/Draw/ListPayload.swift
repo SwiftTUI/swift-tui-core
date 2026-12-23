@@ -67,10 +67,7 @@ public struct ListPayload: Equatable, Sendable {
   public var selectedRowIndex: Int?
   /// Membership for multi-selection; nil preserves the single active-row contract.
   package var selectedRowIndices: Set<Int>?
-
-  package func isRowSelected(_ index: Int) -> Bool {
-    selectedRowIndices?.contains(index) ?? (selectedRowIndex == index)
-  }
+  package var sampledHighlight: [Int: Double]?
 
   package func selectionMarker(for index: Int) -> String {
     guard showsSelectionMarker else { return "" }

@@ -457,3 +457,28 @@ func mapResolvedCollectionTree(_ source: ResolvedNode, _ transform: (inout Resol
   }
   return results[0]
 }
+
+extension HighlightedRows {
+  /// Take the sample before building the hosted row source. Both foreground
+  /// decoration and the fill in the layout product then see this same frame.
+  @MainActor
+  mutating func sampleHighlight<Value>(
+    rows: HostedCollectionRows<Value>, focused: Bool, enabled: Bool, background: AnyShapeStyle?,
+    in context: ResolveContext
+  ) {
+    guard AnimatableValueStorage.effectiveSink != nil else { return }
+    let indices = selectedRowIndices ?? selectedRowIndex.map { [$0] } ?? []
+    let target = focused ? CollectionHighlight(indices: indices, identity: rows.identity) : .zero
+    var scope = context
+    if !enabled { scope.transaction.animationRequest = .disabled }
+    let sample = AnimatableSiteResolver.layoutSample(target, in: scope)
+    guard enabled, sample != target,
+      let amounts = sample.amounts(identity: { index in
+        rows.indices.contains(index) ? rows.identity(at: index) : nil
+      })
+    else { return }
+    sampledHighlight = amounts
+    // A focus departure still needs the highlight paint until it fades out.
+    if !focused { selectedRowBackgroundStyle = background }
+  }
+}

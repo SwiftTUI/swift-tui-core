@@ -38,6 +38,12 @@ extension TableRow {
 /// A data-backed table animates changes of order, fixed frame height and
 /// padding for visible rows under an explicit animation, like ``List``.
 /// Changing only the intrinsic height of cell content updates it immediately.
+///
+/// While the table has focus, the highlighted rows follow the selection.
+/// An explicit animation interpolates their fills and custom text colors,
+/// including when focus enters or leaves. Keyboard navigation and selection
+/// update immediately. Without a requested animation or under Reduce Motion,
+/// paint also changes immediately. Disabling focus effects hides the highlight.
 public struct Table<SelectionValue: Hashable & Sendable, Rows: View>: PrimitiveView,
   IterativeResolvableView
 {
@@ -253,7 +259,7 @@ extension Table {
       rows: rows,
       selectedIndices: selectedIndices,
       selectedRowIndex: selectionPolicy.isMultiple ? activeRowIndex : selectedIndex,
-      inputs: inputs)
+      inputs: inputs, in: context)
     payload.scrollAnchor = scrollCurrency?.storedAnchor
     var metadata = containerMetadata(
       for: resolvedContent, rows: rows, focusedRowIndex: payload.selectedRowIndex,
@@ -273,7 +279,8 @@ extension Table {
     node.drawMetadata.clipsToBounds = true
     node.mergeRuntimeIssues(resolvedContent.runtimeIssues)
     return node.retainingHostedRowDecoration(
-      selectedForeground: inputs.showsFocus ? inputs.tableStyle.selectedRowForegroundStyle : nil)
+      selectedForeground: inputs.showsFocus || payload.sampledHighlight != nil
+        ? inputs.tableStyle.selectedRowForegroundStyle : nil)
   }
 
   /// Stamps each eagerly resolved, tagged row with whether it is selected and
@@ -381,7 +388,8 @@ extension Table {
     rows: HostedCollectionRows<SelectionValue>,
     selectedIndices: Set<Int>,
     selectedRowIndex: Int?,
-    inputs: EnvironmentInputs
+    inputs: EnvironmentInputs,
+    in context: ResolveContext
   ) -> TablePayload {
     let chrome = inputs.styleEnvironment.controlChrome(
       isEnabled: inputs.isEnabled,
@@ -418,6 +426,12 @@ extension Table {
     )
     if selectionPolicy.isMultiple || selectedIndices.count > 1 {
       payload.selectedRowIndices = selectedIndices
+    }
+    if selectionPolicy.isSelectable {
+      payload.sampleHighlight(
+        rows: rows, focused: inputs.showsFocus, enabled: inputs.showsFocusEffect,
+        background: inputs.tableStyle.selectedRowBackgroundStyle ?? rowChrome.backgroundStyle,
+        in: context)
     }
     payload.isViewportBacked = resolvedContent.indexedSource != nil
     if resolvedContent.indexedSource != nil { payload.virtualRowCount = rows.count }

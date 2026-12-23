@@ -1087,9 +1087,7 @@ extension ResolvedListStyle {
         markerStyle: markerStyle,
         text: item.text,
         textStyle: style,
-        backgroundStyle: isSelected
-          ? (payload.selectedRowBackgroundStyle ?? item.rowBackgroundStyle)
-          : item.rowBackgroundStyle
+        backgroundStyle: payload.rowBackground(at: rowIndex, over: item.rowBackgroundStyle)
       ),
       isHeader: false,
       rowIndex: rowIndex,
@@ -1205,9 +1203,7 @@ extension ResolvedListStyle {
               markerStyle: markerStyle,
               text: item.text,
               textStyle: styleOverride,
-              backgroundStyle: isSelected
-                ? (payload.selectedRowBackgroundStyle ?? item.rowBackgroundStyle)
-                : item.rowBackgroundStyle
+              backgroundStyle: payload.rowBackground(at: rowIndex, over: item.rowBackgroundStyle)
             ),
             isHeader: false,
             rowIndex: rowIndex,

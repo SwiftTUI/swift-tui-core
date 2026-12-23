@@ -945,9 +945,7 @@ package enum CollectionVisibleLayout {
           borderStyle: borderStyle,
           glyphs: glyphs
         ),
-        backgroundStyle: isSelected
-          ? (payload.selectedRowBackgroundStyle ?? row.rowBackgroundStyle)
-          : row.rowBackgroundStyle,
+        backgroundStyle: payload.rowBackground(at: rowIndex, over: row.rowBackgroundStyle),
         role: .row,
         isSelectedRow: isSelected,
         rowIndex: rowIndex
@@ -1062,9 +1060,7 @@ package enum CollectionVisibleLayout {
             borderStyle: borderStyle,
             glyphs: glyphs
           ),
-          backgroundStyle: isSelected
-            ? (payload.selectedRowBackgroundStyle ?? row.rowBackgroundStyle)
-            : row.rowBackgroundStyle,
+          backgroundStyle: payload.rowBackground(at: index, over: row.rowBackgroundStyle),
           role: .row,
           isSelectedRow: isSelected,
           rowIndex: index
