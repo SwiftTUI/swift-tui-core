@@ -43,7 +43,6 @@
 
     static let invalidDescriptor = SOCKET.max
     static let readEvents = Int16(POLLRDNORM)
-    static let writeEvents = Int16(POLLWRNORM)
     static var lastError: Int32 { WSAGetLastError() }
     static func isValid(_ fd: SOCKET) -> Bool { fd != invalidDescriptor }
 
@@ -182,10 +181,19 @@
     }
 
     static func sendAll(_ fd: SOCKET, _ bytes: [UInt8], pollTimeoutMilliseconds: Int32) -> Bool {
+      // A readiness poll can remain asleep after local shutdown. Bound the
+      // blocking send itself so shutdown can cancel the outstanding socket I/O.
+      guard pollTimeoutMilliseconds > 0 else { return false }
+      var timeout = DWORD(pollTimeoutMilliseconds)
+      let result = withUnsafePointer(to: &timeout) { pointer in
+        unsafe setsockopt(
+          fd, SOL_SOCKET, SO_SNDTIMEO,
+          UnsafeRawPointer(pointer).assumingMemoryBound(to: CChar.self),
+          Int32(MemoryLayout<DWORD>.size))
+      }
+      guard result == 0 else { return false }
       var offset = 0
       while offset < bytes.count {
-        guard poll(fd, events: writeEvents, timeoutMilliseconds: pollTimeoutMilliseconds) == .ready
-        else { return false }
         let written = bytes.withUnsafeBytes { storage in
           unsafe send(
             fd, (storage.baseAddress! + offset).assumingMemoryBound(to: CChar.self),
@@ -201,7 +209,14 @@
       return true
     }
 
-    static func shutdownBoth(_ fd: SOCKET) { _ = shutdown(fd, SD_BOTH) }
+    static func shutdownBoth(_ fd: SOCKET) {
+      // Shut out new I/O first, then wake a receive or send that Winsock
+      // already has pending. The connection owns the socket until both
+      // workers return, including when cancellation races normal completion.
+      _ = shutdown(fd, SD_BOTH)
+      _ = unsafe CancelIoEx(HANDLE(bitPattern: UInt(fd)), nil)
+    }
+
     static func shutdownWrites(_ fd: SOCKET) { _ = shutdown(fd, SD_SEND) }
     static func close(_ fd: SOCKET) {
       guard isValid(fd) else { return }

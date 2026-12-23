@@ -668,6 +668,8 @@ final class WebHostLoopbackConnection: Sendable {
   private func drainIncoming() {
     var buffer = [UInt8](repeating: 0, count: 4096)
     for _ in 0..<8 {
+      // A forced shutdown already discarded the response and stopped reads.
+      guard !state.withLock(\.terminated) else { return }
       switch WebHostSocket.poll(
         fd, events: WebHostSocket.readEvents, timeoutMilliseconds: Self.drainTimeoutMilliseconds)
       {
