@@ -70,6 +70,11 @@ public struct ScrollViewStyleConfiguration: Sendable {
 /// `style.invalidResolution` issue naming the style and this value's
 /// ``snapshotLabel`` is recorded. There is deliberately no panning field: a
 /// style cannot enable direct manipulation the host does not support.
+///
+/// Under an explicit animation, the visible paint of each indicator follows
+/// changes in focus and style independently. Container opacity follows the
+/// same transaction. A new glyph appears immediately.
+/// Scrolling and hit testing use the current track geometry throughout.
 public struct ResolvedScrollViewStyle: Sendable, Equatable {
   /// Identifies the chosen variant in invalid-field diagnostics,
   /// alongside the concrete style's label.

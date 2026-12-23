@@ -6,6 +6,7 @@ public struct ScrollView<Content: View>: PrimitiveView, IterativeResolvableView 
   @State private var internalPosition = ScrollCellOffset.zero
   @State(dormantPolicy: .transient) private var panAnchor: ScrollPanAnchor? = nil
   private var explicitPosition: Binding<ScrollCellOffset>?
+  private var inputAnimation: Animation?
   private var isEditorViewport = false
   private let contentAuthoringScope: CapturedSubviewScope
   private let interactionAuthoringScope: StateOwnerScope?
@@ -38,6 +39,32 @@ public struct ScrollView<Content: View>: PrimitiveView, IterativeResolvableView 
     contentAuthoringScope = makeCapturedSubviewScope()
     self.content = content()
   }
+  /// Animates Page Up, Page Down and wheel input in this scroll view.
+  ///
+  /// By default these commands move immediately. Pass an animation to show
+  /// intermediate whole-cell offsets, or `nil` to restore the default.
+  /// Reduce Motion places the viewport immediately.
+  ///
+  /// ```swift
+  /// ScrollView {
+  ///   VStack { ForEach(0..<100) { row in Text("Row \(row)") } }
+  /// }
+  /// .scrollInputAnimation(.easeOut(duration: .milliseconds(180)))
+  /// .frame(height: 10)
+  /// ```
+  ///
+  /// Each command updates the target immediately, even while the viewport
+  /// is moving. Repeated commands accumulate from that target. Arrow keys,
+  /// Home, End and indicator drags keep their usual behavior. A touch pan
+  /// takes over at the displayed offset and uses its own release momentum.
+  /// To animate a programmatic change, write to the position binding inside
+  /// `withAnimation`.
+  public func scrollInputAnimation(_ animation: Animation?) -> Self {
+    var copy = self
+    copy.inputAnimation = animation
+    return copy
+  }
+
   /// A protected editing surface sizes to its content. The editor owns its
   /// disabled text treatment, accessibility semantics and input paths.
   func editorViewport() -> Self {
@@ -101,6 +128,7 @@ public struct ScrollView<Content: View>: PrimitiveView, IterativeResolvableView 
         style.resolveStyle(for: configuration), configuration: configuration,
         styleLabel: style.description, identity: context.identity)
       let binding = position
+      let displayed = displayedPosition(in: context)
       let intake = HandlerDescriptorIntake(
         context: context,
         fallbackAuthoringScope: interactionAuthoringScope
@@ -122,6 +150,10 @@ public struct ScrollView<Content: View>: PrimitiveView, IterativeResolvableView 
       )
       if context.environmentValues.isEnabled {
         let liveScrollPositionRegistry = context.liveScrollPositionRegistry
+        let motion = inputAnimation.map {
+          ScrollInputMotion(
+            animation: $0, identity: context.identity, proxy: context.invalidationProxy)
+        }
         let registerScrollKeyHandler: (Identity, ScrollIndicatorAxis?) -> Void = {
           identity, targetAxis in
           intake.registerKeyPressHandler(identity: identity) { keyPress in
@@ -158,7 +190,10 @@ public struct ScrollView<Content: View>: PrimitiveView, IterativeResolvableView 
               let command: ScrollAccessibilityCommand =
                 keyPress.key == .pageUp
                 ? (vertical ? .up : .left) : (vertical ? .down : .right)
-              return command.perform(in: liveScrollPositionRegistry, identity: context.identity)
+              let moved = command.perform(
+                in: liveScrollPositionRegistry, identity: context.identity)
+              if moved { motion?.request() }
+              return moved
             }
 
             let current = binding.wrappedValue
@@ -203,6 +238,8 @@ public struct ScrollView<Content: View>: PrimitiveView, IterativeResolvableView 
           handler: makeScrollBodyPointerHandler(
             scrollAxes: axes,
             allowsPanning: allowsPanning,
+            displayed: displayed,
+            motion: motion,
             binding: binding,
             panBinding: $panAnchor
           )
@@ -244,8 +281,10 @@ public struct ScrollView<Content: View>: PrimitiveView, IterativeResolvableView 
           contentInsets: resolvedStyle.contentInsets,
           verticalGlyph: resolvedStyle.verticalIndicatorGlyph,
           horizontalGlyph: resolvedStyle.horizontalIndicatorGlyph,
-          foregroundStyle: resolvedStyle.indicatorStyle,
-          focusedForegroundStyle: resolvedStyle.focusedIndicatorStyle,
+          verticalStyle: focusedIndicatorAxes.contains(.vertical)
+            ? resolvedStyle.focusedIndicatorStyle : resolvedStyle.indicatorStyle,
+          horizontalStyle: focusedIndicatorAxes.contains(.horizontal)
+            ? resolvedStyle.focusedIndicatorStyle : resolvedStyle.indicatorStyle,
           reservesSpace: resolvedStyle.reservesIndicatorSpace)
 
         var semantics = scrollViewMetadata(
@@ -268,7 +307,7 @@ public struct ScrollView<Content: View>: PrimitiveView, IterativeResolvableView 
               ScrollViewLayout(
                 scrollIdentity: context.identity,
                 axes: axes,
-                position: displayedPosition(in: context),
+                position: displayed,
                 indicatorAxes: indicatorAxes,
                 contentInsets: resolvedStyle.contentInsets,
                 reservesIndicatorSpace: resolvedStyle.reservesIndicatorSpace,
@@ -283,11 +322,11 @@ public struct ScrollView<Content: View>: PrimitiveView, IterativeResolvableView 
     }
   }
 
-  /// Only layout sees this sample. Keeping all handlers on the binding lets a
-  /// wheel event or reader command interrupt the curve from the exact target.
+  /// Layout and direct manipulation use the sample. Relative commands read
+  /// the binding so that each delta accumulates from the exact target.
   private func displayedPosition(in context: ResolveContext) -> ScrollCellOffset {
     let target = position.wrappedValue
-    guard explicitPosition != nil, !isEditorViewport else { return target }
+    guard explicitPosition != nil || inputAnimation != nil, !isEditorViewport else { return target }
     // The registry commits a geometry correction for an out-of-range write.
     // Aim at that same edge so the correction does not cancel the motion.
     let requested = RegisteredScrollOffset(x: target.x, y: target.y)
@@ -316,6 +355,8 @@ public struct ScrollView<Content: View>: PrimitiveView, IterativeResolvableView 
   private func makeScrollBodyPointerHandler(
     scrollAxes: Axis.Set,
     allowsPanning: Bool,
+    displayed: ScrollCellOffset,
+    motion: ScrollInputMotion?,
     binding: Binding<ScrollCellOffset>,
     panBinding: Binding<ScrollPanAnchor?>
   ) -> @MainActor (LocalPointerEvent) -> PointerDispatchOutcome {
@@ -347,6 +388,7 @@ public struct ScrollView<Content: View>: PrimitiveView, IterativeResolvableView 
         }
 
         binding.wrappedValue = next
+        motion?.request()
         return .claimed
 
       // Direct-manipulation panning: a touch drag that starts on the scroll
@@ -382,6 +424,12 @@ public struct ScrollView<Content: View>: PrimitiveView, IterativeResolvableView 
         let canPanY = scrollAxes.contains(.vertical) && ctx.maxScrollY > 0
         guard canPanX || canPanY else {
           return .ignored
+        }
+        // A pan takes over at the cell under the finger. Cancel any pending
+        // input motion before capturing the anchor so the first drag cannot
+        // jump ahead to the wheel or page destination.
+        if motion != nil, binding.wrappedValue != displayed {
+          binding.wrappedValue = displayed
         }
         panBinding.wrappedValue = ScrollPanAnchor(
           startLocation: event.location.location,
@@ -494,5 +542,20 @@ public struct ScrollView<Content: View>: PrimitiveView, IterativeResolvableView 
         return .ignored
       }
     }
+  }
+}
+
+/// A closure-backed binding may write external storage without scheduling
+/// a frame. Scope the request to the viewport itself so it also works for
+/// those bindings and does not animate other readers of the destination.
+@MainActor
+private struct ScrollInputMotion {
+  let animation: Animation
+  let identity: Identity
+  let proxy: ResolveInvalidationProxy?
+
+  func request() {
+    let invalidator = proxy?.invalidator as? any AnimationAwareInvalidating
+    invalidator?.requestInvalidation(of: [identity], animation: .animate(animation.animationBox))
   }
 }

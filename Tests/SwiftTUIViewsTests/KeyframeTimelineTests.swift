@@ -331,6 +331,59 @@ struct KeyframeTimelineTests {
 
   // MARK: - Spring
 
+  @Test(
+    "a spring inherits a linear segment's velocity unless overridden",
+    arguments: [
+      nil, 0.0, -5.0,
+    ] as [Double?])
+  func springAfterLinear(startVelocity: Double?) {
+    let timeline = KeyframeTimeline(initialValue: 0.0) {
+      LinearKeyframe(10, duration: .seconds(1))
+      SpringKeyframe(20, spring: .smooth, startVelocity: startVelocity)
+    }
+    let epsilon = Self.seconds(1e-7)
+    let slope = (timeline.value(time: .seconds(1) + epsilon) - 10) / epsilon.totalSeconds
+    #expect(abs(slope - (startVelocity ?? 10)) < 1e-3)
+  }
+
+  @Test(
+    "a cubic and spring share an authored or inferred join velocity",
+    arguments: [
+      nil, -3.0,
+    ] as [Double?])
+  func springAfterCubic(endVelocity: Double?) {
+    let timeline = KeyframeTimeline(initialValue: 0.0) {
+      CubicKeyframe(10, duration: .seconds(1), endVelocity: endVelocity)
+      SpringKeyframe(24, duration: .seconds(2), spring: .smooth)
+    }
+    let epsilon = Self.seconds(1e-7)
+    let before = (10 - timeline.value(time: .seconds(1) - epsilon)) / epsilon.totalSeconds
+    let after = (timeline.value(time: .seconds(1) + epsilon) - 10) / epsilon.totalSeconds
+    // With neither side specified, the chord spans 24 units in three seconds.
+    #expect(abs(before - (endVelocity ?? 8)) < 1e-3)
+    #expect(abs(after - before) < 1e-3)
+  }
+
+  @Test("successive springs carry resolved velocity, and a move interrupts it")
+  func springChain() {
+    let handover = Duration.milliseconds(150)
+    let timeline = KeyframeTimeline(initialValue: 0.0) {
+      LinearKeyframe(10, duration: .seconds(1))
+      SpringKeyframe(15, duration: handover, spring: .bouncy)
+      SpringKeyframe(20, duration: handover, spring: .smooth)
+      MoveKeyframe(30)
+      SpringKeyframe(35, spring: .smooth)
+    }
+    let residual = Spring.bouncy.velocity(
+      fromValue: 10.0, toValue: 15, initialVelocity: 10, time: handover)
+    let epsilon = Self.seconds(1e-7)
+    let join = Duration.seconds(1) + handover
+    let afterSpring = (timeline.value(time: join + epsilon) - 15) / epsilon.totalSeconds
+    let afterMove = (timeline.value(time: join + handover + epsilon) - 30) / epsilon.totalSeconds
+    #expect(abs(afterSpring - residual) < 1e-3)
+    #expect(abs(afterMove) < 1e-3)
+  }
+
   @Test("a spring keyframe with no duration sizes itself by the settling duration and lands")
   func springKeyframeUsesSettlingDuration() {
     let spring = Spring(duration: .milliseconds(500), bounce: 0.3)

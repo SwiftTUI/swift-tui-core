@@ -39,6 +39,11 @@ package enum AnimatableSlot: Hashable, Sendable {
   case foregroundShapeStyle
   case tintShapeStyle
   case backgroundShapeStyle
+  /// Controls also paint through indicator metadata and table layout.
+  case verticalScrollIndicator
+  case horizontalScrollIndicator
+  case tableHeaderForeground
+  case tableHeaderBackground
   case borderShapeStyle
   case borderBlendPhase
   case borderForegroundStyle

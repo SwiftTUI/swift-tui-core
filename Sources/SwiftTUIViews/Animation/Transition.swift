@@ -39,10 +39,24 @@ public import SwiftTUICore
 /// A view or a view modifier in the body that conforms to `Animatable`
 /// animates its `animatableData` in the same way: from the data the
 /// `willAppear` body gives it on insertion, and to the data the
-/// `didDisappear` body gives it on removal. Its body runs on every frame of
-/// the transition with the interpolated data, so it can draw what no
+/// `didDisappear` body gives it on removal. Its body runs on each visible
+/// frame with the interpolated data, so it can draw what no
 /// modifier value interpolates to. ``AnyTransition/modifier(active:identity:)``
 /// is the short form for one such modifier.
+///
+/// SwiftTUI first resolves the live identity body to find the destination
+/// and determine whether the insertion animates. If it does, SwiftTUI
+/// evaluates `willAppear` separately to find the starting data, then runs
+/// the live view or modifier with that data so it keeps its state and
+/// dependencies. Only the last result reaches the screen.
+///
+/// Each frame draws the current sample of the selected animation, including
+/// one attached directly to the transition on a plain state change. The
+/// first frame at or after the transition ends shows the exact insertion
+/// destination or omits the departing view. With no departing content left
+/// to draw, SwiftTUI skips both the `animatableData` setter and the body
+/// on that frame. Their last value can fall short of the `didDisappear`
+/// target. Use an animation completion to observe the end of the transition.
 ///
 /// Only sites at the same identity and position with the same data type
 /// share samples. If either phase lacks a site or the types differ, each

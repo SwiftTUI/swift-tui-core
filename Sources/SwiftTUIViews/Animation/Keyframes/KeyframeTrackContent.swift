@@ -193,10 +193,10 @@ extension LinearKeyframe: KeyframeTrackContentLowering {
 ///
 /// Matches SwiftUI's `CubicKeyframe`. Velocities are in value units per
 /// second. Adjacent cubic keyframes with defaulted velocities form a
-/// Catmull-Rom spline. Next to another kind of keyframe, or to an authored
-/// cubic velocity, a defaulted velocity takes that segment's velocity at the
-/// shared keyframe. The first and last keyframes of a track start and end at
-/// rest unless a velocity is given.
+/// Catmull-Rom spline. A defaulted end velocity followed by a spring with
+/// no starting velocity uses the same rule. At other joins a defaulted
+/// side takes its neighbor's velocity. The outer ends of a track default
+/// to rest.
 public struct CubicKeyframe<Value: Animatable>: KeyframeTrackContent {
   public typealias Body = Never
 
@@ -245,6 +245,11 @@ public struct SpringKeyframe<Value: Animatable>: KeyframeTrackContent {
   package let startVelocity: Value?
 
   /// Creates a spring keyframe toward `to`.
+  ///
+  /// If you omit `startVelocity`, the spring continues the preceding
+  /// segment's motion in value units per second. A move leaves it at rest.
+  /// A leading spring starts at rest unless a retrigger supplies a velocity.
+  /// Pass an explicit zero to start at rest even after a moving segment.
   public init(
     _ to: Value,
     duration: Duration? = nil,

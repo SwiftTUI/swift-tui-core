@@ -294,6 +294,9 @@ private func linkTextStyle(
         problems: ["opacity must be finite and between zero and one"], identity: identity))
     resolvedStyle.opacity = AutomaticLinkStyle().resolveStyle(for: configuration).opacity
   }
+  if !isInline {
+    sampleLinkPaint(&resolvedStyle, in: context)
+  }
   var style = inheritedStyle.merging(
     TextStyle(
       foregroundStyle: resolvedStyle.foregroundStyle,
@@ -306,6 +309,49 @@ private func linkTextStyle(
   case .visible(let underline): style.underlineStyle = underline
   }
   return style
+}
+
+/// Sample the standalone link once, before the label applies its own
+/// overrides. A changing label can split, combine or replace all the runs.
+/// Its text and its decorations always come from the current resolve.
+@MainActor
+private func sampleLinkPaint(_ style: inout ResolvedLinkStyle, in context: ResolveContext) {
+  guard AnimatableValueStorage.effectiveSink != nil else { return }
+  func color(_ style: AnyShapeStyle?) -> Color? {
+    guard case .color(let color) = style else { return nil }
+    return color
+  }
+  // Different vector types keep a missing or inherited color discrete.
+  // Treating absence as a zero vector would invent transparent black.
+  let opacity = style.opacity ?? 1
+  func paint(_ color: Color, _ data: Color.AnimatableData) -> AnyShapeStyle {
+    var color = color
+    if color.animatableData != data { color.animatableData = data }
+    return .color(color)
+  }
+  let sampledOpacity: Double
+  switch (color(style.foregroundStyle), color(style.backgroundStyle)) {
+  case (let foreground?, let background?):
+    let target = AnimatablePair(
+      AnimatablePair(foreground.animatableData, background.animatableData), opacity)
+    let sample = AnimatableSiteResolver.layoutSample(target, in: context)
+    style.foregroundStyle = paint(foreground, sample.first.first)
+    style.backgroundStyle = paint(background, sample.first.second)
+    sampledOpacity = sample.second
+  case (let foreground?, nil):
+    let sample = AnimatableSiteResolver.layoutSample(
+      AnimatablePair(foreground.animatableData, opacity), in: context)
+    style.foregroundStyle = paint(foreground, sample.first)
+    sampledOpacity = sample.second
+  case (nil, let background?):
+    let sample = AnimatableSiteResolver.layoutSample(
+      AnimatablePair(opacity, background.animatableData), in: context)
+    style.backgroundStyle = paint(background, sample.second)
+    sampledOpacity = sample.first
+  case (nil, nil):
+    sampledOpacity = AnimatableSiteResolver.layoutSample(opacity, in: context)
+  }
+  if sampledOpacity != opacity { style.opacity = min(1, max(0, sampledOpacity)) }
 }
 
 @MainActor

@@ -4,22 +4,23 @@ package struct ScrollIndicatorAppearance: Equatable, Sendable {
   package var contentInsets: EdgeInsets
   package var verticalGlyph: String
   package var horizontalGlyph: String
-  package var foregroundStyle: AnyShapeStyle
-  package var focusedForegroundStyle: AnyShapeStyle
+  /// Each axis keeps its own paint through a change of indicator focus.
+  package var verticalStyle: AnyShapeStyle
+  package var horizontalStyle: AnyShapeStyle
   package var reservesSpace: Bool
 
   package init(
     contentInsets: EdgeInsets = .zero,
     verticalGlyph: String = "▐", horizontalGlyph: String = "▂",
-    foregroundStyle: AnyShapeStyle = .semantic(.muted),
-    focusedForegroundStyle: AnyShapeStyle = .semantic(.tint),
+    verticalStyle: AnyShapeStyle = .semantic(.muted),
+    horizontalStyle: AnyShapeStyle = .semantic(.muted),
     reservesSpace: Bool = true
   ) {
     self.contentInsets = contentInsets
     self.verticalGlyph = verticalGlyph
     self.horizontalGlyph = horizontalGlyph
-    self.foregroundStyle = foregroundStyle
-    self.focusedForegroundStyle = focusedForegroundStyle
+    self.verticalStyle = verticalStyle
+    self.horizontalStyle = horizontalStyle
     self.reservesSpace = reservesSpace
   }
 

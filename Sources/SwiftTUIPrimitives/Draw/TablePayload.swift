@@ -88,10 +88,7 @@ public struct TablePayload: Equatable, Sendable {
   public var selectedRowIndex: Int?
   /// Multi-selection membership is independent of the active keyboard row.
   package var selectedRowIndices: Set<Int>?
-
-  package func isRowSelected(_ index: Int) -> Bool {
-    selectedRowIndices?.contains(index) ?? (selectedRowIndex == index)
-  }
+  package var sampledHighlight: [Int: Double]?
 
   public var style: ResolvedTableStyle
   public var foregroundStyle: AnyShapeStyle?

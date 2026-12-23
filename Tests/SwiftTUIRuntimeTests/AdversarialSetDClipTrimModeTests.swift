@@ -17,30 +17,14 @@ import Testing
 /// fraction 0 is a collapsed but well-formed path.
 private struct SetDMaskShape: Shape {
   var fraction: Double
+  var height = 1.0
   func path(in rect: Rect) -> Path {
     var path = Path()
     let right = rect.origin.x + rect.size.width * fraction
-    let bottom = rect.origin.y + rect.size.height
+    let bottom = rect.origin.y + rect.size.height * height
     path.move(to: Point(x: rect.origin.x, y: rect.origin.y))
     path.addLine(to: Point(x: right, y: rect.origin.y))
     path.addLine(to: Point(x: right, y: bottom))
-    path.addLine(to: Point(x: rect.origin.x, y: bottom))
-    path.closeSubpath()
-    return path
-  }
-}
-
-/// A zero-width rectangle whose height follows `height`: every value is an
-/// empty mask with the same topology, so a change animates between two empty
-/// masks.
-private struct SetDZeroWidthMaskShape: Shape {
-  var height: Double
-  func path(in rect: Rect) -> Path {
-    var path = Path()
-    let bottom = rect.origin.y + rect.size.height * height
-    path.move(to: Point(x: rect.origin.x, y: rect.origin.y))
-    path.addLine(to: Point(x: rect.origin.x, y: rect.origin.y))
-    path.addLine(to: Point(x: rect.origin.x, y: bottom))
     path.addLine(to: Point(x: rect.origin.x, y: bottom))
     path.closeSubpath()
     return path
@@ -63,6 +47,7 @@ private enum SetDMaskMode: Sendable {
   case wide
   case trimmed
   case emptyToEmpty
+  case foldingMask
   case staticEmptyMaskOpacity
   case innerTransactionDisabledWithInnerOpacity
   case insideTransactionDisabled
@@ -124,7 +109,9 @@ private struct SetDMaskRoot: View {
     case .trimmed:
       rows("#").clipShape(SetDMaskShape(fraction: fraction).trim(from: 0, to: 0.75))
     case .emptyToEmpty:
-      rows("#").clipShape(SetDZeroWidthMaskShape(height: fraction))
+      rows("#").clipShape(SetDMaskShape(fraction: 0, height: fraction))
+    case .foldingMask:
+      rows("#").clipShape(SetDMaskShape(fraction: fraction, height: 1 - fraction))
     case .staticEmptyMaskOpacity:
       rows("#").opacity(fraction).clipShape(SetDMaskShape(fraction: 0))
     case .innerTransactionDisabledWithInnerOpacity:
@@ -547,14 +534,30 @@ struct AdversarialSetDClipTrimModeTests {
     #expect(SetDMask.lastPaintedX(result.end) == final, "end \(SetDMask.lastPaintedX(result.end))")
   }
 
-  @Test("w4fk02: an animation between two empty clip masks still elides its deadline frames")
+  @Test(
+    "STUI-1375: a zero-width mask folding to zero height reveals the same cells as a full redraw")
+  func foldingMaskRevealsBetweenEmptyEndpoints() async throws {
+    let scheduled = try await SetDMask.reveal(
+      "fold", start: 0, mode: .foldingMask, sampleAt: .milliseconds(500))
+    let forced = try await SetDMask.reveal(
+      "fold-root", start: 0, mode: .foldingMask, sampleAt: .milliseconds(500), rootFrames: true)
+    #expect(scheduled.slots.contains(.clipShapePaths))
+    let expected = try #require(forced.mid)
+    #expect(expected.lines.map { $0.filter { $0 == "#" }.count } == [10, 10, 0, 0])
+    #expect(scheduled.mid?.lines == expected.lines)
+    let end = try #require(scheduled.end)
+    #expect(end.lines == forced.end?.lines)
+    #expect(end.lines.allSatisfy { !$0.contains("#") })
+  }
+
+  @Test("w4fk02: a mask that stays zero width still elides its deadline frames")
   func w4fk02EmptyToEmptyMaskStillElides() async throws {
     let result = try await SetDMask.reveal(
       "w4fk02", start: 0.25, mode: .emptyToEmpty, sampleAt: .milliseconds(500))
     #expect(result.slots.contains(.clipShapePaths), "the empty mask animates: \(result.slots)")
     #expect(SetDMask.lastPaintedX(result.mid) == -1)
     #expect(SetDMask.lastPaintedX(result.end) == -1)
-    #expect(result.elided > 0, "an animation that ends in an empty mask reveals nothing")
+    #expect(result.elided > 0, "a mask that stays zero width reveals nothing")
   }
 
   @Test("w4fk03: a paint-only animation under a static empty clip mask still elides")

@@ -229,6 +229,24 @@ package enum AnimationPropertyValueApplication {
       drawMetadata.baseStyle.backgroundStyle = style
       node.drawMetadata = drawMetadata
 
+    case .verticalScrollIndicator, .horizontalScrollIndicator:
+      guard let style = unwrapShapeStyle(value) else { return }
+      if slot == .verticalScrollIndicator {
+        node.drawMetadata.scrollIndicatorAppearance?.verticalStyle = style
+      } else {
+        node.drawMetadata.scrollIndicatorAppearance?.horizontalStyle = style
+      }
+
+    case .tableHeaderForeground, .tableHeaderBackground:
+      guard case .table(var table) = node.drawPayload, let style = unwrapShapeStyle(value)
+      else { return }
+      if slot == .tableHeaderForeground {
+        table.style.headerForegroundStyle = style
+      } else {
+        table.style.headerBackgroundStyle = style
+      }
+      node.drawPayload = .table(table)
+
     case .borderShapeStyle:
       guard let style = unwrapShapeStyle(value) else { return }
       var drawMetadata = node.drawMetadata

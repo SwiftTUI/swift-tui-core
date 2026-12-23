@@ -1,6 +1,8 @@
+import SwiftTUITestSupport
 import Testing
 
 @testable import SwiftTUICore
+@testable import SwiftTUIGraph
 @testable import SwiftTUIRuntime
 @testable import SwiftTUIViews
 
@@ -238,6 +240,99 @@ struct ValueOnlyTransitionChildTests {
           "the inserted composite transition child must start its insertion animation"
         )
       }
+    }
+  }
+
+  @MainActor
+  private final class EvaluationLog {
+    var wrapper: [ViewNodeID] = []
+    var child: [ViewNodeID] = []
+
+    func record(_ path: ReferenceWritableKeyPath<EvaluationLog, [ViewNodeID]>) {
+      if let node = ViewNodeContext.current { self[keyPath: path].append(node.viewNodeID) }
+    }
+  }
+
+  private struct ReuseWrapper: View {
+    let step: Int
+    let flattened: Bool
+    let log: EvaluationLog
+
+    var body: some View {
+      let _ = log.record(\.wrapper)
+      if flattened {
+        if step > 0 { ReuseFigure(distance: step > 2 ? 4 : 8, log: log) }
+      } else {
+        VStack(alignment: .leading, spacing: 0) {
+          if step > 0 { ReuseFigure(distance: step > 2 ? 4 : 8, log: log) }
+        }
+      }
+    }
+  }
+
+  private struct ReuseFigure: View, Equatable {
+    @State private var progress = 0
+    let distance: Int
+    let log: EvaluationLog
+
+    nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
+      lhs.distance == rhs.distance && lhs.log === rhs.log
+    }
+
+    var body: some View {
+      let _ = log.record(\.child)
+      Text("FIG\(progress)").transition(.offset(x: distance, y: 0))
+    }
+  }
+
+  @Test(
+    "a wrapper update keeps the child's current removal exactly once",
+    arguments: [false, true], [false, true])
+  func wrapperUpdate(flattened: Bool, replace: Bool) throws {
+    let log = EvaluationLog()
+    let probe = try AnimatableValueProbe(
+      named: "wrapper-\(flattened)-\(replace)", initial: 1, showsSibling: false
+    ) { value, _ in
+      ReuseWrapper(step: Int(value), flattened: flattened, log: log)
+    }
+    defer { probe.shutdown() }
+    try probe.run { _ in
+      let wrapper = try #require(log.wrapper.first)
+      let child = try #require(log.child.first)
+      let state = probe.controller.debugStateSnapshot()
+      let registered = state.transitionNodeIDs
+      #expect(registered == [flattened ? wrapper : child])
+      let graph = probe.harness.runLoop.renderer.viewGraph
+      let identity = try #require(state.transitionIdentities.first)
+      // In the flattened case the child still owns its state, but reuse
+      // looks up the wrapper by the emitted identity. That node is already
+      // being evaluated and cannot serve its previous output. With a stack
+      // in between, the child has a distinct index entry and can be reused.
+      #expect(graph.node(at: identity)?.viewNodeID == (flattened ? wrapper : child))
+      if flattened {
+        #expect(graph.flattenedAuthoredOwnerNode(for: identity)?.viewNodeID == child)
+      }
+      let frame = try probe.set(2, animation: nil)
+      #expect(frame.line(0) == "FIG0")
+      let ran = graph.evaluatedNodeIDsThisFrame
+      #expect(log.wrapper == [wrapper, wrapper])
+      #expect(ran.contains(wrapper))
+      if animatableProbeEvaluatesSelectively {
+        #expect(log.child == (flattened ? [child, child] : [child]))
+        #expect(ran.contains(child) == flattened)
+      }
+      #expect(probe.controller.debugStateSnapshot().transitionNodeIDs == registered)
+      if replace { try probe.set(3, animation: nil) }
+      let first = try probe.set(0, animation: .linear(duration: .milliseconds(200)))
+      #expect(first.line(0) == "FIG0")
+      #expect(probe.controller.debugStateSnapshot().removingNodeIDs.count == 1)
+      let midway = try probe.advance(toMilliseconds: 100)
+      #expect(midway.line(0) == (replace ? "  FIG0" : "    FIG0"))
+      _ = try probe.runToEnd()
+      #expect(!probe.frame.contains("FIG"))
+      #expect(probe.log.completions == 1)
+      let end = probe.controller.debugStateSnapshot()
+      #expect(end.removingNodeIDs.isEmpty && end.transitionNodeIDs.isEmpty)
     }
   }
 

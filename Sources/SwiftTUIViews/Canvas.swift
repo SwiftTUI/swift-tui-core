@@ -31,6 +31,50 @@
 ///   .foregroundStyle(Color.green)
 /// ```
 ///
+/// ## Animating drawing colors
+///
+/// A color supplied by the drawing changes immediately, even inside
+/// `withAnimation`. To interpolate several colors, expose their data on
+/// an `Animatable` view. Its body passes the sampled colors to the drawing
+/// on each frame. The drawing keeps its ordinary value equality.
+///
+/// ```swift
+/// import SwiftTUIViews
+///
+/// struct Marks: CanvasDrawing {
+///   var first: Color
+///   var second: Color
+///
+///   func draw(into context: inout CanvasContext) {
+///     context.setCell(at: .init(x: 0, y: 0), character: "A", foreground: first)
+///     context.setCell(at: .init(x: 1, y: 0), character: "B", foreground: second)
+///     context.setCell(at: .init(x: 2, y: 0), character: "C")
+///   }
+/// }
+///
+/// struct AnimatedMarks: View, Animatable {
+///   var marks: Marks
+///
+///   nonisolated var animatableData: AnimatablePair<Color.AnimatableData, Color.AnimatableData> {
+///     get { .init(marks.first.animatableData, marks.second.animatableData) }
+///     set {
+///       marks.first.animatableData = newValue.first
+///       marks.second.animatableData = newValue.second
+///     }
+///   }
+///
+///   var body: some View {
+///     Canvas(marks).frame(width: 3, height: 1)
+///   }
+/// }
+/// ```
+///
+/// Change either or both inputs to `AnimatedMarks(marks:)` in a
+/// `withAnimation` transaction. A and B use their own colors. C inherits
+/// the canvas foreground, including a gradient sampled at that cell.
+/// Assigning `context.foreground` would instead replace the inherited
+/// foreground for all unstyled marks.
+///
 /// ## Constructing a canvas
 ///
 /// - ``init(_:grid:)`` takes a value-type `CanvasDrawing`. This is the

@@ -236,11 +236,14 @@ extension DrawExtractor {
     effectiveOpacity: Double
   ) -> TextStyle {
     let indicatorAxis: AxisSet = axis == .vertical ? .vertical : .horizontal
-    let foregroundStyle =
-      drawMetadata.focusedScrollIndicatorAxes?.contains(indicatorAxis) == true
-      ? (drawMetadata.scrollIndicatorAppearance?.focusedForegroundStyle
-        ?? drawMetadata.scrollIndicatorForegroundStyle ?? .semantic(.tint))
-      : (drawMetadata.scrollIndicatorAppearance?.foregroundStyle ?? .semantic(.muted))
+    let foregroundStyle: AnyShapeStyle
+    if let appearance = drawMetadata.scrollIndicatorAppearance {
+      foregroundStyle = axis == .vertical ? appearance.verticalStyle : appearance.horizontalStyle
+    } else if drawMetadata.focusedScrollIndicatorAxes?.contains(indicatorAxis) == true {
+      foregroundStyle = drawMetadata.scrollIndicatorForegroundStyle ?? .semantic(.tint)
+    } else {
+      foregroundStyle = .semantic(.muted)
+    }
     // The cascade product; equals `drawMetadata.opacity` with no faded
     // ancestor.
     return .init(foregroundStyle: foregroundStyle, opacity: effectiveOpacity)

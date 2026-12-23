@@ -106,6 +106,49 @@ struct AnimatableShapeAnimationTests {
     }
   }
 
+  enum Wrapper: CaseIterable { case trimmedStroke, trimmedFill, insetFill }
+
+  @Test(
+    "STUI-1746: wrapper changes and base changes draw their own samples",
+    arguments: Wrapper.allCases, [false, true])
+  func wrapperDrawing(_ wrapper: Wrapper, changeBase: Bool) throws {
+    let probe = try AnimatableValueProbe(
+      named: "wrapper-\(wrapper)-\(changeBase)", size: .init(width: 20, height: 6),
+      showsSibling: false
+    ) { progress, log in
+      let base = EasedWedge(fraction: changeBase ? 0.5 + progress / 2 : 1, log: log)
+      let trim = changeBase ? 0.75 : 0.5 + progress / 2
+      let inset = changeBase ? 1 : Int(2 * progress)
+      switch wrapper {
+      case .trimmedStroke:
+        base.inset(by: 1).trim(to: trim).stroke(Color.white).frame(width: 20, height: 6)
+      case .trimmedFill:
+        base.inset(by: 1).trim(to: trim).fill(Color.white).frame(width: 20, height: 6)
+      case .insetFill:
+        base.inset(by: inset).fill(Color.white).frame(width: 20, height: 6)
+      }
+    }
+    defer { probe.shutdown() }
+    try probe.run { _ in
+      // Use plain writes as the raster reference, including the whole-outline endpoint.
+      let start = probe.frame
+      let half = try probe.set(0.5, animation: nil).frame
+      let end = try probe.set(1, animation: nil).frame
+      try #require(Set([start, half, end]).count == 3)
+      try probe.set(0, animation: nil)
+      let write = try probe.set(1, animation: Self.linear)
+      let middle = try probe.advance(toMilliseconds: 400)
+      let final = try probe.advance(toMilliseconds: 800)
+      let interpolates = changeBase || wrapper == .trimmedStroke
+      #expect(write.frame == (interpolates ? start : end))
+      #expect(middle.frame == (interpolates ? half : end))
+      #expect(middle.propertyAnimations == (interpolates ? 1 : 0))
+      #expect(final.frame == end)
+      #expect(final.animationKeys == 0)
+      #expect(probe.log.completions == 1)
+    }
+  }
+
   @Test("what the data does not cover changes when the animation starts")
   func otherFieldsTakeTheNewValueAtOnce() throws {
     let probe = try AnimatableValueProbe(named: "shape-other-fields") { fraction, log in

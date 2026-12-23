@@ -1,4 +1,5 @@
 import SwiftTUIRuntime
+@_spi(Testing) import SwiftTUITestSupport
 import SwiftTUIViews
 import Testing
 
@@ -72,5 +73,96 @@ struct DrawingPublicContractTests {
     #expect(lit > 8)
     #expect(abs(Angle.degrees(180).radians - .pi) < 1e-12)
     #expect(abs(Angle.radians(.pi / 2).degrees - 90) < 1e-12)
+  }
+}
+
+extension DrawingPublicContractTests {
+  private struct Marks: CanvasDrawing {
+    var first: Color
+    var second: Color
+
+    func draw(into context: inout CanvasContext) {
+      context.setCell(at: .init(x: 0, y: 0), character: "A", foreground: first)
+      context.setCell(at: .init(x: 1, y: 0), character: "B", foreground: second)
+      context.setCell(at: .init(x: 2, y: 0), character: "C")
+    }
+  }
+
+  private struct AnimatedMarks: View, Animatable {
+    var marks: Marks
+
+    nonisolated var animatableData: AnimatablePair<Color.AnimatableData, Color.AnimatableData> {
+      get { .init(marks.first.animatableData, marks.second.animatableData) }
+      set {
+        marks.first.animatableData = newValue.first
+        marks.second.animatableData = newValue.second
+      }
+    }
+
+    var body: some View {
+      Canvas(marks).frame(width: 3, height: 1)
+    }
+  }
+
+  private struct DrawingScene: View {
+    @State private var changed = false
+
+    var body: some View {
+      let marks = Marks(first: changed ? .blue : .red, second: changed ? .green : .white)
+      VStack(alignment: .leading, spacing: 0) {
+        Text("toggle").focusable()
+          .onKeyPress(.character("a")) { _ in
+            withAnimation(.linear(duration: .milliseconds(330))) { changed.toggle() }
+            return .handled
+          }
+          .onKeyPress(.character("s")) { _ in
+            changed.toggle()
+            return .handled
+          }
+        AnimatedMarks(marks: marks).foregroundStyle(changed ? Color.blue : .red)
+        Canvas(marks).frame(width: 3, height: 1).foregroundStyle(changed ? Color.blue : .red)
+      }
+    }
+  }
+
+  @Test("two drawing colors can share a transaction with the inherited Canvas foreground")
+  func canvasColorMotion() throws {
+    let harness = try RunLoopTestHarness(size: .init(width: 10, height: 3)) { DrawingScene() }
+    defer { harness.shutdown() }
+
+    func check(_ progress: Double, changed: Bool) throws {
+      let rows = harness.frame.cells.filter { row in row.contains { $0.character == "A" } }
+      try #require(rows.count == 2, "\(harness.lines)")
+      let first = Color.red.interpolated(to: .blue, progress: progress)
+      let second = Color.white.interpolated(to: .green, progress: progress)
+      let targets: [Color] = changed ? [.blue, .green] : [.red, .white]
+      for (row, expected) in zip(rows, [[first, second, first], targets + [first]]) {
+        for (glyph, color) in zip("ABC", expected) {
+          let actual = try #require(row.first { $0.character == glyph }?.style?.foregroundColor)
+          if !changed || progress == 1 {
+            #expect(actual == color)
+          } else {
+            // The first animated sample also passes through the OKLab round trip.
+            #expect(
+              actual.isApproximatelyEqual(to: color, deltaE: 1e-6),
+              "\(glyph) drew \(actual), expected \(color)")
+          }
+        }
+      }
+    }
+
+    try check(0, changed: false)
+    try harness.press(KeyPress(.character("a")))
+    try check(0, changed: true)
+    try harness.advance(by: .milliseconds(99))
+    try check(0.3, changed: true)
+    try harness.advance(by: .milliseconds(66))
+    try check(0.5, changed: true)
+    try harness.advance(by: .milliseconds(165))
+    try check(1, changed: true)
+    #expect(harness.nextWake == nil)
+    try harness.press(KeyPress(.character("s")))
+    try check(0, changed: false)
+    #expect(harness.nextWake == nil)
   }
 }
