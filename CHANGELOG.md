@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+## [1.0.0-alpha.8] - 2026-12-24
+
+On Windows, stopping WebHost with a connected client could hang while the
+server waited for a socket reader to exit. WebHost now cancels pending
+socket operations on shutdown and limits how long a blocked send can wait.
+Apps using the launcher get this fix with `1.0.0-alpha.7`. No source changes
+are required.
+
 ## [1.0.0-alpha.7] - 2026-12-23
 
 Use [`@AppStorage` and `@SceneStorage`](docs/PUBLIC-API.md#app-and-scene-storage)
