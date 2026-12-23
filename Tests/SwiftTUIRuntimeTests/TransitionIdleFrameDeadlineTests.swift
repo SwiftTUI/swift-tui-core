@@ -288,10 +288,21 @@ struct TransitionIdleFrameDeadlineTests {
     #expect(log.completions == 1)
   }
 
-  @Test("a matched-geometry swap of two views under transitions travels, settles and arms nothing")
-  func matchedGeometrySwap() throws {
+  @Test(
+    "matched views fade independently along one path and settle without another wake",
+    arguments: [false, true])
+  func matchedGeometrySwap(customFade: Bool) throws {
     let log = IdleLog()
-    let harness = try RunLoopTestHarness(size: Self.size) { IdleMatchedScene(log: log) }
+    let departing = IdleLog()
+    let arriving = IdleLog()
+    func fade(_ samples: IdleLog) -> AnyTransition {
+      guard customFade else { return .opacity }
+      return .modifier(
+        active: IdleFade(progress: 0, log: samples), identity: IdleFade(progress: 1, log: samples))
+    }
+    let harness = try RunLoopTestHarness(size: Self.size) {
+      IdleMatchedScene(log: log, leading: fade(departing), trailing: fade(arriving))
+    }
     defer { harness.shutdown() }
     #expect(idleRow(harness, 1) == "HERO")
     try Self.expectRest(harness, "before the swap")
@@ -305,23 +316,46 @@ struct TransitionIdleFrameDeadlineTests {
     #expect(harness.frameCount == presented + 1)
     #expect(harness.nextWake == start.advanced(by: Self.cadence))
 
-    // Half way through the 800 ms the view is between the two places.
-    for tick in 1...12 {
-      #expect(try harness.advanceToNextWake(), "tick \(tick)")
+    // The entire row must contain a single image, including when both
+    // modifiers have appreciable opacity and a misplaced copy would show.
+    for tick in 0...25 {
+      if tick > 0 {
+        arriving.values.removeAll()
+        departing.values.removeAll()
+        #expect(try harness.advanceToNextWake(), "tick \(tick)")
+      }
       #expect(harness.now == start.advanced(by: Self.cadence * tick), "tick \(tick)")
+      let progress = min(1, Double(33 * tick) / 800)
+      let line = idleRow(harness, 1)
+      let column = line.prefix { $0 == " " }.count
+      // At 660 ms the ideal position is exactly 16.5. Either nearest
+      // column is valid, but the two images must agree on that column.
+      #expect(abs(Double(column) - 20 * progress) <= 0.5, "tick \(tick): \(harness.lines)")
+      #expect(line.dropFirst(column) == "HERO", "tick \(tick): \(harness.lines)")
+      let row = try #require(harness.frame.cells.dropFirst().first)
+      let colors = row.dropFirst(column).prefix(4).compactMap { $0.style?.foregroundColor }
+      #expect(colors.count == 4, "tick \(tick)")
+      if tick == 0 { #expect(colors.allSatisfy { $0 == .red }) }
+      if tick == 12 { #expect(colors.allSatisfy { $0 != .red && $0 != .blue }) }
+      if tick == 25 { #expect(colors.allSatisfy { $0 == .blue }) }
+      #expect(log.completions == (tick == 25 ? 1 : 0))
+      if customFade {
+        let incoming = try #require(arriving.values.last)
+        #expect(abs(incoming - progress) < 1e-9, "tick \(tick)")
+        if tick == 25 {
+          #expect(departing.values.isEmpty)
+        } else {
+          let outgoing = try #require(departing.values.last)
+          #expect(abs(outgoing - (1 - progress)) < 1e-9, "tick \(tick)")
+        }
+      }
     }
-    let midway = idleRow(harness, 1)
-    let indent = midway.prefix { $0 == " " }.count
-    #expect(midway.contains("HERO"), "\(harness.lines)")
-    #expect((1..<20).contains(indent), "\(harness.lines)")
-    #expect(log.completions == 0)
-
-    // The swap ends, its completion fires once, and nothing is armed.
-    let run = try Self.runToRest(harness, "swap")
-    #expect(run.turns == 25 - 12, "\(run.turns) more frames")
-    #expect(idleRow(harness, 1) == String(repeating: " ", count: 20) + "HERO")
-    #expect(log.completions == 1)
     try Self.expectRest(harness, "after the swap")
+    let settled = harness.frame
+    try harness.press(Self.otherKey)
+    #expect(harness.frame == settled)
+    #expect(log.completions == 1)
+    try Self.expectRest(harness, "after another input")
   }
 
   // MARK: - Helpers
@@ -720,12 +754,29 @@ private struct IdleGaugeScene: View {
   }
 }
 
+private struct IdleFade: ViewModifier, Animatable {
+  var progress: Double
+  let log: IdleLog
+
+  nonisolated var animatableData: Double {
+    get { progress }
+    set { progress = newValue }
+  }
+
+  func body(content: Content) -> some View {
+    let _ = log.values.append(progress)
+    content.opacity(progress)
+  }
+}
+
 /// Two views that hold one matched-geometry key in turn, twenty columns
 /// apart, each under a transition. The `t` key swaps them inside an 800 ms
 /// linear animation with a completion.
 private struct IdleMatchedScene: View {
   @State private var isLeading = true
   let log: IdleLog
+  let leading: AnyTransition
+  let trailing: AnyTransition
 
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
@@ -741,14 +792,16 @@ private struct IdleMatchedScene: View {
         }
       if isLeading {
         Text("HERO")
+          .foregroundStyle(Color.red)
           .matchedGeometryEffect(id: "hero")
           .frame(width: 24, alignment: .leading)
-          .transition(.opacity)
+          .transition(leading)
       } else {
         Text("HERO")
+          .foregroundStyle(Color.blue)
           .matchedGeometryEffect(id: "hero")
           .frame(width: 24, alignment: .trailing)
-          .transition(.opacity)
+          .transition(trailing)
       }
     }
     .frame(width: 24, height: 3, alignment: .topLeading)
