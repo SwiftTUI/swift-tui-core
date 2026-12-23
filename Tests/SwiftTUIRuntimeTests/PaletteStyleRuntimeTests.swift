@@ -187,11 +187,43 @@ struct PaletteStyleRuntimeTests {
     items.wrappedValue = [3, 2, 1]
     _ = try harness.render()
     #expect(harness.frame.contains("> Renamed 2"))
+    // The contribution keeps its identity and visible fields. Only the action changes.
+    let revision = try #require(probe.revision)
+    revision.wrappedValue = 1
+    _ = try harness.render()
     _ = try harness.pressKey(KeyPress(.return))
+    #expect(probe.activatedRevision == 1)
     #expect(probe.selected == 2)
     items.wrappedValue = [3, 1]
     _ = try harness.render()
     #expect(harness.frame.contains("> Renamed 3"))
+  }
+
+  @Test("Return in a filter burst activates the current command exactly once")
+  func queryBurst() throws {
+    let probe = PaletteJourneyProbe()
+    let harness = try StressRuntimeHarness(
+      rootIdentity: testIdentity("PaletteBurst"), size: .init(width: 100, height: 30)
+    ) {
+      Group {
+        ForEach(0..<25, id: \.self) { index in
+          EmptyView()
+            .paletteCommand(name: index == 24 ? "Zebra command" : "Command \(index)") {
+              probe.activations += 1
+              probe.selected = index
+            }
+        }
+      }.paletteSheet("Commands", isPresented: .constant(true))
+    }
+    defer { harness.shutdown() }
+    // Do not present a frame between the edits and Return.
+    for character in "zeb" {
+      #expect(harness.runLoop.handleKeyPress(KeyPress(.character(character))) == nil)
+    }
+    #expect(harness.runLoop.handleKeyPress(KeyPress(.return)) == nil)
+    _ = try harness.render()
+    #expect(probe.selected == 24)
+    #expect(probe.activations == 1)
   }
 
   @Test("default fuzzy ranking preserves leading and interior gaps and case folding")
@@ -236,6 +268,7 @@ private final class PaletteJourneyProbe {
   weak var owner: SwiftTUICore.ViewNode?
   var configuration: PaletteStyleConfiguration?
   var activations = 0
+  var selected = -1
   var dismissals = 0
   var appearances = 0
   var disappearances = 0
@@ -302,23 +335,33 @@ private final class PaletteSelectionProbe {
   var selected = 0
   var label: Binding<String>?
   var items: Binding<[Int]>?
+  var revision: Binding<Int>?
+  var activatedRevision = -1
 }
 
 private struct PaletteSelectionJourney: View {
   let probe: PaletteSelectionProbe
   @State private var label = "Command"
   @State private var items = [1, 2, 3]
+  @State private var revision = 0
   var body: some View {
     Group {
+      let currentRevision = revision
       ForEach(items, id: \.self) { item in
         EmptyView()
-          .paletteCommand(name: "\(label) \(item)", action: { probe.selected = item })
+          .paletteCommand(
+            name: "\(label) \(item)",
+            action: {
+              probe.selected = item
+              probe.activatedRevision = currentRevision
+            })
       }
     }
     .paletteSheet("Commands", isPresented: .constant(true))
     .onAppear {
       probe.label = $label
       probe.items = $items
+      probe.revision = $revision
     }
   }
 }
