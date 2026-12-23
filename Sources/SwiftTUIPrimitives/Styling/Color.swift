@@ -290,8 +290,11 @@ extension Color {
     return achromatic._isInGamutEncoded() ? achromatic : nil
   }
 
-  internal func _compressPerceptually(to targetProfile: RGBColorProfile) -> Color {
-    let preserved = self._convertedPreservingGamut(to: targetProfile)
+  // The caller has already converted this color to the destination profile.
+  // Reuse those exact channels for both the gamut check and the fallback.
+  private func _compressPerceptually(
+    to targetProfile: RGBColorProfile, preserved: Color
+  ) -> Color {
     if preserved._isInGamutEncoded() { return preserved }
     if let chromaReduced = _compressChroma(to: targetProfile, preserveLightness: true) {
       return chromaReduced
@@ -343,7 +346,8 @@ extension Color {
     case .compressPerceptual:
       // The search admits a small numerical tolerance while finding the
       // boundary. A mapped color itself must lie in the closed target gamut.
-      return original._compressPerceptually(to: targetProfile)._clippedChannels()
+      return original._compressPerceptually(to: targetProfile, preserved: preserved)
+        ._clippedChannels()
     }
   }
 }

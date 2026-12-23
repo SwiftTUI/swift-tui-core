@@ -41,6 +41,25 @@ struct RadialGradientRasterEquivalenceTests {
     Self.expectIdentical(outcome, scene: scene)
   }
 
+  @Test("screen layers preserve cells and paint records across color profiles")
+  func mixedScreenProfiles() {
+    let surface = CellSize(width: 37, height: 15)
+    let bounds = CellRect(origin: .zero, size: surface)
+    let colors: [Color] = [
+      Color(red: 1, green: 0, blue: 0.5, alpha: 0.7, profile: .displayP3),
+      Color(red: 0, green: 1, blue: 0.4, alpha: 0.5, profile: .rec2020),
+      Color(red: 0.3, green: 0.6, blue: 0.8, alpha: 0.3, profile: .linearSRGB),
+      .white, .black, .clear,
+    ]
+    let scene = RadialFillScene(
+      name: "mixed-screen-profiles", surface: surface,
+      layers: colors.map { color in
+        .init(
+          bounds: bounds, gradient: .init(colors: [color, .clear], endRadius: 18), blend: .screen)
+      }, textUnderneath: true)
+    Self.expectIdentical(Self.rasterBothWays(scene), scene: scene)
+  }
+
   // MARK: - Prepared perceptual mix
 
   @Test("the prepared perceptual mix is bit-identical to interpolated(to:progress:)")
