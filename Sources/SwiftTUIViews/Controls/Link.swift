@@ -294,6 +294,9 @@ private func linkTextStyle(
         problems: ["opacity must be finite and between zero and one"], identity: identity))
     resolvedStyle.opacity = AutomaticLinkStyle().resolveStyle(for: configuration).opacity
   }
+  if !isInline {
+    sampleLinkPaint(&resolvedStyle, in: context)
+  }
   var style = inheritedStyle.merging(
     TextStyle(
       foregroundStyle: resolvedStyle.foregroundStyle,
@@ -306,6 +309,34 @@ private func linkTextStyle(
   case .visible(let underline): style.underlineStyle = underline
   }
   return style
+}
+
+/// Sample the standalone link once, before the label applies its own
+/// overrides. A changing label can split, combine or replace all the runs.
+/// Its text and its decorations always come from the current resolve.
+@MainActor
+private func sampleLinkPaint(_ style: inout ResolvedLinkStyle, in context: ResolveContext) {
+  guard AnimatableValueStorage.effectiveSink != nil else { return }
+  func color(_ style: AnyShapeStyle?) -> Color? {
+    guard case .color(let color) = style else { return nil }
+    return color
+  }
+  let foreground = color(style.foregroundStyle)
+  let background = color(style.backgroundStyle)
+  let target = AnimatablePair(
+    AnimatablePair(foreground?.animatableData ?? .zero, background?.animatableData ?? .zero),
+    style.opacity ?? 1)
+  let sample = AnimatableSiteResolver.layoutSample(target, in: context)
+  guard sample != target else { return }
+  if var foreground, sample.first.first != target.first.first {
+    foreground.animatableData = sample.first.first
+    style.foregroundStyle = .color(foreground)
+  }
+  if var background, sample.first.second != target.first.second {
+    background.animatableData = sample.first.second
+    style.backgroundStyle = .color(background)
+  }
+  if sample.second != target.second { style.opacity = min(1, max(0, sample.second)) }
 }
 
 @MainActor

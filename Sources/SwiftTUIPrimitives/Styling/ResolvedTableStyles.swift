@@ -13,6 +13,10 @@
 /// every border glyph must occupy one printable terminal cell. An invalid value
 /// reports `style.invalidResolution` and uses the automatic style for
 /// that resolve, including its paints.
+///
+/// An explicit animation interpolates compatible header paints when both
+/// styles supply them. An omitted paint takes effect immediately and keeps
+/// the normal inheritance rules.
 public struct ResolvedTableStyle:
   Equatable,
   Sendable,

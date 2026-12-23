@@ -66,6 +66,11 @@ public enum LinkUnderlineStyle: Sendable, Equatable {
 /// inheriting default and the containing text's value survives. The primitive
 /// merges the result into the link's runs, so a resolved style changes appearance
 /// only, never the destination, the action, or the semantics.
+///
+/// On a standalone link, an explicit animation interpolates solid foreground
+/// and background colors and opacity before applying the label's overrides.
+/// Text, underline and emphasis change immediately. Inline links follow the
+/// surrounding text's drawing rules.
 public struct ResolvedLinkStyle: Sendable, Equatable {
   /// The link's text color, or `nil` to inherit the containing text's
   /// foreground.

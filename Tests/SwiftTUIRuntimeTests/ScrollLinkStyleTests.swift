@@ -1,5 +1,5 @@
 import Foundation
-import SwiftTUITestSupport
+@_spi(Testing) import SwiftTUITestSupport
 import Testing
 
 @_spi(Testing) @testable import SwiftTUICore
@@ -508,4 +508,156 @@ private final class StyledScrollPosition {
 @MainActor
 private final class StyledLinkProbe {
   var destinations: [LinkDestination] = []
+}
+
+extension ScrollLinkStyleTests {
+  private struct AnimatedLink: LinkStyle, Equatable {
+    let fades: Bool
+
+    func resolveStyle(for configuration: LinkStyleConfiguration) -> ResolvedLinkStyle {
+      let active = configuration.isFocused && configuration.showsFocusEffect
+      return .init(
+        foregroundStyle: .color(active ? .black : .white),
+        backgroundStyle: .color(active ? .white : .black),
+        underline: active ? .visible(.init()) : .hidden,
+        opacity: fades && !active ? 0.25 : 1)
+    }
+  }
+
+  private struct ThemedChrome: ScrollViewStyle, TableStyle, Equatable {
+    let theme: Theme
+    let fades: Bool
+    let inherited: Bool
+
+    var snapshotLabel: String { "ThemedChrome" }
+
+    func resolveStyle(for configuration: ScrollViewStyleConfiguration) -> ResolvedScrollViewStyle {
+      .init(
+        snapshotLabel: snapshotLabel, verticalIndicatorGlyph: theme.tint == .white ? "|" : "!",
+        indicatorStyle: .color(theme.tint), focusedIndicatorStyle: .color(theme.tint),
+        opacity: fades && theme.tint == .white ? 0.25 : 1)
+    }
+
+    func resolveStyle(for configuration: TableStyleConfiguration) -> ResolvedTableStyle {
+      .init(
+        headerForegroundStyle: inherited ? nil : .color(theme.tint),
+        headerBackgroundStyle: inherited ? nil : .color(theme.background))
+    }
+  }
+
+  private struct StyleScene: View {
+    let animated: Bool
+    let fades: Bool
+    let inherited: Bool
+    @FocusState private var focused: Bool
+    @State private var changed = false
+
+    var body: some View {
+      let style = ThemedChrome(
+        theme: Theme(background: changed ? .white : .black, tint: changed ? .black : .white),
+        fades: fades, inherited: inherited)
+      VStack(spacing: 0) {
+        Text("change").focusable().onKeyPress(.character("a")) { _ in
+          if animated {
+            withAnimation(.linear(duration: .milliseconds(330))) {
+              changed = true
+              focused = true
+            }
+          } else {
+            changed = true
+            focused = true
+          }
+          return .handled
+        }
+        Link(
+          Text("L\(changed ? "new" : "old") \(Text("Z").foregroundStyle(Color.green))"),
+          destination: "https://example.com"
+        )
+        .linkStyle(AnimatedLink(fades: fades))
+        .focused($focused)
+        ScrollView { Text(String(repeating: "x\n", count: 12)) }
+          .scrollViewStyle(style).frame(height: 3)
+        Table(0..<2, id: \.self, columns: [.init("Header", width: 8)]) { Text("\($0)") }
+          .tableStyle(style).frame(height: 8)
+      }
+    }
+  }
+
+  @Test(
+    "A focus write and a palette change animate the visible control paints together",
+    arguments: [false, true], [false, true])
+  func requestedControlPaint(animated: Bool, fades: Bool) throws {
+    let h = try RunLoopTestHarness(size: .init(width: 24, height: 14)) {
+      StyleScene(animated: animated, fades: fades, inherited: false)
+    }
+    defer { h.shutdown() }
+    func paint(_ glyph: Character) throws -> ResolvedTextStyle {
+      try #require(h.frame.cells.joined().first { $0.character == glyph }?.style, "\(h.lines)")
+    }
+    let start = try [paint("L"), paint("|"), paint("H")]
+    try h.press(.init(.character("a")))
+    let initial = try [paint("L"), paint("!"), paint("H")]
+    #expect(initial[0].underlineStyle != nil)
+    #expect(h.lines.joined().contains("Lnew Z"))
+    try h.advance(by: .milliseconds(66))
+    if fades && animated {
+      // At the midpoint these two colors coincide, hiding an opacity snap.
+      let ink = Color.white.interpolated(to: .black, progress: 0.2)
+      let fill = Color.black.interpolated(to: .white, progress: 0.2)
+      let opacity = 0.25 + 0.75 * 0.2
+      let expected = ink.mixed(with: fill, amount: 1 - opacity)
+      let visible = try #require(paint("L").foregroundColor)
+      #expect(abs(visible.red - expected.red) < 0.000_001)
+    }
+    try h.advance(by: .milliseconds(99))
+    let middle = try [paint("L"), paint("!"), paint("H")]
+    if !fades { #expect(try paint("Z").foregroundColor == .green) }
+    try h.advance(by: .milliseconds(198))
+    let end = try [paint("L"), paint("!"), paint("H")]
+    for index in start.indices {
+      let first = try #require(start[index].foregroundColor)
+      let midpoint = try #require(middle[index].foregroundColor)
+      #expect(end[index].foregroundColor == .black)
+      if animated {
+        // A round trip through OKLab can change the last few digits.
+        let origin = try #require(initial[index].foregroundColor)
+        #expect(abs(origin.red - first.red) < 0.000_001)
+        #expect(abs(origin.green - first.green) < 0.000_001)
+        #expect(abs(origin.blue - first.blue) < 0.000_001)
+        if !fades || index == 2 {
+          let expected = Color.white.interpolated(to: .black, progress: 0.5)
+          #expect(abs(midpoint.red - expected.red) < 0.000_001)
+        } else {
+          #expect(midpoint != first && midpoint != .black)
+        }
+      } else {
+        #expect(initial[index] == end[index] && middle[index] == end[index])
+      }
+      if index != 1 {
+        #expect(end[index].backgroundColor == .white)
+        if animated {
+          let fill = try #require(middle[index].backgroundColor)
+          #expect(fill != start[index].backgroundColor && fill != .white)
+        }
+      }
+    }
+    #expect(h.nextWake == nil)
+  }
+
+  @Test("Omitting header paints leaves the inherited paint alone during an animated change")
+  func inheritedControlPaint() throws {
+    let h = try RunLoopTestHarness(size: .init(width: 24, height: 14)) {
+      StyleScene(animated: true, fades: false, inherited: true)
+    }
+    defer { h.shutdown() }
+    func header() throws -> ResolvedTextStyle {
+      try #require(h.frame.cells.joined().first { $0.character == "H" }?.style)
+    }
+    let initial = try header()
+    try h.press(.init(.character("a")))
+    try h.advance(by: .milliseconds(165))
+    #expect(try header() == initial)
+    try h.advance(by: .milliseconds(198))
+    #expect(try header() == initial)
+  }
 }

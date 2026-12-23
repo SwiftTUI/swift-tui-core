@@ -740,6 +740,8 @@ package final class AnimationController: Sendable {
         .transitionBodyDrawing, .rowPosition:
         return true
       case .opacity, .foregroundShapeStyle, .backgroundShapeStyle, .borderShapeStyle,
+        .scrollIndicator, .focusedScrollIndicator,
+        .tableHeaderForeground, .tableHeaderBackground,
         .borderBlendPhase, .borderForegroundStyle, .strokeDashPhase, .shapeTrim, .shapeFillStyle,
         .shapeStrokeStyle,
         .shapePath,

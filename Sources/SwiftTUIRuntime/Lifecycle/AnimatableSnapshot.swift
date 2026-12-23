@@ -63,6 +63,25 @@ package struct AnimatableSnapshot: Sendable {
       snapshot[.borderShapeStyle] = border
     }
 
+    if let axes = node.drawMetadata.scrollIndicatorAxes,
+      let appearance = node.drawMetadata.scrollIndicatorAppearance
+    {
+      let focused = node.drawMetadata.focusedScrollIndicatorAxes ?? []
+      if !axes.subtracting(focused).isEmpty {
+        snapshot[.scrollIndicator] = extractAnimatableShapeStyle(from: appearance.foregroundStyle)
+      }
+      if !axes.intersection(focused).isEmpty {
+        snapshot[.focusedScrollIndicator] = extractAnimatableShapeStyle(
+          from: appearance.focusedForegroundStyle)
+      }
+    }
+    if case .table(let table) = node.drawPayload, table.showsHeaders {
+      snapshot[.tableHeaderForeground] = extractAnimatableShapeStyle(
+        from: table.style.headerForegroundStyle)
+      snapshot[.tableHeaderBackground] = extractAnimatableShapeStyle(
+        from: table.style.headerBackgroundStyle)
+    }
+
     // Shape draw payloads.  `Rectangle().fill(LinearGradient(...))` and
     // friends write their style into ``DrawPayload/shape(_:)``'s
     // ``ShapePayload/operation``, NOT into `baseStyle.foregroundStyle`.
