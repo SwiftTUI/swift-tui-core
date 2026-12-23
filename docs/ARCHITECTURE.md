@@ -995,11 +995,12 @@ The removal entry keeps that tree and owns the property animations of its
 views: their samples go to the entry, not to the live tree. Each frame, on
 the main actor before the frame tail, the same file lays the tree out at the
 frozen rect and puts the frozen placed content under each stand-in, so the
-tail receives a finished placed overlay. One removal is planned for each
-departing subtree: the views with a transition that left on a frame are
-collected first, a view inside another of them plans nothing, and the rest
-are planned in the order of their identities
-(`AnimationController.departingTransitionRoots(of:)`).
+tail receives a finished placed overlay. The controller walks the previous
+tree in preorder, skipping children of departing transitions. It plans
+departed nodes first and then replacements in adopted slots, preserving tree
+order within each group. Lazy indexes share resolved and placed subtree
+lookups across the pass
+(`AnimationController.planTransitionRemovals(in:previousRoot:matchedDestinationsByKey:pass:)`).
 
 A custom body's move and scale effects need placed bounds. The scratch
 phase records these effects as layout values. A single property sample at
