@@ -134,26 +134,39 @@ extension ViewGraph {
     guard !broadDependents.isEmpty || !targetScopedDependents.isEmpty else {
       return false
     }
+    func isAffectedReader(_ nodeID: ViewNodeID, at prefix: Identity) -> Bool {
+      if broadDependents.contains(nodeID) {
+        if ReuseDenialTrace.isEnabled {
+          ReuseDenialTrace.recordSuppressionScopeDescription(
+            "focus-reader-path(reader=\(prefix.path))"
+          )
+        }
+        return true
+      }
+      if targetScopedDependents.contains(nodeID),
+        let node = nodeIfExists(for: nodeID),
+        node.dependencies.focusComparisonTargets.contains(identity)
+      {
+        if ReuseDenialTrace.isEnabled {
+          ReuseDenialTrace.recordSuppressionScopeDescription(
+            "focus-reader-path(target-reader=\(prefix.path))"
+          )
+        }
+        return true
+      }
+      return false
+    }
+
     var current: Identity? = identity
     while let prefix = current {
-      if let viewNodeID = viewNodeID(for: prefix) {
-        if broadDependents.contains(viewNodeID) {
-          if ReuseDenialTrace.isEnabled {
-            ReuseDenialTrace.recordSuppressionScopeDescription(
-              "focus-reader-path(reader=\(prefix.path))"
-            )
-          }
-          return true
-        }
-        if targetScopedDependents.contains(viewNodeID),
-          let node = nodeIfExists(for: prefix),
-          node.dependencies.focusComparisonTargets.contains(identity)
+      if let indexed = viewNodeID(for: prefix) {
+        if isAffectedReader(indexed, at: prefix) { return true }
+        // A wrapper such as a modified Group can commit its only child's
+        // identity. The wrapper owns the index entry, but the child still
+        // owns its focus reads and exact comparison targets.
+        if let authored = flattenedAuthoredOwnerNodeIDByIdentity[prefix],
+          authored != indexed, isAffectedReader(authored, at: prefix)
         {
-          if ReuseDenialTrace.isEnabled {
-            ReuseDenialTrace.recordSuppressionScopeDescription(
-              "focus-reader-path(target-reader=\(prefix.path))"
-            )
-          }
           return true
         }
       }

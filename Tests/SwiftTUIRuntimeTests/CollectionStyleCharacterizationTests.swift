@@ -563,3 +563,96 @@ extension CollectionStyleCharacterizationTests {
     #expect(h.nextWake == nil)
   }
 }
+
+extension CollectionStyleCharacterizationTests {
+  enum GroupTreatment: CaseIterable {
+    case enabled, suppressed, foreground, keyHandler
+  }
+
+  private struct GroupFocusScene: View {
+    let table: Bool
+    let count: Int
+    let treatment: GroupTreatment
+    let builds: RowBuilds
+    @State private var selection: Int? = 0
+
+    private func row(_ index: Int) -> some View {
+      builds.count += 1
+      builds.indices.insert(index)
+      return Text(index == 0 ? "A" : index == 1 ? "B" : "r\(index)")
+        .foregroundStyle(Color.black)
+    }
+
+    private var collection: some View {
+      Group {
+        if table {
+          Table(0..<count, id: \.self, selection: $selection, columns: [.init("Header", width: 8)])
+          {
+            row($0)
+          }
+          .tableStyle(Paints.custom)
+        } else {
+          List(0..<count, id: \.self, selection: $selection) { row($0) }
+            .listStyle(Paints.plain)
+        }
+      }
+    }
+
+    var body: some View {
+      VStack(spacing: 0) {
+        Text("Start").focusable()
+        switch treatment {
+        case .enabled, .suppressed: collection.focusEffectDisabled(treatment == .suppressed)
+        case .foreground: collection.foregroundStyle(Color.black)
+        case .keyHandler: collection.onKeyPress(.character("p")) { _ in .ignored }
+        }
+        Text("Leave").focusable()
+        Text("selected \(selection ?? -1)")
+      }
+      .background(Color.white)
+    }
+  }
+
+  @Test(
+    "A modified Group paints the focused collection row on the Tab frame",
+    arguments: [false, true], GroupTreatment.allCases)
+  func modifiedGroupFocus(table: Bool, treatment: GroupTreatment) throws {
+    for count in [2, 1_000] {
+      let builds = RowBuilds()
+      let h = try RunLoopTestHarness(size: .init(width: 20, height: 15)) {
+        GroupFocusScene(table: table, count: count, treatment: treatment, builds: builds)
+      }
+      defer { h.shutdown() }
+
+      func check(_ index: Int?) throws {
+        let frame = h.semanticFrame
+        let focus = try #require(
+          frame.semantics.focusRegions.first { $0.identity == frame.focusedIdentity })
+        #expect(focus.collectionFocusTarget?.rowIndex == index)
+        for (position, glyph) in "AB".enumerated() {
+          let style = try paint(glyph, in: frame.raster)
+          let active = index == position && treatment != .suppressed
+          #expect(style.backgroundColor == (active ? .cyan : .white))
+          #expect(style.foregroundColor == (active ? .blue : .black))
+        }
+      }
+
+      try check(nil)
+      let beforeTab = h.frameCount
+      try h.press(.init(.tab))
+      #expect(h.frameCount == beforeTab + 1)
+      try check(0)
+      try h.advance(by: .milliseconds(100))
+      try check(0)
+      try h.press(.init(.arrowDown))
+      try check(1)
+      #expect(h.lines.joined().contains("selected 1"))
+      try h.press(.init(.tab))
+      try check(nil)
+      #expect(h.nextWake == nil)
+      // No key moves the viewport beyond the first two rows.
+      #expect(builds.indices.allSatisfy { $0 < h.frame.size.height })
+      #expect(builds.count <= h.frameCount * 12)
+    }
+  }
+}
