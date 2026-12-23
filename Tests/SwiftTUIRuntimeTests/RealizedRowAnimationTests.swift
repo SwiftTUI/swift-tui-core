@@ -760,3 +760,185 @@ extension RealizedRowAnimationTests {
     #expect(harness.nextWake == nil)
   }
 }
+
+extension RealizedRowAnimationTests {
+  private struct InputScene: View {
+    var curve: Animation?
+    var bound = true
+    @State private var position = ScrollCellOffset.zero
+
+    var body: some View {
+      VStack(alignment: .leading, spacing: 0) {
+        Text("Target \(position.y).").foregroundStyle(position.y == 0 ? Color.red : .blue)
+        if bound {
+          ScrollView(position: $position) { rows }
+            .scrollInputAnimation(curve).frame(height: 10)
+        } else {
+          ScrollView { rows }.scrollInputAnimation(curve).frame(height: 10)
+        }
+      }
+    }
+
+    private var rows: some View {
+      Text(verbatim: (0..<100).map { "Row \($0)." }.joined(separator: "\n"))
+    }
+  }
+
+  @Test(
+    "page and wheel input keep exact targets and sample only the viewport",
+    arguments: [false, true], [false, true])
+  func scrollInputMotion(enabled: Bool, reduced: Bool) throws {
+    let harness = try RunLoopTestHarness(size: .init(width: 20, height: 11)) {
+      InputScene(curve: enabled ? .linear(duration: .milliseconds(330)) : nil)
+        .environment(\.accessibilityPreferences.reduceMotion, reduced)
+    }
+    defer { harness.shutdown() }
+    let animated = enabled && !reduced
+    func check(_ target: Int, _ top: Int) {
+      #expect(harness.lines.first?.hasPrefix("Target \(target).") == true, "\(harness.lines)")
+      // The input animation belongs to this viewport alone.
+      let color = harness.frame.cells.first?.first?.style?.foregroundColor
+      #expect(color == (target == 0 ? Color.red : .blue))
+      let visible = animated ? top : target
+      #expect(
+        harness.lines.dropFirst().first?.hasPrefix("Row \(visible).") == true, "\(harness.lines)")
+      if !animated { #expect(harness.nextWake == nil) }
+    }
+    func wheel(_ delta: Int) throws {
+      try harness.send(
+        .init(kind: .scrolled(deltaX: 0, deltaY: delta), location: .init(x: 3.5, y: 4.5)))
+    }
+
+    check(0, 0)
+    try harness.press(KeyPress(.pageDown))
+    check(9, 0)
+    try harness.advance(by: .milliseconds(132))
+    check(9, 4)
+    try harness.advance(by: .milliseconds(198))
+    check(9, 9)
+    try harness.press(KeyPress(.pageUp))
+    check(0, 9)
+    try harness.advance(by: .milliseconds(132))
+    check(0, 5)
+    try harness.advance(by: .milliseconds(198))
+    check(0, 0)
+    try wheel(4)
+    check(4, 0)
+    try harness.advance(by: .milliseconds(165))
+    check(4, 2)
+    try wheel(8)
+    check(12, 2)
+    try harness.advance(by: .milliseconds(165))
+    check(12, 7)
+    try wheel(-10)
+    check(2, 7)
+    try harness.advance(by: .milliseconds(330))
+    check(2, 2)
+    try wheel(100)
+    check(90, 2)
+    try harness.advance(by: .milliseconds(330))
+    check(90, 90)
+    #expect(harness.nextWake == nil)
+  }
+
+  @Test("input motion works when the binding writes to unobserved storage")
+  func scrollExternalPositionMotion() throws {
+    @MainActor final class Offset { var value = ScrollCellOffset.zero }
+    let offset = Offset()
+    let harness = try RunLoopTestHarness(size: .init(width: 20, height: 10)) {
+      ScrollView(position: Binding(get: { offset.value }, set: { offset.value = $0 })) {
+        Text(verbatim: (0..<24).map { "Row \($0)." }.joined(separator: "\n"))
+      }.scrollInputAnimation(.linear(duration: .milliseconds(330))).frame(height: 10)
+    }
+    defer { harness.shutdown() }
+    try harness.press(KeyPress(.pageDown))
+    #expect(offset.value.y == 9)
+    try harness.advance(by: .milliseconds(132))
+    #expect(harness.lines.first?.hasPrefix("Row 4.") == true, "\(harness.lines)")
+    try harness.send(
+      .init(kind: .scrolled(deltaX: 0, deltaY: 4), location: .init(x: 3.5, y: 4.5)))
+    #expect(offset.value.y == 13)
+    try harness.advance(by: .milliseconds(132))
+    #expect(harness.lines.first?.hasPrefix("Row 7.") == true, "\(harness.lines)")
+    try harness.advance(by: .milliseconds(198))
+    #expect(harness.lines.first?.hasPrefix("Row 13.") == true, "\(harness.lines)")
+    #expect(harness.nextWake == nil)
+  }
+
+  @Test("repeated pages accumulate and an arrow interrupts motion without a binding")
+  func scrollInternalPositionMotion() throws {
+    let harness = try RunLoopTestHarness(size: .init(width: 20, height: 11)) {
+      InputScene(curve: .linear(duration: .milliseconds(330)), bound: false)
+    }
+    defer { harness.shutdown() }
+    func check(_ top: Int) {
+      #expect(harness.lines.dropFirst().first?.hasPrefix("Row \(top).") == true, "\(harness.lines)")
+    }
+    try harness.press(KeyPress(.pageDown))
+    try harness.press(KeyPress(.pageDown))
+    check(0)
+    try harness.advance(by: .milliseconds(165))
+    check(9)
+    try harness.press(KeyPress(.arrowUp))
+    check(17)
+    #expect(harness.nextWake == nil)
+  }
+
+  @Test("a pan takes over at the visible row and releases into independent momentum")
+  func scrollInputPan() throws {
+    let harness = try RunLoopTestHarness(size: .init(width: 20, height: 11)) {
+      InputScene(curve: .linear(duration: .milliseconds(330)))
+        .environment(\.pointerInputCapabilities, .init(supportsScrollPanning: true))
+    }
+    defer { harness.shutdown() }
+    func check(_ row: Int) {
+      #expect(harness.lines.first?.hasPrefix("Target \(row).") == true, "\(harness.lines)")
+      #expect(harness.lines.dropFirst().first?.hasPrefix("Row \(row).") == true, "\(harness.lines)")
+    }
+
+    try harness.press(KeyPress(.pageDown))
+    try harness.advance(by: .milliseconds(132))
+    try harness.send(.init(kind: .down(.primary), location: .init(x: 3.5, y: 8.5)))
+    check(4)
+    try harness.advance(by: .milliseconds(40))
+    try harness.send(.init(kind: .dragged(.primary), location: .init(x: 3.5, y: 4.5)))
+    check(8)
+    try harness.advance(by: .milliseconds(10))
+    try harness.send(.init(kind: .up(.primary), location: .init(x: 3.5, y: 4.5)))
+    try harness.advance(by: .milliseconds(66))
+    let offset = try #require(harness.semanticFrame.semantics.scrollRoutes.first?.contentOffset.y)
+    #expect(offset > 8)
+    check(offset)
+    try harness.advance(by: .seconds(3))
+    #expect(harness.nextWake == nil)
+  }
+
+  @Test("wheel input at the inner target edge reaches the enclosing viewport during motion")
+  func scrollEasedWheelBubbles() throws {
+    let harness = try RunLoopTestHarness(size: .init(width: 20, height: 10)) {
+      ScrollView {
+        VStack(alignment: .leading, spacing: 0) {
+          ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+              ForEach(0..<15, id: \.self) { index in Text("Inner \(index).") }
+            }
+          }.scrollInputAnimation(.linear(duration: .milliseconds(330))).frame(height: 5)
+          ForEach(0..<15, id: \.self) { index in Text("Outer \(index).") }
+        }
+      }
+    }
+    defer { harness.shutdown() }
+    func wheel(_ delta: Int) throws {
+      try harness.send(
+        .init(kind: .scrolled(deltaX: 0, deltaY: delta), location: .init(x: 3.5, y: 1.5)))
+    }
+    try wheel(12)
+    try harness.advance(by: .milliseconds(165))
+    #expect(harness.lines.first?.hasPrefix("Inner 5.") == true, "\(harness.lines)")
+    try wheel(2)
+    #expect(harness.lines.firstIndex { $0.contains("Outer 0.") } == 3, "\(harness.lines)")
+    try harness.advance(by: .milliseconds(165))
+    #expect(harness.lines.first?.hasPrefix("Inner 12.") == true, "\(harness.lines)")
+    #expect(harness.nextWake == nil)
+  }
+}

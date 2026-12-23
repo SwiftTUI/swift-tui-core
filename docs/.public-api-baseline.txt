@@ -5090,6 +5090,7 @@ SwiftTUIViews.ScrollView.axes
 SwiftTUIViews.ScrollView.init(_:content:)
 SwiftTUIViews.ScrollView.init(_:position:content:)
 SwiftTUIViews.ScrollView.position
+SwiftTUIViews.ScrollView.scrollInputAnimation(_:)
 SwiftTUIViews.ScrollViewProxy
 SwiftTUIViews.ScrollViewProxy.scrollBy(x:y:)
 SwiftTUIViews.ScrollViewProxy.scrollTo(_:anchor:)
