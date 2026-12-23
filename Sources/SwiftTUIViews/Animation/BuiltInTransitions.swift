@@ -44,10 +44,11 @@ extension AnyTransition {
   /// the modifier type.
   ///
   /// A modifier that conforms to `Animatable` receives interpolated
-  /// `animatableData` on every frame of the transition, in both directions:
-  /// its `body(content:)` runs on each frame with the data between the two
-  /// values. Give the modifier one `progress` and derive everything it draws
-  /// from that:
+  /// `animatableData` on each visible frame in both directions. Insertion
+  /// draws the exact identity value at the end. Removal stops drawing when
+  /// the animation ends, so the setter and body may never receive the exact
+  /// active value. This modifier derives both opacity and indentation from
+  /// a single `progress` value.
   ///
   /// ```swift
   /// struct Reveal: ViewModifier, Animatable {

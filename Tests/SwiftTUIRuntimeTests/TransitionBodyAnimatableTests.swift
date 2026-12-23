@@ -46,11 +46,13 @@ struct TransitionBodyAnimatableTests {
     try probe.run { _ in
       let frames = try Self.insertion(probe, Self.linear)
       try Self.expectLinearInsertion(frames, in: probe)
-      // What the body drew followed the samples: the first presented frame
-      // shows the `willAppear` output, and the last one the identity output.
+      // The identity evaluation used to discover the live site must never
+      // flash on screen. Compare the drawing to time, independently of the
+      // values the modifier observed during the three passes.
       for frame in frames {
-        let value = try #require(frame.values.last ?? frames.last?.values.last ?? 1)
-        #expect(site.drawn(in: frame) == site.expectedDrawing(at: value), "\(frame.milliseconds)")
+        let expected = min(1, Double(frame.milliseconds) / 800)
+        #expect(
+          site.drawn(in: frame) == site.expectedDrawing(at: expected), "\(frame.milliseconds)")
       }
       // The view that holds the state ran for the mount and for the write,
       // and never for a tick.
@@ -95,11 +97,12 @@ struct TransitionBodyAnimatableTests {
     "modifier(active:identity:), a modifier and a view in a body get every linear sample on removal",
     arguments: BodySite.allCases)
   func removalDeliversEveryLinearSample(site: BodySite) throws {
+    let setters = LockedBox<[Double]>([])
     let probe = try AnimatableValueProbe(
       named: "body-removal-linear-\(site)", initial: 1, showsSibling: false
     ) { shown, log in
       if shown > 0.5 {
-        Text("PRESENT").transition(site.transition(log))
+        Text("PRESENT").transition(site.transition(log, setters: setters))
       }
     }
     defer { probe.shutdown() }
@@ -109,6 +112,16 @@ struct TransitionBodyAnimatableTests {
       let root = try #require(probe.log.evaluations["root"])
       let frames = try Self.removal(probe, Self.linear)
       try Self.expectLinearRemoval(frames, in: probe)
+      if site == .activeIdentity {
+        // The last drawn frame, at 792 ms, is also the last setter and body
+        // call. At 825 ms the overlay is gone without a synthetic zero.
+        let last = try #require(frames.last { $0.milliseconds < 800 })
+        #expect(last.milliseconds == 792)
+        let value = try #require(last.values.last)
+        #expect(abs(value - 0.01) < 1e-9)
+        #expect(setters.value.last == value)
+        #expect(probe.log.values.last == value)
+      }
       // The departing view is drawn through the `didDisappear` body with
       // each sample, where it was, until the removal ends.
       for frame in frames {
@@ -326,6 +339,57 @@ struct TransitionBodyAnimatableTests {
       #expect(fades == fades.sorted(by: >) && Set(fades).count == fades.count, "\(fades)")
       #expect(Set(probe.log.values[before...]) == [1], "\(probe.log.values[before...])")
       #expect(probe.log.completions == 2)
+    }
+  }
+
+  @Test("one paired site drives both indentation and opacity on insertion and removal")
+  func pairedModifierSamplesBothComponents() throws {
+    let probe = try AnimatableValueProbe(named: "paired-site", showsSibling: false) { shown, log in
+      if shown > 0.5 {
+        Text("PRESENT").foregroundStyle(Color.white).transition(
+          .modifier(
+            active: TracePair(data: .init(0, 1), log: log),
+            identity: TracePair(data: .init(1, 0), log: log)))
+      }
+    }
+    defer { probe.shutdown() }
+    try probe.run { _ in
+      for entering in [true, false] {
+        var frame = try probe.set(entering ? 1 : 0, animation: Self.linear)
+        for tick in 0...25 {
+          if tick > 0 { frame = try #require(try probe.step()) }
+          let elapsed = 33 * tick
+          #expect(frame.milliseconds == elapsed)
+          #expect(frame.animationKeys == (tick == 25 ? 0 : 1))
+          #expect(frame.completions == (entering ? 0 : 1) + (tick == 25 ? 1 : 0))
+          if !entering && tick == 25 {
+            #expect(frame.values.isEmpty && frame.secondary.isEmpty)
+            #expect(!frame.frame.contains("PRESENT"))
+            break
+          }
+          let fraction = min(1, Double(elapsed) / 800)
+          let progress = entering ? fraction : 1 - fraction
+          let dimming = 1 - progress
+          let first = try #require(frame.values.last)
+          let second = try #require(frame.secondary.last)
+          #expect(abs(first - progress) < 1e-9, "\(elapsed) ms")
+          #expect(abs(second - dimming) < 1e-9, "\(elapsed) ms")
+          #expect(frame.line(0) == BodySite.activeIdentity.expectedDrawing(at: progress))
+          let row = try #require(probe.harness.runLoop.previousPresentedRasterSurface?.cells.first)
+          let ink = try #require(row.first { $0.character == "P" }?.style?.foregroundColor)
+          let expected = Color.white.mixed(with: Theme.default.background, amount: 0.75 * dimming)
+          #expect(abs(ink.red - expected.red) < 1e-8, "\(elapsed) ms: \(ink)")
+        }
+        #expect(try probe.step() == nil)
+        #expect(probe.controller.debugStateSnapshot().removingNodeIDs.isEmpty)
+      }
+      #expect(probe.controller.valueSiteCount == 0)
+      // The frame that retires the overlay still has the preceding sample.
+      // A later frame at rest must clear it without redrawing the departure.
+      _ = try probe.framesAtRest(1)
+      #expect(!probe.frame.contains("PRESENT"))
+      #expect(probe.log.completions == 2)
+      Self.expectNoValueRecords(probe.controller)
     }
   }
 
@@ -733,9 +797,14 @@ struct TransitionBodyAnimatableTests {
       #expect(running.count == 14, "\(inserted.map(\.milliseconds))")
       for frame in running {
         let value = try #require(frame.values.last)
-        #expect(abs(value - min(1, Double(frame.milliseconds) / 400)) < 1e-9, "\(value)")
+        let expected = min(1, Double(frame.milliseconds) / 400)
+        #expect(abs(value - expected) < 1e-9, "\(value)")
+        #expect(
+          frame.line(0) == BodySite.activeIdentity.expectedDrawing(at: expected),
+          "\(frame.milliseconds) ms")
       }
       #expect(running.last?.values.last == 1)
+      #expect(running.last?.line(0) == "PRESENT")
       #expect(running.last?.animationKeys == 0)
 
       let removed = [try probe.set(0, animation: nil)] + (try probe.runToEnd())
@@ -743,9 +812,15 @@ struct TransitionBodyAnimatableTests {
       #expect(drawn.count == 13, "\(removed.map(\.milliseconds))")
       for frame in drawn {
         let value = try #require(frame.values.last)
-        #expect(abs(value - (1 - Double(frame.milliseconds) / 400)) < 1e-9, "\(value)")
+        let expected = 1 - Double(frame.milliseconds) / 400
+        #expect(abs(value - expected) < 1e-9, "\(value)")
+        #expect(
+          frame.line(0) == BodySite.activeIdentity.expectedDrawing(at: expected),
+          "\(frame.milliseconds) ms")
       }
-      #expect(removed.filter { $0.milliseconds >= 400 }.allSatisfy { $0.values.isEmpty })
+      let ended = removed.filter { $0.milliseconds >= 400 }
+      #expect(ended.first?.milliseconds == 429)
+      #expect(ended.allSatisfy { $0.values.isEmpty && $0.line(0).isEmpty && $0.animationKeys == 0 })
       #expect(probe.controller.debugStateSnapshot().activeAnimationKeys.isEmpty)
       #expect(!probe.frame.contains("PRESENT"))
     }
@@ -2312,11 +2387,12 @@ enum BodySite: String, CaseIterable, Sendable, CustomStringConvertible {
   var description: String { rawValue }
 
   @MainActor
-  func transition(_ log: AnimatableValueLog) -> AnyTransition {
+  func transition(_ log: AnimatableValueLog, setters: LockedBox<[Double]>? = nil) -> AnyTransition {
     switch self {
     case .activeIdentity:
       .modifier(
-        active: TraceShift(progress: 0, log: log), identity: TraceShift(progress: 1, log: log))
+        active: TraceShift(progress: 0, log: log, setters: setters),
+        identity: TraceShift(progress: 1, log: log, setters: setters))
     case .modifier: AnyTransition(ShiftIn(log: log))
     case .view: AnyTransition(GaugeBeside(log: log))
     }
@@ -2355,15 +2431,35 @@ private func traceGaugeWidth(_ level: Double) -> Int {
 private struct TraceShift: ViewModifier, Animatable {
   var progress: Double
   let log: AnimatableValueLog
+  var setters: LockedBox<[Double]>?
 
   nonisolated var animatableData: Double {
     get { progress }
-    set { progress = newValue }
+    set {
+      setters?.withLock { $0.append(newValue) }
+      progress = newValue
+    }
   }
 
   func body(content: Content) -> some View {
     let _ = log.values.append(progress)
     content.padding(.leading, traceShiftIndent(progress))
+  }
+}
+
+private struct TracePair: ViewModifier, Animatable {
+  var data: AnimatablePair<Double, Double>
+  let log: AnimatableValueLog
+
+  nonisolated var animatableData: AnimatablePair<Double, Double> {
+    get { data }
+    set { data = newValue }
+  }
+
+  func body(content: Content) -> some View {
+    let _ = log.values.append(data.first)
+    let _ = log.secondary.append(data.second)
+    content.padding(.leading, traceShiftIndent(data.first)).opacity(1 - 0.75 * data.second)
   }
 }
 
