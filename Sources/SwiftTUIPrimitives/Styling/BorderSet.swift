@@ -2,7 +2,7 @@
 ///
 /// Each edge and corner supplies one character. Use a stroke's dash pattern
 /// for alternating ink and gaps. The renderer derives junctions where strokes meet.
-/// Tables use their own ``TableBorderGlyphs`` for grid intersections.
+/// Tables combine these palettes through ``TableBorderGlyphs``.
 ///
 /// Use ``StrokeStyle`` to select a border set, corner joins and dash pattern.
 /// The framework's default (``StrokeStyle/init(borderSet:lineJoin:dash:dashPhase:)``

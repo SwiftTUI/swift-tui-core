@@ -20,7 +20,7 @@ private enum SetDTables {
     try SetDLiveHarness(name, size: size) {
       Table(rows, selection: box.binding, columns: [TableColumn("Name")]) { row in
         Text(row.id).listRowSeparator(hidden ? .hidden : .automatic)
-      }.tableHeaders(.hidden).scrollIndicators(.hidden)
+      }.tableStyle(.grid).tableHeaders(.hidden).scrollIndicators(.hidden)
     }
   }
 
@@ -31,7 +31,7 @@ private enum SetDTables {
     return try SetDLiveHarness(name, size: size) {
       Table(rows, columns: [TableColumn("Name")]) { row in
         Text(row.id).listRowSeparator(hidden ? .hidden : .automatic)
-      }.tableHeaders(.hidden).scrollIndicators(.hidden)
+      }.tableStyle(.grid).tableHeaders(.hidden).scrollIndicators(.hidden)
     }
   }
 
@@ -426,6 +426,30 @@ struct AdversarialSetDCollectionBatchTests {
     return (
       sequential.tokens(prefix: "r").first, batched.tokens(prefix: "r").first, batched.frame
     )
+  }
+
+  @Test("Mixed-separator pages preserve the same anchor with and without intermediate frames")
+  func mixedSeparatorPaging() throws {
+    func make(_ name: String) throws -> SetDLiveHarness<some View> {
+      try SetDLiveHarness(name, size: .init(width: 30, height: 12)) {
+        Table(setDRows(200), columns: [TableColumn("Name")]) { row in
+          Text(row.id).listRowSeparator(
+            row.id.last?.wholeNumberValue?.isMultiple(of: 2) == true ? .hidden : .automatic,
+            edges: .bottom)
+        }.tableStyle(.grid).tableHeaders(.hidden).scrollIndicators(.hidden)
+      }
+    }
+    let sequential = try make("mixed-sequential")
+    defer { sequential.shutdown() }
+    let batched = try make("mixed-batched")
+    defer { batched.shutdown() }
+    try sequential.key(.tab)
+    try batched.key(.tab)
+    let keys: [Key] = [.pageDown, .pageDown, .pageDown]
+    for key in keys { try sequential.key(key) }
+    try batched.keys(keys)
+    #expect(sequential.tokens(prefix: "r").first != "r000")
+    #expect(batched.tokens(prefix: "r") == sequential.tokens(prefix: "r"))
   }
 
   // STUI-1316 (repaired in wave 4), setD121 and setD123–setD125: keys applied

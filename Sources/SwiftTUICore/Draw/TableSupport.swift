@@ -24,32 +24,10 @@ package func borderedTableLineWidth(
     return 0
   }
 
-  return max(
-    borderedTableLineWidth(
-      widths: widths,
-      left: glyphs.left,
-      join: glyphs.columnJoin,
-      right: glyphs.right
-    ),
-    borderedTableLineWidth(
-      widths: widths,
-      left: glyphs.topLeft,
-      join: glyphs.topJoin,
-      right: glyphs.topRight
-    ),
-    borderedTableLineWidth(
-      widths: widths,
-      left: glyphs.middleLeft,
-      join: glyphs.middleJoin,
-      right: glyphs.middleRight
-    ),
-    borderedTableLineWidth(
-      widths: widths,
-      left: glyphs.bottomLeft,
-      join: glyphs.bottomJoin,
-      right: glyphs.bottomRight
-    )
-  )
+  return SaturatingConversion.sum([
+    SaturatingConversion.sum(widths), widths.count * 2, widths.count - 1,
+    glyphs.outlineWidth * 2,
+  ])
 }
 
 package func renderTableCell(
@@ -89,17 +67,4 @@ package func renderTableCell(
   case .leading:
     return line + String(repeating: " ", count: remaining)
   }
-}
-
-private func borderedTableLineWidth(
-  widths: [Int],
-  left: String,
-  join: String,
-  right: String
-) -> Int {
-  let cellsWidth = SaturatingConversion.adding(SaturatingConversion.sum(widths), widths.count * 2)
-  let leftWidth = layoutText(for: left, width: nil).size.width
-  let rightWidth = layoutText(for: right, width: nil).size.width
-  let joinWidth = layoutText(for: join, width: nil).size.width * max(0, widths.count - 1)
-  return SaturatingConversion.sum([cellsWidth, leftWidth, joinWidth, rightWidth])
 }

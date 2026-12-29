@@ -181,14 +181,8 @@ package struct CollectionScrollCurrency {
       && layout.visibleLines.upperBound >= layout.geometry.displayLineCount
   }
 
-  /// The geometry page and reveal arithmetic estimates unmeasured rows with.
-  /// Rows the layout has not measured are estimated at the table's drawn
-  /// stride of two lines. When every visible row of the measured window hides
-  /// its separator, a row that has not been measured is estimated to hide its
-  /// separator as well, so keys applied before a frame measures their rows
-  /// move as far as the same keys one frame at a time (STUI-1316). Nil keeps
-  /// the published geometry: a list, a table with drawn or mixed separators,
-  /// or no layout yet.
+  /// Project the visible mix of separators for movement into unmeasured rows.
+  /// The published layout continues to use only measured separator metadata.
   private func projectedGeometry() -> CollectionScrollGeometry? {
     guard minimumRowLineSpan < estimatedGeometry.rowSpan, let layout,
       !layout.visibleLines.isEmpty
@@ -197,10 +191,8 @@ package struct CollectionScrollCurrency {
     let first = geometry.row(atOrAfterLine: layout.visibleLines.lowerBound)
     let last = min(
       geometry.row(atOrBeforeLine: layout.visibleLines.upperBound - 1), geometry.lastRowIndex - 1)
-    guard first <= last, geometry.hidesFollowingSeparators(ofRows: first...last) else {
-      return nil
-    }
-    return geometry.estimatingUnmeasuredSeparatorsHidden()
+    guard first <= last else { return nil }
+    return geometry.projectingSeparators(from: first...last)
   }
 
   /// The window's first row and line in the geometry movement arithmetic

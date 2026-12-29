@@ -190,7 +190,7 @@ extension Table {
         return realizesRowsOnDemand
           ? windowedRows(
             from: collectedRowSource(of: collected, resolvedAs: nodes, in: rowContext),
-            for: context, columns: inputs.columns, tableStyle: inputs.tableStyle)
+            for: context, columns: inputs.columns)
           : eagerRows(from: collected)
       }
   }
@@ -211,8 +211,7 @@ extension Table {
       resolvedContent.children = hostedTableRowNodes(
         resolvedContent.children,
         columns: inputs.columns,
-        rows: resolvedContent.payloads,
-        joinGlyph: inputs.tableStyle.borderGlyphs.columnJoin
+        rows: resolvedContent.payloads
       )
       if let graph = context.viewGraph {
         resolvedContent.children = resolvedContent.children.map(graph.installWrapperNodes)
@@ -230,7 +229,8 @@ extension Table {
       ?? selectedIndex ?? rows.firstSelectableIndex
     let scrollCurrency = makeScrollCurrency(
       rowCount: rows.count, selectedIndex: selectedIndex,
-      showsHeaders: inputs.showsHeaders, ownerNode: ownerNode, in: context)
+      showsHeaders: inputs.showsHeaders, glyphs: inputs.tableStyle.borderGlyphs,
+      ownerNode: ownerNode, in: context)
     let review = makeAccessibilityReview(
       decorating: &resolvedContent, scrollCurrency: scrollCurrency, ownerNode: ownerNode,
       in: context)
@@ -322,20 +322,19 @@ extension Table {
     rowCount: Int,
     selectedIndex: Int?,
     showsHeaders: Bool,
+    glyphs: TableBorderGlyphs,
     ownerNode: SwiftTUICore.ViewNode?,
     in context: ResolveContext
   ) -> CollectionScrollCurrency? {
     guard rowCount > 0 else { return nil }
-    // A table body alternates row and separator positions, two per row,
-    // and no chrome precedes row 0 *within the body* — the header and
-    // footer rules are fixed lines outside the scrolling window. A hidden
-    // separator keeps its position but takes no line, so an unmeasured
-    // row is estimated at two lines yet can take one (STUI-1239).
-    let bodyPositionCount = rowCount * 2 - 1
+    // The header and frame are fixed outside the scrolling body.
+    let span = glyphs.rowSpan
+    let chrome = glyphs.chromeLineCounts(showsHeaders: showsHeaders)
+    let bodyPositionCount = (rowCount - 1) * span + 1
     let anchorRow = selectedIndex
     return CollectionScrollCurrency(
       identity: context.identity,
-      geometry: CollectionScrollGeometry(rowCount: rowCount, rowSpan: 2),
+      geometry: CollectionScrollGeometry(rowCount: rowCount, rowSpan: span),
       ownerNode: ownerNode,
       registry: context.liveScrollPositionRegistry,
       minimumRowLineSpan: 1,
@@ -344,19 +343,19 @@ extension Table {
         // scrolling body, and overflow indicators claim up to two more
         // lines. Under-counting here only makes `reveal` slightly eager,
         // which is the safe direction.
-        let fixedLines = (showsHeaders ? 3 : 1) + 1 + 2
+        let fixedLines = chrome.top + chrome.bottom + 2
         let bodyCapacity = max(1, viewportLineCount - fixedLines)
         // The layout centres the selection among positions, then maps the
         // first position to its display line through the row geometry:
         // a row's first line, or the line after it for a separator.
         let selectedPosition = min(
-          max(0, (anchorRow ?? 0) * 2), max(0, bodyPositionCount - 1))
+          max(0, (anchorRow ?? 0) * span), max(0, bodyPositionCount - 1))
         let firstPosition = min(
           max(0, selectedPosition - bodyCapacity / 2),
           max(0, bodyPositionCount - bodyCapacity)
         )
-        let row = geometry.lineRange(forRow: firstPosition / 2)
-        let line = firstPosition.isMultiple(of: 2) ? row.lowerBound : row.upperBound
+        let row = geometry.lineRange(forRow: firstPosition / span)
+        let line = firstPosition.isMultiple(of: span) ? row.lowerBound : row.upperBound
         return (min(line, max(0, geometry.displayLineCount - bodyCapacity)), bodyCapacity)
       }
     )
@@ -477,14 +476,10 @@ extension Table {
   private func hostedTableRowNodes(
     _ rows: [ResolvedNode],
     columns: [TableColumnPayload],
-    rows payloads: [TableRowPayload],
-    joinGlyph: String
+    rows payloads: [TableRowPayload]
   ) -> [ResolvedNode] {
     let widths = measureTableColumnWidths(columns: columns, rows: payloads)
-    let joinWidth = layoutText(
-      for: columns.isEmpty ? "" : joinGlyph,
-      width: nil
-    ).size.width
+    let joinWidth = columns.isEmpty ? 0 : 1
 
     return rows.map { row in
       var row = row
@@ -569,8 +564,7 @@ extension Table {
   private func windowedRows(
     from collected: CollectedRowSource,
     for context: ResolveContext,
-    columns: [TableColumnPayload],
-    tableStyle: ResolvedTableStyle
+    columns: [TableColumnPayload]
   ) -> ResolvedRows {
     var result = ResolvedRows()
     let rows = HostedCollectionRows(
@@ -634,8 +628,7 @@ extension Table {
         hostedTableRowNodes(
           [node],
           columns: columns,
-          rows: [rowPayload],
-          joinGlyph: tableStyle.borderGlyphs.columnJoin
+          rows: [rowPayload]
         )[0]
       return node
     }

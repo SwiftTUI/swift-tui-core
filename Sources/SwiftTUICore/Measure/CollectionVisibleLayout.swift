@@ -78,13 +78,11 @@ package enum CollectionVisibleLayout {
   ///
   /// The arithmetic form of what ``materializedTableLines(for:widths:)`` emits
   /// for a row-less payload: a top border, the header and its rule when the
-  /// table shows headers, and a bottom border. Structural, not stylistic — a
-  /// border glyph set that renders as blank still occupies its line, which is
-  /// why ``tableContentSize(for:)`` counts the same cells.
+  /// table shows headers, and a bottom border. Omitted strokes release their lines.
   package static func tableChromeLineCounts(
     for payload: TablePayload
   ) -> (top: Int, bottom: Int) {
-    (top: 1 + (payload.showsHeaders ? 2 : 0), bottom: 1)
+    payload.style.borderGlyphs.chromeLineCounts(showsHeaders: payload.showsHeaders)
   }
 
   /// The rect a viewport-backed table lays its body rows into: its bounds
@@ -160,9 +158,10 @@ package enum CollectionVisibleLayout {
   ) -> TableVisibleLayout {
     TableLayoutDerivationProbe.recordDerivation()
     let bounds = tableInsetBounds(for: payload, in: bounds)
-    let hiddenSeparators = payload.isViewportBacked ? hiddenSeparators : []
+    let span = payload.style.borderGlyphs.rowSpan
+    let hiddenSeparators = payload.isViewportBacked && span > 1 ? hiddenSeparators : []
     let geometry = CollectionScrollGeometry(
-      rowCount: payload.rowCount, rowSpan: 2, rowHeights: rowHeights ?? [:],
+      rowCount: payload.rowCount, rowSpan: span, rowHeights: rowHeights ?? [:],
       hiddenSeparators: hiddenSeparators)
     let widths =
       columnWidths
@@ -170,11 +169,11 @@ package enum CollectionVisibleLayout {
         columns: payload.columns,
         rows: payload.isViewportBacked ? [] : payload.rows
       )
+    let chrome = tableChromeLineCounts(for: payload)
     if payload.scrollAnchor?.requiresCellWindow == true,
-      bounds.size.height > tableChromeLineCounts(for: payload).top + 1,
+      bounds.size.height > chrome.top + chrome.bottom,
       !payload.isViewportBacked
-        || geometry.displayLineCount > bounds.size.height - tableChromeLineCounts(for: payload).top
-          - 1
+        || geometry.displayLineCount > bounds.size.height - chrome.top - chrome.bottom
     {
       return positionedTableLayout(
         for: payload, in: bounds, widths: widths, rowHeights: rowHeights ?? [:],
@@ -269,8 +268,9 @@ package enum CollectionVisibleLayout {
     let all = materializedTableLines(for: chromePayload, widths: widths)
     let topCount = min(all.count, tableChromeLineCounts(for: payload).top)
     let top = Array(all.prefix(topCount))
-    var bottom = Array(all.suffix(1))
-    var body = payload.isViewportBacked ? [] : Array(all.dropFirst(topCount).dropLast())
+    let bottomCount = tableChromeLineCounts(for: payload).bottom
+    var bottom = Array(all.suffix(bottomCount))
+    var body = payload.isViewportBacked ? [] : Array(all.dropFirst(topCount).dropLast(bottomCount))
     var geometry = estimatedGeometry
     if !payload.isViewportBacked {
       var cursor = 0
@@ -295,17 +295,18 @@ package enum CollectionVisibleLayout {
       let first = geometry.row(atOrBeforeLine: offset)
       var last = first
       while last < geometry.rowCount, geometry.line(forRow: last) < end { last += 1 }
-      let endPosition = min(geometry.rowCount * 2 - 1, last * 2)
-      let positions = ((first * 2)..<endPosition).filter {
-        $0.isMultiple(of: 2) || !hiddenSeparators.contains($0 / 2)
+      let span = geometry.rowSpan
+      let endPosition = min((geometry.rowCount - 1) * span + 1, last * span)
+      let positions = ((first * span)..<endPosition).filter {
+        $0.isMultiple(of: span) || !hiddenSeparators.contains($0 / span)
       }
       body = viewportBackedTableBodyLines(
         positions: positions,
         payload: payload, widths: widths)
       for (index, position) in positions.enumerated() {
-        let range = geometry.lineRange(forRow: position / 2)
-        body[index].height = position.isMultiple(of: 2) ? range.count : 1
-        body[index].yOffset = position.isMultiple(of: 2) ? range.lowerBound : range.upperBound
+        let range = geometry.lineRange(forRow: position / span)
+        body[index].height = position.isMultiple(of: span) ? range.count : 1
+        body[index].yOffset = position.isMultiple(of: span) ? range.lowerBound : range.upperBound
       }
     }
     let bodyStart = top.count + (indicators ? 1 : 0)
@@ -358,8 +359,8 @@ package enum CollectionVisibleLayout {
     rowHeights: [Int: Int]
   ) -> TableVisibleLayout {
     let displayLines = materializedTableLines(for: payload, widths: widths)
-    let topCount = min(displayLines.count, payload.showsHeaders ? 3 : 1)
-    let bottomCount = displayLines.isEmpty ? 0 : 1
+    let topCount = min(displayLines.count, tableChromeLineCounts(for: payload).top)
+    let bottomCount = tableChromeLineCounts(for: payload).bottom
     let top = Array(displayLines.prefix(topCount))
     let bottom = Array(displayLines.suffix(bottomCount))
     var body = Array(displayLines.dropFirst(topCount).dropLast(bottomCount))
@@ -548,8 +549,8 @@ package enum CollectionVisibleLayout {
       return (displayLines, nil, displayLines.count, nil, nil, 0)
     }
 
-    let fixedTopCount = min(displayLines.count, payload.showsHeaders ? 3 : 1)
-    let fixedBottomCount = displayLines.isEmpty ? 0 : 1
+    let fixedTopCount = min(displayLines.count, tableChromeLineCounts(for: payload).top)
+    let fixedBottomCount = tableChromeLineCounts(for: payload).bottom
     guard viewportLineCount > fixedTopCount + fixedBottomCount else {
       let clamped = Array(displayLines.prefix(viewportLineCount))
       return (clamped, nil, clamped.count, nil, nil, 0)
@@ -653,14 +654,16 @@ package enum CollectionVisibleLayout {
     chromePayload.selectedRowIndex = nil
     chromePayload.isViewportBacked = false
     let chrome = materializedTableLines(for: chromePayload, widths: widths)
-    let top = Array(chrome.dropLast())
-    let bottom = chrome.last.map { [$0] } ?? []
+    let counts = tableChromeLineCounts(for: payload)
+    let top = Array(chrome.prefix(counts.top))
+    let bottom = Array(chrome.suffix(counts.bottom))
     guard viewportLineCount > top.count + bottom.count else {
       let clamped = Array(top.prefix(viewportLineCount))
       return (clamped, nil, clamped.count, nil, nil, 0)
     }
 
-    let bodyLineCount = payload.rowCount == 0 ? 0 : payload.rowCount * 2 - 1
+    let span = geometry.rowSpan
+    let bodyLineCount = payload.rowCount == 0 ? 0 : (payload.rowCount - 1) * span + 1
     let bodyCapacity = viewportLineCount - top.count - bottom.count
     // The body's cells: a row line is as tall as its hosted row measured, so
     // the rows `rowHeights` knows are taller add their extra cells.
@@ -668,14 +671,14 @@ package enum CollectionVisibleLayout {
     // A hidden separator keeps its position in the row/separator line model
     // but takes no cell and generates no line.
     func isHiddenSeparator(_ position: Int) -> Bool {
-      position % 2 == 1 && hiddenSeparators.contains(position / 2)
+      position % span == 1 && hiddenSeparators.contains(position / span)
     }
     func lineHeight(_ position: Int) -> Int {
-      if position % 2 == 0 { return max(1, rowHeights?[position / 2] ?? 1) }
+      if position % span == 0 { return max(1, rowHeights?[position / span] ?? 1) }
       return isHiddenSeparator(position) ? 0 : 1
     }
     func hiddenSeparatorCount(in positions: Range<Int>) -> Int {
-      hiddenSeparators.reduce(0) { $0 + (positions.contains($1 * 2 + 1) ? 1 : 0) }
+      hiddenSeparators.reduce(0) { $0 + (positions.contains($1 * span + 1) ? 1 : 0) }
     }
     guard bodyCellCount > bodyCapacity else {
       // These bounds cover the whole content — the `ScrollView` case, and the
@@ -698,8 +701,8 @@ package enum CollectionVisibleLayout {
         return (allLines(), nil, totalLineCount - hiddenTotal, nil, nil, bodyCapacity)
       }
 
-      let windowStart = max(0, rowWindow.lowerBound * 2)
-      let windowEnd = min(bodyLineCount, max(0, rowWindow.upperBound * 2))
+      let windowStart = max(0, rowWindow.lowerBound * span)
+      let windowEnd = min(bodyLineCount, max(0, rowWindow.upperBound * span))
       guard windowStart < windowEnd, windowEnd - windowStart < bodyLineCount else {
         return (allLines(), nil, totalLineCount - hiddenTotal, nil, nil, bodyCapacity)
       }
@@ -722,8 +725,8 @@ package enum CollectionVisibleLayout {
           bodyPositions.append(top.count + position - hiddenSoFar)
         }
       }
-      let lastRow = (windowEnd - 1) / 2
-      let hiddenInside = hiddenSeparatorCount(in: windowStart..<(lastRow * 2))
+      let lastRow = (windowEnd - 1) / span
+      let hiddenInside = hiddenSeparatorCount(in: windowStart..<(lastRow * span))
       let hiddenFromWindow = hiddenSeparatorCount(in: windowStart..<bodyLineCount)
       let positions =
         Array(0..<top.count)
@@ -739,11 +742,11 @@ package enum CollectionVisibleLayout {
     /// The line that covers `cell`.
     func position(atCell cell: Int) -> Int {
       let row = geometry.row(atOrBeforeLine: cell)
-      return row * 2 + (cell < geometry.lineRange(forRow: row).upperBound ? 0 : 1)
+      return row * span + (cell < geometry.lineRange(forRow: row).upperBound ? 0 : 1)
     }
     func firstCell(of position: Int) -> Int {
-      let row = geometry.lineRange(forRow: position / 2)
-      return position.isMultiple(of: 2) ? row.lowerBound : row.upperBound
+      let row = geometry.lineRange(forRow: position / span)
+      return position.isMultiple(of: span) ? row.lowerBound : row.upperBound
     }
     // Centred on the selected row, as far as that leaves its first cells in
     // the window: tall rows before it must not push it out.
@@ -763,7 +766,7 @@ package enum CollectionVisibleLayout {
     // stays centred on the selection, which is what payload-only callers get.
     let anchorRow = payload.scrollAnchor?.rowIndex(rowCount: payload.rowCount)
     let anchorLine = anchorRow.map { rowIndex in
-      min(max(0, rowIndex) * 2, max(0, bodyLineCount - 1))
+      min(max(0, rowIndex) * span, max(0, bodyLineCount - 1))
     }
     // The window is measured in cells, so tall rows fill it sooner. With
     // one-cell rows every line is one cell and this is plain line arithmetic.
@@ -796,7 +799,7 @@ package enum CollectionVisibleLayout {
     // Publish the first row at the fitted end window so navigation uses the
     // same whole-row endpoint as placement.
     func maximumAnchorRow(_ range: (offset: Int, end: Int, maxOffset: Int)) -> Int? {
-      bodyCellCount != bodyLineCount ? (range.maxOffset + 1) / 2 : nil
+      bodyCellCount != bodyLineCount ? (range.maxOffset + span - 1) / span : nil
     }
     func scrollPosition(_ range: (offset: Int, end: Int, maxOffset: Int))
       -> CollectionScrollPosition
@@ -894,16 +897,12 @@ package enum CollectionVisibleLayout {
       opacity: payload.opacity
     )
     let glyphs = payload.style.borderGlyphs
+    let span = glyphs.rowSpan
     return positions.compactMap { position -> TableDisplayLine? in
-      if position % 2 == 1 {
-        guard !hiddenSeparators.contains(position / 2) else { return nil }
+      if position % span == 1 {
+        guard !hiddenSeparators.contains(position / span) else { return nil }
         return TableDisplayLine(
-          segments: borderSegments(
-            widths: widths,
-            glyphs: glyphs,
-            position: .middle,
-            style: borderStyle
-          ),
+          segments: [],
           backgroundStyle: nil,
           role: .rowSeparator,
           isSelectedRow: false,
@@ -911,7 +910,7 @@ package enum CollectionVisibleLayout {
         )
       }
 
-      let rowIndex = position / 2
+      let rowIndex = position / span
       let row =
         payload.rows.indices.contains(rowIndex)
         ? payload.rows[rowIndex] : TableRowPayload(cells: [])
@@ -969,20 +968,17 @@ package enum CollectionVisibleLayout {
       opacity: payload.opacity
     )
     let glyphs = payload.style.borderGlyphs
-    var lines: [TableDisplayLine] = [
-      .init(
-        segments: borderSegments(
-          widths: widths,
-          glyphs: glyphs,
-          position: .top,
-          style: borderStyle
-        ),
-        backgroundStyle: nil,
-        role: .topBorder,
-        isSelectedRow: false,
-        rowIndex: nil
-      )
-    ]
+    var lines: [TableDisplayLine] = []
+    if glyphs.outline != .none {
+      lines.append(
+        .init(
+          segments: [],
+          backgroundStyle: nil,
+          role: .topBorder,
+          isSelectedRow: false,
+          rowIndex: nil
+        ))
+    }
 
     if payload.showsHeaders {
       var headerStyle = TextStyle(
@@ -1011,20 +1007,17 @@ package enum CollectionVisibleLayout {
           rowIndex: nil
         )
       )
-      lines.append(
-        .init(
-          segments: borderSegments(
-            widths: widths,
-            glyphs: glyphs,
-            position: .middle,
-            style: borderStyle
-          ),
-          backgroundStyle: nil,
-          role: .headerSeparator,
-          isSelectedRow: false,
-          rowIndex: nil
+      if glyphs.headerRule != .none {
+        lines.append(
+          .init(
+            segments: [],
+            backgroundStyle: nil,
+            role: .headerSeparator,
+            isSelectedRow: false,
+            rowIndex: nil
+          )
         )
-      )
+      }
     }
 
     for (index, row) in payload.rows.enumerated() {
@@ -1074,18 +1067,15 @@ package enum CollectionVisibleLayout {
         )
       )
 
-      if shouldRenderTableRowSeparator(
-        current: row,
-        next: payload.rows.dropFirst(index + 1).first
-      ) {
+      if glyphs.rowRule != .none,
+        shouldRenderTableRowSeparator(
+          current: row,
+          next: payload.rows.dropFirst(index + 1).first
+        )
+      {
         lines.append(
           .init(
-            segments: borderSegments(
-              widths: widths,
-              glyphs: glyphs,
-              position: .middle,
-              style: borderStyle
-            ),
+            segments: [],
             backgroundStyle: nil,
             role: .rowSeparator,
             isSelectedRow: false,
@@ -1095,20 +1085,17 @@ package enum CollectionVisibleLayout {
       }
     }
 
-    lines.append(
-      .init(
-        segments: borderSegments(
-          widths: widths,
-          glyphs: glyphs,
-          position: .bottom,
-          style: borderStyle
-        ),
-        backgroundStyle: nil,
-        role: .bottomBorder,
-        isSelectedRow: false,
-        rowIndex: nil
+    if glyphs.outline != .none {
+      lines.append(
+        .init(
+          segments: [],
+          backgroundStyle: nil,
+          role: .bottomBorder,
+          isSelectedRow: false,
+          rowIndex: nil
+        )
       )
-    )
+    }
 
     return lines
   }

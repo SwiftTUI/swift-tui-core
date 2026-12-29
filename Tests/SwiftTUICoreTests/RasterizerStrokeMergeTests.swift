@@ -12,6 +12,47 @@ import Testing
 struct RasterizerStrokeMergeTests {
   private let size = CellSize(width: 8, height: 5)
 
+  private func table(_ glyphs: TableBorderGlyphs, first: String = "1") -> DrawNode {
+    let payload = TablePayload(
+      columns: [.init(title: "A"), .init(title: "B")],
+      rows: [
+        .init(cells: [.init(text: first), .init(text: "2")]),
+        .init(cells: [.init(text: "3"), .init(text: "4")]),
+      ], selectedRowIndex: nil, style: .init(borderGlyphs: glyphs))
+    let bounds = mergeRect(0, 0, 9, 7)
+    return DrawNode(
+      identity: testIdentity("StrokeTable"), bounds: bounds,
+      commands: DrawExtractor().tableCommands(for: payload, in: bounds))
+  }
+
+  @Test("Table grid junctions are stable on clean and dirty rows", arguments: [true, false])
+  func tableStrokeDamage(dirtyJunction: Bool) {
+    let rasterizer = Rasterizer(incrementalVerificationPolicy: .verifySoundDamage)
+    let size = CellSize(width: 9, height: 7)
+    let previous = rasterizer.rasterize(table(.grid), minimumSize: size)
+    let current = table(.grid, first: "5")
+    let fresh = rasterizer.rasterize(current, minimumSize: size)
+    let verified = rasterizer.rasterizeCollectingVisibleIdentities(
+      current, minimumSize: size, previousSurface: previous,
+      reuseHint: .init(dirtyRows: dirtyJunction ? [2, 3, 4] : [3]))
+    #expect(verified.path == .incremental)
+    #expect(verified.incrementalMismatch == nil)
+    #expect(verified.surface == fresh)
+    #expect(
+      fresh.lines == [
+        "╭───┬───╮", "│ A │ B │", "├───┼───┤", "│ 5 │ 2 │",
+        "├───┼───┤", "│ 3 │ 4 │", "╰───┴───╯",
+      ])
+  }
+
+  @Test("Plain line pens choose their own Table junctions")
+  func plainTablePens() {
+    let size = CellSize(width: 9, height: 7)
+    let rasterizer = Rasterizer()
+    #expect(rasterizer.rasterize(table(.grid.ascii), minimumSize: size).lines[2] == "+---+---+")
+    #expect(rasterizer.rasterize(table(.markdown), minimumSize: size).lines[2] == "|---|---|")
+  }
+
   @Test("a rule that ends under a ring joins it")
   func ruleJoinsARing() {
     let surface = Rasterizer().rasterize(

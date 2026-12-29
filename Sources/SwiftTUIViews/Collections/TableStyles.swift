@@ -180,6 +180,31 @@ public struct AnyTableStyle: Sendable, CustomStringConvertible, CustomDebugStrin
     Self(BorderedTableStyle())
   }
 
+  /// A rounded grid with a rule between data rows.
+  public static var grid: Self {
+    Self(PresetTableStyle(glyphs: .grid, snapshotLabel: "TableStyle.grid"))
+  }
+  /// A heavy header above a light body.
+  public static var heavyHeader: Self {
+    Self(PresetTableStyle(glyphs: .heavyHeader, snapshotLabel: "TableStyle.heavyHeader"))
+  }
+  /// A double rule below the header.
+  public static var doubleHeader: Self {
+    Self(PresetTableStyle(glyphs: .doubleHeader, snapshotLabel: "TableStyle.doubleHeader"))
+  }
+  /// A heavy frame with light interior dividers.
+  public static var heavyOutline: Self {
+    Self(PresetTableStyle(glyphs: .heavyOutline, snapshotLabel: "TableStyle.heavyOutline"))
+  }
+  /// A rule below the header with no outer box.
+  public static var headerRule: Self {
+    Self(PresetTableStyle(glyphs: .headerRule, snapshotLabel: "TableStyle.headerRule"))
+  }
+  /// Only column gaps, without a frame or rules.
+  public static var minimal: Self {
+    Self(PresetTableStyle(glyphs: .minimal, snapshotLabel: "TableStyle.minimal"))
+  }
+
   /// The wrapped style's ``TableStyle/snapshotLabel``.
   public var description: String {
     box.snapshotLabel
@@ -229,15 +254,26 @@ private func builtInTableStyle(
   guard configuration.styleEnvironment.differentiatesWithoutColor,
     configuration.isFocused, configuration.showsFocusEffect
   else { return style }
-  let rule = configuration.styleEnvironment.chromeGlyphs.focusedTableRule
-  style.borderGlyphs.top = rule
-  style.borderGlyphs.bottom = rule
+  if glyphs.outline != .none {
+    style.borderGlyphs.outline = configuration.styleEnvironment.chromeGlyphs.focusedTableRule
+  }
   return style
+}
+
+private struct PresetTableStyle: TableStyle, Equatable {
+  let glyphs: TableBorderGlyphs
+  let snapshotLabel: String
+
+  @MainActor
+  func resolveStyle(for configuration: TableStyleConfiguration) -> ResolvedTableStyle {
+    let ascii = configuration.styleEnvironment.glyphTier == .ascii
+    return builtInTableStyle(.inset, glyphs: ascii ? glyphs.ascii : glyphs, for: configuration)
+  }
 }
 
 /// The default table style: a fixed alias of ``InsetTableStyle``.
 ///
-/// All three built-ins thicken their top and bottom rules on focus when
+/// All three built-ins thicken their frame on focus when
 /// Differentiate Without Color is enabled.
 public struct AutomaticTableStyle: TableStyle, Sendable {
   /// Creates the style.

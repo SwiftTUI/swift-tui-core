@@ -95,12 +95,12 @@ public struct ChromeGlyphs: Equatable, Sendable {
     public var tableMember: Character = "*"
     /// Selected table row at the current keyboard position.
     public var tableActiveMember: Character = "+"
-    /// Border and junctions of an inset or automatic table.
+    /// Stroke palettes of an inset or automatic table.
     public var insetTable = TableBorderGlyphs.insetGrouped
-    /// Border and junctions of a bordered table.
+    /// Stroke palettes of a bordered table.
     public var borderedTable = TableBorderGlyphs.plain
-    /// Top and bottom rules of a focused table when differentiating without color.
-    public var focusedTableRule = "━"
+    /// Frame of a focused table when differentiating without color.
+    public var focusedTableRule = BorderSet.heavy
     /// Connectors for a rounded or automatic outline.
     public var roundedOutline = ResolvedOutlineStyle.rounded
     /// Connectors for a square-cornered outline.
@@ -200,13 +200,11 @@ public struct ChromeGlyphs: Equatable, Sendable {
     symbols.selectedTabRight = "+"
     symbols.powerlineSeparator = "/"
     symbols.editorCaret = "|"
-    symbols.focusedTableRule = "="
-    symbols.insetTable = TableBorderGlyphs(
-      topLeft: "+", top: "-", topJoin: "+", topRight: "+",
-      left: "|", columnJoin: "|", right: "|",
-      middleLeft: "+", middle: "-", middleJoin: "+", middleRight: "+",
-      bottomLeft: "+", bottom: "-", bottomJoin: "+", bottomRight: "+")
-    symbols.borderedTable = symbols.insetTable
+    symbols.focusedTableRule = .ascii
+    symbols.focusedTableRule.top = "="
+    symbols.focusedTableRule.bottom = "="
+    symbols.insetTable = .insetGrouped.ascii
+    symbols.borderedTable = .plain.ascii
     symbols.roundedOutline.continuingIndenter = "| "
     symbols.roundedOutline.branchConnector = "+- "
     symbols.roundedOutline.leafConnector = "`- "

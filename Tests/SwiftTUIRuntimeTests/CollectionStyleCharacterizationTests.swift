@@ -77,7 +77,6 @@ struct CollectionStyleCharacterizationTests {
     │ Value    │
     ├──────────┤
     │ Row 0    │
-    ├──────────┤
     │ Row 1    │
     ╰──────────╯
     """
@@ -111,6 +110,43 @@ struct CollectionStyleCharacterizationTests {
       normalizedSurface(listRows.listStyle(.insetGrouped), identity: "CharListInset")
         == Self.roundedList
     )
+  }
+
+  @Test("Table presets derive their mixed weights and ASCII fallbacks from strokes")
+  func tableStrokePresets() {
+    let table = Table(0..<2, id: \.self, columns: [.init("A", width: 1), .init("B", width: 1)]) {
+      row in
+      Text(row == 0 ? "1" : "3")
+      Text(row == 0 ? "2" : "4")
+    }
+    let presets: [(AnyTableStyle, [String])] = [
+      (
+        .grid,
+        ["╭───┬───╮", "│ A │ B │", "├───┼───┤", "│ 1 │ 2 │", "├───┼───┤", "│ 3 │ 4 │", "╰───┴───╯"]
+      ),
+      (
+        .heavyHeader,
+        ["┏━━━┳━━━┓", "┃ A ┃ B ┃", "┡━━━╇━━━┩", "│ 1 │ 2 │", "│ 3 │ 4 │", "└───┴───┘"]
+      ),
+      (
+        .doubleHeader,
+        ["┌───┬───┐", "│ A │ B │", "╞═══╪═══╡", "│ 1 │ 2 │", "│ 3 │ 4 │", "└───┴───┘"]
+      ),
+      (
+        .heavyOutline,
+        ["┏━━━┯━━━┓", "┃ A │ B ┃", "┠───┼───┨", "┃ 1 │ 2 ┃", "┃ 3 │ 4 ┃", "┗━━━┷━━━┛"]
+      ),
+      (.headerRule, [" A   B", "───────", " 1   2", " 3   4"]),
+      (.minimal, [" A   B", " 1   2", " 3   4"]),
+    ]
+    for (style, lines) in presets {
+      let view = table.tableStyle(style)
+      #expect(normalizedSurface(view, identity: style.description) == lines.joined(separator: "\n"))
+      let ascii = normalizedSurface(
+        view.environment(\.glyphTier, .ascii), identity: style.description + "ASCII")
+      #expect(ascii.allSatisfy(\.isASCII))
+      #expect(ascii.split(separator: "\n").count == lines.count)
+    }
   }
 
   @Test("the automatic table renders the rounded inset treatment")

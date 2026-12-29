@@ -69,19 +69,17 @@ struct CollectionStyleValidationTests {
     }
   }
 
-  @Test("all fifteen Table glyphs must occupy one printable cell")
+  @Test("All Table strokes must occupy one printable cell")
   func invalidTableGlyphsAndInsets() {
     let view = Table(0..<2, id: \.self, columns: [.init("Value", width: 8)]) { Text("Row \($0)") }
     let baseline = render(view)
-    let keys: [WritableKeyPath<TableBorderGlyphs, String>] = [
-      \.topLeft, \.top, \.topJoin, \.topRight, \.left, \.columnJoin, \.right,
-      \.middleLeft, \.middle, \.middleJoin, \.middleRight,
-      \.bottomLeft, \.bottom, \.bottomJoin, \.bottomRight,
+    let keys: [WritableKeyPath<TableBorderGlyphs, BorderSet>] = [
+      \.outline, \.columns, \.headerRule, \.rowRule,
     ]
     for key in keys {
-      for glyph in ["", "ab", "界", "\n", "\u{1B}", "\u{2028}"] {
+      for glyph: Character in ["界", "\n", "\u{1B}", "\u{2028}"] {
         var value = ResolvedTableStyle.bordered
-        value.borderGlyphs[keyPath: key] = glyph
+        value.borderGlyphs[keyPath: key].top = glyph
         expectFallback(
           render(view.tableStyle(FixedTable(value: value))), baseline, family: "TableStyle")
       }
@@ -93,8 +91,8 @@ struct CollectionStyleValidationTests {
         render(view.tableStyle(FixedTable(value: value))), baseline, family: "TableStyle")
     }
     var valid = ResolvedTableStyle.bordered
-    valid.borderGlyphs.top = " "
-    valid.borderGlyphs.bottom = "e\u{301}"
+    valid.borderGlyphs.outline.top = " "
+    valid.borderGlyphs.outline.bottom = "e\u{301}"
     let custom = render(view.tableStyle(FixedTable(value: valid)))
     #expect(
       !custom.diagnostics.runtime.issues.contains { $0.typedCode == .Style.invalidResolution })
@@ -109,7 +107,7 @@ struct CollectionStyleValidationTests {
   @Test("An invalid automatic glyph override recovers to the host's table")
   func invalidChromeOverrides() {
     var invalid = ChromeGlyphs.standard(for: .ascii)
-    invalid.insetTable.top = "界"
+    invalid.insetTable.outline.top = "界"
     invalid.roundedOutline.leafConnector = "\n"
     invalid.info = ""
     func check(_ view: some View) {

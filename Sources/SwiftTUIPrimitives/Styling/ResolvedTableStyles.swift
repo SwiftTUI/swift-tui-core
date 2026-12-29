@@ -4,9 +4,8 @@
 /// header paints are table concerns only. List treatments live in
 /// `ResolvedListStyle`.
 ///
-/// There is deliberately no row-separator field: separator geometry is the
-/// `middle` glyph family of `TableBorderGlyphs`, separator visibility is
-/// per-row authored metadata, and separator paint is `borderStyle`.
+/// The `rowRule` stroke in `TableBorderGlyphs` sets the default row geometry.
+/// Individual rows can hide separators. The stroke paint is `borderStyle`.
 ///
 /// This is the value a `TableStyle` resolves and the table payload carries into
 /// layout and draw. Insets must be nonnegative, representable cell counts and

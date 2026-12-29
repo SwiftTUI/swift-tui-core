@@ -1,9 +1,3 @@
-enum TableBorderPosition {
-  case top
-  case middle
-  case bottom
-}
-
 extension CollectionVisibleLayout {
   static func overflowIndicatorLine(
     widths: [Int],
@@ -80,7 +74,7 @@ extension CollectionVisibleLayout {
     glyphs: TableBorderGlyphs
   ) -> [TableDisplaySegment] {
     var segments: [TableDisplaySegment] = [
-      .init(content: glyphs.left, style: borderStyle)
+      .init(content: glyphs.outlineWidth == 0 ? "" : " ", style: borderStyle)
     ]
     for (index, cell) in cells.enumerated() {
       segments.append(
@@ -91,70 +85,13 @@ extension CollectionVisibleLayout {
       )
       if index < cells.count - 1 {
         segments.append(
-          .init(content: glyphs.columnJoin, style: borderStyle)
+          .init(content: " ", style: borderStyle)
         )
       }
     }
 
     segments.append(
-      .init(content: glyphs.right, style: borderStyle)
-    )
-    return segments
-  }
-
-  static func borderSegments(
-    widths: [Int],
-    glyphs: TableBorderGlyphs,
-    position: TableBorderPosition,
-    style: TextStyle
-  ) -> [TableDisplaySegment] {
-    guard !widths.isEmpty else {
-      return []
-    }
-
-    let left: String
-    let fill: String
-    let join: String
-    let right: String
-
-    switch position {
-    case .top:
-      left = glyphs.topLeft
-      fill = glyphs.top
-      join = glyphs.topJoin
-      right = glyphs.topRight
-    case .middle:
-      left = glyphs.middleLeft
-      fill = glyphs.middle
-      join = glyphs.middleJoin
-      right = glyphs.middleRight
-    case .bottom:
-      left = glyphs.bottomLeft
-      fill = glyphs.bottom
-      join = glyphs.bottomJoin
-      right = glyphs.bottomRight
-    }
-
-    var segments: [TableDisplaySegment] = [
-      .init(content: left, style: style)
-    ]
-
-    for (index, width) in widths.enumerated() {
-      segments.append(
-        .init(
-          content: String(repeating: fill, count: width + 2),
-          style: style
-        )
-      )
-      if index < widths.count - 1 {
-        segments.append(
-          .init(content: join, style: style)
-        )
-      }
-    }
-
-    segments.append(
-      .init(content: right, style: style)
+      .init(content: glyphs.outlineWidth == 0 ? "" : " ", style: borderStyle)
     )
     return segments
   }

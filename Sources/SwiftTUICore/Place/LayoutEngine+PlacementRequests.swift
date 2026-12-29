@@ -535,10 +535,7 @@ extension LayoutEngine {
       payload: payload,
       in: bounds
     )
-    let leftWidth = layoutText(
-      for: payload.style.borderGlyphs.left,
-      width: nil
-    ).size.width
+    let leftWidth = payload.style.borderGlyphs.outlineWidth
     var requests: [PlacementRequest] = []
     for line in layout.lines {
       guard line.role == .row,

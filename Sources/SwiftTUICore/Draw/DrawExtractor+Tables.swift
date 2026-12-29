@@ -119,9 +119,8 @@ extension DrawExtractor {
         }
       }
 
-      // A hosted row taller than one cell needs its outer border on every cell
-      // it spans, not just its first — the border is chrome the table owns,
-      // and the committed child only paints the interior.
+      // A hosted row may span multiple cells. The table owns its background
+      // and marker. The committed child paints the interior.
       let cellCount = hostsCommittedItems && line.role == .row ? lineBounds.size.height : 1
       // A table clips its commands to its bounds, and no surface has a row
       // past the raster's per-axis cap, so only rows inside both can be
@@ -138,7 +137,13 @@ extension DrawExtractor {
         var cursorX = lineBounds.origin.x
         let lineMaxX = lineBounds.maxX
 
-        for segment in segments {
+        for (index, segment) in segments.enumerated() {
+          // Even slots reserve the outline or column gap. All strokes are
+          // painted together after the backgrounds and text.
+          if index.isMultiple(of: 2) {
+            cursorX = SaturatingConversion.adding(cursorX, segment.content.isEmpty ? 0 : 1)
+            continue
+          }
           let segmentWidth = layoutText(for: segment.content, width: nil).size.width
           guard segmentWidth > 0 else {
             continue
@@ -170,6 +175,69 @@ extension DrawExtractor {
       }
     }
 
+    let strokePaint = payload.borderStyle ?? payload.style.borderStyle ?? .semantic(.separator)
+    commands += tableStrokes(
+      layout: layout, glyphs: payload.style.borderGlyphs,
+      paint: fadedShape(strokePaint.opacity(payload.opacity)))
+    return commands
+  }
+
+  /// The same rule and rectangle commands used by Divider and border.
+  /// No junction glyph is stored in the table's layout or style.
+  private func tableStrokes(
+    layout: TableVisibleLayout, glyphs: TableBorderGlyphs, paint: AnyShapeStyle
+  ) -> [DrawCommand] {
+    let clip = layout.contentBounds
+    let width = borderedTableLineWidth(widths: layout.widths, glyphs: glyphs)
+    let height = layout.totalContentHeight
+    guard height > 0, width > 0, !layout.lines.isEmpty else { return [] }
+    let frame = CellRect(origin: clip.origin, size: .init(width: width, height: height))
+    var commands: [DrawCommand] = []
+    func append(_ command: DrawCommand) {
+      commands.append(.clip(bounds: clip, child: command))
+    }
+    func frameStroke(_ pen: BorderSet, height: Int, sides: Edge.Set) {
+      guard pen != .none, glyphs.outline != .none else { return }
+      append(
+        .border(
+          bounds: .init(origin: frame.origin, size: .init(width: width, height: height)),
+          stroke: .init(borderSet: pen), foreground: paint, sides: sides))
+    }
+    func columnStrokes(_ pen: BorderSet, height: Int) {
+      guard pen != .none, glyphs.columns != .none else { return }
+      var x = SaturatingConversion.adding(frame.origin.x, glyphs.outlineWidth)
+      for cellWidth in layout.widths.dropLast() {
+        x = SaturatingConversion.adding(x, cellWidth + 2)
+        guard x < clip.maxX else { break }
+        let column = CellRect(
+          origin: .init(x: x, y: frame.origin.y),
+          size: .init(width: 1, height: height))
+        append(
+          .rule(
+            bounds: column, style: paint, strokeStyle: .init(borderSet: pen), stackAxis: .horizontal
+          ))
+        x = SaturatingConversion.adding(x, 1)
+      }
+    }
+
+    let closed = layout.lines.contains { $0.role == .bottomBorder }
+    frameStroke(glyphs.outline, height: height, sides: closed ? .all : [.leading, .top, .trailing])
+    columnStrokes(glyphs.columns, height: height)
+    for line in layout.lines where line.role == .headerSeparator || line.role == .rowSeparator {
+      let header = line.role == .headerSeparator
+      if header, let pen = glyphs.headerFrame {
+        let upper = SaturatingConversion.adding(line.yOffset, 1)
+        frameStroke(pen, height: upper, sides: [.leading, .top, .trailing])
+        columnStrokes(pen, height: upper)
+      }
+      let row = CellRect(
+        origin: .init(
+          x: frame.origin.x, y: SaturatingConversion.adding(frame.origin.y, line.yOffset)),
+        size: .init(width: width, height: 1))
+      let pen = header ? glyphs.headerRule : glyphs.rowRule
+      append(
+        .rule(bounds: row, style: paint, strokeStyle: .init(borderSet: pen), stackAxis: .vertical))
+    }
     return commands
   }
 }

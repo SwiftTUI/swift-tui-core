@@ -223,9 +223,8 @@ extension LayoutEngine {
     switch (collection.kind, node.drawPayload) {
     case (.list, .list(let payload)):
       rowStride = payload.style.listRowDisplaySpan
-    case (.table, .table):
-      // A table body always alternates row and separator lines.
-      rowStride = 2
+    case (.table, .table(let payload)):
+      rowStride = payload.style.borderGlyphs.rowSpan
     case (.list, .table), (.table, .list),
       (_, .none), (_, .text), (_, .textFigure), (_, .richText), (_, .image), (_, .shape),
       (_, .rule), (_, .canvas), (_, .foreignSurface):
@@ -741,7 +740,7 @@ extension LayoutEngine {
         let body = CollectionVisibleLayout.viewportBackedTableContentBounds(for: table, in: bounds)
       else { return false }
       return CollectionScrollGeometry(
-        rowCount: table.rowCount, rowSpan: 2, rowHeights: rowHeights,
+        rowCount: table.rowCount, rowSpan: table.style.borderGlyphs.rowSpan, rowHeights: rowHeights,
         hiddenSeparators: hiddenRowSeparators(from: hiddenEdges, rowCount: table.rowCount)
       ).displayLineCount <= body.size.height
     case .none, .text, .textFigure, .richText, .image, .shape, .rule, .canvas, .foreignSurface:

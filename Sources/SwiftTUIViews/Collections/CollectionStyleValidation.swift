@@ -25,19 +25,20 @@ extension ResolvedTableStyle {
   package var validationProblems: [String] {
     var problems = collectionInsetProblems(contentInsets)
     let glyphs = borderGlyphs
-    let fields: [(String, String)] = [
-      ("topLeft", glyphs.topLeft), ("top", glyphs.top), ("topJoin", glyphs.topJoin),
-      ("topRight", glyphs.topRight), ("left", glyphs.left), ("columnJoin", glyphs.columnJoin),
-      ("right", glyphs.right), ("middleLeft", glyphs.middleLeft), ("middle", glyphs.middle),
-      ("middleJoin", glyphs.middleJoin), ("middleRight", glyphs.middleRight),
-      ("bottomLeft", glyphs.bottomLeft), ("bottom", glyphs.bottom),
-      ("bottomJoin", glyphs.bottomJoin), ("bottomRight", glyphs.bottomRight),
+    let pens: [(String, BorderSet)] = [
+      ("outline", glyphs.outline), ("columns", glyphs.columns),
+      ("headerRule", glyphs.headerRule), ("rowRule", glyphs.rowRule),
+      ("headerFrame", glyphs.headerFrame ?? .none),
     ]
-    for (name, glyph) in fields {
-      if glyph.count != 1 || glyph.first.map({ cellWidth(of: $0) }) != 1
-        || !collectionSingleLineText(glyph)
-      {
-        problems.append("borderGlyphs.\(name) must be one printable terminal cell")
+    for (name, pen) in pens where pen != .none {
+      let characters = [
+        pen.top, pen.bottom, pen.left, pen.right,
+        pen.topLeading, pen.topTrailing, pen.bottomLeading, pen.bottomTrailing,
+      ]
+      if characters.contains(where: {
+        cellWidth(of: $0) != 1 || !collectionSingleLineText(String($0))
+      }) {
+        problems.append("borderGlyphs.\(name) must use printable single-cell strokes")
       }
     }
     return problems

@@ -23,11 +23,19 @@ package struct CollectionScrollGeometry: Equatable, Sendable {
   /// Which items are rows, when some are not. The indexed extents then are
   /// those of the items.
   private var places: CollectionItemPlaces?
-  /// Estimates every row this geometry has not measured as hiding its
-  /// following separator, instead of at the drawn stride. Only movement
-  /// arithmetic builds such a geometry (see
-  /// ``estimatingUnmeasuredSeparatorsHidden()``); published layouts never do.
-  private var estimatesUnmeasuredSeparatorsHidden = false
+  /// A movement-only projection. The prefix sums repeat the observed window's
+  /// mix of hidden and visible separators without materializing distant rows.
+  private struct SeparatorProjection: Equatable, Sendable {
+    var pattern: [Int]
+    var measured: [Int]
+
+    func hidden(before index: Int, measuredBefore insertion: Int) -> Int {
+      let length = pattern.count - 1
+      let total = index / length * pattern[length] + pattern[index % length]
+      return total - measured[insertion]
+    }
+  }
+  private var projection: SeparatorProjection?
 
   /// `hiddenSeparators` names rows whose FOLLOWING separator line is not
   /// drawn (a table row with `listRowSeparator(.hidden)`); it applies only to
@@ -82,8 +90,8 @@ package struct CollectionScrollGeometry: Equatable, Sendable {
     return geometry
   }
 
-  /// The estimated stride of a row this geometry has not measured: two for a
-  /// table (a row line and a separator line), one or two for a list. A table
+  /// The estimated stride of an unmeasured row. Tables and lists use one
+  /// line per row, or two where the style interleaves separators. A table
   /// row whose following separator is hidden packs one line closer, so the
   /// stride is not a lower bound on a table row's lines.
   package var rowSpan: Int {
@@ -104,7 +112,7 @@ package struct CollectionScrollGeometry: Equatable, Sendable {
         last.map { SaturatingConversion.adding($0.precedingExtraLines, $0.extraLines) } ?? 0
       return SaturatingConversion.subtracting(
         SaturatingConversion.adding(count * span - (span - 1), extraLines),
-        unmeasuredSeparatorLines(before: count - 1, measuredBefore: measured, span: span))
+        projection?.hidden(before: count - 1, measuredBefore: measured.count) ?? 0)
     case .materialized(_, let displayLineCount):
       return displayLineCount
     }
@@ -127,7 +135,7 @@ package struct CollectionScrollGeometry: Equatable, Sendable {
         previous.map { SaturatingConversion.adding($0.precedingExtraLines, $0.extraLines) } ?? 0
       let start = SaturatingConversion.subtracting(
         SaturatingConversion.adding(index * span, extraLines),
-        estimatesUnmeasuredSeparatorsHidden ? (index - insertion) * (span - 1) : 0)
+        projection?.hidden(before: index, measuredBefore: insertion) ?? 0)
       let height =
         insertion < measured.count && measured[insertion].index == index
         ? measured[insertion].height : 1
@@ -172,32 +180,40 @@ package struct CollectionScrollGeometry: Equatable, Sendable {
     }
   }
 
-  /// This geometry with each row it has not measured estimated to hide its
-  /// following separator, as a table row with `listRowSeparator(.hidden)`
-  /// does. Measured rows keep their lines, so a row index means the same row
-  /// in both geometries, although line numbers differ before unmeasured
-  /// rows. A geometry without interleaved separators is returned unchanged.
-  package func estimatingUnmeasuredSeparatorsHidden() -> CollectionScrollGeometry {
-    guard case .indexed(_, let span, _) = rows, span > 1 else { return self }
+  /// Keep declared row heights and hidden separators exact. Where a lazy
+  /// source has supplied no metadata yet, repeat the measured mix. A window
+  /// ending partway through a repeating pattern keeps its phase across pages.
+  package func projectingSeparators(
+    from visible: ClosedRange<Int>
+  ) -> CollectionScrollGeometry? {
+    guard case .indexed(let count, let span, let measured) = rows, span == 2,
+      visible.lowerBound >= 0, visible.upperBound < count - 1
+    else { return nil }
+    let sample = visible.map { line(forRow: $0 + 1) == lineRange(forRow: $0).upperBound }
+    guard sample.contains(true) else { return nil }
+    // The longest prefix that is also a suffix gives the shortest period.
+    var prefix = Array(repeating: 0, count: sample.count)
+    for index in 1..<sample.count {
+      var matched = prefix[index - 1]
+      while matched > 0 && sample[index] != sample[matched] { matched = prefix[matched - 1] }
+      if sample[index] == sample[matched] { matched += 1 }
+      prefix[index] = matched
+    }
+    let repeatCount = sample.count - prefix[sample.count - 1]
+    let period = repeatCount <= sample.count / 2 ? repeatCount : sample.count
+    let phase = visible.lowerBound % period
+    func hidden(_ index: Int) -> Int {
+      sample[(index % period + period - phase) % period] ? 1 : 0
+    }
+    var pattern = [0]
+    for index in 0..<period { pattern.append(pattern[index] + hidden(index)) }
+    var known = [0]
+    for (index, row) in measured.enumerated() {
+      known.append(known[index] + (row.index < count - 1 ? hidden(row.index) : 0))
+    }
     var geometry = self
-    geometry.estimatesUnmeasuredSeparatorsHidden = true
+    geometry.projection = .init(pattern: pattern, measured: known)
     return geometry
-  }
-
-  /// Whether every row in `rows` hides the separator that follows it: the
-  /// next row starts on the line after the row's last cell.
-  package func hidesFollowingSeparators(ofRows rows: ClosedRange<Int>) -> Bool {
-    guard rowSpan > 1, rows.lowerBound >= 0, rows.upperBound < lastRowIndex else { return false }
-    return rows.allSatisfy { line(forRow: $0 + 1) == lineRange(forRow: $0).upperBound }
-  }
-
-  /// The separator lines the estimate removes from the unmeasured rows before
-  /// `index`.
-  private func unmeasuredSeparatorLines(
-    before index: Int, measuredBefore measured: [MeasuredRow], span: Int
-  ) -> Int {
-    guard estimatesUnmeasuredSeparatorsHidden, index > 0 else { return 0 }
-    return (index - firstMeasuredRow(atOrAfter: index, in: measured)) * (span - 1)
   }
 
   private func firstMeasuredRow(atOrAfter index: Int, in measured: [MeasuredRow]) -> Int {

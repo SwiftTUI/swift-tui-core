@@ -75,126 +75,69 @@ public enum ListChromeScope: Equatable, Sendable {
   case eachSection
 }
 
-/// Resolved table border glyphs used by low-level table drawing.
+/// Stroke palettes for a table. The rasterizer joins the strokes wherever
+/// they meet, including junctions between different line weights.
 ///
-/// The fifteen fields cover the three horizontal rules a table can draw, each as
-/// a left cap, a repeated fill, a per-column join, and a right cap, plus the
-/// three vertical pieces of a content row. Every field should be a single
-/// terminal cell; the drawing code measures the rules from these strings, so a
-/// wider glyph widens the rule against the columns it should align with.
+/// Use ``BorderSet/none`` to omit an outline or rule. Columns always have
+/// a one-cell gap, which remains empty when the column stroke is omitted.
 public struct TableBorderGlyphs: Equatable, Sendable {
-  /// The top rule's left cap.
-  public var topLeft: String
-  /// The glyph repeated across the top rule.
-  public var top: String
-  /// The top rule's cap where a column boundary meets it.
-  public var topJoin: String
-  /// The top rule's right cap.
-  public var topRight: String
-  /// The left edge of a content row.
-  public var left: String
-  /// The divider between two cells within a content row.
-  public var columnJoin: String
-  /// The right edge of a content row.
-  public var right: String
-  /// The left cap of an interior rule, such as the one under the header.
-  public var middleLeft: String
-  /// The glyph repeated across an interior rule.
-  public var middle: String
-  /// An interior rule's cap where a column boundary meets it.
-  public var middleJoin: String
-  /// The right cap of an interior rule.
-  public var middleRight: String
-  /// The bottom rule's left cap.
-  public var bottomLeft: String
-  /// The glyph repeated across the bottom rule.
-  public var bottom: String
-  /// The bottom rule's cap where a column boundary meets it.
-  public var bottomJoin: String
-  /// The bottom rule's right cap.
-  public var bottomRight: String
+  /// The outer rectangle, or `.none` to release its rows and columns.
+  public var outline: BorderSet
+  /// The vertical stroke between each pair of columns.
+  public var columns: BorderSet
+  /// The rule immediately below a visible header.
+  public var headerRule: BorderSet
+  /// The rule between data rows, subject to row separator visibility.
+  public var rowRule: BorderSet
+  /// An optional stroke for the top edge and verticals above the header rule.
+  public var headerFrame: BorderSet?
 
-  /// Creates a border glyph set.
-  ///
-  /// There are no defaults: a custom set names all fifteen glyphs, so a missing
-  /// piece cannot silently fall back to a different family. Start from `plain`
-  /// or `insetGrouped` and vary what you need instead.
+  /// Creates a table from independently composable stroke palettes.
   public init(
-    topLeft: String,
-    top: String,
-    topJoin: String,
-    topRight: String,
-    left: String,
-    columnJoin: String,
-    right: String,
-    middleLeft: String,
-    middle: String,
-    middleJoin: String,
-    middleRight: String,
-    bottomLeft: String,
-    bottom: String,
-    bottomJoin: String,
-    bottomRight: String
+    outline: BorderSet = .single, columns: BorderSet = .single,
+    headerRule: BorderSet = .single, rowRule: BorderSet = .none,
+    headerFrame: BorderSet? = nil
   ) {
-    self.topLeft = topLeft
-    self.top = top
-    self.topJoin = topJoin
-    self.topRight = topRight
-    self.left = left
-    self.columnJoin = columnJoin
-    self.right = right
-    self.middleLeft = middleLeft
-    self.middle = middle
-    self.middleJoin = middleJoin
-    self.middleRight = middleRight
-    self.bottomLeft = bottomLeft
-    self.bottom = bottom
-    self.bottomJoin = bottomJoin
-    self.bottomRight = bottomRight
+    self.outline = outline
+    self.columns = columns
+    self.headerRule = headerRule
+    self.rowRule = rowRule
+    self.headerFrame = headerFrame
   }
 
-  /// The square-cornered single-line set: `┌ ┬ ┐` on top, `├ ┼ ┤` inside,
-  /// `└ ┴ ┘` at the bottom, with `─` fills and `│` verticals.
-  public static var plain: Self {
-    .init(
-      topLeft: "┌",
-      top: "─",
-      topJoin: "┬",
-      topRight: "┐",
-      left: "│",
-      columnJoin: "│",
-      right: "│",
-      middleLeft: "├",
-      middle: "─",
-      middleJoin: "┼",
-      middleRight: "┤",
-      bottomLeft: "└",
-      bottom: "─",
-      bottomJoin: "┴",
-      bottomRight: "┘"
-    )
+  /// A square grid.
+  public static let plain = Self(rowRule: .single)
+  /// A rounded box and a single rule below the header.
+  public static let insetGrouped = Self(outline: .rounded)
+  /// A rounded box with rules between every pair of rows.
+  public static let grid = Self(outline: .rounded, rowRule: .single)
+  /// A heavy header frame over a light body.
+  public static let heavyHeader = Self(headerRule: .heavy, headerFrame: .heavy)
+  /// A double header rule and single verticals.
+  public static let doubleHeader = Self(headerRule: .double)
+  /// A heavy outer frame with light internal dividers.
+  public static let heavyOutline = Self(outline: .heavy)
+  /// A single rule under the header, without a box.
+  public static let headerRule = Self(outline: .none, columns: .none)
+  /// A table separated only by gaps.
+  public static let minimal = Self(outline: .none, columns: .none, headerRule: .none)
+  /// A grid using Markdown's pipe junctions.
+  public static let markdown = Self(
+    outline: .markdown, columns: .markdown, headerRule: .markdown, rowRule: .markdown)
+
+  /// Returns the same layout with ASCII strokes.
+  public var ascii: Self {
+    Self(
+      outline: outline == .none ? .none : .ascii,
+      columns: columns == .none ? .none : .ascii,
+      headerRule: headerRule == .none ? .none : .ascii,
+      rowRule: rowRule == .none ? .none : .ascii)
   }
 
-  /// The rounded-cornered set: the same interior and vertical glyphs as `plain`
-  /// with `╭ ╮ ╰ ╯` corners.
-  public static var insetGrouped: Self {
-    .init(
-      topLeft: "╭",
-      top: "─",
-      topJoin: "┬",
-      topRight: "╮",
-      left: "│",
-      columnJoin: "│",
-      right: "│",
-      middleLeft: "├",
-      middle: "─",
-      middleJoin: "┼",
-      middleRight: "┤",
-      bottomLeft: "╰",
-      bottom: "─",
-      bottomJoin: "┴",
-      bottomRight: "╯"
-    )
+  package var outlineWidth: Int { outline == .none ? 0 : 1 }
+  package var rowSpan: Int { rowRule == .none ? 1 : 2 }
+  package func chromeLineCounts(showsHeaders: Bool) -> (top: Int, bottom: Int) {
+    (outlineWidth + (showsHeaders ? (headerRule == .none ? 1 : 2) : 0), outlineWidth)
   }
 }
 

@@ -45,27 +45,27 @@ extension LayoutEngine {
       columns: payload.columns,
       rows: payload.isViewportBacked ? [] : payload.rows
     )
+    let chrome = CollectionVisibleLayout.tableChromeLineCounts(for: payload)
     var lineMetrics = (
       width: borderedTableLineWidth(
         widths: widths,
         glyphs: payload.style.borderGlyphs
       ),
-      height: 2
+      height: chrome.top + chrome.bottom
     )
 
-    if payload.showsHeaders {
-      lineMetrics.height += 2
-    }
-
     if payload.isViewportBacked {
-      lineMetrics.height += payload.rowCount + max(0, payload.rowCount - 1)
+      lineMetrics.height +=
+        payload.rowCount + (payload.style.borderGlyphs.rowSpan - 1) * max(0, payload.rowCount - 1)
     } else {
       for (index, row) in payload.rows.enumerated() {
         lineMetrics.height += 1
-        if showsTableRowSeparator(
-          current: row,
-          next: payload.rows.dropFirst(index + 1).first
-        ) {
+        if payload.style.borderGlyphs.rowRule != .none,
+          showsTableRowSeparator(
+            current: row,
+            next: payload.rows.dropFirst(index + 1).first
+          )
+        {
           lineMetrics.height += 1
         }
       }

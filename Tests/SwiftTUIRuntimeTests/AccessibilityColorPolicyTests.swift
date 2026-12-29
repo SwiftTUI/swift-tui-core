@@ -388,13 +388,13 @@ struct AccessibilityColorPolicyTests {
   func customChrome() {
     var glyphs = ChromeGlyphs.standard(for: .standard)
     glyphs.checkboxOn = "[yes]"
-    glyphs.insetTable.top = "~"
+    glyphs.insetTable.outline.top = "~"
     glyphs.activeTabRule = "="
     glyphs.success = "OK"
     glyphs.secureMask = ":"
     let original = ChromeGlyphs.standard(for: .standard)
     #expect(original.checkboxOn == "☒")
-    #expect(original.insetTable.top == "─")
+    #expect(original.insetTable.outline.top == "─")
     let form = VStack(alignment: .leading, spacing: 0) {
       Toggle("Save", isOn: .constant(true)).toggleStyle(.checkbox)
       Table(0..<1, id: \.self, columns: [.init("Value", width: 6)]) { _ in Text("Row") }
