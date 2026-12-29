@@ -200,18 +200,37 @@ public struct BorderModifier: IterativePrimitiveViewModifier, Sendable, Equatabl
       content,
       in: context.child(component: .named("content"))
     ).map { contentNode in
+      var child = contentNode
+      var layoutSides = sides
+      if sides.contains(.trailing), stroke.borderSet.rightDisplayWidth == 1,
+        child.drawMetadata.scrollIndicatorAppearance?.sharesBorder == false,
+        var layout: ScrollViewLayout = child.layoutMetadata.layoutValue(
+          for: ObjectIdentifier(ScrollViewLayout.self))
+      {
+        // The scroll layout owns the track, including its pointer geometry.
+        // The border paints the same column without reserving a second one.
+        child.drawMetadata.scrollIndicatorAppearance?.sharesBorder = true
+        if placement == .outset {
+          // A short document still needs its final column. The stroke always
+          // reserves one cell, even before overflow makes the thumb appear.
+          layoutSides.remove(.trailing)
+          layout.contentInsets.trailing += 1
+          layout.indicatorAxes.remove(.vertical)
+          child.layoutBehavior = AnyLayout(layout).resolvedBehavior
+        }
+      }
       return [
         ResolvedNode(
           identity: context.identity,
           kind: .view(.border),
-          children: [contentNode],
+          children: [child],
           environmentSnapshot: context.environment,
           transactionSnapshot: context.transaction,
           layoutBehavior: .border(
             stroke.borderSet,
             placement: placement,
             foreground: foreground,
-            sides: sides
+            sides: layoutSides
           ),
           drawMetadata: drawMetadata
         )

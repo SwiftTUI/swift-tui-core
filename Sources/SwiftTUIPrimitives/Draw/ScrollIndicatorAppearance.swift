@@ -9,6 +9,7 @@ package struct ScrollIndicatorAppearance: Equatable, Sendable {
   package var horizontalStyle: AnyShapeStyle
   package var reservesSpace: Bool
   package var trackColor: Color?
+  package var sharesBorder = false
 
   package init(
     contentInsets: EdgeInsets = .zero,

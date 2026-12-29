@@ -1,3 +1,4 @@
+@_spi(Testing) import SwiftTUITestSupport
 import Testing
 
 @testable import SwiftTUICore
@@ -7,6 +8,95 @@ import Testing
 @MainActor
 @Suite("Scroll indicator dragging")
 struct ScrollIndicatorDraggingTests {
+  @Test("A bordered ScrollView shares its trailing column with the draggable indicator")
+  func borderTrack() throws {
+    final class Box { var position = ScrollCellOffset.zero }
+    let box = Box()
+    let pointers = PointerHandlerRegistry()
+    let id = testIdentity("BorderScroll")
+    var context = ResolveContext(identity: testIdentity("BorderScrollRoot"))
+    context.draftPointerHandlerRegistry = pointers
+    let result = DefaultRenderer().render(
+      ScrollView(.vertical, position: Binding(get: { box.position }, set: { box.position = $0 })) {
+        VStack(spacing: 0) {
+          ForEach(0..<24) { _ in Text("123456789") }
+        }
+      }
+      .id(id)
+      .border(style: .rounded, placement: .outset)
+      .scrollViewStyle(.inBorder)
+      .frame(width: 11, height: 8, alignment: .topLeading),
+      context: context, proposal: .init(width: 11, height: 8))
+    let region = try #require(
+      result.semanticSnapshot.interactionRegions.first {
+        $0.identity == verticalScrollIndicatorIdentity(for: id)
+      })
+    let route = try #require(result.semanticSnapshot.scrollRoutes.first { $0.identity == id })
+    #expect(region.rect.origin.x == 10)
+    #expect(route.viewportRect.size.width == 9)
+    #expect(result.rasterSurface.lines[1].hasPrefix("│123456789"))
+    #expect(result.rasterSurface.cells[1][10].character != "│")
+    #expect(result.rasterSurface.cells[5][10].character == "│")
+    let drag = LocalPointerEvent(
+      kind: .dragged(.primary), location: .cellFallback(.init(x: 10, y: 5)),
+      targetRect: region.rect,
+      scrollContext: .init(viewportRect: route.viewportRect, contentBounds: route.contentBounds))
+    #expect(pointers.dispatch(route: region.route, event: drag).wantsPointerStream)
+    #expect(box.position.y > 0)
+  }
+
+  @Test("A short document keeps its last cell, and an unbordered scroll view keeps its track")
+  func fallbackAndNoOverflow() {
+    let short = DefaultRenderer().render(
+      ScrollView { Text("123456789") }.border(style: .rounded, placement: .outset)
+        .scrollViewStyle(.inBorder))
+    #expect(short.rasterSurface.lines == ["╭─────────╮", "│123456789│", "╰─────────╯"])
+    let tall = ScrollView { Text("A\nB\nC\nD\nE\nF\nG") }.frame(width: 12, height: 4)
+    let automatic = DefaultRenderer().render(tall)
+    let fallback = DefaultRenderer().render(tall.scrollViewStyle(.inBorder))
+    #expect(fallback.rasterSurface.lines == automatic.rasterSurface.lines)
+    #expect(
+      fallback.semanticSnapshot.scrollRoutes.first?.viewportRect
+        == automatic.semanticSnapshot.scrollRoutes.first?.viewportRect)
+  }
+
+  @Test("Bordered collections place the thumb on their own frame")
+  func collectionBorderTracks() throws {
+    let list = List(0..<40, id: \.self) { Text("Row \($0)") }
+    let table = Table(0..<40, id: \.self, columns: [.init("Name", width: 6)]) {
+      Text("Row \($0)")
+    }
+    func check(_ view: some View, x: Int) throws {
+      let result = DefaultRenderer().render(
+        view.scrollViewStyle(.inBorder),
+        context: .init(identity: testIdentity("CollectionBorder")),
+        proposal: .init(width: 18, height: 9))
+      let route = try #require(result.semanticSnapshot.scrollRoutes.first)
+      let thumb = try #require(
+        result.semanticSnapshot.interactionRegions.first {
+          $0.identity == verticalScrollIndicatorIdentity(for: route.identity)
+        })
+      #expect(thumb.rect.origin.x == x)
+      #expect(result.rasterSurface.cells[thumb.rect.origin.y][x].character != "│")
+      let harness = try RunLoopTestHarness(size: .init(width: 18, height: 9)) {
+        view.scrollViewStyle(.inBorder)
+      }
+      defer { harness.shutdown() }
+      let start = Point(x: Double(x), y: Double(thumb.rect.origin.y + 1))
+      let end = Point(x: Double(x), y: Double(thumb.rect.maxY - 1))
+      let before = harness.lines
+      try harness.send(.init(kind: .down(.primary), location: start))
+      try harness.send(.init(kind: .up(.primary), location: start))
+      #expect(harness.lines == before)
+      try harness.send(.init(kind: .down(.primary), location: start))
+      try harness.send(.init(kind: .dragged(.primary), location: end))
+      try harness.send(.init(kind: .up(.primary), location: end))
+      #expect(harness.lines.contains { $0.contains("Row 39") })
+    }
+    try check(list, x: 17)
+    try check(table, x: 9)
+  }
+
   @Test("ScrollView indicator drag uses fractional pointer locations")
   func scrollViewIndicatorDragUsesFractionalPointerLocations() throws {
     final class ScrollBox {

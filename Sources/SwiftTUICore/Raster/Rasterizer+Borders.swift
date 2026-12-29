@@ -89,6 +89,12 @@ extension Rasterizer {
       within: strokeWindow(for: shapeBounds, cells: cells, clip: clip)
     ) { ink in
       let cell = ink.cell
+      if cell.x == shapeBounds.size.width - 1,
+        strokeStyle.borderRuns.contains(where: { $0.edge == .trailing && $0.range.contains(cell.y) }
+        )
+      {
+        return
+      }
       writeStrokeGlyph(
         mergedGlyph(
           ink, atX: shapeBounds.origin.x + cell.x, y: shapeBounds.origin.y + cell.y,

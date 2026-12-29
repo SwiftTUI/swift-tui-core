@@ -525,3 +525,60 @@ package func applyCollectionScrollKey(
     return false
   }
 }
+
+extension CollectionScrollCurrency {
+  /// A captured pointer continues to drive the same anchor as the wheel and
+  /// keyboard. Derive the thumb travel from the placed indicator's hit rect.
+  func installBorderIndicator(on node: inout ResolvedNode, in context: ResolveContext) {
+    let glyph = context.environmentValues.styleEnvironmentSnapshot.chromeGlyphs.verticalScrollThumb
+    node.layoutMetadata = node.layoutMetadata.settingLayoutValue(
+      CollectionBorderIndicatorStyle(glyph: glyph),
+      for: ObjectIdentifier(CollectionBorderIndicatorStyle.self),
+      debugName: "borderIndicator", debugValue: String(glyph))
+    let indicator = verticalScrollIndicatorIdentity(for: identity)
+    let intake = HandlerDescriptorIntake(context: context, fallbackAuthoringScope: nil)
+    intake.registerPointerHandler(
+      route: runtimePrimaryRoute(for: indicator), structuralKey: indicator,
+      handler: { event in
+        switch event.kind {
+        case .down(.primary), .dragged(.primary), .up(.primary):
+          let total = geometry.displayLineCount
+          let visible = visibleLineCount
+          guard total > visible, visible > 0 else { return .ignored }
+          let metrics = ScrollIndicatorMetrics(
+            axis: .vertical, rect: event.targetRect,
+            maxOffset: total - visible, viewportLength: visible, contentLength: total)
+          let current = currentOffset()
+          let ordinal = StateSlotOrdinals.collectionThumbAnchor
+          if case .down = event.kind {
+            let onThumb = metrics.containsThumb(
+              event.location, offset: current.y, fractional: false)
+            let anchor =
+              onThumb
+              ? ScrollPanAnchor(
+                startLocation: event.location.location, startOffset: .init(y: current.y)) : nil
+            ownerNode?.setStateSlot(ordinal: ordinal, value: anchor)
+            if onThumb { return .claimed }
+          }
+          let target: Int
+          if let start = ownerNode?.stateSlot(ordinal: ordinal, seed: nil as ScrollPanAnchor?) {
+            target = metrics.draggedOffset(
+              from: start.startOffset.y, by: event.location.location.y - start.startLocation.y,
+              fractional: false)
+            if case .up = event.kind {
+              ownerNode?.setStateSlot(ordinal: ordinal, value: nil as ScrollPanAnchor?)
+            }
+          } else {
+            target = metrics.targetOffset(for: event.location, currentOffset: current.y)
+          }
+          if target != current.y { applyOffset(.init(y: target)) }
+          return .claimed
+        case .cancelled:
+          ownerNode?.setStateSlot(
+            ordinal: StateSlotOrdinals.collectionThumbAnchor, value: nil as ScrollPanAnchor?)
+          return .claimed
+        default: return .ignored
+        }
+      })
+  }
+}

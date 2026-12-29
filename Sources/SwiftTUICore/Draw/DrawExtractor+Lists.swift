@@ -211,7 +211,7 @@ extension DrawExtractor {
       commands.append(
         contentsOf: thumbCommands(
           metrics: metrics, track: appearance?.trackColor,
-          offset: offsetY,
+          paintsTrack: appearance?.sharesBorder != true, offset: offsetY,
           glyph: appearance?.verticalGlyph
             ?? String(ChromeGlyphs.standard(for: .standard).verticalScrollThumb),
           style: scrollIndicatorStyle(
@@ -260,15 +260,16 @@ extension DrawExtractor {
     return .init(foregroundStyle: foregroundStyle, opacity: effectiveOpacity)
   }
 
-  private func thumbCommands(
-    metrics: ScrollIndicatorMetrics, track: Color?, offset: Int, glyph: String, style: TextStyle
+  func thumbCommands(
+    metrics: ScrollIndicatorMetrics, track: Color?, paintsTrack: Bool = true, offset: Int,
+    glyph: String, style: TextStyle
   ) -> [DrawCommand] {
     let bounds = metrics.rect
     guard bounds.size.width > 0, bounds.size.height > 0,
       let thumb = metrics.thumb(for: offset, fractional: track != nil)
     else { return [] }
     var commands: [DrawCommand] = []
-    if let track {
+    if let track, paintsTrack {
       commands.append(
         .fill(
           bounds: bounds, geometry: .rectangle, insetAmount: 0,

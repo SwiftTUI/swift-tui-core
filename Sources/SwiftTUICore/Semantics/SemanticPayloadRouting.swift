@@ -69,6 +69,17 @@ extension SemanticExtractor {
     focusRegions: inout [FocusRegion],
     nextHitTestOrder: inout Int
   ) {
+    if let indicator = node.collectionBorderIndicator, allowsPointerHitTesting,
+      let rect = clippedRect(for: indicator.metrics.rect, clippedTo: clipRect)
+    {
+      let identity = verticalScrollIndicatorIdentity(for: node.identity)
+      interactionRegions.append(
+        .init(
+          identity: identity, rect: rect,
+          route: primaryRoute(for: identity, ownerNodeID: node.viewNodeID),
+          hitTestOrder: nextHitTestOrder, captureOnPress: true))
+      nextHitTestOrder += 1
+    }
     guard let axes = node.drawMetadata.scrollIndicatorAxes else {
       return
     }

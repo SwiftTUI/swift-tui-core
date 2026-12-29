@@ -11,6 +11,7 @@ package enum StateSlotOrdinals {
   private static let tabOptionSignatureBase = -7_000_000
   private static let collectionScrollAnchorBase = -8_000_000
   private static let tabDormantArchiveBase = -9_000_000
+  package static let collectionThumbAnchor = collectionScrollAnchorBase - 1
   package static let pickerMenuExpansion = -10_000_000
   package static let pickerSelectionTokens = pickerMenuExpansion - 1
   package static let capturedSubviewArchive = -11_000_000

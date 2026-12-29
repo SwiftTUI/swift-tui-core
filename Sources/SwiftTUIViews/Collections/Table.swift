@@ -42,8 +42,9 @@ extension TableRow {
 /// While the table has focus, the highlighted rows follow the selection.
 /// An explicit animation interpolates their fills and custom text colors,
 /// including when focus enters or leaves. Keyboard navigation and selection
-/// update immediately. Without a requested animation or under Reduce Motion,
-/// paint also changes immediately. Disabling focus effects hides the highlight.
+/// update immediately. Without a requested animation, paint also changes
+/// immediately. Reduce Motion limits animated selection feedback to 100 ms.
+/// Disabling focus effects hides the highlight.
 public struct Table<SelectionValue: Hashable & Sendable, Rows: View>: PrimitiveView,
   IterativeResolvableView
 {
@@ -261,6 +262,10 @@ extension Table {
       selectedRowIndex: selectionPolicy.isMultiple ? activeRowIndex : selectedIndex,
       inputs: inputs, in: context)
     payload.scrollAnchor = scrollCurrency?.storedAnchor
+    let borderIndicator =
+      context.environmentValues.scrollViewStyle.requestsBorder
+      && payload.showsIndicators && payload.style.borderGlyphs.outline != .none
+    if borderIndicator { payload.showsIndicators = false }
     var metadata = containerMetadata(
       for: resolvedContent, rows: rows, focusedRowIndex: payload.selectedRowIndex,
       columnCount: inputs.columns.count, interactionBand: interactionBand)
@@ -277,6 +282,7 @@ extension Table {
       indexedChildSource: resolvedContent.indexedSource
     )
     node.drawMetadata.clipsToBounds = true
+    if borderIndicator { scrollCurrency?.installBorderIndicator(on: &node, in: context) }
     node.mergeRuntimeIssues(resolvedContent.runtimeIssues)
     return node.retainingHostedRowDecoration(
       selectedForeground: inputs.showsFocus || payload.sampledHighlight != nil
