@@ -372,8 +372,8 @@ struct TerminalHostTests {
     #expect(toastIndex < alertIndex)
   }
 
-  @Test("sheet shell uses a single-line presentation chrome with a full-bleed surface background")
-  func sheetShellUsesSingleLineChromeWithFullBleedBackground() throws {
+  @Test("sheet shell uses a double outline with a full-bleed surface background")
+  func sheetShellUsesDoubleOutlineWithFullBleedBackground() throws {
     let proposal = ProposedSize(width: .finite(48), height: .finite(14))
     let rootIdentity = testIdentity("Root")
 
@@ -398,24 +398,25 @@ struct TerminalHostTests {
 
     let cells = artifacts.rasterSurface.cells
 
-    // The chrome is a square single-line box (no half-block glyphs). Anchor on
+    // The chrome is a double-line box (no half-block glyphs). Anchor on
     // the two opposite corners, then read the edges off the derived bounds.
     let topLeadingCorner = try #require(
-      findCharacter("┌", in: artifacts.rasterSurface.lines)
+      findCharacter("╔", in: artifacts.rasterSurface.lines)
     )
     let bottomTrailingCorner = try #require(
-      findCharacter("┘", in: artifacts.rasterSurface.lines)
+      findCharacter("╝", in: artifacts.rasterSurface.lines)
     )
     let minX = topLeadingCorner.x
     let maxX = bottomTrailingCorner.x
     let minY = topLeadingCorner.y
     let maxY = bottomTrailingCorner.y
 
-    #expect(cells[minY][maxX].character == "┐")
-    #expect(cells[maxY][minX].character == "└")
-    #expect(cells[minY][minX + 1].character == "─")  // top edge
-    #expect(cells[minY + 2][minX].character == "│")  // left edge (a body row)
-    #expect(cells[minY + 2][maxX].character == "│")  // right edge (a body row)
+    #expect(cells[minY][maxX].character == "╗")
+    #expect(cells[maxY][minX].character == "╚")
+    #expect(cells[minY][minX + 1].character == "═")  // top edge
+    #expect(cells[minY + 2][minX].character == "║")  // left edge (a body row)
+    #expect(cells[minY + 2][maxX].character == "║")  // right edge (a body row)
+    #expect(cells[maxY][minX + 1].character == "═")  // bottom edge
 
     // None of the legacy half-block chrome glyphs survive.
     let surface = artifacts.rasterSurface.lines.joined(separator: "\n")
