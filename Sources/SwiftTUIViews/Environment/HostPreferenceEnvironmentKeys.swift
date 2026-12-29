@@ -74,6 +74,34 @@ extension EnvironmentValues {
 
   /// The motion available for rendering. Stable output takes precedence
   /// over Reduce Motion. Start repeating effects only at ``MotionLevel/full``.
+  ///
+  /// ## Terminal animation defaults
+  ///
+  /// A plain state write settles immediately. At full motion, use
+  /// `withAnimation` for a transaction, or `.animation(_:value:)` to scope
+  /// timing to a changing value. An ordinary branch inserted or removed
+  /// inside an animated transaction fades by default. A transition selects
+  /// a different effect. With no attached curve it inherits that change's
+  /// timing, and with no timing it snaps. A curve attached to a transition
+  /// works on a plain write and wins over inherited timing. Identity,
+  /// `withAnimation(nil)` and disabled transactions suppress motion.
+  ///
+  /// Presentations enter and leave immediately unless the presenter
+  /// selects an effect. An animated transaction alone supplies no effect.
+  /// Opening and dismissal have separate transactions. Escape and expiry
+  /// cannot reuse the opening curve, so attach timing to the transition
+  /// for those dismissals. Changes inside a live presentation follow the
+  /// ordinary branch rules.
+  ///
+  /// Programmatic scroll jumps, wheel input and paging land immediately.
+  /// To animate a target, write the bound scroll position in `withAnimation`.
+  /// Use `ScrollView.scrollInputAnimation(_:)` for Page Up, Page Down and
+  /// the wheel. A touch drag tracks the gesture directly.
+  ///
+  /// At `.reduced`, scroll, presentation and branch transitions settle
+  /// immediately, ambient activity stops, and a finite `.animation(_:value:)`
+  /// change gets up to 100 ms of linear feedback. At `.none`, capture
+  /// suppresses even that feedback and holds the first indicator frame.
   public var motionLevel: MotionLevel {
     MotionLevel(stableOutput: stableOutput, reduceMotion: accessibilityReduceMotion)
   }
