@@ -73,17 +73,12 @@ public enum TerminalHostError: Error, Equatable, Sendable, CustomStringConvertib
         width: width, height: min(size.height, maximumDimension, maximumCells / width))
     }
 
-    /// The active terminal capabilities. An interactive session can refine
-    /// the detected synchronized-output setting until that session ends.
+    /// Capabilities negotiated for this screen, or the launch profile between sessions.
     public var capabilityProfile: TerminalCapabilityProfile {
-      var result = initialCapabilityProfile
-      if let supported = sessionState.synchronizedOutput {
-        result.supportsSynchronizedOutput = supported
-      }
-      return result
+      sessionState.profile ?? initialCapabilityProfile
     }
     private let initialCapabilityProfile: TerminalCapabilityProfile
-    private var probesSynchronizedOutput: Bool
+    private var probesSessionCapabilities: Bool
     public private(set) var appearance: TerminalAppearance
     public var theme: Theme? { nil }
     public var graphicsCapabilities: TerminalGraphicsCapabilities {
@@ -129,7 +124,7 @@ public enum TerminalHostError: Error, Equatable, Sendable, CustomStringConvertib
       .init(
         size: surfaceSize, appearance: appearance, theme: theme,
         cellPixelSize: cellPixelSize, pointer: pointerInputCapabilities,
-        glyphTier: capabilityProfile.glyphTier, colorLevel: capabilityProfile.colorLevel,
+        glyphTier: capabilityProfile.layoutGlyphTier, colorLevel: capabilityProfile.colorLevel,
         accessibilityPreferences: accessibilityPreferences)
     }
 
@@ -237,7 +232,7 @@ public enum TerminalHostError: Error, Equatable, Sendable, CustomStringConvertib
       self.init(
         inputFileDescriptor: inputFileDescriptor, outputFileDescriptor: outputFileDescriptor,
         capabilityProfile: detectedCapabilityProfile, environment: environment)
-      probesSynchronizedOutput = true
+      probesSessionCapabilities = true
     }
 
     package init(
@@ -266,7 +261,7 @@ public enum TerminalHostError: Error, Equatable, Sendable, CustomStringConvertib
       self.usesTerminalEditOperations =
         usesTerminalEditOperations ?? controller.isATTY(outputFileDescriptor)
       imageRenderer = .init(repository: sharedImageAssetRepository)
-      self.probesSynchronizedOutput = capabilityProfile == nil
+      self.probesSessionCapabilities = capabilityProfile == nil
       self.initialCapabilityProfile =
         capabilityProfile
         ?? TerminalCapabilityProfile.detect(
@@ -425,18 +420,33 @@ public enum TerminalHostError: Error, Equatable, Sendable, CustomStringConvertib
     private func negotiateSessionCapabilities() throws {
       let checkKeyboard = mayNegotiateKeyboard
       let checkOutput =
-        probesSynchronizedOutput && environment["TERM"]?.lowercased() != "dumb"
+        probesSessionCapabilities && environment["TERM"]?.lowercased() != "dumb"
         && controller.isATTY(outputFileDescriptor)
       guard checkKeyboard || checkOutput else { return }
       try withInputSuspensionGate {
         // A fresh scanner cannot distinguish a real reply from bytes
         // inside a paste or OSC that began during an earlier query.
         guard inputSuspensionGate?.hasIncompleteEnvelope != true else { return }
+        // Avoid wrapping (or generating row-1 reports indistinguishable from F3)
+        // when the terminal is too small for the width samples.
+        let size = checkOutput ? surfaceSize : .zero
+        let measureWidths = size.height >= 4 && size.width >= 6
         let query: TerminalInputCapabilityQuery =
           checkOutput
-          ? .synchronizedOutput(includingKeyboardFlags: checkKeyboard) : .kittyKeyboardFlags
+          ? .session(includingKeyboardFlags: checkKeyboard, measureWidths: measureWidths)
+          : .kittyKeyboardFlags
         let reports = readSessionReports(query)
-        if checkOutput { sessionState.synchronizedOutput = reports?.synchronizedOutputReply }
+        if checkOutput, let reports {
+          sessionState.profile = initialCapabilityProfile.negotiated(
+            reports, measuredWidths: measureWidths, environment: environment)
+          // Only change modes reported as mutable and currently off. Record
+          // each inverse before writing so failed entry and crash cleanup agree.
+          for mode in [2027, 2031, 1004] where reports.modeReplies[mode] == .reset {
+            sessionState.modeResets += "\u{1B}[?\(mode)l"
+            refreshProcessExitCleanupRegistration()
+            try writeInvalidatingBaseline("\u{1B}[?\(mode)h")
+          }
+        }
         guard checkKeyboard, reports?.keyboardFlagsReply != nil else { return }
         for push in [
           TerminalEscapeSequences.pushKittyKeyboardEnhancements,
@@ -893,7 +903,8 @@ func fullRepaintWriteSteps(
 
   for rowIndex in 0..<max(0, surface.size.height) {
     let row = rowIndex < surface.cells.count ? surface.cells[rowIndex] : []
-    let renderedRow = renderer.renderRow(Array(row.prefix(max(0, surface.size.width))))
+    let renderedRow = renderer.renderRow(
+      Array(row.prefix(max(0, surface.size.width))), terminalRow: rowIndex)
     guard !renderedRow.isEmpty else {
       continue
     }

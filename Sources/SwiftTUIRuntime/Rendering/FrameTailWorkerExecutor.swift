@@ -1,3 +1,5 @@
+import SwiftTUICore
+
 #if canImport(Dispatch)
   @unsafe @preconcurrency import Dispatch
 #endif
@@ -13,8 +15,9 @@ final class FrameTailWorkerExecutor: Sendable {
     _ operation: () -> Value
   ) -> Value {
     #if canImport(Dispatch)
-      queue.sync {
-        operation()
+      let width = TextWidthPolicy.current
+      return queue.sync {
+        TextWidthPolicy.$current.withValue(width, operation: operation)
       }
     #else
       operation()
@@ -126,10 +129,12 @@ final class FrameTailWorkerExecutor: Sendable {
     _ operation: @escaping @Sendable () -> Value
   ) async -> Value {
     #if canImport(Dispatch)
+      let width = TextWidthPolicy.current
       let operation = RuntimeIssueMailbox.keepingCurrent(operation)
       return await withCheckedContinuation { continuation in
         queue.async {
-          continuation.resume(returning: operation())
+          continuation.resume(
+            returning: TextWidthPolicy.$current.withValue(width, operation: operation))
         }
       }
     #else

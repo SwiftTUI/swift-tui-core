@@ -38,6 +38,42 @@ public struct TerminalCapabilityProfile: Equatable, Sendable {
 
   package var canvasGlyphs: CanvasGlyphs = .quadrants
 
+  /// Name and version reported by XTVERSION. Absent on a silent terminal.
+  public internal(set) var terminalName: String?
+  public internal(set) var terminalVersion: String?
+  /// Columns consumed by each startup sample before any mode changes.
+  public internal(set) var ambiguousCharacterWidth: Int?
+  public internal(set) var variationSequenceWidth: Int?
+  public internal(set) var joinedEmojiWidth: Int?
+  /// Whether mode 2027 is active. Silence leaves the existing grapheme default.
+  public internal(set) var graphemeClustering: Bool?
+  public internal(set) var reportsThemeChanges = false
+  public internal(set) var reportsWindowFocus = false
+  var hasExplicitTier = false
+  var ambiguousWidth: RuntimeConfiguration.AmbiguousWidth = .probe
+
+  var textWidthPolicy: TextWidthPolicy {
+    // Unsupported DECRQM does not imply lack of clustering. Some terminals
+    // cluster unconditionally. Prefer a measured advance to a negative reply.
+    let joins = graphemeClustering == true || (joinedEmojiWidth.map { $0 <= 2 } ?? true)
+    return TextWidthPolicy(
+      wideAmbiguous: ambiguousWidth == .wide
+        || (ambiguousWidth == .probe && ambiguousCharacterWidth == 2),
+      joinsEmoji: joins, narrowVariation: variationSequenceWidth == 1)
+  }
+
+  /// Keep single-column control glyphs when Ambiguous characters draw wide.
+  /// The terminal writer still preserves authored Unicode text.
+  @_spi(Launch) public var layoutGlyphTier: GlyphTier {
+    textWidthPolicy.wideAmbiguous ? .ascii : glyphTier
+  }
+
+  /// Scope one-shot measurement and rasterization to this terminal.
+  @_spi(Launch) public func withTextMeasurement<Value>(_ body: () throws -> Value) rethrows -> Value
+  {
+    try TextWidthPolicy.$current.withValue(textWidthPolicy, operation: body)
+  }
+
   /// The color repertoire that the terminal output can use.
   public typealias ColorLevel = HostColorLevel
 
@@ -163,7 +199,13 @@ public struct TerminalCapabilityProfile: Equatable, Sendable {
       var profile = detectPOSIXTerminal(environment: environment, isTTY: isTTY)
     #endif
     var reader = EnvironmentValueReader { environment[$0] }
-    if let tier = reader.glyphOverride()?.forcedTier { profile.glyphTier = tier }
+    profile.ambiguousWidth =
+      environment[.ambiguousWidth]
+      .flatMap(RuntimeConfiguration.AmbiguousWidth.init(rawValue:)) ?? .probe
+    if let tier = reader.glyphOverride()?.forcedTier {
+      profile.glyphTier = tier
+      profile.hasExplicitTier = true
+    }
     return profile
   }
 
@@ -393,6 +435,7 @@ extension TerminalCapabilityProfile {
   /// terminal capability inputs. This method ignores them.
   public func applying(_ configuration: RuntimeConfiguration) -> Self {
     var result = self
+    result.ambiguousWidth = configuration.ambiguousWidth
     switch configuration.color {
     case .never:
       result.colorLevel = .none
@@ -415,7 +458,45 @@ extension TerminalCapabilityProfile {
         result.colorLevel = .none
       }
     }
-    if let tier = configuration.glyphs.forcedTier { result.glyphTier = tier }
+    if let tier = configuration.glyphs.forcedTier {
+      result.glyphTier = tier
+      result.hasExplicitTier = true
+    }
+    return result
+  }
+}
+
+extension TerminalCapabilityProfile {
+  func negotiated(
+    _ reports: TerminalInputParser, measuredWidths: Bool, environment: [String: String]
+  ) -> Self {
+    var result = self
+    if let identity = reports.terminalVersionReply {
+      result.terminalName = identity.name
+      result.terminalVersion = identity.version
+      if let family = TerminalFamily.resolve(identity.name) {
+        result.supportsHyperlinks = family.supportsLinksAndSync
+        result.supportsSynchronizedOutput = family.supportsLinksAndSync
+        var detected = environment
+        detected["TERM_PROGRAM"] = identity.name
+        detected["TERM_PROGRAM_VERSION"] = identity.version
+        result.canvasGlyphs = .detect(term: family.rawValue, environment: detected)
+        if !hasExplicitTier, glyphTier == .standard, result.canvasGlyphs == .octants {
+          result.glyphTier = .legacy
+        }
+      }
+    }
+    if let synchronized = reports.synchronizedOutputReply {
+      result.supportsSynchronizedOutput = synchronized
+    }
+    result.graphemeClustering = reports.modeReplies[2027]?.canEnable
+    result.reportsThemeChanges = reports.modeReplies[2031]?.canEnable == true
+    result.reportsWindowFocus = reports.modeReplies[1004]?.canEnable == true
+    if measuredWidths {
+      result.ambiguousCharacterWidth = reports.widthReplies[2]
+      result.variationSequenceWidth = reports.widthReplies[3]
+      result.joinedEmojiWidth = reports.widthReplies[4]
+    }
     return result
   }
 }

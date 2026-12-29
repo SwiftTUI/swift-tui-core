@@ -2,6 +2,14 @@ import SwiftTUICore
 import SwiftTUIViews
 
 extension RunLoop {
+  private var textWidthPolicy: TextWidthPolicy {
+    var profile = host.attachedTerminal?.capabilityProfile ?? .previewUnicode
+    if runtimeConfiguration.ambiguousWidth != .probe {
+      profile.ambiguousWidth = runtimeConfiguration.ambiguousWidth
+    }
+    return profile.textWidthPolicy
+  }
+
   // MARK: - Shared synchronous and asynchronous frame driver
 
   /// Allows short state/focus follow-up chains to settle while guaranteeing
@@ -22,6 +30,15 @@ extension RunLoop {
     acquiredFrames: inout Int,
     eventPump: EventPump? = nil,
     drainPolicy: FrameDrainPolicy = .normal
+  ) throws {
+    try TextWidthPolicy.$current.withValue(textWidthPolicy) {
+      try renderMeasuredFramesSync(
+        acquiredFrames: &acquiredFrames, eventPump: eventPump, drainPolicy: drainPolicy)
+    }
+  }
+
+  private func renderMeasuredFramesSync(
+    acquiredFrames: inout Int, eventPump: EventPump?, drainPolicy: FrameDrainPolicy
   ) throws {
     guard beginTerminalRenderPassIfAvailable() else {
       return
@@ -575,6 +592,15 @@ extension RunLoop {
     acquiredFrames: inout Int,
     eventPump: EventPump? = nil,
     drainPolicy: FrameDrainPolicy = .normal
+  ) async throws -> RunLoopExitReason? {
+    try await TextWidthPolicy.$current.withValue(textWidthPolicy) {
+      try await renderMeasuredFramesAsync(
+        acquiredFrames: &acquiredFrames, eventPump: eventPump, drainPolicy: drainPolicy)
+    }
+  }
+
+  private func renderMeasuredFramesAsync(
+    acquiredFrames: inout Int, eventPump: EventPump?, drainPolicy: FrameDrainPolicy
   ) async throws -> RunLoopExitReason? {
     guard beginTerminalRenderPassIfAvailable() else {
       return nil

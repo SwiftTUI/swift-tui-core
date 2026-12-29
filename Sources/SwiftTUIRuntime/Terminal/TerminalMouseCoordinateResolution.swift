@@ -200,7 +200,7 @@ import SwiftTUICore
       let waitsForLateReply: Bool
       switch query {
       case .decPrivateMode: waitsForLateReply = true
-      case .kittyKeyboardFlags, .synchronizedOutput: waitsForLateReply = false
+      case .kittyKeyboardFlags, .session: waitsForLateReply = false
       }
 
       // A reply can be split at every byte. Limit elapsed time as well as
@@ -225,7 +225,7 @@ import SwiftTUICore
           if parseDECPrivateModeReport(from: buffer, mode: mode) != nil {
             return buffer
           }
-        case .kittyKeyboardFlags, .synchronizedOutput:
+        case .kittyKeyboardFlags, .session:
           // The piggybacked device-attributes report is the terminator:
           // supported mode and keyboard reports are ordered before it.
           // Waiting for either specific report would stall on terminals

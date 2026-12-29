@@ -1,7 +1,7 @@
 /// Known terminal families, after resolving the TERM and TERM_PROGRAM boundary.
 package enum TerminalFamily: String, CaseIterable, Sendable {
   case wezterm, kitty, ghostty, alacritty, foot, konsole, mintty, tmux, iterm2
-  case screen, st, putty, xterm, rio, contour
+  case screen, st, putty, xterm, rio, contour, rex
   case xtermJS = "xterm.js"
 
   package static func resolve(_ term: String, program: String? = nil) -> Self? {
@@ -25,7 +25,8 @@ package enum TerminalFamily: String, CaseIterable, Sendable {
 
   package var supportsLinksAndSync: Bool {
     switch self {
-    case .wezterm, .kitty, .ghostty, .alacritty, .foot, .konsole, .mintty, .tmux, .iterm2: true
+    case .wezterm, .kitty, .ghostty, .alacritty, .foot, .konsole, .mintty, .tmux, .iterm2, .rex:
+      true
     default: false
     }
   }

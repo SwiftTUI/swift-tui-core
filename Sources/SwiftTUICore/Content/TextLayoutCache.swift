@@ -22,6 +22,7 @@ package final class TextLayoutCache: Sendable {
   }
 
   private struct Key: Hashable, Sendable {
+    let widthPolicy = TextWidthPolicy.current
     let source: Source
     let options: TextLayoutOptions
   }

@@ -103,6 +103,9 @@ extension RuntimeConfiguration {
     var configuration = RuntimeConfiguration(
       color: color,
       glyphs: glyphOverride ?? detectedGlyphs,
+      ambiguousWidth: reader.value(
+        .ambiguousWidth, expecting: "narrow, wide or probe", AmbiguousWidth.init(rawValue:))
+        ?? .probe,
       motion: motion,
       stableOutput: stableOutput,
       // A hosted session presents surface frames; JSON is a terminal output mode.

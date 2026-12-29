@@ -26,7 +26,10 @@ public struct TerminalInputParser: Sendable {
   /// private replies without interpreting them as input, even after a timeout.
   var collectsSessionReplies = false
   private(set) var keyboardFlagsReply: Int?
-  private(set) var synchronizedOutputReply: Bool?
+  private(set) var modeReplies: [Int: DECPrivateModeState] = [:]
+  private(set) var terminalVersionReply: TerminalVersionReply?
+  private(set) var widthReplies: [Int: Int] = [:]
+  var synchronizedOutputReply: Bool? { modeReplies[2026]?.canEnable }
   private(set) var receivedDeviceAttributes = false
   // The live reader never stores OSC contents. A synchronous clipboard
   // query opts into capturing its own packets, using the same framing.
@@ -572,13 +575,14 @@ extension TerminalInputParser {
         bufferedBytes[parameterEnd] == 0x24
       {
         clipboardProbe?.modeReport(parameters)
-        // DECRPM for synchronized output. Ignore a reply after the DA1
-        // terminator, or one embedded in a paste or control string.
-        if collectsSessionReplies, !receivedDeviceAttributes, synchronizedOutputReply == nil,
-          parameters.count == 7, parameters.starts(with: "?2026;".utf8),
-          let value = parameters.last
+        // Reports are only authoritative outside paste/control envelopes
+        // and before the DA1 sentinel. Ignore malformed and repeated values.
+        if collectsSessionReplies, !receivedDeviceAttributes,
+          parameters.count == 7, parameters.first == 0x3F, parameters[5] == 0x3B,
+          let mode = Int(String(decoding: parameters[1...4], as: UTF8.self)),
+          [2026, 2027, 2031, 1004].contains(mode), modeReplies[mode] == nil
         {
-          synchronizedOutputReply = DECPrivateModeState(rawValue: Int(value) - 0x30)?.canEnable
+          modeReplies[mode] = DECPrivateModeState(rawValue: Int(parameters[6]) - 0x30)
         }
       }
       if collectsSessionReplies, index == parameterEnd, parameters.first == 0x3F {
@@ -595,6 +599,14 @@ extension TerminalInputParser {
       }
       bufferedBytes.removeFirst(index + 1)
       return .unsupported
+    }
+    if collectsSessionReplies, !receivedDeviceAttributes, final == 0x52,
+      parameters.count == 3, parameters[1] == 0x3B,
+      (0x32...0x34).contains(parameters[0]), (0x32...0x35).contains(parameters[2])
+    {
+      let row = Int(parameters[0]) - 0x30
+      let width = Int(parameters[2]) - 0x31
+      if widthReplies[row] == nil, row == 4 || width <= 2 { widthReplies[row] = width }
     }
     let meaning = Result { () throws(TerminalInputDropReason) -> Meaning in
       guard let key = try keyboardEvent(final: final, parameters: parameters) else {
@@ -625,6 +637,13 @@ extension TerminalInputParser {
       }
       controlSearchOffset = max(prefixLength, bufferedBytes.count - 1)
       return .incomplete
+    }
+    if collectsSessionReplies, !receivedDeviceAttributes, !clippedControl,
+      terminalVersionReply == nil,
+      end <= 132, bufferedBytes.starts(with: "\u{1B}P>|".utf8),
+      bufferedBytes.prefix(end).suffix(2).elementsEqual("\u{1B}\\".utf8)
+    {
+      terminalVersionReply = TerminalVersionReply(bufferedBytes[4..<(end - 2)])
     }
     if clipboardProbe != nil && terminatesWithBEL {
       clipboardProbe?.osc(

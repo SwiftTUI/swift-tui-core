@@ -52,6 +52,19 @@ public struct RuntimeConfiguration: Sendable, Equatable {
     case never
   }
 
+  /// Width of East Asian Ambiguous characters such as middle dot and box drawing.
+  public enum AmbiguousWidth: String, Sendable, Equatable {
+    /// Use one column, independently of any terminal report.
+    case narrow
+    /// Use two columns, independently of any terminal report.
+    case wide
+    /// Use the terminal's startup measurement, falling back to one column.
+    case probe
+  }
+
+  /// Set with `SWIFTTUI_AMBIGUOUS_WIDTH=narrow`, `wide` or `probe`.
+  public var ambiguousWidth: AmbiguousWidth
+
   public enum GlyphMode: String, Sendable, Equatable {
     /// Use the host's detected repertoire, including its ASCII fallback.
     case unicode
@@ -141,6 +154,7 @@ public struct RuntimeConfiguration: Sendable, Equatable {
   public init(
     color: ColorMode = .auto,
     glyphs: GlyphMode = .unicode,
+    ambiguousWidth: AmbiguousWidth = .probe,
     motion: MotionMode = .normal,
     stableOutput: Bool = false,
     output: OutputMode = .tui,
@@ -152,6 +166,7 @@ public struct RuntimeConfiguration: Sendable, Equatable {
   ) {
     self.color = color
     self.glyphs = glyphs
+    self.ambiguousWidth = ambiguousWidth
     self.motion = motion
     self.stableOutput = stableOutput
     self.output = output

@@ -2,6 +2,7 @@ import SwiftTUICore
 
 struct TerminalCellTextRenderer {
   struct RenderState {
+    var needsCursorAnchor = false
     fileprivate var activeStyle: ResolvedTextStyle?
     fileprivate var activeHyperlink: String?
     /// The raw (pre-terminal-resolution) style of the last transition. Runs
@@ -33,6 +34,7 @@ struct TerminalCellTextRenderer {
   @discardableResult
   func appendRenderedCells(
     in row: [RasterCell],
+    terminalRow: Int? = nil,
     from start: Int,
     to end: Int,
     into result: inout String,
@@ -44,6 +46,13 @@ struct TerminalCellTextRenderer {
       let cell = cell(at: index, in: row)
       guard !cell.isContinuation else {
         continue
+      }
+
+      if let terminalRow {
+        if state.needsCursorAnchor {
+          result += TerminalEscapeSequences.cursor(to: .init(x: index, y: terminalRow))
+        }
+        state.needsCursorAnchor = needsCursorAnchor(after: cell.character)
       }
 
       let attributes = cell.attributes
@@ -62,6 +71,24 @@ struct TerminalCellTextRenderer {
     }
 
     return renderedWidth
+  }
+
+  /// CUP belongs only to positioned full-screen or damage output. In
+  /// particular a plain render, which can be piped, never receives it.
+  private func needsCursorAnchor(after character: Character) -> Bool {
+    guard !character.isASCII, capabilityProfile.glyphLevel == .unicode else { return false }
+    for scalar in character.unicodeScalars {
+      switch scalar.value {
+      case 0x200D, 0xFE00...0xFE0F, 0xE0100...0xE01EF: return true
+      default:
+        if capabilityProfile.ambiguousCharacterWidth == nil,
+          EastAsianWidth.classify(scalar.value) == .ambiguous
+        {
+          return true
+        }
+      }
+    }
+    return false
   }
 
   func closeRenderState(

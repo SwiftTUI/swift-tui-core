@@ -34,7 +34,7 @@ struct TerminalSurfaceDamageRenderer: Sendable {
     var spanUpdates: [TerminalOutputPlan.SpanUpdate] = []
 
     for span in orderedSpans {
-      if span.lowerBound > cursorColumn {
+      if span.lowerBound > cursorColumn, !state.needsCursorAnchor {
         renderedBatch += textRenderer.cursorForwardSequence(span.lowerBound - cursorColumn)
         cursorColumn = span.lowerBound
       }
@@ -42,7 +42,7 @@ struct TerminalSurfaceDamageRenderer: Sendable {
       var renderedSpan = ""
       renderedSpan.reserveCapacity(max(0, span.upperBound - span.lowerBound) * 3)
       let renderedWidth = textRenderer.appendRenderedCells(
-        in: currentRow,
+        in: currentRow, terminalRow: row,
         from: span.lowerBound,
         to: span.upperBound,
         into: &renderedSpan,

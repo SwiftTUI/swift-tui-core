@@ -50,6 +50,7 @@ public struct TerminalSurfaceRenderer {
 
   func renderRow(
     _ row: [RasterCell],
+    terminalRow: Int? = nil,
     width: Int? = nil,
     preservingTrailingWhitespace: Bool = false
   ) -> String {
@@ -72,6 +73,7 @@ public struct TerminalSurfaceRenderer {
 
     return renderCells(
       in: row,
+      terminalRow: terminalRow,
       from: 0,
       to: end,
       width: width
@@ -96,6 +98,7 @@ extension TerminalSurfaceRenderer {
 
   private func renderCells(
     in row: [RasterCell],
+    terminalRow: Int?,
     from start: Int,
     to end: Int,
     width: Int? = nil,
@@ -118,6 +121,7 @@ extension TerminalSurfaceRenderer {
       }
       return renderCells(
         in: row,
+        terminalRow: terminalRow,
         from: start,
         to: trimmedEnd,
         width: width,
@@ -134,7 +138,7 @@ extension TerminalSurfaceRenderer {
     let textRenderer = cellTextRenderer
     var state = TerminalCellTextRenderer.RenderState()
     let renderedWidth = textRenderer.appendRenderedCells(
-      in: row,
+      in: row, terminalRow: terminalRow,
       from: start,
       to: max(start, end),
       into: &result,

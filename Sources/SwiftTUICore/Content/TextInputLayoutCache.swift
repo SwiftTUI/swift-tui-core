@@ -15,6 +15,7 @@ package final class TextInputLayoutCache: Sendable {
   }
 
   private struct Entry: Sendable {
+    let widthPolicy = TextWidthPolicy.current
     var source: Document
     var width: Int?
     var options: TextInputLayoutOptions
@@ -111,7 +112,8 @@ package final class TextInputLayoutCache: Sendable {
     }
     return storage.withLock { state in
       let previous = state.entries.firstIndex {
-        $0.width == width && $0.options == options && $0.isPrompt == isPrompt
+        $0.widthPolicy == TextWidthPolicy.current && $0.width == width
+          && $0.options == options && $0.isPrompt == isPrompt
       }
       if let previous, state.entries[previous].source.matches(source) {
         return state.entries[previous].layout

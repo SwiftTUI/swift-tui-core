@@ -16,6 +16,7 @@ import SwiftTUICore
     var mouseCoordinateMode: MouseCoordinateMode
     var pointerHoverEnabled: Bool
     var kittyKeyboardPushed: Bool
+    var modeResets = ""
     var outputAlreadyReset = false
 
     var resetOutput: String {
@@ -27,10 +28,11 @@ import SwiftTUICore
       return readerMode
         ? TerminalEscapeSequences.disableBracketedPaste
           + TerminalEscapeSequences.showCursor + TerminalEscapeSequences.resetStyle
-        : TerminalEscapeSequences.processExitReset(
-          mouseCoordinateMode: mouseCoordinateMode,
-          hoverEnabled: pointerHoverEnabled, kittyKeyboardPushed: kittyKeyboardPushed,
-          endingSynchronizedOutput: endingSynchronizedOutput)
+        : modeResets
+          + TerminalEscapeSequences.processExitReset(
+            mouseCoordinateMode: mouseCoordinateMode,
+            hoverEnabled: pointerHoverEnabled, kittyKeyboardPushed: kittyKeyboardPushed,
+            endingSynchronizedOutput: endingSynchronizedOutput)
     }
   }
 
@@ -53,7 +55,8 @@ import SwiftTUICore
     var pointerHoverEnabled = false
     var kittyKeyboardPushed = false
     var kittyKeyboardFlags: Int?
-    var synchronizedOutput: Bool?
+    var profile: TerminalCapabilityProfile?
+    var modeResets = ""
     var outputAlreadyReset = false
 
     mutating func activate(
@@ -109,7 +112,7 @@ import SwiftTUICore
         mouseCoordinateMode: mouseCoordinateMode,
         pointerHoverEnabled: pointerHoverEnabled,
         kittyKeyboardPushed: kittyKeyboardPushed,
-        outputAlreadyReset: outputAlreadyReset
+        modeResets: modeResets, outputAlreadyReset: outputAlreadyReset
       )
     }
 
@@ -149,7 +152,8 @@ import SwiftTUICore
       // Hover is requested configuration, like readerMode, not active state.
       kittyKeyboardPushed = false
       kittyKeyboardFlags = nil
-      synchronizedOutput = nil
+      profile = nil
+      modeResets = ""
       outputAlreadyReset = false
     }
 

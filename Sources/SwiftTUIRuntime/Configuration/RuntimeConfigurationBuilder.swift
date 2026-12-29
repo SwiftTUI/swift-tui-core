@@ -24,6 +24,12 @@ extension RuntimeConfiguration {
       return copy
     }
 
+    public func ambiguousWidth(_ value: AmbiguousWidth) -> Self {
+      var copy = self
+      copy.configuration.ambiguousWidth = value
+      return copy
+    }
+
     public func glyphs(_ value: GlyphMode) -> Self {
       var copy = self
       copy.configuration.glyphs = value

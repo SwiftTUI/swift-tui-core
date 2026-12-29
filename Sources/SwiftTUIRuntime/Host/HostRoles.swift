@@ -207,6 +207,19 @@ public protocol TerminalHost:
   var graphicsCapabilities: TerminalGraphicsCapabilities { get }
 }
 
+extension HostMetricsProvider {
+  /// Follow the same wrappers used by the CLI, respecting a detached terminal.
+  var attachedTerminal: (any TerminalHost)? {
+    if let shared = self as? SharedSceneHost {
+      return shared.terminalIsAttached ? shared.terminal.attachedTerminal : nil
+    }
+    if let reader = self as? TerminalReaderHost {
+      return reader.isReading ? nil : reader.terminal.attachedTerminal
+    }
+    return self as? any TerminalHost
+  }
+}
+
 package protocol DamageAwareHost: RasterHost {
   @discardableResult
   func present(

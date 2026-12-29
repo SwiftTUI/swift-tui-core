@@ -4,7 +4,7 @@ import SwiftTUIViews
 import Testing
 
 @testable import SwiftTUICore
-@testable import SwiftTUIRuntime
+@_spi(Launch) @testable import SwiftTUIRuntime
 
 #if canImport(Darwin)
   import Darwin
@@ -15,6 +15,88 @@ import Testing
 @MainActor
 @Suite
 struct TerminalOutputTests {
+  @Test("Ambiguous width is per render, including cached text and the layout worker")
+  func ambiguousWidthPolicy() async {
+    func profile(_ name: String) -> TerminalCapabilityProfile {
+      let configuration = RuntimeConfiguration.detect(
+        environment: ["SWIFTTUI_AMBIGUOUS_WIDTH": name], isStdoutTTY: true)
+      return TerminalCapabilityProfile.trueColor.applying(configuration)
+    }
+    let narrow = profile("narrow")
+    var wide = profile("wide")
+    #expect(narrow.layoutGlyphTier == .standard)
+    #expect(wide.layoutGlyphTier == .ascii)
+    func borderedWidth(_ profile: TerminalCapabilityProfile) -> Int {
+      profile.withTextMeasurement {
+        DefaultRenderer().render(
+          Text("a·b").border(style: StrokeStyle(borderSet: .ascii), placement: .outset)
+        ).rasterSurface.size.width
+      }
+    }
+    #expect(borderedWidth(narrow) == 5)
+    #expect(borderedWidth(wide) == 6)
+    #expect(borderedWidth(narrow) == 5)
+    let worker = FrameTailWorkerExecutor()
+    let measured = await TextWidthPolicy.$current.withValue(wide.textWidthPolicy) {
+      await worker.timedLayoutAsync(clock: nil, cancellationToken: nil) { cellWidth(of: "·") }
+    }
+    #expect(measured.value == 2)
+    #expect(cellWidth(of: "·") == 1)
+    wide.ambiguousCharacterWidth = 1
+    #expect(borderedWidth(wide) == 6)
+    var probe = profile("probe")
+    #expect(borderedWidth(probe) == 5)
+    probe.ambiguousCharacterWidth = 2
+    #expect(borderedWidth(probe) == 6)
+    probe.joinedEmojiWidth = 4
+    probe.graphemeClustering = false
+    #expect(probe.withTextMeasurement { cellWidth(of: "👩‍💻") } == 4)
+    probe.graphemeClustering = true
+    #expect(probe.withTextMeasurement { cellWidth(of: "👩‍💻") } == 2)
+  }
+
+  @Test("Interactive text re-anchors after uncertain clusters, including across damage gaps")
+  func uncertainWidthAnchors() throws {
+    var profile = TerminalCapabilityProfile.trueColor
+    let surface = RasterSurface(size: .init(width: 12, height: 1), lines: ["a·b❤️c👩‍💻d"])
+    let row = try #require(surface.cells.first)
+    let renderer = TerminalSurfaceRenderer(capabilityProfile: profile)
+    #expect(renderer.render(surface) == "a·b❤️c👩‍💻d")
+    #expect(renderer.renderRow(row, terminalRow: 4) == "a·\u{1B}[5;3Hb❤️\u{1B}[5;6Hc👩‍💻\u{1B}[5;9Hd")
+    let damage = try #require(
+      renderer.renderRowBatch(row: 6, currentRow: row, spans: [1..<2, 5..<6]))
+    #expect(damage.renderedBatch == "·\u{1B}[7;6Hc")
+    profile.ambiguousCharacterWidth = 1
+    let settled = TerminalSurfaceRenderer(capabilityProfile: profile)
+    #expect(settled.renderRow(row, terminalRow: 1).hasPrefix("a·b❤️\u{1B}[2;6H"))
+    #expect(
+      TerminalSurfaceRenderer(capabilityProfile: .previewASCII)
+        .renderRow(row, terminalRow: 1).contains("\u{1B}") == false)
+  }
+
+  @Test("A text-heavy frame has zero overhead for known ASCII and one CUP per uncertain middle dot")
+  func textHeavyFrameCost() {
+    let lines = Array(repeating: String(repeating: "terminal text · ", count: 5), count: 24)
+    let surface = RasterSurface(size: .init(width: 80, height: 24), lines: lines)
+    func bytes(_ profile: TerminalCapabilityProfile) -> Int {
+      fullRepaintWriteSteps(for: surface, capabilityProfile: profile)
+        .reduce(0) { $0 + $1.utf8.count }
+    }
+    var settled = TerminalCapabilityProfile.trueColor
+    settled.ambiguousCharacterWidth = 1
+    let before = bytes(settled)
+    let after = bytes(.trueColor)
+    // The final trailing space is trimmed, so only four dots per row need CUP.
+    #expect(after - before == (9 * 7 + 15 * 8) * 4)
+    let ordinary = RasterSurface(
+      size: .init(width: 80, height: 24),
+      lines: Array(repeating: String(repeating: "text", count: 20), count: 24))
+    #expect(
+      fullRepaintWriteSteps(for: ordinary, capabilityProfile: settled)
+        == fullRepaintWriteSteps(for: ordinary, capabilityProfile: .trueColor))
+    print("24x80 terminal text with unresolved Ambiguous characters: \(before) -> \(after) bytes")
+  }
+
   @Test(
     "terminal features are independent and terminal names match at family boundaries",
     arguments: [

@@ -67,18 +67,28 @@ enum TerminalGraphicsQuery {
 enum TerminalInputCapabilityQuery {
   case decPrivateMode(mode: Int)
   case kittyKeyboardFlags
-  case synchronizedOutput(includingKeyboardFlags: Bool)
+  case session(includingKeyboardFlags: Bool, measureWidths: Bool)
+
+  // All three CPRs use a distinct row (>1) so a dropped reply cannot shift
+  // the others, and a late response cannot look like modified F3 (CSI 1;…R).
+  static let widthQueries =
+    "\u{1B}[2;1H\u{B7}\u{1B}[6n\u{1B}[2K"
+    + "\u{1B}[3;1H\u{2764}\u{FE0F}\u{1B}[6n\u{1B}[2K"
+    + "\u{1B}[4;1H\u{1F469}\u{200D}\u{1F4BB}\u{1B}[6n\u{1B}[2K\u{1B}[H"
+
+  static let sessionQueries =
+    "\u{1B}[>q" + [2026, 2027, 2031, 1004].map { Self.decPrivateMode(mode: $0).request }.joined()
 
   var request: String {
     switch self {
     case .decPrivateMode(let mode):
       return "\u{001B}[?\(mode)$p"
-    case .synchronizedOutput(let includingKeyboardFlags):
-      // One DA1 terminator and one timeout for both startup queries.
+    case .session(let includingKeyboardFlags, let measureWidths):
+      // Keep one DA1 terminator and one timeout for the entire startup exchange.
       let terminator =
         includingKeyboardFlags
         ? Self.kittyKeyboardFlags.request : TerminalGraphicsQuery.primaryDeviceAttributes.request
-      return Self.decPrivateMode(mode: 2026).request + terminator
+      return Self.sessionQueries + (measureWidths ? Self.widthQueries : "") + terminator
     case .kittyKeyboardFlags:
       // The flags query piggybacks a primary-device-attributes query, the
       // same trick as the kitty graphics probe: every terminal answers
@@ -86,6 +96,29 @@ enum TerminalInputCapabilityQuery {
       // the probe from stalling on terminals that ignore `\e[?u`.
       return "\u{001B}[?u\u{001B}[c"
     }
+  }
+}
+
+/// XTVERSION replies use either a space (Rex, Ghostty) or parentheses
+/// (XTerm, kitty) between the emulator name and version.
+struct TerminalVersionReply: Equatable, Sendable {
+  let name: String
+  let version: String
+
+  init?(_ payload: ArraySlice<UInt8>) {
+    guard payload.allSatisfy({ (0x20...0x7E).contains($0) }) else { return nil }
+    let text = String(decoding: payload, as: UTF8.self)
+    guard let separator = text.firstIndex(where: { $0 == " " || $0 == "(" }),
+      separator != text.startIndex
+    else { return nil }
+    name = String(text[..<separator]).lowercased()
+    var remainder = text[text.index(after: separator)...]
+    if text[separator] == "(" {
+      guard remainder.last == ")" else { return nil }
+      remainder = remainder.dropLast()
+    }
+    guard !remainder.isEmpty else { return nil }
+    version = String(remainder)
   }
 }
 

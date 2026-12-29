@@ -7,6 +7,7 @@ package struct SwiftTUIEnvironmentVariable: RawRepresentable, Hashable, Sendable
   }
 
   package static let accessible = Self(rawValue: "SWIFTTUI_ACCESSIBLE")
+  package static let ambiguousWidth = Self(rawValue: "SWIFTTUI_AMBIGUOUS_WIDTH")
   package static let animationVelocity = Self(rawValue: "SWIFTTUI_ANIMATION_VELOCITY")
   package static let appStorage = Self(rawValue: "SWIFTTUI_APP_STORAGE")
   package static let ascii = Self(rawValue: "SWIFTTUI_ASCII")

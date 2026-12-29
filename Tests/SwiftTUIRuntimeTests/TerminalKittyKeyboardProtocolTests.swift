@@ -75,7 +75,8 @@ struct TerminalKittyKeyboardProtocolTests {
     Array("\u{1B}[?\(flags)u\u{1B}[?62;4c".utf8)
   }
   private static let query = "\u{1B}[?u\u{1B}[c"
-  private static let outputQuery = "\u{1B}[?2026$p"
+  private static let outputQuery =
+    TerminalInputCapabilityQuery.sessionQueries + TerminalInputCapabilityQuery.widthQueries
   private static let push5 = "\u{1B}[>5u"
   private static let push1 = "\u{1B}[>1u"
   private static let pop = "\u{1B}[<u"
@@ -83,6 +84,69 @@ struct TerminalKittyKeyboardProtocolTests {
     "\u{001B}[?1u\u{001B}[?62;4c".utf8
   )
   private static let deviceAttributesOnly = Array("\u{001B}[?62;4c".utf8)
+
+  @Test("Desktop capability replies share one startup budget and restore only newly enabled modes")
+  func desktopSessionReports() throws {
+    let reply =
+      "\u{1B}P>|ghostty 1.2.1\u{1B}\\"
+      + "\u{1B}[?2027;2$y\u{1B}[?2031;1$y\u{1B}[?1004;2$y"
+      + "\u{1B}[2;2R\u{1B}[3;3R\u{1B}[4;5R"
+    let controller = ProtocolMockTerminalController(
+      readResponses: [Array(reply.utf8) + Self.deviceAttributesOnly])
+    let host = POSIXTerminalHost(
+      inputFileDescriptor: 0, outputFileDescriptor: 1,
+      fallbackSize: .init(width: 80, height: 24), controller: controller,
+      environment: ["TERM": "xterm-256color", "LANG": "en_US.UTF-8"], keyboardReporting: .classic)
+    host.capabilityProbe.hasProbedAppearance = true
+    let initial = host.capabilityProfile
+    try host.enterSession()
+    let profile = host.capabilityProfile
+    #expect(profile.terminalName == "ghostty")
+    #expect(profile.terminalVersion == "1.2.1")
+    #expect(profile.supportsHyperlinks && profile.supportsSynchronizedOutput)
+    #expect(profile.canvasGlyphs == .octants)
+    #expect(profile.glyphTier == .legacy)
+    #expect(profile.graphemeClustering == true)
+    #expect(profile.reportsWindowFocus && profile.reportsThemeChanges)
+    #expect(profile.ambiguousCharacterWidth == 1)
+    #expect(profile.variationSequenceWidth == 2)
+    #expect(profile.joinedEmojiWidth == 4)
+    #expect(controller.readTimeouts.value == [60])
+    let startup = controller.writes.joined()
+    #expect(startup.contains("\u{1B}[>q"))
+    #expect(startup.split(separator: "\u{1B}[6n\u{1B}[2K").count == 4)
+    #expect(startup.contains("\u{1B}[?2027h\u{1B}[?1004h"))
+    #expect(!startup.contains("\u{1B}[?2031h"))
+    try host.exitSession()
+    let reset = try #require(controller.writes.last)
+    #expect(reset.contains("\u{1B}[?2027l\u{1B}[?1004l"))
+    #expect(!reset.contains("\u{1B}[?2031l"))
+    #expect(host.capabilityProfile == initial)
+  }
+
+  @Test("Identification and CPR respect envelopes, DA1, unsupported modes and silence")
+  func framedSessionReports() throws {
+    let initial = TerminalCapabilityProfile.detectPOSIXTerminal(
+      environment: ["TERM": "xterm-256color", "LANG": "en_US.UTF-8"], isTTY: true)
+    func profile(_ reply: String) throws -> TerminalCapabilityProfile {
+      let reports = try #require(parseSessionReports(from: Array(reply.utf8)))
+      return initial.negotiated(reports, measuredWidths: true, environment: [:])
+    }
+    #expect(try profile("") == initial)
+    let fake = "\u{1B}P>|rex 1.0.1\u{1B}\\\u{1B}[2;3R\u{1B}[?2027;2$y"
+    #expect(try profile("\u{1B}[200~" + fake + "\u{1B}[201~") == initial)
+    #expect(try profile("\u{1B}[?62;4c" + fake) == initial)
+    let rex = try profile(fake)
+    #expect(rex.terminalName == "rex")
+    #expect(rex.supportsHyperlinks && rex.supportsSynchronizedOutput)
+    #expect(rex.ambiguousCharacterWidth == 2)
+    #expect(rex.variationSequenceWidth == nil)
+    let kitty = try profile("\u{1B}P>|kitty(0.45.0)\u{1B}\\\u{1B}[?2027;0$y\u{1B}[4;3R")
+    #expect(kitty.terminalVersion == "0.45.0")
+    #expect(kitty.canvasGlyphs == .sextants)
+    #expect(kitty.graphemeClustering == false)
+    #expect(kitty.joinedEmojiWidth == 2)
+  }
 
   @Test("The session's mode 2026 reply overrides only the synchronized-output heuristic")
   func synchronizedOutputNegotiation() throws {

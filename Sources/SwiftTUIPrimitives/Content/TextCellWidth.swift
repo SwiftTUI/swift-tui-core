@@ -1,3 +1,20 @@
+/// Width decisions are scoped to one render. Concurrent scenes can target
+/// terminals with different advance rules in the same process.
+package struct TextWidthPolicy: Sendable, Hashable {
+  package var wideAmbiguous: Bool
+  package var joinsEmoji: Bool
+  package var narrowVariation: Bool
+
+  package init(wideAmbiguous: Bool = false, joinsEmoji: Bool = true, narrowVariation: Bool = false)
+  {
+    self.wideAmbiguous = wideAmbiguous
+    self.joinsEmoji = joinsEmoji
+    self.narrowVariation = narrowVariation
+  }
+
+  @TaskLocal package static var current = TextWidthPolicy()
+}
+
 package func cellWidth(of character: Character) -> Int {
   let scalars = character.unicodeScalars
 
@@ -14,6 +31,9 @@ package func cellWidth(of character: Character) -> Int {
   // Multi-scalar or non-ASCII width is intentionally approximate: it follows
   // the terminal behavior this renderer has historically depended on for
   // emoji, VS16, East Asian wide ranges, and pure zero-width clusters.
+  let policy = TextWidthPolicy.current
+  var containsJoiner = false
+  var componentColumns = 0
   var containsEmojiPresentation = false
   var containsEmoji = false
   var containsTextPresentation = false
@@ -22,6 +42,7 @@ package func cellWidth(of character: Character) -> Int {
   var allZeroWidth = true
 
   for scalar in scalars {
+    if scalar.value == 0x200D { containsJoiner = true }
     if scalar.properties.isEmojiPresentation {
       containsEmojiPresentation = true
     }
@@ -38,12 +59,18 @@ package func cellWidth(of character: Character) -> Int {
     // A combining mark contributes no columns of its own to the cluster.
     if !isZeroWidthScalar(scalar) {
       allZeroWidth = false
-      if EastAsianWidth.classify(scalar.value).isWide {
-        containsWide = true
+      let category = EastAsianWidth.classify(scalar.value)
+      let wide = category.isWide || (policy.wideAmbiguous && category == .ambiguous)
+      if wide { containsWide = true }
+      if !policy.joinsEmoji && !scalar.properties.isEmojiModifier {
+        componentColumns += wide || scalar.properties.isEmojiPresentation ? 2 : 1
       }
     }
   }
 
+  if containsJoiner && containsEmoji && !policy.joinsEmoji {
+    return componentColumns
+  }
   if containsTextPresentation {
     if containsWide {
       return 2
@@ -54,7 +81,7 @@ package func cellWidth(of character: Character) -> Int {
     return 2
   }
   if containsVS16 && containsEmoji {
-    return 2
+    return policy.narrowVariation && !containsWide ? 1 : 2
   }
   if containsWide {
     return 2

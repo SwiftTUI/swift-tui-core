@@ -1,3 +1,4 @@
+import SwiftTUICore
 import Synchronization
 
 #if canImport(Dispatch)
@@ -82,10 +83,12 @@ private struct ImmediateFrameTailLayoutWorker: Sendable {
     func async<Value>(
       _ operation: @escaping @Sendable () -> Value
     ) async -> Value {
+      let width = TextWidthPolicy.current
       let operation = RuntimeIssueMailbox.keepingCurrent(operation)
       return await withCheckedContinuation { continuation in
         queue.async {
-          continuation.resume(returning: operation())
+          continuation.resume(
+            returning: TextWidthPolicy.$current.withValue(width, operation: operation))
         }
       }
     }
