@@ -155,8 +155,8 @@ struct ListRowBehaviourCharacterizationTests {
   //
   // A row keeps its `@State` at every distance (SwiftUI reference experiment
   // 5), in a list, a table and a lazy stack. The distance decides only when the
-  // row leaves the window. With the focus in the row, a delta of 3 leaves a
-  // list or a table one row short, so row 2 is still drawn.
+  // row leaves the window. While row 2 has focus, a larger window lets the
+  // collection absorb more wheel movement before row 2 scrolls out.
   // `DormantRowStateTests` has the cases beside scrolling.
 
   @Test("a list row keeps its @State when it scrolls out", arguments: CollectionSpelling.allCases)
@@ -201,31 +201,40 @@ struct ListRowBehaviourCharacterizationTests {
       try outcome([4, 5], parkFocus: false) == RowStateOutcome(drawnWhileAway: "nn", kept: "yy"))
   }
 
-  @Test("a table row keeps its @State when it scrolls out", arguments: CollectionSpelling.allCases)
-  func tableKeepsRowStateWhenTheRowScrollsOut(_ spelling: CollectionSpelling) throws {
+  @Test(
+    "a table row keeps its @State when it scrolls out",
+    arguments: CollectionSpelling.allCases, [false, true])
+  func tableKeepsRowStateWhenTheRowScrollsOut(_ spelling: CollectionSpelling, grid: Bool) throws {
     let columns = tableColumns
     func outcome(_ deltas: [Int], parkFocus: Bool) throws -> RowStateOutcome {
       try rowStateOutcome(
         "RowStateTable\(spelling)", size: .init(width: 30, height: 12), deltas: deltas,
         parkFocus: parkFocus
       ) {
-        switch spelling {
-        case .data:
-          Table(0..<60, id: \.self, columns: columns) { RealizationCounterRow(index: $0) }
-        case .builder:
-          Table(columns: columns) {
-            ForEach(0..<60, id: \.self) { index in
-              TableRow { RealizationCounterRow(index: index) }
+        Group {
+          switch spelling {
+          case .data:
+            Table(0..<60, id: \.self, columns: columns) { RealizationCounterRow(index: $0) }
+          case .builder:
+            Table(columns: columns) {
+              ForEach(0..<60, id: \.self) { index in
+                TableRow { RealizationCounterRow(index: index) }
+              }
             }
           }
         }
+        .tableStyle(grid ? .grid : .automatic)
       }
     }
     #expect(
       try outcome([2, 3, 4, 40], parkFocus: true)
         == RowStateOutcome(drawnWhileAway: "ynnn", kept: "yyyy"))
-    #expect(
-      try outcome([3, 4], parkFocus: false) == RowStateOutcome(drawnWhileAway: "yn", kept: "yy"))
+    let focused = try outcome(grid ? [3, 4] : [3, 4, 5, 6], parkFocus: false)
+    if grid {
+      #expect(focused == RowStateOutcome(drawnWhileAway: "yn", kept: "yy"))
+    } else {
+      #expect(focused == RowStateOutcome(drawnWhileAway: "yyyn", kept: "yyyy"))
+    }
   }
 
   // MARK: - onAppear, onDisappear and tasks while scrolling
@@ -329,56 +338,56 @@ struct ListRowBehaviourCharacterizationTests {
           activeTasks: 8))
   }
 
-  // A table mounts the drawn rows only: four at the top of the data, and three
-  // after a scroll, because the scroll indicator takes a line. A row that
-  // leaves reports `onDisappear` and its task is cancelled.
+  // The automatic table mounts seven rows at the top of the data, the grid
+  // four. After a scroll, the up indicator takes one of those lines. A row
+  // that leaves reports `onDisappear` and its task is cancelled.
   @Test(
     "table rows appear and disappear with the window, and their tasks are cancelled",
-    .timeLimit(.minutes(1)), arguments: CollectionSpelling.allCases)
-  func tableRowsAppearAndDisappearWithTheWindow(_ spelling: CollectionSpelling) async throws {
+    .timeLimit(.minutes(1)), arguments: CollectionSpelling.allCases, [false, true])
+  func tableRowsAppearAndDisappearWithTheWindow(
+    _ spelling: CollectionSpelling, grid: Bool
+  ) async throws {
     let items = realizationItems(60)
     let columns = tableColumns
     let log = RealizationLog()
     let harness = try SetDLiveHarness(
       "RowLifeTable\(spelling)", size: .init(width: 30, height: 12)
     ) {
-      switch spelling {
-      case .data: Table(items, columns: columns) { item in log.taskRow(item.label) }
-      case .builder:
-        Table(columns: columns) {
-          ForEach(items) { item in TableRow { log.taskRow(item.label) } }
+      Group {
+        switch spelling {
+        case .data: Table(items, columns: columns) { item in log.taskRow(item.label) }
+        case .builder:
+          Table(columns: columns) {
+            ForEach(items) { item in TableRow { log.taskRow(item.label) } }
+          }
         }
       }
+      .tableStyle(grid ? .grid : .automatic)
     }
     defer { harness.shutdown() }
     let wheelCell = try #require(harness.cell(of: "r001"))
 
-    #expect(
-      await lifecycle(log, harness, starts: 4, cancels: 0)
-        == RowLifecycle(
-          mounted: ["r000", "r001", "r002", "r003"], appears: 4, disappears: 0, taskStarts: 4,
-          taskCancels: 0, activeTasks: 4))
+    func checkWindow(
+      _ rows: Range<Int>, starts: Int, cancels: Int,
+      sourceLocation: SourceLocation = #_sourceLocation
+    ) async {
+      let actual = await lifecycle(log, harness, starts: starts, cancels: cancels)
+      let expected = RowLifecycle(
+        mounted: rows.map { setDPadded($0, "r") }, appears: starts, disappears: cancels,
+        taskStarts: starts, taskCancels: cancels, activeTasks: rows.count)
+      #expect(actual == expected, sourceLocation: sourceLocation)
+    }
+
+    await checkWindow(grid ? 0..<4 : 0..<7, starts: grid ? 4 : 7, cancels: 0)
 
     try harness.wheel(at: wheelCell, deltaY: 1)
-    #expect(
-      await lifecycle(log, harness, starts: 4, cancels: 1)
-        == RowLifecycle(
-          mounted: ["r001", "r002", "r003"], appears: 4, disappears: 1, taskStarts: 4,
-          taskCancels: 1, activeTasks: 3))
+    await checkWindow(grid ? 1..<4 : 1..<7, starts: grid ? 4 : 7, cancels: 1)
 
     try harness.wheel(at: wheelCell, deltaY: 30)
-    #expect(
-      await lifecycle(log, harness, starts: 7, cancels: 4)
-        == RowLifecycle(
-          mounted: ["r031", "r032", "r033"], appears: 7, disappears: 4, taskStarts: 7,
-          taskCancels: 4, activeTasks: 3))
+    await checkWindow(grid ? 31..<34 : 31..<37, starts: grid ? 7 : 13, cancels: grid ? 4 : 7)
 
     try harness.wheel(at: wheelCell, deltaY: -31)
-    #expect(
-      await lifecycle(log, harness, starts: 11, cancels: 7)
-        == RowLifecycle(
-          mounted: ["r000", "r001", "r002", "r003"], appears: 11, disappears: 7, taskStarts: 11,
-          taskCancels: 7, activeTasks: 4))
+    await checkWindow(grid ? 0..<4 : 0..<7, starts: grid ? 11 : 20, cancels: grid ? 7 : 13)
   }
 
   // MARK: - Focusability
