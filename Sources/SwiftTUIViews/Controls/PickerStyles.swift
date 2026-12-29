@@ -445,6 +445,9 @@ public struct AnyPickerStyle: Sendable, CustomStringConvertible, CustomDebugStri
     Self(SegmentedPickerStyle())
   }
 
+  /// A one-row segmented picker with a filled selection and half-block ends.
+  public static var compactSegmented: Self { Self(CompactSegmentedPickerStyle()) }
+
   /// Options stacked with the same radio marks as ``Toggle`` in a rounded container
   /// under the picker's label. Up and Down step the selection.
   public static var radioGroup: Self {
@@ -636,6 +639,26 @@ public struct SegmentedPickerStyle: Sendable, PickerStyle {
     configuration: PickerStyleConfiguration
   ) -> some View {
     SegmentedPickerStyleBody(configuration: configuration)
+  }
+}
+
+/// A single row containing the label and a horizontal strip, such as
+/// `Mode ▐Day▌ Night`. The selected option has a tinted background.
+/// ASCII and Differentiate Without Color use brackets. Focus underlines
+/// the selected item and shows a leading rail. Left and Right move selection.
+public struct CompactSegmentedPickerStyle: Sendable, PickerStyle, ReuseTransparentStyle {
+  public var accessibilitySelectionPattern: AccessibilitySelectionPattern { .segmented }
+  public init() {}
+  public var snapshotLabel: String { "AnyPickerStyle.compactSegmented" }
+
+  @MainActor
+  public func selectionDelta(for key: Key) -> Int? {
+    SegmentedPickerStyle().selectionDelta(for: key)
+  }
+
+  @MainActor
+  public func makeBody(configuration: PickerStyleConfiguration) -> some View {
+    CompactSegmentedPickerBody(configuration: configuration)
   }
 }
 

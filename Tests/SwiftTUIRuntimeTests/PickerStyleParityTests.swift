@@ -8,6 +8,35 @@ import Testing
 @MainActor
 @Suite("Picker style parity")
 struct PickerStyleParityTests {
+  @Test(
+    "the one-row picker keeps its label and stable segment routes",
+    arguments: [GlyphTier.standard, .ascii], [false, true])
+  func compactSegments(tier: GlyphTier, differentiate: Bool) throws {
+    let probe = PickerParityProbe()
+    let harness = try StressRuntimeHarness(
+      rootIdentity: testIdentity("CompactSegments"), size: .init(width: 32, height: 1)
+    ) {
+      Picker("Mode", selection: probe.binding) {
+        Text("Day").tag(0)
+        Text("Night").tag(1)
+      }
+      .pickerStyle(.compactSegmented)
+      .environment(\.glyphTier, tier)
+      .environment(\.accessibilityPreferences.differentiateWithoutColor, differentiate)
+    }
+    defer { harness.shutdown() }
+    let brackets = tier == .ascii || differentiate
+    #expect(harness.frame.contains(brackets ? "[Day]" : "▐Day▌"))
+    #expect(harness.frame.contains("Mode"))
+    let target = try #require(harness.point(forText: "Night"))
+    _ = try harness.clickText("Night")
+    #expect(probe.selection == 1)
+    let frame = try harness.renderAfterExternalMutation()
+    #expect(frame.contains(brackets ? "[Night]" : "▐Night▌"))
+    #expect(harness.point(forText: "Night") == target)
+    #expect(CompactSegmentedPickerStyle().selectionDelta(for: .arrowLeft) == -1)
+  }
+
   @Test("Switch state and direction are visible without color", arguments: GlyphTier.allCases)
   func switchMarks(_ tier: GlyphTier) {
     for direction in [LayoutDirection.leftToRight, .rightToLeft] {
