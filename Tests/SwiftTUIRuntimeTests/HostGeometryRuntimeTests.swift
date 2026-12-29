@@ -2,7 +2,7 @@ import SwiftTUICore
 import SwiftTUIViews
 import Testing
 
-@_spi(Host) @_spi(Launch) @testable import SwiftTUIRuntime
+@_spi(Host) @_spi(Launch) @_spi(Testing) @testable import SwiftTUIRuntime
 
 @MainActor
 @Suite struct HostGeometryRuntimeTests {
@@ -134,7 +134,7 @@ import Testing
     ) { _, _ in EnvironmentReader(\.accessibilityReduceMotion) { Text($0 ? "Reduced" : "Normal") } }
     var rendered = 0
     for preference in [false, true, false] {
-      host.reduceMotion = preference
+      host.preferences.reduceMotion = preference
       loop.scheduler.requestSignal(named: "SIGWINCH")
       try loop.renderPendingFramesSync(acquiredFrames: &rendered)
       #expect(
@@ -378,7 +378,6 @@ private final class GeometryTestSurface: LayoutConfigurationHost,
   }
   var session: UInt64 = 7
   var revision: UInt64 = 1
-  var reduceMotion: Bool?
   var preferences = AccessibilityPreferences()
   var size = CellSize(width: 24, height: 6)
   var pitch = PixelSize(width: 9, height: 21)
@@ -389,7 +388,6 @@ private final class GeometryTestSurface: LayoutConfigurationHost,
       size: size, appearance: .fallback, theme: nil,
       cellPixelSize: pitch, pointer: .cellOnly,
       geometry: .init(session: session, revision: .init(rawValue: revision)),
-      reduceMotion: reduceMotion,
       accessibilityPreferences: preferences)
   }
   func present(_ frame: SemanticFrame) throws -> HostOutputMetrics {
@@ -486,6 +484,44 @@ extension HostGeometryRuntimeTests {
     #expect(colors[1] == .red)
     #expect(colors[0] != colors[1])
     #expect(colors[0] == colors[2])
+  }
+
+  @Test func liveBrowserChoicesOverrideAndInheritLocalControlCues() throws {
+    let local = GeometryTestSurface()
+    local.preferences = .init(
+      reduceMotion: true, contrast: .increased, differentiateWithoutColor: true,
+      reduceTransparency: true)
+    let browser = NativeRasterHost(
+      surfaceSize: local.size, appearance: .fallback, onFrame: { _ in })
+    let shared = SharedSceneHost(terminal: local, terminalIsAttached: true)
+    var connected = true
+    shared.attachBrowser(browser, isConnected: { connected })
+    let root = testIdentity("SharedControlCues")
+    let loop = RunLoop(
+      rootIdentity: root, host: shared, terminalInputReader: GeometryTestInput(),
+      sceneStateStore: SceneStateStore(initialState: 0, invalidationIdentities: [root]),
+      focusTracker: FocusTracker(invalidationIdentities: [root])
+    ) { _, _ in
+      Stepper("Size", value: .constant(0), in: 0...2).stepperStyle(.compact)
+    }
+    defer { loop.lifecycleCoordinator.shutdown() }
+    var rendered = 0
+    for differentiate: Bool? in [nil, false, true, false] {
+      let choices = AccessibilityPreferences(
+        reduceMotion: false, contrast: .standard, differentiateWithoutColor: differentiate,
+        reduceTransparency: false, accessibilityPalette: .monochrome)
+      browser.updateStyle(.init(appearance: .fallback, accessibilityPreferences: choices))
+      #expect(browser.captureHostLayoutConfiguration().accessibilityPreferences == choices)
+      var effective = choices
+      effective.differentiateWithoutColor = differentiate ?? true
+      #expect(loop.effectiveAccessibilityPreferences() == effective)
+      loop.scheduler.requestSignal(named: "SIGWINCH")
+      try loop.renderPendingFramesSync(acquiredFrames: &rendered)
+      let output = try #require(local.frames.last).raster.lines.joined()
+      #expect(output.contains(differentiate == false ? "−" : "x"), "\(output)")
+    }
+    connected = false
+    #expect(loop.effectiveAccessibilityPreferences() == local.preferences)
   }
 
   @Test func preferencesUpdateRetainedViewsAndCustomStylesLive() throws {

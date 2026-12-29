@@ -259,7 +259,6 @@ package final class WebSocketHostWireTransport: LayoutConfigurationHost, Browser
         pointer: state.pointerInputCapabilities,
         geometry: HostGeometryStamp(
           session: state.geometrySessionToken, revision: state.geometryRevision),
-        reduceMotion: state.renderStyle.reduceMotion,
         accessibilityPreferences: state.renderStyle.accessibilityPreferences
       )
     }

@@ -97,7 +97,6 @@ package final class HostWireTransport: LayoutConfigurationHost, BrowserEditingHo
         theme: state.renderStyle.theme, cellPixelSize: state.cellPixelSize,
         pointer: state.pointerInputCapabilities,
         geometry: HostGeometryStamp(session: 0, revision: state.geometryRevision),
-        reduceMotion: state.renderStyle.reduceMotion,
         accessibilityPreferences: state.renderStyle.accessibilityPreferences
       )
     }

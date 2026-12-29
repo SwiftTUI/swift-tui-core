@@ -81,7 +81,6 @@ package struct HostLayoutConfiguration: Sendable {
   package let cellPixelSize: PixelSize?
   package let pointer: PointerInputCapabilities
   package let geometry: HostGeometryStamp?
-  package let reduceMotion: Bool?
   package let accessibilityPreferences: AccessibilityPreferences
 
   package init(
@@ -91,7 +90,6 @@ package struct HostLayoutConfiguration: Sendable {
     cellPixelSize: PixelSize?,
     pointer: PointerInputCapabilities,
     geometry: HostGeometryStamp? = nil,
-    reduceMotion: Bool? = nil,
     accessibilityPreferences: AccessibilityPreferences = .init()
   ) {
     self.size = size
@@ -100,7 +98,6 @@ package struct HostLayoutConfiguration: Sendable {
     self.cellPixelSize = cellPixelSize
     self.pointer = pointer
     self.geometry = geometry
-    self.reduceMotion = reduceMotion
     self.accessibilityPreferences = accessibilityPreferences
   }
 }

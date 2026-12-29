@@ -128,7 +128,6 @@ import Testing
       surfaceSize: .init(width: 20, height: 3), appearance: Self.paper, onFrame: { _ in })
     let configuration = host.hostLayoutConfiguration()
     #expect(configuration.geometry == nil)
-    #expect(configuration.reduceMotion == nil)
     #expect(configuration.accessibilityPreferences == .init())
     #expect(!host.supportsUserExit)
   }

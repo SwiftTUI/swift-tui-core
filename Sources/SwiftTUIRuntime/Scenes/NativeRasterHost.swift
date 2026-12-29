@@ -37,7 +37,8 @@ public final class NativeRasterHost:
       HostLayoutConfiguration(
         size: state.surfaceSize, appearance: state.renderStyle.appearance,
         theme: state.renderStyle.theme, cellPixelSize: state.cellPixelSize,
-        pointer: state.pointerInputCapabilities
+        pointer: state.pointerInputCapabilities,
+        accessibilityPreferences: state.renderStyle.accessibilityPreferences
       )
     }
   }

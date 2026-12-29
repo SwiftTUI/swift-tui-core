@@ -103,10 +103,8 @@ package final class SharedSceneHost: LayoutConfigurationHost, BrowserEditingHost
       size: size, appearance: shown.appearance, theme: shown.theme,
       cellPixelSize: terminalIsAttached ? local.cellPixelSize : shown.cellPixelSize,
       pointer: shown.pointer, geometry: geometry,
-      reduceMotion: shown.reduceMotion,
-      accessibilityPreferences: shown.accessibilityPreferences
-        .inheriting(.init(reduceMotion: shown.reduceMotion))
-        .inheriting(local.accessibilityPreferences))
+      accessibilityPreferences: shown.accessibilityPreferences.inheriting(
+        local.accessibilityPreferences))
   }
 
   package func enterSession() throws {

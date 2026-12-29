@@ -160,8 +160,7 @@ extension RunLoop {
   ) -> AccessibilityPreferences {
     let configuration = hostConfiguration ?? host.hostLayoutConfiguration()
     var preferences = runtimeConfiguration.accessibilityPreferences.inheriting(
-      configuration.accessibilityPreferences.inheriting(
-        AccessibilityPreferences(reduceMotion: configuration.reduceMotion)))
+      configuration.accessibilityPreferences)
     if runtimeConfiguration.motion == .reduced {
       preferences.reduceMotion = true
     }
