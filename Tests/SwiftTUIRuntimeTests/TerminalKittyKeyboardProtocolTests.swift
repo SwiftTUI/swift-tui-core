@@ -728,7 +728,10 @@ final class ProtocolMockTerminalController: TerminalControlling {
     set { writesStorage.value = newValue }
   }
 
-  init(readResponses: [[UInt8]] = []) {
+  private let onWrite: (@Sendable (String) -> Void)?
+
+  init(readResponses: [[UInt8]] = [], onWrite: (@Sendable (String) -> Void)? = nil) {
+    self.onWrite = onWrite
     queuedReadResponsesStorage = LockedBox(readResponses)
   }
 
@@ -762,6 +765,7 @@ final class ProtocolMockTerminalController: TerminalControlling {
       throw KittyMockFailure.failure
     }
     writesStorage.withLock { $0.append(output) }
+    onWrite?(output)
     if output == "\u{1B}[>5u", failNextPush.value {
       failNextPush.value = false
       throw KittyMockFailure.failure

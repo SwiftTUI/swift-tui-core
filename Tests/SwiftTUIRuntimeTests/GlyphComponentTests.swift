@@ -62,7 +62,7 @@ struct GlyphComponentTests {
       frame(PageIndicator(count: 5, selection: .constant(1)), .ascii, width: 5).lines == [".*..."])
   }
 
-  @Test func hintsAndStatus() {
+  @Test func hintsAndStatus() throws {
     let copy = KeyHint(.init(.character("c"), modifiers: .ctrl), "Copy", priority: 3)
     let save = KeyHint(.init(.return), "Save")
     let bar = KeyHintBar([save, copy])
@@ -78,7 +78,7 @@ struct GlyphComponentTests {
       Text("12:45")
     }
     let wide = frame(status, width: 20)
-    #expect(wide.lines.count == 1)
+    try #require(wide.lines.count == 1)
     #expect(wide.lines[0].hasPrefix("host"))
     #expect(wide.lines[0].hasSuffix("12:45"))
     #expect(frame(status, width: 9).lines == ["host12:45"])

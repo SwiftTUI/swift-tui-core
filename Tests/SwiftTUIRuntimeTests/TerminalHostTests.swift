@@ -1306,10 +1306,22 @@ private struct PromptActionSheetRoot: View {
 
 extension TerminalHostTests {
   @Test(
-    "Only a designated ProgressView sends status, refreshes while idle and clears on removal or exit"
+    "Only a designated ProgressView sends status, refreshes while idle and clears on removal or exit",
+    .timeLimit(.minutes(1))
   )
   func terminalProgressUpdates() async throws {
-    let controller = ProtocolMockTerminalController()
+    let prefix = "\u{1B}]9;4;"
+    let normal = prefix + "1;37\u{7}"
+    let refreshed = AsyncEvent()
+    let progressWrites = LockedBox(0)
+    let controller = ProtocolMockTerminalController { output in
+      guard output == normal else { return }
+      let count = progressWrites.withLock { value in
+        value += 1
+        return value
+      }
+      if count == 2 { refreshed.fire() }
+    }
     let device = POSIXTerminalHost(
       inputFileDescriptor: 0, outputFileDescriptor: 1,
       fallbackSize: .init(width: 40, height: 4), controller: controller,
@@ -1328,7 +1340,6 @@ extension TerminalHostTests {
       let artifacts = DefaultRenderer().renderArtifacts(view)
       _ = try loop.presentCommittedFrame(artifacts, damage: nil)
     }
-    let prefix = "\u{1B}]9;4;"
     try device.setProgress(prefix + "1;10\u{7}")
     #expect(controller.writes.isEmpty)
     try host.enterSession()
@@ -1336,12 +1347,8 @@ extension TerminalHostTests {
     try present(ProgressView(value: 0.5))
     #expect(!device.hasProgress)
     try present(ProgressView(value: 0.37).terminalProgress())
-    let normal = prefix + "1;37\u{7}"
     #expect(controller.writes.last == normal)
-    let deadline = ContinuousClock.now + .seconds(4)
-    while controller.writes.filter({ $0 == normal }).count < 2, ContinuousClock.now < deadline {
-      try await Task.sleep(for: .milliseconds(20))
-    }
+    await refreshed.wait()
     #expect(controller.writes.filter { $0 == normal }.count >= 2)
     try present(ProgressView().terminalProgress())
     #expect(controller.writes.last == prefix + "3;0\u{7}")
