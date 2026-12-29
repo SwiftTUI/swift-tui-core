@@ -4,6 +4,8 @@ The host supplies `glyphTier` before layout. Override it on a subtree to preview
 `.ascii`, `.basic`, `.standard` or `.legacy`. A terminal's support can vary by
 font and cell size. Always leave enough space for the ASCII alternative.
 
+See the [full glyph reference](GLYPH-REFERENCE.md) for every host tier, spinner and fill ladder.
+
 ## Frames and rails
 
 ```swift
