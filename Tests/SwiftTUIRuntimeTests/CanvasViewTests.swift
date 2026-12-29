@@ -112,6 +112,25 @@ private struct VerticalHalfCellSpaceMark: CanvasDrawing, Equatable {
 @MainActor
 @Suite("Canvas view + CanvasDrawing protocol")
 struct CanvasViewTests {
+  @Test("Even maximal declared pixel dimensions respect a tiny buffer and destination")
+  func oversizedPixelGrid() {
+    #expect(CanvasPixelGridMode.verticalHalfBlock.cellHeight(for: .max) == Int.max / 2 + 1)
+    #expect(CanvasPixelGridMode.verticalHalfBlock.cellHeight(for: .min) == 0)
+    for mode in [CanvasPixelGridMode.fullCell, .verticalHalfBlock] {
+      let empty = CanvasPixelGridDrawing(width: .max, height: .max, pixels: [], mode: mode)
+      #expect(empty.bufferedSize == .zero)
+      let renderer = DefaultRenderer()
+      let context = ResolveContext(identity: testIdentity("bounded-grid"))
+      let frame = renderer.render(Canvas(empty).frame(width: 1, height: 1), context: context)
+      #expect(frame.rasterSurface.size == CellSize(width: 1, height: 1))
+      let bounded = renderer.render(
+        Canvas.pixelGrid(width: .max, height: .max, pixels: [], mode: mode), context: context)
+      #expect(bounded.rasterSurface.size == .zero)
+      let tiny = renderer.render(
+        Canvas.pixelGrid(width: .max, height: .max, pixels: [.red], mode: mode), context: context)
+      #expect(tiny.rasterSurface.size == CellSize(width: 1, height: 1))
+    }
+  }
 
   @Test("Canvas renders a user-provided diagonal line")
   func canvasDiagonalLine() {

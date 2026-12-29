@@ -264,6 +264,8 @@ extension Canvas {
 extension Canvas where Drawing == CanvasPixelGridDrawing {
   /// Renders a dense pixel grid and applies the matching frame.
   ///
+  /// The frame ends at the last row covered by the pixel buffer. An empty
+  /// buffer has no extent. Use nil pixels to reserve transparent space.
   /// Pixels are row-major and pre-resolved to terminal colors. Pixels with `nil` are
   /// transparent. The returned view is already sized to hold the grid: `(width,
   /// height)` cells in `.fullCell` mode, and `(width, mode.cellHeight(for:
@@ -290,10 +292,8 @@ extension Canvas where Drawing == CanvasPixelGridDrawing {
       pixels: pixels,
       mode: mode
     )
+    let size = drawing.bufferedSize
     return Canvas(drawing)
-      .frame(
-        width: drawing.width,
-        height: mode.cellHeight(for: drawing.height)
-      )
+      .frame(width: size.width, height: mode.cellHeight(for: size.height))
   }
 }
