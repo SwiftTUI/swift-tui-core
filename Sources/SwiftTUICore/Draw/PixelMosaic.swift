@@ -33,14 +33,18 @@ package enum PixelMosaic {
       return cell(rows: 2, tier: tier) { x, y in
         let outer = values[x + (y == 0 ? 0 : count - 2)]
         let inner = values[x + (y == 0 ? 2 : count - 4)]
+        if outer == inner { return color(outer, count: 1) }
         return rows == 3 ? color(outer + outer + inner, count: 3) : color(outer + inner, count: 2)
       }
     }
     let grid: CanvasGrid = rows == 2 ? .quadrant2x2 : rows == 3 ? .sextant2x3 : .octant2x4
     if mask.nonzeroBitCount != count {
+      // Do not round a single ink by adding then dividing repeated copies.
+      let first = values[mask.trailingZeroBitCount]
+      let solid = values.allSatisfy { $0.w == 0 || $0 == first }
       return CanvasCell(
         character: CanvasGridBuffer.glyph(mask: UInt16(mask), grid: grid) ?? " ",
-        foreground: color(sum, count: mask.nonzeroBitCount))
+        foreground: solid ? color(first, count: 1) : color(sum, count: mask.nonzeroBitCount))
     }
     // Two-color pixel art is already exact. Preserve the top-left ink and
     // choose the same orientation for the exhaustive search below.
