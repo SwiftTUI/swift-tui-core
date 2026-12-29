@@ -314,7 +314,12 @@ struct AdversarialSetAPreferenceLifecycleTests {
     defer { h.shutdown() }
     let prefix = kind == 0 ? [] : ["base"]
     #expect(log.values.last == prefix + ["observed0"])
-    let mountedNodeCount = h.runLoop.renderer.visitedNodeIDSnapshot().count
+    let renderer = h.runLoop.renderer
+    let bridge = h.runLoop.observationBridge
+    let initial = bridge.makeCheckpoint().observedPasses
+    let writer = try #require(initial.keys.first { $0.identity != h.runLoop.rootIdentity })
+    var owner = try #require(initial[writer]?.viewNodeID)
+    let persistentNodes = renderer.visitedNodeIDSnapshot().subtracting([owner])
     for value in [7, 13] {
       model.value = value
       try h.render()
@@ -327,15 +332,23 @@ struct AdversarialSetAPreferenceLifecycleTests {
       model.isMounted = false
       try h.render()
       #expect(log.values.last == [])
-      let unmountedNodeCount = h.runLoop.renderer.visitedNodeIDSnapshot().count
-      #expect(unmountedNodeCount < mountedNodeCount)
+      // The unobserved placeholder can own a Text node of its own. Check
+      // retirement of the actual writer and its read, regardless of tree size.
+      #expect(renderer.viewGraph.nodeForViewNodeID(owner) == nil)
+      #expect(renderer.viewGraph.node(at: writer.identity) == nil)
+      #expect(bridge.makeCheckpoint().observedPasses[writer] == nil)
+      let deliveries = log.values.count
       model.value = value
       try h.render()
-      #expect(log.values.last == [], "A retired subscription cannot republish its preference")
+      #expect(
+        log.values.count == deliveries, "A retired subscription cannot republish its preference")
       model.isMounted = true
       try h.render()
       #expect(log.values.last == prefix + ["observed\(value)"])
-      #expect(h.runLoop.renderer.visitedNodeIDSnapshot().count == mountedNodeCount)
+      let remounted = try #require(bridge.makeCheckpoint().observedPasses[writer]?.viewNodeID)
+      #expect(remounted != owner)
+      #expect(renderer.visitedNodeIDSnapshot() == persistentNodes.union([remounted]))
+      owner = remounted
     }
   }
 
