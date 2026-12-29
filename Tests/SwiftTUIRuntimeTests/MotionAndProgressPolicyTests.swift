@@ -77,31 +77,46 @@ struct MotionAndProgressPolicyTests {
     #expect(tasks.snapshot().isEmpty)
   }
 
-  @Test("reduced motion renders indeterminate progress as static status text")
-  func reducedMotionRendersIndeterminateProgressAsStaticStatus() {
-    let surface = renderedSurface(
-      ProgressView("Loading", barWidth: 8),
-      environmentValues: policyEnvironment(accessibilityReduceMotion: true),
-      identity: testIdentity("ReducedMotionProgress")
-    )
-
-    #expect(surface.contains("Loading"))
-    #expect(!surface.contains("█"))
-    #expect(!surface.contains("─"))
+  @Test(
+    "reduced motion and stable output keep indeterminate indicators visible without a task",
+    arguments: [false, true])
+  func staticIndeterminateProgress(stable: Bool) {
+    let environment = policyEnvironment(accessibilityReduceMotion: !stable, stableOutput: stable)
+    for (style, mark) in [(AnyProgressViewStyle.linear, "────────"), (.circular, "…")] {
+      let tasks = TaskRegistry()
+      let surface = renderedSurface(
+        ProgressView("Loading", barWidth: 8).progressViewStyle(style),
+        environmentValues: environment, taskRegistry: tasks,
+        identity: testIdentity("StaticIndeterminateProgress")
+      )
+      #expect(surface.contains("Loading"))
+      #expect(surface.contains(mark))
+      #expect(!surface.contains("█"))
+      #expect(tasks.snapshot().isEmpty)
+    }
   }
 
-  @Test("reduced motion removes the determinate progress ornament and keeps status text")
-  func reducedMotionKeepsDeterminateStatusText() {
-    let surface = renderedSurface(
-      ProgressView("Sync", value: 3, total: 4, barWidth: 8),
-      environmentValues: policyEnvironment(accessibilityReduceMotion: true),
-      identity: testIdentity("NoProgressDeterminate")
-    )
-
-    #expect(surface.contains("Sync"))
-    #expect(surface.contains("3/4"))
-    #expect(!surface.contains("█"))
-    #expect(!surface.contains("─"))
+  @Test(
+    "reduced motion and stable output keep the determinate track, ring and value",
+    arguments: [false, true])
+  func staticDeterminateProgress(stable: Bool) {
+    let environment = policyEnvironment(accessibilityReduceMotion: !stable, stableOutput: stable)
+    for (value, summary, track, ring) in [
+      (0.0, "0/1", "────────────", "○"),
+      (0.62, "0.62/1", "███████─────", "◑"),
+      (1.0, "1/1", "████████████", "●"),
+    ] {
+      for (style, indicator) in [(AnyProgressViewStyle.linear, track), (.circular, ring)] {
+        let surface = renderedSurface(
+          ProgressView("Sync", value: value).progressViewStyle(style),
+          environmentValues: environment,
+          identity: testIdentity("StaticDeterminateProgress")
+        )
+        #expect(surface.contains("Sync"))
+        #expect(surface.contains(summary))
+        #expect(surface.contains(indicator))
+      }
+    }
   }
 
   @Test("reduced motion suppresses spinner task ticks")

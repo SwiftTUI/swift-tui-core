@@ -615,9 +615,9 @@ extension FrameworkStressComponentCompositionTests {
 // MARK: - Attempt 018: ProgressView suppression policy
 
 extension FrameworkStressComponentCompositionTests {
-  @Test("stress component composition 018 ProgressView suppression removes and restores ornament")
-  func componentComposition018ProgressViewSuppressionRemovesAndRestoresOrnament() {
-    // Hypothesis: toggling reduce-motion policy can strand the decorated track or static summary.
+  @Test("stress component composition 018 determinate progress survives motion changes")
+  func componentComposition018DeterminateProgressSurvivesMotionChanges() {
+    // Hypothesis: toggling the motion policy can lose the determinate track or summary.
     struct Root: View {
       let generation: Int
       var body: some View {
@@ -633,6 +633,8 @@ extension FrameworkStressComponentCompositionTests {
         Root(generation: generation), renderer: renderer, identity: identity,
         generation: generation, environmentValues: environment
       )
+      let track = metricTrackString(fraction: Double(generation) / 20, barWidth: 12)
+      #expect(componentCompositionText(frames.retained).contains(track.filled + track.empty))
       #expect(frames.retained.rasterSurface == frames.fresh.rasterSurface)
       #expect(frames.retained.measuredTree.measuredSize == frames.fresh.measuredTree.measuredSize)
     }

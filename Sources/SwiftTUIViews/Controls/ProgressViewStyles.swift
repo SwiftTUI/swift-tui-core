@@ -192,7 +192,8 @@ public struct ProgressViewStyleConfiguration: Sendable {
   /// It is `true` when the reduced-motion accessibility preference is set or
   /// when stable output is on, so a style sees the combined rendering policy
   /// rather than the accessibility preference alone. The primitive schedules
-  /// no phase task under it, and the built-ins render only the header.
+  /// no phase task under it. The built-ins keep determinate values visible
+  /// and use a static indicator for indeterminate work.
   public var accessibilityReduceMotion: Bool
   /// The `StyleEnvironmentSnapshot` for this resolve: the terminal
   /// appearance, the active theme, the ambient foreground and tint paints,
@@ -321,7 +322,8 @@ extension AutomaticProgressViewStyle: ReuseTransparentStyle {}
 /// followed by `─` in the separator paint. Indeterminate progress moves a band
 /// of about a third of the width along the track, stepping with
 /// ``ProgressViewStyleConfiguration/indeterminatePhase``. Under reduced motion
-/// or stable output only the header renders.
+/// or stable output the track stays visible. Indeterminate progress shows
+/// an empty track without the moving band.
 public struct LinearProgressViewStyle: ProgressViewStyle {
   /// Creates the style.
   public init() {}
@@ -353,8 +355,8 @@ extension LinearProgressViewStyle: ReuseTransparentStyle {}
 /// and paints it with the tint. Indeterminate progress composes a ``Spinner``,
 /// which picks up the nearest ``SpinnerStyle`` from the environment, so
 /// `.spinnerStyle(...)` around the progress view changes its glyphs and
-/// cadence. Under reduced motion or stable output only the header renders and
-/// no spinner task is scheduled.
+/// cadence. Under reduced motion or stable output the determinate ring stays
+/// visible and indeterminate progress shows a static `…` without a spinner task.
 public struct CircularProgressViewStyle: ProgressViewStyle {
   /// Creates the style.
   public init() {}
@@ -421,28 +423,26 @@ private struct LinearProgressViewStyleBody: View {
   let configuration: ProgressViewStyleConfiguration
 
   var body: some View {
-    if configuration.accessibilityReduceMotion {
+    let width = max(1, configuration.barWidth)
+    VStack(alignment: .leading, spacing: 0) {
       ProgressStyleHeader(configuration: configuration)
-    } else {
-      let width = max(1, configuration.barWidth)
-      VStack(alignment: .leading, spacing: 0) {
-        ProgressStyleHeader(configuration: configuration)
-        if let fraction = configuration.fractionCompleted {
-          let normalized = fraction.isFinite ? min(max(fraction, 0), 1) : 0
-          let track = metricTrackString(fraction: normalized, barWidth: width)
-          HStack(alignment: .center, spacing: 0) {
-            Text(track.filled).foregroundStyle(.tint)
-            Text(track.empty).foregroundStyle(.separator)
-          }
-        } else {
-          let band = max(1, width / 3 + (width % 3 == 0 ? 0 : 1))
-          let travel = max(1, width - band + 1)
-          let offset = Int(configuration.indeterminatePhase % UInt64(travel))
-          HStack(alignment: .center, spacing: 0) {
-            Text(String(repeating: "─", count: offset)).foregroundStyle(.separator)
-            Text(String(repeating: "█", count: band)).foregroundStyle(.tint)
-            Text(String(repeating: "─", count: width - offset - band)).foregroundStyle(.separator)
-          }
+      if let fraction = configuration.fractionCompleted {
+        let normalized = fraction.isFinite ? min(max(fraction, 0), 1) : 0
+        let track = metricTrackString(fraction: normalized, barWidth: width)
+        HStack(alignment: .center, spacing: 0) {
+          Text(track.filled).foregroundStyle(.tint)
+          Text(track.empty).foregroundStyle(.separator)
+        }
+      } else if configuration.accessibilityReduceMotion {
+        Text(String(repeating: "─", count: width)).foregroundStyle(.separator)
+      } else {
+        let band = max(1, width / 3 + (width % 3 == 0 ? 0 : 1))
+        let travel = max(1, width - band + 1)
+        let offset = Int(configuration.indeterminatePhase % UInt64(travel))
+        HStack(alignment: .center, spacing: 0) {
+          Text(String(repeating: "─", count: offset)).foregroundStyle(.separator)
+          Text(String(repeating: "█", count: band)).foregroundStyle(.tint)
+          Text(String(repeating: "─", count: width - offset - band)).foregroundStyle(.separator)
         }
       }
     }
@@ -453,18 +453,16 @@ private struct CircularProgressViewStyleBody: View {
   let configuration: ProgressViewStyleConfiguration
 
   var body: some View {
-    if configuration.accessibilityReduceMotion {
+    VStack(alignment: .leading, spacing: 0) {
       ProgressStyleHeader(configuration: configuration)
-    } else {
-      VStack(alignment: .leading, spacing: 0) {
-        ProgressStyleHeader(configuration: configuration)
-        if let fraction = configuration.fractionCompleted {
-          let normalized = fraction.isFinite ? min(max(fraction, 0), 1) : 0
-          let rings = ["○", "◔", "◑", "◕", "●"]
-          Text(rings[Int((normalized * 4).rounded())]).foregroundStyle(.tint)
-        } else {
-          Spinner()
-        }
+      if let fraction = configuration.fractionCompleted {
+        let normalized = fraction.isFinite ? min(max(fraction, 0), 1) : 0
+        let rings = ["○", "◔", "◑", "◕", "●"]
+        Text(rings[Int((normalized * 4).rounded())]).foregroundStyle(.tint)
+      } else if configuration.accessibilityReduceMotion {
+        Text("…").foregroundStyle(.tint)
+      } else {
+        Spinner()
       }
     }
   }
