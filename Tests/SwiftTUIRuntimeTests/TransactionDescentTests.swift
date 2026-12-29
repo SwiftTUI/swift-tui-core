@@ -608,8 +608,8 @@ struct BodyRootTransactionTests {
     #expect(after.allSatisfy { $0.isEmpty }, "\(after)")
   }
 
-  @Test("w4fn11: reduce motion snaps a value gate and a withAnimation write in a body-root branch")
-  func w4fn11ReducedMotionSnapsBodyRootBranch() throws {
+  @Test("w4fn11: reduced value feedback caps plain and animated writes in a body-root branch")
+  func w4fn11ReducedMotionLimitsBodyRootBranch() throws {
     let log = BodyRootLog()
     let view = BodyRootView(log: log) { v in
       if v > -1 { BodyRoot.glyph(v).animation(bodyRootOneSecond, value: v) }
@@ -617,7 +617,8 @@ struct BodyRootTransactionTests {
     .environment(\.accessibilityPreferences.reduceMotion, true)
     let after = try BodyRoot.run(
       "w4fn11", entry: .stackChild, log: log, view, writes: [(1, nil), (0.5, bodyRootFourSeconds)])
-    #expect(after.allSatisfy { $0.isEmpty }, "\(after)")
+    let feedback = Animation.linear(duration: .milliseconds(100))
+    #expect(after.map { $0[.offset] } == [feedback, feedback])
   }
 
   @Test("w4fn12: stacked value gates in one branch keep separate values")
