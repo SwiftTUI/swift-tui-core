@@ -39,17 +39,21 @@ struct ScrollLinkStyleFixtureTests {
     #expect(plain.backgroundStyle != nil)
   }
 
-  @Test("a disabled plain link fixture carries the automatic style's dimmed opacity")
-  func plainLinkFixtureKeepsDisabledOpacity() {
+  @Test("disabled links use full-opacity placeholder ink and preserve underline policy")
+  func disabledLinkFixtures() {
     let configuration = LinkStyleConfiguration(
       isInline: false, isEnabled: false, isFocused: false, showsFocusEffect: true,
       isPressed: false, styleEnvironment: .init())
     let automatic = AutomaticLinkStyle().resolveStyle(for: configuration)
     let plain = PlainLinkStyle().resolveStyle(for: configuration)
-    #expect(automatic.opacity != nil)
-    #expect(automatic.opacity.map { $0 < 1 } == true)
-    #expect(plain.opacity == automatic.opacity)
-    #expect(plain.foregroundStyle == nil)
+    let underlined = UnderlinedLinkStyle().resolveStyle(for: configuration)
+    let placeholder = configuration.styleEnvironment.resolvedStyle(for: .placeholder)
+    for style in [automatic, plain, underlined] {
+      #expect(style.opacity == 1)
+      #expect(style.foregroundStyle == placeholder)
+    }
+    #expect(automatic.underline == .visible(.init(pattern: .solid)))
+    #expect(underlined.underline == .visible(.init(pattern: .dot)))
     #expect(plain.underline == .hidden)
   }
 }
