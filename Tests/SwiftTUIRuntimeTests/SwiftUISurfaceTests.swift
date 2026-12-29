@@ -4770,13 +4770,16 @@ struct SwiftUISurfaceTests {
 
     #expect(focusedArtifacts.rasterSurface.cells[0][0].style?.backgroundColor == nil)
     #expect(focusedArtifacts.rasterSurface.cells[1][1].style?.backgroundColor == nil)
-    #expect(focusedArtifacts.rasterSurface.cells[1][5].style?.backgroundColor == nil)
+    #expect(focusedArtifacts.rasterSurface.cells[1][5].style?.backgroundColor != nil)
+    #expect(
+      focusedArtifacts.rasterSurface.cells[1][5].style?.backgroundColor
+        == idleArtifacts.rasterSurface.cells[1][5].style?.backgroundColor)
     #expect(
       idleArtifacts.rasterSurface.cells[1][5].style?.foregroundColor
         != focusedArtifacts.rasterSurface.cells[1][5].style?.foregroundColor
     )
     #expect(focusedArtifacts.rasterSurface.cells[4][5].character == " ")
-    #expect(focusedArtifacts.rasterSurface.cells[4][5].style == nil)
+    #expect(focusedArtifacts.rasterSurface.cells[4][5].style?.backgroundColor != nil)
   }
 
   @Test("focused controls inside a ScrollView keep their own focus chrome")
