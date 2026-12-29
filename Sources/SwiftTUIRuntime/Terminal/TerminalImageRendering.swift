@@ -718,9 +718,18 @@ private func apply(
       }
 
       guard let cell = overlay.cells[y][x] else { continue }
-      cells[targetY][targetX] =
-        compositeHalfBlockCell(
-          cell, over: cells[targetY][targetX]) ?? cell
+      let underlay = cells[targetY][targetX]
+      if let block = compositeHalfBlockCell(cell, over: underlay) {
+        cells[targetY][targetX] = block
+      } else if let style = cell.style,
+        style.backgroundColor == nil
+          || (style.foregroundColor?.alpha ?? 1) < 1 || (style.backgroundColor?.alpha ?? 1) < 1
+      {
+        cells[targetY][targetX] = RasterCell(
+          character: cell.character, style: style.composited(over: underlay.style))
+      } else {
+        cells[targetY][targetX] = cell
+      }
     }
   }
 }

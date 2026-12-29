@@ -16,6 +16,41 @@ import Testing
 @Suite
 struct TerminalGraphicsProtocolTests {
 
+  @Test("image fallback follows layout when ambiguous block glyphs would consume two cells")
+  func wideAmbiguousImageFallback() {
+    var profile = TerminalCapabilityProfile.trueColor
+    #expect(fallbackRenderMode(for: profile) == .fallbackTrueColor)
+    profile.ambiguousCharacterWidth = 2
+    #expect(fallbackRenderMode(for: profile) == .fallbackASCII)
+    profile.ambiguousWidth = .narrow
+    #expect(fallbackRenderMode(for: profile) == .fallbackTrueColor)
+    profile.ambiguousWidth = .wide
+    #expect(fallbackRenderMode(for: profile) == .fallbackASCII)
+  }
+
+  @Test("image fallback retains horizontal detail and uses quadrant-size cache keys")
+  func quadrantImages() throws {
+    let red = RGBAImagePixel(red: 255, green: 0, blue: 0, alpha: 255)
+    let blue = RGBAImagePixel(red: 0, green: 0, blue: 255, alpha: 255)
+    let image = DecodedImage(
+      encodedBytes: [], encodedFormat: .png,
+      pixelSize: .init(width: 2, height: 2), pixels: [red, blue, red, blue])
+    let size = CellSize(width: 1, height: 1)
+    for mode in [TerminalImageRenderMode.fallbackTrueColor, .fallbackANSI256, .fallbackANSI16] {
+      #expect(fallbackOutputSize(for: mode, cellSize: size) == image.pixelSize)
+      let overlay = try #require(makeFallbackOverlay(for: image, cellSize: size, mode: mode))
+      let cell = try #require(overlay.cells.first?.first ?? nil)
+      #expect(cell.character == "▌")
+      #expect(cell.style?.foregroundColor != cell.style?.backgroundColor)
+      if mode == .fallbackTrueColor {
+        #expect(cell.style?.foregroundColor == red.color)
+        #expect(cell.style?.backgroundColor == blue.color)
+      }
+    }
+    #expect(
+      fallbackOutputSize(for: .fallbackASCII, cellSize: size) == PixelSize(width: 1, height: 1))
+  }
+
   @Test("failed Sixel attribute replies never override capability defaults", arguments: [1, 2, 3])
   func failedSixelAttributeReplies(status: Int) {
     let controller = GraphicsProtocolMockTerminalController(
