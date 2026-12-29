@@ -104,7 +104,9 @@ struct BoundControlStyleTests {
     same(editor, editor.textEditorStyle(.roundedBorder))
     let progress = ProgressView(value: 0.5, barWidth: 8)
     same(progress, progress.progressViewStyle(ConsumerProgressViewStyle()))
-    let indeterminate = ProgressView("Working", barWidth: 8)
+    // The public consumer sample paints a flat pulse. The built-in uses
+    // that treatment on a 16-color host and softens the edges at higher depth.
+    let indeterminate = ProgressView("Working", barWidth: 8).environment(\.colorLevel, .ansi16)
     same(indeterminate, indeterminate.progressViewStyle(ConsumerProgressViewStyle()))
   }
 
