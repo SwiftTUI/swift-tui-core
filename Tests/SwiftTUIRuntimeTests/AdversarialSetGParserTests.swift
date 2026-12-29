@@ -63,8 +63,12 @@ struct AdversarialSetGParserTests {
           .mouse(MouseEvent(kind: kind, location: Point(x: Double(x - 1), y: Double(y - 1))))
         ]
       case 12:
-        input = "\(esc)[I\(esc)[Oz"
-        expected = [.key(.character("z"))]
+        let theme = n[1] % 3
+        let report = theme == 0 ? "" : "\(esc)[?997;\(theme)n"
+        input = "\(esc)[I\(esc)[O\(report)z"
+        expected =
+          [.terminalFocusChanged(true), .terminalFocusChanged(false)]
+          + (theme == 0 ? [] : [.terminalThemeChanged]) + [.key(.character("z"))]
       case 13...15:
         let payload =
           id == 13 ? text : id == 14 ? String(repeating: "界😀e\u{301}", count: count) : "x\(esc)[Ay"
