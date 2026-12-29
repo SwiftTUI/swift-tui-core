@@ -228,6 +228,7 @@ struct ScrollLinkStyleTests {
           scrollContext: scrollContext)
       ).wantsPointerStream)
     #expect(box.offset == .init(x: 30 - viewportWidth, y: 24 - viewportHeight))
+    let fallbacks = SoundnessProbeConfiguration.stateSeedFallbackViolationCount
     for axis in [ScrollIndicatorAxis.vertical, .horizontal] {
       let indicatorID =
         axis == .vertical
@@ -236,15 +237,26 @@ struct ScrollLinkStyleTests {
       let region = try #require(
         snapshot.semanticSnapshot.interactionRegions.first { $0.identity == indicatorID })
       #expect(region.rect.origin == (axis == .vertical ? .init(x: 10, y: 1) : .init(x: 1, y: 6)))
-      #expect(
-        registry.dispatch(
-          route: region.route,
-          event: .init(
-            kind: .dragged(.primary), location: .cellFallback(region.rect.origin),
-            targetRect: region.rect, scrollContext: scrollContext)
-        ).wantsPointerStream)
+      // The wheel placed both thumbs at the far end. Grab each one
+      // there, drag to the start and release before changing axes.
+      let end = CellPoint(x: region.rect.maxX - 1, y: region.rect.maxY - 1)
+      var event = LocalPointerEvent(
+        kind: .down(.primary), location: .cellFallback(end), targetRect: region.rect,
+        scrollContext: scrollContext)
+      let before = box.offset
+      #expect(registry.dispatch(route: region.route, event: event).wantsPointerStream)
+      #expect(box.offset == before)
+      event.kind = .dragged(.primary)
+      event.location = .cellFallback(region.rect.origin)
+      #expect(registry.dispatch(route: region.route, event: event).wantsPointerStream)
+      let expected = axis == .vertical ? ScrollCellOffset(x: before.x, y: 0) : .zero
+      #expect(box.offset == expected)
+      event.kind = .up(.primary)
+      #expect(registry.dispatch(route: region.route, event: event).wantsPointerStream)
+      #expect(box.offset == expected)
     }
     #expect(box.offset == .zero)
+    #expect(SoundnessProbeConfiguration.stateSeedFallbackViolationCount == fallbacks)
     let text = snapshot.rasterSurface.lines.joined(separator: "\n")
     #expect(text.contains("|"))
     #expect(text.contains("-"))
