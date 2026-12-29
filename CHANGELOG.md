@@ -2,6 +2,20 @@
 
 ## [Unreleased]
 
+## [1.0.0-alpha.9] - 2026-12-29
+
+- See [Drawing with terminal glyphs](docs/GLYPHS.md) for frame presets,
+  compact controls, motion and glyph tiers. Table now uses a header rule.
+  Use the grid style to keep cell boundaries. Alerts, confirmation dialogs
+  and sheets use a double outline and dim the underlying content.
+- Handle quadrant, sextant and octant drawing modes in exhaustive switches.
+  Image fallbacks respect the resolved glyph tier. Gradients can use a
+  different color in each half of a cell. Add the digits face to exhaustive
+  switches over `TextFigureFont`. The original faces retain their order.
+- This alpha includes WebHost support for overlines, the accepted-child
+  lifecycle fix for conditional geometry readers, and host-aware color
+  compositing. Update the launcher and companions to `1.0.0-alpha.8`.
+
 ### Migrating alpha clients
 
 - Handle `.basic`, `.standard` and `.legacy` in exhaustive switches over
@@ -30,7 +44,7 @@
   If you match `DrawCommand` or `ShapeOperation`, drop the background
   payload from strokes and the background, blend and phase from borders.
 - Use `TextFigureFont` or `TextFigure.Font` in place of `EmbeddedFigletFont`.
-  The case names, raw strings and picker order are unchanged. The vendor
+  Existing case names and raw strings are unchanged. The vendor
   font library is now internal to rendering.
 - Append a literal identity component with `.child(.named("row"))`. For
   serialized components use `.child(IdentityComponent(rawValue: value))`.

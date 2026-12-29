@@ -18,16 +18,16 @@ For products, supported imports, and re-export reachability, see [PUBLIC_MODULE_
 
 | Module | Top-level | All public |
 |---|---:|---:|
-| `SwiftTUIRuntime` | 57 | 529 |
+| `SwiftTUIRuntime` | 57 | 541 |
 | `SwiftTUIProfiling` | 9 | 52 |
-| `SwiftTUIViews` | 456 | 2927 |
+| `SwiftTUIViews` | 486 | 3119 |
 | `SwiftTUIAnimatedImage` | 6 | 46 |
 | `SwiftTUIPTYPrimitives` | 7 | 41 |
 | `SwiftTUICLIAttach` | 1 | 6 |
 | `SwiftTUIWASI` | 2 | 8 |
 | `SwiftTUIWebHost` | 3 | 17 |
-| `SwiftTUICore` | 46 | 307 |
-| `SwiftTUIPrimitives` | 198 | 1755 |
+| `SwiftTUICore` | 47 | 324 |
+| `SwiftTUIPrimitives` | 202 | 1834 |
 | `SwiftTUIGraph` | 77 | 661 |
 | `SwiftTUIPTYCPrimitives` | 0 | 0 |
 | `SwiftTUIPlatformIO` | 1 | 19 |
@@ -53,7 +53,7 @@ For products, supported imports, and re-export reachability, see [PUBLIC_MODULE_
 - `HostOutputMetrics` — struct — 24 members
 - `HotReloadExport` — enum — 1 member
 - `InProcessSignalReader` — class — 6 members
-- `InputEvent` — enum — 6 members
+- `InputEvent` — enum — 8 members
 - `InputReader` — class — 3 members
 - `InputReading` — protocol — 1 member
 - `KeyCommand` — struct — 7 members
@@ -71,7 +71,7 @@ For products, supported imports, and re-export reachability, see [PUBLIC_MODULE_
 - `RunLoop` — class — 11 members
 - `RunLoopExitReason` — enum — 5 members
 - `RunLoopResult` — struct — 4 members
-- `RuntimeConfiguration` — struct — 72 members
+- `RuntimeConfiguration` — struct — 79 members
 - `RuntimeIssueSink` — extension — 1 member
 - `RuntimeRenderMode` — enum — 9 members
 - `Scene` — protocol — 5 members
@@ -82,7 +82,7 @@ For products, supported imports, and re-export reachability, see [PUBLIC_MODULE_
 - `SemanticFrameSequence` — struct — 6 members
 - `SignalReading` — protocol — 3 members
 - `StateKeyHandler` — typealias
-- `TerminalCapabilityProfile` — struct — 25 members
+- `TerminalCapabilityProfile` — struct — 28 members
 - `TerminalCommandHost` — protocol — 7 members
 - `TerminalGraphicsCapabilities` — struct — 13 members
 - `TerminalHost` — protocol — 10 members
@@ -112,12 +112,13 @@ For products, supported imports, and re-export reachability, see [PUBLIC_MODULE_
 
 ## SwiftTUIViews
 
-### Canonical surface (456)
+### Canonical surface (486)
 
 - `AccessibilityAdjustmentDirection` — enum — 2 members
 - `AccessibilityAnnouncer` — enum — 1 member
 - `AccessibilityFocusState` — struct — 8 members
 - `AccessibilityTraits` — struct — 8 members
+- `AccessoryCircularGaugeStyle` — struct — 2 members
 - `AnchorPreferenceTransformModifier` — struct
 - `AnchorPreferenceWritingModifier` — struct
 - `Animation` — struct — 23 members
@@ -131,30 +132,30 @@ For products, supported imports, and re-export reachability, see [PUBLIC_MODULE_
 - `AnyControlGroupStyle` — struct — 7 members
 - `AnyDisclosureGroupStyle` — struct — 5 members
 - `AnyFullScreenCoverStyle` — struct — 4 members
-- `AnyGroupBoxStyle` — struct — 6 members
+- `AnyGroupBoxStyle` — struct — 7 members
 - `AnyLabeledContentStyle` — struct — 5 members
 - `AnyLabelStyle` — struct — 7 members
 - `AnyLayout` — struct — 13 members
 - `AnyLinkStyle` — struct — 6 members
 - `AnyListStyle` — struct — 6 members
 - `AnyMenuStyle` — struct — 7 members
-- `AnyOutlineStyle` — struct — 6 members
+- `AnyOutlineStyle` — struct — 9 members
 - `AnyPaletteStyle` — struct — 4 members
-- `AnyPickerStyle` — struct — 8 members
+- `AnyPickerStyle` — struct — 9 members
 - `AnyPopoverStyle` — struct — 4 members
-- `AnyProgressViewStyle` — struct — 6 members
+- `AnyProgressViewStyle` — struct — 8 members
 - `AnyPromptStyle` — struct — 4 members
-- `AnyScrollViewStyle` — struct — 5 members
+- `AnyScrollViewStyle` — struct — 6 members
 - `AnySheetStyle` — struct — 6 members
 - `AnySliderStyle` — struct — 5 members
 - `AnySpinnerStyle` — struct — 43 members
 - `AnyStepperStyle` — struct — 5 members
-- `AnyTableStyle` — struct — 6 members
+- `AnyTableStyle` — struct — 12 members
 - `AnyTabViewStyle` — struct — 7 members
 - `AnyTextEditorStyle` — struct — 6 members
-- `AnyTextFieldStyle` — struct — 6 members
+- `AnyTextFieldStyle` — struct — 7 members
 - `AnyToastStyle` — struct — 7 members
-- `AnyToggleStyle` — struct — 6 members
+- `AnyToggleStyle` — struct — 7 members
 - `AnyToolbarStyle` — struct — 5 members
 - `AnyTransition` — struct — 13 members
 - `AnyView` — struct — 2 members
@@ -186,6 +187,8 @@ For products, supported imports, and re-export reachability, see [PUBLIC_MODULE_
 - `AutomaticToggleStyle` — struct — 3 members
 - `Axis` — enum — 3 members
 - `BackgroundModifier` — struct
+- `Badge` — struct — 3 members
+- `BevelState` — enum — 2 members
 - `Bindable` — struct — 6 members
 - `Binding` — struct — 22 members
 - `BoolDefaultFocusModifier` — struct
@@ -197,6 +200,7 @@ For products, supported imports, and re-export reachability, see [PUBLIC_MODULE_
 - `BorderedTableStyle` — struct — 3 members
 - `BorderlessButtonMenuStyle` — struct — 3 members
 - `BorderModifier` — struct
+- `Breadcrumb` — struct — 2 members
 - `Button` — struct — 4 members
 - `ButtonMenuStyle` — struct — 3 members
 - `ButtonStyle` — protocol — 6 members
@@ -206,19 +210,25 @@ For products, supported imports, and re-export reachability, see [PUBLIC_MODULE_
 - `CanvasClosureDrawing` — struct — 3 members
 - `CanvasInputDrawing` — struct — 4 members
 - `Capsule` — struct — 2 members
+- `CellShadow` — enum — 7 members
 - `ChangeLifecycleModifier` — struct
 - `CheckboxToggleStyle` — struct — 3 members
+- `ChecklistRow` — struct — 4 members
+- `ChecklistStatus` — enum — 7 members
+- `Chip` — struct — 2 members
 - `Circle` — struct — 2 members
 - `CircularProgressViewStyle` — struct — 3 members
 - `ClipboardWriteAction` — struct — 4 members
 - `CompactDisclosureGroupStyle` — struct — 3 members
 - `CompactMenuControlGroupStyle` — struct — 3 members
+- `CompactSegmentedPickerStyle` — struct — 5 members
 - `CompactStepperStyle` — struct — 3 members
 - `ConditionalContent` — struct — 4 members
 - `ContainerValueKey` — protocol — 2 members
 - `ContainerValues` — struct — 2 members
 - `ContentShapeModifier` — struct
 - `ContentTransition` — struct — 4 members
+- `ControlActiveState` — enum — 2 members
 - `ControlGroup` — struct — 3 members
 - `ControlGroupStyle` — protocol — 8 members
 - `ControlGroupStyleConfiguration` — struct — 7 members
@@ -247,7 +257,7 @@ For products, supported imports, and re-export reachability, see [PUBLIC_MODULE_
 - `EnvironmentKey` — protocol — 2 members
 - `EnvironmentReader` — struct — 1 member
 - `EnvironmentTransformModifier` — struct
-- `EnvironmentValues` — struct — 43 members
+- `EnvironmentValues` — struct — 48 members
 - `EnvironmentWritingModifier` — struct
 - `EquatableView` — struct — 2 members
 - `ExclusiveGesture` — struct — 6 members
@@ -264,6 +274,9 @@ For products, supported imports, and re-export reachability, see [PUBLIC_MODULE_
 - `FrameModifier` — struct
 - `FullScreenCoverStyle` — protocol — 4 members
 - `FullScreenCoverStyleConfiguration` — struct — 4 members
+- `Gauge` — struct — 3 members
+- `GaugeStyle` — protocol — 6 members
+- `GaugeStyleConfiguration` — struct — 10 members
 - `GeometryProxy` — struct — 7 members
 - `GeometryReader` — struct — 1 member
 - `Gesture` — protocol — 10 members
@@ -274,10 +287,11 @@ For products, supported imports, and re-export reachability, see [PUBLIC_MODULE_
 - `GestureStateBinding` — struct — 2 members
 - `GestureStateBox` — class — 6 members
 - `GestureStateGesture` — struct — 7 members
-- `GlyphSpinnerStyle` — struct — 8 members
+- `GlyphSpinnerStyle` — struct — 9 members
+- `GradientProgressViewStyle` — struct — 5 members
 - `Group` — struct — 1 member
 - `GroupBox` — struct — 3 members
-- `GroupBoxStyle` — protocol — 7 members
+- `GroupBoxStyle` — protocol — 8 members
 - `GroupBoxStyleConfiguration` — struct — 8 members
 - `HorizontalAlignmentGuideModifier` — struct
 - `HorizontalControlGroupStyle` — struct — 3 members
@@ -289,6 +303,7 @@ For products, supported imports, and re-export reachability, see [PUBLIC_MODULE_
 - `IDModifier` — struct
 - `IgnoreSafeAreaModifier` — struct
 - `Image` — struct — 9 members
+- `InBorderScrollViewStyle` — struct — 3 members
 - `InfoToastStyle` — struct — 3 members
 - `InlineMenuStyle` — struct — 3 members
 - `InlinePickerStyle` — struct — 4 members
@@ -306,6 +321,8 @@ For products, supported imports, and re-export reachability, see [PUBLIC_MODULE_
 - `KeyframeTrackContent` — protocol — 4 members
 - `KeyframeTrackContentBuilder` — enum — 8 members
 - `KeyframeTrackContentSequence` — struct — 1 member
+- `KeyHint` — struct — 6 members
+- `KeyHintBar` — struct — 2 members
 - `KeyPress` — extension — 1 member
 - `KeyPressMatch` — struct — 3 members
 - `KeyPressModifier` — struct
@@ -316,6 +333,7 @@ For products, supported imports, and re-export reachability, see [PUBLIC_MODULE_
 - `LabelStyle` — protocol — 8 members
 - `LabelStyleConfiguration` — struct — 7 members
 - `Layout` — protocol — 20 members
+- `LayoutDirection` — enum — 2 members
 - `LayoutPoint` — typealias
 - `LayoutProperties` — struct — 2 members
 - `LayoutRect` — typealias
@@ -326,6 +344,7 @@ For products, supported imports, and re-export reachability, see [PUBLIC_MODULE_
 - `LayoutValueModifier` — struct
 - `LazyHStack` — struct — 3 members
 - `LazyVStack` — struct — 3 members
+- `LinearCapacityGaugeStyle` — struct — 2 members
 - `LinearGradient` — extension — 1 member
 - `LinearKeyframe` — struct — 2 members
 - `LinearProgressViewStyle` — struct — 3 members
@@ -336,12 +355,14 @@ For products, supported imports, and re-export reachability, see [PUBLIC_MODULE_
 - `LinkStyleConfiguration` — struct — 6 members
 - `LinkUnderlineStyle` — enum — 3 members
 - `List` — struct — 18 members
+- `ListSelectionIndicator` — enum — 5 members
 - `ListStyle` — protocol — 3 members
 - `ListStyleConfiguration` — struct — 5 members
 - `LiteralTabsTabViewStyle` — struct — 4 members
 - `LongPressGesture` — struct — 6 members
 - `MatchedGeometryModifier` — struct
 - `Menu` — struct — 2 members
+- `MenuBar` — struct — 6 members
 - `MenuPickerStyle` — struct — 6 members
 - `MenuStyle` — protocol — 8 members
 - `MenuStyleConfiguration` — struct — 14 members
@@ -368,6 +389,7 @@ For products, supported imports, and re-export reachability, see [PUBLIC_MODULE_
 - `OutlineStyleConfiguration` — struct — 1 member
 - `OverlayModifier` — struct
 - `PaddingModifier` — struct
+- `PageIndicator` — struct — 3 members
 - `PaletteCommandRegistrationModifier` — struct
 - `PaletteStyle` — protocol — 5 members
 - `PaletteStyleConfiguration` — struct — 13 members
@@ -404,8 +426,8 @@ For products, supported imports, and re-export reachability, see [PUBLIC_MODULE_
 - `PresentationDismissalTriggers` — struct — 4 members
 - `PresentationInteraction` — enum — 3 members
 - `PresentationLayout` — enum — 6 members
-- `ProgressView` — struct — 10 members
-- `ProgressViewStyle` — protocol — 7 members
+- `ProgressView` — struct — 11 members
+- `ProgressViewStyle` — protocol — 9 members
 - `ProgressViewStyleConfiguration` — struct — 12 members
 - `PromptStyle` — protocol — 4 members
 - `PromptStyleConfiguration` — struct — 6 members
@@ -414,16 +436,17 @@ For products, supported imports, and re-export reachability, see [PUBLIC_MODULE_
 - `RadialGradient` — extension — 1 member
 - `RadioGroupPickerStyle` — struct — 5 members
 - `Rectangle` — struct — 2 members
+- `RedactionReasons` — struct — 3 members
 - `RequestTerminationAction` — struct — 4 members
 - `ResetFocusAction` — struct — 5 members
 - `ResolveContext` — struct — 9 members
-- `ResolvedAnchoredSurfaceStyle` — struct — 8 members
+- `ResolvedAnchoredSurfaceStyle` — struct — 9 members
 - `ResolvedFullScreenSurfaceStyle` — struct — 3 members
 - `ResolvedLinkStyle` — struct — 6 members
-- `ResolvedPromptSurfaceStyle` — struct — 12 members
-- `ResolvedScrollViewStyle` — struct — 10 members
-- `ResolvedSheetSurfaceStyle` — struct — 14 members
-- `ResolvedSpinnerStyle` — struct — 6 members
+- `ResolvedPromptSurfaceStyle` — struct — 13 members
+- `ResolvedScrollViewStyle` — struct — 11 members
+- `ResolvedSheetSurfaceStyle` — struct — 15 members
+- `ResolvedSpinnerStyle` — struct — 7 members
 - `ResolvedTabViewOverflowMenu` — struct — 15 members
 - `ResolvedTabViewStyle` — struct — 4 members
 - `ResolvedToastStyle` — struct — 11 members
@@ -439,7 +462,7 @@ For products, supported imports, and re-export reachability, see [PUBLIC_MODULE_
 - `ScrollView` — struct — 5 members
 - `ScrollViewProxy` — struct — 5 members
 - `ScrollViewReader` — struct — 1 member
-- `ScrollViewStyle` — protocol — 5 members
+- `ScrollViewStyle` — protocol — 6 members
 - `ScrollViewStyleConfiguration` — struct — 7 members
 - `ScrollWheelEvent` — struct — 3 members
 - `ScrollWheelModifier` — struct
@@ -447,6 +470,7 @@ For products, supported imports, and re-export reachability, see [PUBLIC_MODULE_
 - `Section` — struct — 3 members
 - `SecureField` — struct — 2 members
 - `SegmentedPickerStyle` — struct — 5 members
+- `SegmentSeparator` — enum — 4 members
 - `SemanticMetadataModifier` — struct
 - `SequenceGesture` — struct — 8 members
 - `SettingsStore` — class — 5 members
@@ -470,6 +494,7 @@ For products, supported imports, and re-export reachability, see [PUBLIC_MODULE_
 - `StackedLabeledContentStyle` — struct — 3 members
 - `Standard` — enum — 12 members
 - `State` — struct — 5 members
+- `StatusBar` — struct — 2 members
 - `Stepper` — struct — 4 members
 - `StepperStyle` — protocol — 6 members
 - `StepperStyleConfiguration` — struct — 15 members
@@ -477,7 +502,8 @@ For products, supported imports, and re-export reachability, see [PUBLIC_MODULE_
 - `SubmitScopeModifier` — struct
 - `SuccessToastStyle` — struct — 3 members
 - `SurfaceSheetStyle` — struct — 3 members
-- `Tab` — struct — 2 members
+- `SwitchToggleStyle` — struct — 3 members
+- `Tab` — struct — 4 members
 - `Table` — struct — 11 members
 - `TableColumn` — struct — 8 members
 - `TableRow` — struct — 1 member
@@ -496,7 +522,7 @@ For products, supported imports, and re-export reachability, see [PUBLIC_MODULE_
 - `TerminalHandoffAction` — struct — 5 members
 - `TerminalHandoffError` — enum — 4 members
 - `TerminationRequestModifier` — struct
-- `Text` — struct — 37 members
+- `Text` — struct — 38 members
 - `TextEditingCommand` — struct — 57 members
 - `TextEditingDictionary` — struct — 3 members
 - `TextEditingKeymap` — struct — 11 members
@@ -520,16 +546,18 @@ For products, supported imports, and re-export reachability, see [PUBLIC_MODULE_
 - `TextFieldStyleConfiguration` — struct — 15 members
 - `TextFigure` — struct — 8 members
 - `TextWordTokenizer` — struct — 4 members
+- `ThinProgressViewStyle` — struct — 3 members
 - `TimelineSchedule` — protocol — 5 members
 - `TimelineScheduleMode` — enum — 2 members
 - `TimelineView` — struct — 4 members
 - `TimelineViewContext` — struct — 3 members
 - `TitleAndIconLabelStyle` — struct — 3 members
+- `TitledBorderGroupBoxStyle` — struct — 3 members
 - `TitleOnlyLabelStyle` — struct — 3 members
 - `ToastStyle` — protocol — 3 members
 - `ToastStyleConfiguration` — struct — 4 members
 - `Toggle` — struct — 2 members
-- `ToggleStyle` — protocol — 7 members
+- `ToggleStyle` — protocol — 8 members
 - `ToggleStyleConfiguration` — struct — 10 members
 - `ToolbarItemConfig` — struct — 11 members
 - `ToolbarItemContributionModifier` — struct
@@ -539,6 +567,7 @@ For products, supported imports, and re-export reachability, see [PUBLIC_MODULE_
 - `Transaction` — struct — 8 members
 - `TransactionKey` — protocol — 2 members
 - `TransactionModifier` — struct
+- `TranscriptRow` — struct — 6 members
 - `Transition` — protocol — 17 members
 - `TransitionContent` — struct — 1 member
 - `TransitionPhase` — enum — 5 members
@@ -547,6 +576,7 @@ For products, supported imports, and re-export reachability, see [PUBLIC_MODULE_
 - `TrimmedShape` — struct — 9 members
 - `TupleView` — struct — 1 member
 - `UnderlinedLinkStyle` — struct — 3 members
+- `UnderlinedTextFieldStyle` — struct — 3 members
 - `UnderlineTabViewStyle` — struct — 4 members
 - `UnitCurve` — struct — 7 members
 - `ValueAnimationModifier` — struct
@@ -555,7 +585,7 @@ For products, supported imports, and re-export reachability, see [PUBLIC_MODULE_
 - `VerticalAlignmentGuideModifier` — struct
 - `VerticalControlGroupStyle` — struct — 3 members
 - `VerticalEdge` — enum — 1 member
-- `View` — protocol — 269 members
+- `View` — protocol — 279 members
 - `ViewBuilder` — enum — 10 members
 - `ViewModifier` — protocol — 7 members
 - `ViewModifierContent` — struct — 1 member
@@ -631,7 +661,7 @@ For products, supported imports, and re-export reachability, see [PUBLIC_MODULE_
 - `AccessibilityFocusRequest` — struct — 5 members
 - `ArtifactDamageDiagnostics` — struct — 8 members
 - `CanvasPixelGridDrawing` — struct — 6 members
-- `CanvasPixelGridMode` — enum — 3 members
+- `CanvasPixelGridMode` — enum — 7 members
 - `DrawCommand` — enum — 14 members
 - `FocusIndicator` — struct — 11 members
 - `FocusTracker` — class — 10 members
@@ -671,9 +701,10 @@ For products, supported imports, and re-export reachability, see [PUBLIC_MODULE_
 - `TextLayoutOptions` — struct — 5 members
 - `TextLayoutResult` — struct — 4 members
 
-### Package-only seams (3)
+### Package-only seams (4)
 
 - `FrameTailRasterReuseBarrier` — enum — 9 members
+- `LineCanvas` — struct — 12 members
 - `RasterPath` — enum — 5 members
 - `RasterReuseDiagnostics` — struct — 3 members
 
@@ -702,13 +733,13 @@ For products, supported imports, and re-export reachability, see [PUBLIC_MODULE_
 - `AxisSet` — struct — 4 members
 - `BaseStyle` — struct — 10 members
 - `BlendMode` — enum — 7 members
-- `BorderSet` — struct — 28 members
+- `BorderSet` — struct — 56 members
 - `BrailleCanvas` — struct — 16 members
 - `BrailleCell` — struct — 7 members
 - `ButtonBorderShape` — enum — 2 members
 - `ButtonRole` — enum — 4 members
 - `CanvasCell` — struct — 4 members
-- `CanvasContext` — struct — 23 members
+- `CanvasContext` — struct — 24 members
 - `CanvasDrawing` — protocol — 1 member
 - `CanvasGrid` — struct — 19 members
 - `CanvasPayload` — struct — 4 members
@@ -740,7 +771,7 @@ For products, supported imports, and re-export reachability, see [PUBLIC_MODULE_
 - `CellSize` — struct — 4 members
 - `ChromaticAdaptationMethod` — enum — 3 members
 - `Chromaticity` — struct — 4 members
-- `ChromeGlyphs` — struct — 71 members
+- `ChromeGlyphs` — struct — 85 members
 - `Color` — struct — 43 members
 - `ColorError` — enum — 7 members
 - `ColorResolutionError` — enum — 3 members
@@ -816,7 +847,7 @@ For products, supported imports, and re-export reachability, see [PUBLIC_MODULE_
 - `ResolvedCollectionContainerChrome` — struct — 7 members
 - `ResolvedImageAsset` — struct — 5 members
 - `ResolvedListStyle` — struct — 15 members
-- `ResolvedOutlineStyle` — struct — 10 members
+- `ResolvedOutlineStyle` — struct — 13 members
 - `ResolvedTableStyle` — struct — 14 members
 - `ResolvedTextStyle` — struct — 10 members
 - `resolveStyleColorResult(style:theme:appearance:depthLimit:)` — func
@@ -837,8 +868,8 @@ For products, supported imports, and re-export reachability, see [PUBLIC_MODULE_
 - `Size` — struct — 4 members
 - `Spacing` — struct — 4 members
 - `StrokeStyle` — struct — 23 members
-- `StyleEnvironmentSnapshot` — struct — 16 members
-- `TableBorderGlyphs` — struct — 18 members
+- `StyleEnvironmentSnapshot` — struct — 17 members
+- `TableBorderGlyphs` — struct — 16 members
 - `TableCellAlignment` — enum — 4 members
 - `TableCellPayload` — struct — 5 members
 - `TableColumnAlignment` — enum — 3 members
@@ -859,14 +890,14 @@ For products, supported imports, and re-export reachability, see [PUBLIC_MODULE_
 - `TerminalRenderStyle` — struct — 13 members
 - `TerminalTone` — enum — 7 members
 - `TextFigureColorMode` — struct — 8 members
-- `TextFigureFont` — enum — 14 members
+- `TextFigureFont` — enum — 15 members
 - `TextFigurePayload` — struct — 5 members
 - `TextLineStyle` — struct — 15 members
-- `TextStyle` — struct — 20 members
+- `TextStyle` — struct — 21 members
 - `TextTruncationMode` — enum — 4 members
 - `TextWrappingStrategy` — enum — 2 members
 - `Theme` — struct — 20 members
-- `TileStyle` — struct — 28 members
+- `TileStyle` — struct — 35 members
 - `TransferFunction` — enum — 9 members
 - `UnitPoint` — struct — 14 members
 - `UnitRect` — struct — 4 members
@@ -881,11 +912,15 @@ For products, supported imports, and re-export reachability, see [PUBLIC_MODULE_
 - `WindowIdentifier` — struct — 6 members
 - `XYZColor` — struct — 6 members
 
-### Package-only seams (3)
+### Package-only seams (7)
 
+- `BorderLabelNotch` — enum — 3 members
 - `BorderPlacement` — enum — 2 members
 - `BoxedPath` — struct
+- `HostColorLevel` — enum — 6 members
+- `MotionLevel` — enum — 4 members
 - `ShapeFillGlyphs` — enum — 2 members
+- `SubcellFill` — struct — 8 members
 
 ## SwiftTUIGraph
 

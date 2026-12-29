@@ -30,6 +30,36 @@
 classifications:
 
   canonical:
+    - SwiftTUIViews.AccessoryCircularGaugeStyle
+    - SwiftTUIViews.Badge
+    - SwiftTUIViews.BevelState
+    - SwiftTUIViews.Breadcrumb
+    - SwiftTUIViews.CellShadow
+    - SwiftTUIViews.ChecklistRow
+    - SwiftTUIViews.ChecklistStatus
+    - SwiftTUIViews.Chip
+    - SwiftTUIViews.CompactSegmentedPickerStyle
+    - SwiftTUIViews.ControlActiveState
+    - SwiftTUIViews.Gauge
+    - SwiftTUIViews.GaugeStyle
+    - SwiftTUIViews.GaugeStyleConfiguration
+    - SwiftTUIViews.GradientProgressViewStyle
+    - SwiftTUIViews.InBorderScrollViewStyle
+    - SwiftTUIViews.KeyHint
+    - SwiftTUIViews.KeyHintBar
+    - SwiftTUIViews.LayoutDirection
+    - SwiftTUIViews.LinearCapacityGaugeStyle
+    - SwiftTUIViews.ListSelectionIndicator
+    - SwiftTUIViews.MenuBar
+    - SwiftTUIViews.PageIndicator
+    - SwiftTUIViews.RedactionReasons
+    - SwiftTUIViews.SegmentSeparator
+    - SwiftTUIViews.StatusBar
+    - SwiftTUIViews.SwitchToggleStyle
+    - SwiftTUIViews.ThinProgressViewStyle
+    - SwiftTUIViews.TitledBorderGroupBoxStyle
+    - SwiftTUIViews.TranscriptRow
+    - SwiftTUIViews.UnderlinedTextFieldStyle
     - SwiftTUIPrimitives.AccessibilityPreferences
     - SwiftTUIPrimitives.AccessibilityPalette
     - SwiftTUIViews.AccessibilityFocusState
