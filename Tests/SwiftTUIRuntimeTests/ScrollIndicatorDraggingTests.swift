@@ -37,12 +37,24 @@ struct ScrollIndicatorDraggingTests {
     #expect(result.rasterSurface.lines[1].hasPrefix("│123456789"))
     #expect(result.rasterSurface.cells[1][10].character != "│")
     #expect(result.rasterSurface.cells[5][10].character == "│")
-    let drag = LocalPointerEvent(
-      kind: .dragged(.primary), location: .cellFallback(.init(x: 10, y: 5)),
+    // The snapshot renderer is gone. A real press establishes the
+    // transient grab point before this retained route receives movement.
+    let fallbacks = SoundnessProbeConfiguration.stateSeedFallbackViolationCount
+    var event = LocalPointerEvent(
+      kind: .down(.primary), location: .cellFallback(.init(x: 10, y: 2)),
       targetRect: region.rect,
       scrollContext: .init(viewportRect: route.viewportRect, contentBounds: route.contentBounds))
-    #expect(pointers.dispatch(route: region.route, event: drag).wantsPointerStream)
-    #expect(box.position.y > 0)
+    #expect(pointers.dispatch(route: region.route, event: event).wantsPointerStream)
+    #expect(box.position == .zero)
+    event.kind = .dragged(.primary)
+    event.location = .cellFallback(.init(x: 10, y: 5))
+    #expect(pointers.dispatch(route: region.route, event: event).wantsPointerStream)
+    let dragged = box.position
+    #expect(dragged.y > 0)
+    event.kind = .up(.primary)
+    #expect(pointers.dispatch(route: region.route, event: event).wantsPointerStream)
+    #expect(box.position == dragged)
+    #expect(SoundnessProbeConfiguration.stateSeedFallbackViolationCount == fallbacks)
   }
 
   @Test("A short document keeps its last cell, and an unbordered scroll view keeps its track")
@@ -117,7 +129,12 @@ struct ScrollIndicatorDraggingTests {
     )
     context.draftPointerHandlerRegistry = pointerRegistry
 
-    let artifacts = DefaultRenderer().render(
+    // This case injects a drag without a preceding press to check the
+    // absolute mapping. Keep the owner of the initially empty anchor live.
+    let renderer = DefaultRenderer()
+    defer { withExtendedLifetime(renderer) {} }
+    let fallbacks = SoundnessProbeConfiguration.stateSeedFallbackViolationCount
+    let artifacts = renderer.render(
       ScrollView(
         .vertical,
         position: Binding(
@@ -170,5 +187,6 @@ struct ScrollIndicatorDraggingTests {
       ).wantsPointerStream
     )
     #expect(box.position.y == 8)
+    #expect(SoundnessProbeConfiguration.stateSeedFallbackViolationCount == fallbacks)
   }
 }
