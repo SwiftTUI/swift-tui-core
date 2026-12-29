@@ -26,6 +26,9 @@
 public struct StrokeStyle: Equatable, Sendable {
   public var borderSet: BorderSet
 
+  /// Gaps are attached only by draw extraction after label and thumb placement.
+  package var borderRuns: [BorderRun] = []
+
   /// How the stroke turns a corner.
   ///
   /// ``LineJoin/round`` draws the arc glyphs (`╭╮╰╯`) where the glyph palette
@@ -171,4 +174,47 @@ package enum BorderSide: Sendable {
   case right
   case bottom
   case left
+}
+
+/// The ends of the gap a border leaves for a label.
+public enum BorderLabelNotch: Equatable, Sendable {
+  /// A space on either side of the label.
+  case plain
+  /// Vertical tees facing the stroke, as in `┤ Logs ├`.
+  case tees
+  /// Corners turned toward the interior of the frame, as in `┐ Logs ┌`.
+  case inverseCorners
+}
+
+/// A label's layout input, attached to the authored child.
+package struct BorderLabelPlacement: Equatable, Sendable {
+  package var alignment: Alignment
+  package var style: BorderLabelNotch
+
+  package init(alignment: Alignment, style: BorderLabelNotch) {
+    self.alignment = alignment
+    self.style = style
+  }
+
+  package var padding: Int { style == .plain ? 1 : 2 }
+}
+
+extension LayoutMetadata {
+  package var borderLabelPlacement: BorderLabelPlacement? {
+    layoutValue(for: ObjectIdentifier(BorderLabelPlacement.self))
+  }
+}
+
+/// Cells withheld from an edge in border-local coordinates. The gap does
+/// not change the track's length or move a dash or gradient origin.
+package struct BorderRun: Equatable, Sendable {
+  package var edge: Edge
+  package var range: Range<Int>
+  package var style: BorderLabelNotch
+
+  package init(edge: Edge, range: Range<Int>, style: BorderLabelNotch = .plain) {
+    self.edge = edge
+    self.range = range
+    self.style = style
+  }
 }

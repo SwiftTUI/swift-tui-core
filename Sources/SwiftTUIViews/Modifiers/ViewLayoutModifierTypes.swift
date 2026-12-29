@@ -376,6 +376,41 @@ public struct FlexibleFrameModifier: IterativePrimitiveViewModifier, Sendable, E
   }
 }
 
+struct BorderLabelModifier<Label: View>: IterativePrimitiveViewModifier {
+  var label: Label
+  var alignment: Alignment
+  var style: BorderLabelNotch
+  var authoringScope: CapturedSubviewScope
+
+  func makeResolveWork<Base: View>(
+    content: ModifierResolveInputs<Base>,
+    in context: ResolveContext
+  ) -> ResolveWork<[ResolvedNode]> {
+    resolveModifierContent(content, in: context.child(component: .named("base"))).flatMap { base in
+      guard case .border(let set, _, _, let sides) = base.layoutBehavior,
+        set != .none, sides.contains(alignment.vertical == .bottom ? .bottom : .top)
+      else { return .value([base]) }
+      return resolveStoredModifierView(
+        label.lineLimit(1).truncationMode(.tail).clipped().authoredAccessibilityLabel(),
+        authoringScope: authoringScope, in: context.child(component: .named("borderLabel"))
+      ).map { resolvedLabel in
+        var node = base
+        var child = resolvedLabel
+        child.layoutMetadata = child.layoutMetadata.settingLayoutValue(
+          BorderLabelPlacement(alignment: alignment, style: style),
+          for: ObjectIdentifier(BorderLabelPlacement.self), debugName: "borderLabel",
+          debugValue: "\(alignment.debugName).\(style)")
+        if node.children.count == 1 {
+          node.semanticMetadata.accessibilityRole = .group
+          node.semanticMetadata = node.semanticMetadata.namingControl(with: label)
+        }
+        node.children.append(child)
+        return [node]
+      }
+    }
+  }
+}
+
 public struct OverlayModifier<OverlayContent: View>: IterativePrimitiveViewModifier {
   package var overlay: OverlayContent
   package var alignment: Alignment

@@ -115,12 +115,48 @@ extension Rasterizer {
       within: strokeWindow(for: outer, cells: cells, clip: clip)
     ) { ink in
       let cell = ink.cell
+      if stroke.borderRuns.contains(where: { run in
+        switch run.edge {
+        case .top: cell.y == 0 && run.range.contains(cell.x)
+        case .bottom: cell.y == outer.size.height - 1 && run.range.contains(cell.x)
+        case .leading: cell.x == 0 && run.range.contains(cell.y)
+        case .trailing: cell.x == outer.size.width - 1 && run.range.contains(cell.y)
+        }
+      }) {
+        return
+      }
       let glyph = mergedGlyph(
         ink, atX: outer.origin.x + cell.x, y: outer.origin.y + cell.y,
         cells: cells, clip: clip, dirtyRows: dirtyRows, lineArms: lineArms)
       paintGlyph(
         glyph, side: track.paintSide(for: cell, sides: drawnSides),
         localX: cell.x, localY: cell.y)
+    }
+    // Notch caps are stroke paint and retain the border's gradient coordinates.
+    // They stay visible even if a dash gap coincides with the end of a label.
+    for run in stroke.borderRuns where run.style != .plain && !run.range.isEmpty {
+      let top = run.edge == .top
+      guard top || run.edge == .bottom else { continue }
+      let side: BorderSide = top ? .top : .bottom
+      let row = top ? 0 : outer.size.height - 1
+      let left: Character
+      let right: Character
+      if run.style == .tees, let horizontal = LineArms(glyph: top ? set.top : set.bottom),
+        horizontal.east != .none
+      {
+        let weight = horizontal.east
+        left =
+          LineArms(north: weight, south: weight, west: weight).glyph(roundedCorner: false)
+          ?? set.topTrailing
+        right =
+          LineArms(north: weight, east: weight, south: weight).glyph(roundedCorner: false)
+          ?? set.topLeading
+      } else {
+        left = top ? set.topTrailing : set.bottomTrailing
+        right = top ? set.topLeading : set.bottomLeading
+      }
+      paintGlyph(left, side: side, localX: run.range.lowerBound, localY: row)
+      paintGlyph(right, side: side, localX: run.range.upperBound - 1, localY: row)
     }
   }
 }

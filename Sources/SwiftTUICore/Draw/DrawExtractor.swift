@@ -234,7 +234,7 @@ extension DrawExtractor {
     // the subtree has been fully drawn.
     let isolatedBorder = appendLayoutBorder(
       to: &commands, postCommands: &postCommands, projection: projection,
-      effectiveOpacity: effectiveOpacity)
+      children: children, effectiveOpacity: effectiveOpacity)
 
     var clippedChildNodes = clippedChildren(
       childNodes, projection: projection,
@@ -567,7 +567,7 @@ extension DrawExtractor {
   private func appendLayoutBorder(
     to commands: inout [DrawCommand],
     postCommands: inout [DrawCommand],
-    projection: DrawPhaseProjection,
+    projection: DrawPhaseProjection, children: [PlacedNode],
     effectiveOpacity: Double
   ) -> (node: DrawNode, placement: BorderPlacement)? {
     guard
@@ -577,6 +577,16 @@ extension DrawExtractor {
     // how many cells the border reserves. The draw metadata owns the rest.
     var stroke = projection.drawMetadata.layoutBorderStroke ?? StrokeStyle(borderSet: set)
     stroke.borderSet = set
+    for child in children.dropFirst() {
+      guard let label = child.layoutMetadata.borderLabelPlacement else { continue }
+      let x = SaturatingConversion.subtracting(child.bounds.origin.x, projection.bounds.origin.x)
+      let start = SaturatingConversion.subtracting(x, label.padding)
+      let end = SaturatingConversion.sum([x, child.bounds.size.width, label.padding])
+      stroke.borderRuns.append(
+        .init(
+          edge: label.alignment.vertical == .bottom ? .bottom : .top,
+          range: start..<max(start, end), style: label.style))
+    }
     let borderCommand: DrawCommand = .border(
       bounds: projection.bounds,
       stroke: stroke,

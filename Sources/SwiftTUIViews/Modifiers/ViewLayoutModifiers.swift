@@ -297,6 +297,22 @@ extension View {
     )
   }
 
+  /// Places a single-line view in the nearest border's top or bottom edge.
+  ///
+  /// Apply after `border`. The gap starts two cells from a corner and leaves
+  /// a space on each side of the label. Earlier labels keep their positions
+  /// when several labels share an edge. A later label fits the remaining run.
+  /// The first label names the bordered group for accessibility.
+  public func borderLabel<Label: View>(
+    alignment: Alignment = .topLeading, style: BorderLabelNotch = .plain,
+    @ViewBuilder label: () -> Label
+  ) -> some View {
+    modifier(
+      BorderLabelModifier(
+        label: label(), alignment: alignment, style: style,
+        authoringScope: makeCapturedSubviewScope()))
+  }
+
   public func overlay<Content: View>(
     alignment: Alignment = .center,
     @ViewBuilder content: () -> Content

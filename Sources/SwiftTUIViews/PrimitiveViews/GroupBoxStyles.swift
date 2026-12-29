@@ -262,6 +262,9 @@ public struct AnyGroupBoxStyle: Sendable, CustomStringConvertible, CustomDebugSt
     Self(BorderedGroupBoxStyle())
   }
 
+  /// A rounded border with the group title in its top edge.
+  public static var titledBorder: Self { Self(TitledBorderGroupBoxStyle()) }
+
   /// The label above the content with no border and no padding.
   public static var plain: Self {
     Self(PlainGroupBoxStyle())
@@ -348,6 +351,46 @@ extension GroupBoxStyle where Self == BorderedGroupBoxStyle {
 }
 
 extension BorderedGroupBoxStyle: ReuseTransparentStyle {}
+
+/// A group box whose one-line title interrupts the top edge of its frame.
+///
+/// The automatic style keeps its separate label row so existing layouts
+/// and multiline labels keep their height.
+public struct TitledBorderGroupBoxStyle: GroupBoxStyle {
+  /// Creates a titled border style.
+  public init() {}
+
+  /// A stable style name for snapshots.
+  public var snapshotLabel: String { "AnyGroupBoxStyle.titledBorder" }
+
+  /// Draws the title in the top edge while keeping the full group label for accessibility.
+  @MainActor
+  @ViewBuilder
+  public func makeBody(configuration: GroupBoxStyleConfiguration) -> some View {
+    let chrome = configuration.styleEnvironment.groupBoxChrome(
+      prominence: configuration.controlProminence)
+    let framed = VStack(alignment: .leading, spacing: 0) {
+      configuration.content
+    }
+    .foregroundStyle(chrome.foregroundStyle)
+    .border(
+      chrome.borderStyle,
+      style: configuration.styleEnvironment.glyphTier == .ascii ? .ascii : .rounded,
+      placement: .outset)
+    if let label = configuration.label {
+      framed.borderLabel { label.foregroundStyle(.separator) }
+    } else {
+      framed
+    }
+  }
+}
+
+extension GroupBoxStyle where Self == TitledBorderGroupBoxStyle {
+  /// A title embedded in the top edge of the frame.
+  public static var titledBorder: TitledBorderGroupBoxStyle { .init() }
+}
+
+extension TitledBorderGroupBoxStyle: ReuseTransparentStyle {}
 
 /// The `plain` composition for ``GroupBox``: the optional label in the
 /// `separator` role above the content, with no border, padding, or minimum

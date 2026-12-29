@@ -261,7 +261,7 @@ extension LayoutEngine {
         placement: placement,
         sides: sides
       )
-      return [
+      var requests: [PlacementRequest] = [
         .init(
           resolved: child,
           measured: childMeasurement,
@@ -277,6 +277,53 @@ extension LayoutEngine {
           )
         )
       ]
+      if resolved.children.count > 1, bounds.size.width > 4, bounds.size.height > 0 {
+        var available: [Int: [Range<Int>]] = [:]
+        for index in 1..<min(resolved.children.count, measured.childMeasurements.count) {
+          let label = resolved.children[index]
+          guard let placement = label.layoutMetadata.borderLabelPlacement else { continue }
+          let measurement = measured.childMeasurements[index]
+          let y = placement.alignment.vertical == .bottom ? bounds.maxY - 1 : bounds.origin.y
+          let padding = placement.padding
+          let width = bounds.size.width
+          var runs = available[y] ?? [2..<(width - 2)]
+          let wanted = SaturatingConversion.adding(measurement.measuredSize.width, padding * 2)
+          var best: (index: Int, gap: Range<Int>, distance: Int)?
+          for (candidate, run) in runs.enumerated() where run.count > padding * 2 {
+            let length = min(run.count, wanted)
+            let ideal: Int
+            switch placement.alignment.horizontal {
+            case .leading: ideal = 2
+            case .trailing: ideal = width - 2 - length
+            default: ideal = (width - length) / 2
+            }
+            let start = min(max(ideal, run.lowerBound), run.upperBound - length)
+            let distance = abs(start - ideal)
+            if let best, best.distance <= distance { continue }
+            best = (candidate, start..<(start + length), distance)
+          }
+          guard let best, best.gap.count > padding * 2 else { continue }
+          let run = runs.remove(at: best.index)
+          runs.append(run.lowerBound..<best.gap.lowerBound)
+          runs.append(best.gap.upperBound..<run.upperBound)
+          available[y] = runs
+          let labelBounds = CellRect(
+            origin: .init(
+              x: SaturatingConversion.adding(bounds.origin.x, best.gap.lowerBound + padding), y: y),
+            size: .init(width: best.gap.count - padding * 2, height: 1))
+          // A label can be narrower than the proposal used for the content.
+          // Remeasure a constrained label so its text truncates inside the gap.
+          let fitted =
+            measurement.measuredSize.width > labelBounds.size.width
+            ? measure(
+              label,
+              proposal: .init(width: .finite(labelBounds.size.width), height: .finite(1)),
+              passContext: passContext)
+            : measurement
+          requests.append(.init(resolved: label, measured: fitted, bounds: labelBounds))
+        }
+      }
+      return requests
     case .frame(_, _, let alignment), .flexibleFrame(_, _, _, _, _, _, let alignment):
       guard let childMeasurement = measured.childMeasurements.first,
         let child = resolved.children.first
