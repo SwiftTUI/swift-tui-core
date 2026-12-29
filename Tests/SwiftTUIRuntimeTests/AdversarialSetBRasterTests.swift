@@ -276,9 +276,14 @@ struct AdversarialSetBRasterTests {
     let reference = Rasterizer.$forceReferenceRadialWalk.withValue(true) {
       Rasterizer().rasterize(node, minimumSize: bounds.size)
     }
-    let backgrounds = optimized.cells[0].map { $0.style?.backgroundColor }
-    let expected: [Color?] = [.blue, .red, .blue]
-    #expect(backgrounds == expected, "\(backgrounds)")
+    // Quarter-cell samples land on the coincident stop at radius 0.75
+    // in the right half of the first cell and the left half of the last.
+    let cells = optimized.cells.first ?? []
+    #expect(cells.map(\.character) == ["▌", " ", "▌"])
+    let foregrounds: [Color?] = [.blue, nil, .red]
+    let backgrounds: [Color?] = [.red, .red, .blue]
+    #expect(cells.map { $0.style?.foregroundColor } == foregrounds)
+    #expect(cells.map { $0.style?.backgroundColor } == backgrounds)
     #expect(reference == optimized)
   }
 
