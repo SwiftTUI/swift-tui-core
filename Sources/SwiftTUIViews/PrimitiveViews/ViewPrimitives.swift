@@ -102,6 +102,23 @@ public struct Text: PrimitiveView, ResolvableView {
 
   @inline(never)
   package func resolveElements(in context: ResolveContext) -> [ResolvedNode] {
+    if context.environmentValues.redactionReasons.contains(.placeholder) {
+      var metadata = semanticMetadata
+      metadata.accessibilityLabel = "Loading"
+      metadata.accessibilityProperties = .init(valueDescription: "Placeholder")
+      var paint = drawMetadata
+      paint.foregroundStyle = .semantic(.placeholder)
+      return [
+        ResolvedNode(
+          identity: context.identity, kind: .view(.text),
+          typeDiscriminator: ObjectIdentifier(Text.self),
+          environmentSnapshot: context.environment, transactionSnapshot: context.transaction,
+          layoutMetadata: ambientTextLayoutMetadata(in: context), drawMetadata: paint,
+          semanticMetadata: metadata,
+          drawPayload: .text(
+            placeholderText(for: content, tier: context.environmentValues.glyphTier)))
+      ]
+    }
     let drawPayload: DrawPayload =
       switch storage {
       case .plain(let content):

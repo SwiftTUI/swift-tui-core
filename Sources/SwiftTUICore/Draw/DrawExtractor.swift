@@ -417,6 +417,11 @@ extension DrawExtractor {
           wrappingStrategy: projection.layoutMetadata.textWrappingStrategy ?? .wordBoundary
         )
       )
+    case .image(let payload) where payload.isPlaceholder:
+      commands.append(
+        .fill(
+          bounds: bounds, geometry: .rectangle, insetAmount: 0,
+          style: faded(.semantic(.placeholder), by: effectiveOpacity), mode: .full))
     case .image(let payload):
       var fadedPayload = payload
       fadedPayload.opacity *= effectiveOpacity

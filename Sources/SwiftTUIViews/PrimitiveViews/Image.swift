@@ -92,6 +92,14 @@ public struct Image: PrimitiveView, ResolvableView {
       ),
       in: context
     )
+    if context.environmentValues.redactionReasons.contains(.placeholder),
+      case .image(var image) = node.drawPayload
+    {
+      image.isPlaceholder = true
+      node.drawPayload = .image(image)
+      node.semanticMetadata.accessibilityLabel = "Loading image"
+      node.semanticMetadata.accessibilityProperties = .init(valueDescription: "Placeholder")
+    }
     // Fail loud: an installed resolver that cannot resolve the source means
     // the image silently measures zero. Absence of a resolver is a
     // renderer-configuration situation, not an authoring error.
