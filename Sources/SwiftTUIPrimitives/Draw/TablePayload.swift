@@ -83,6 +83,7 @@ public struct TableRowPayload: Equatable, Sendable {
 
 /// Low-level payload used to draw tables in the render pipeline.
 public struct TablePayload: Equatable, Sendable {
+  package var chromeGlyphs: ChromeGlyphs = .standard(for: .standard)
   public var columns: [TableColumnPayload]
   public var rows: [TableRowPayload]
   public var selectedRowIndex: Int?

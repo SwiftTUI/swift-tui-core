@@ -23,6 +23,7 @@ struct LegacyValueControlCompositionTests {
     let slider = Slider("Level", value: .constant(5), in: 0...10)
     let stepper = Stepper("Count", value: .constant(0), in: 0...10)
     let oldSlider = makeControlFocusRow(
+      glyphs: snapshot.chromeGlyphs,
       showsRail: focused, railStyle: row.foregroundStyle, isHighlighted: focused,
       backgroundStyle: row.backgroundStyle, reservesRailSpaceWhenHidden: true
     ) {
@@ -36,6 +37,7 @@ struct LegacyValueControlCompositionTests {
         isHighlighted: focused, backgroundStyle: control.backgroundStyle)
     }.drawMetadata(.init(opacity: row.opacity))
     let oldStepper = makeControlFocusRow(
+      glyphs: snapshot.chromeGlyphs,
       showsRail: focused, railStyle: row.foregroundStyle, isHighlighted: focused,
       backgroundStyle: row.backgroundStyle, reservesRailSpaceWhenHidden: true
     ) {

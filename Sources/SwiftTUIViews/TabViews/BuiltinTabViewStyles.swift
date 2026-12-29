@@ -121,7 +121,13 @@ extension LiteralTabsTabViewStyle: TabViewStyle {
       )
     }
 
-    let overflowTriggerWidth = literalTabWidth(label: literalTabOverflowCollapsedGlyph)
+    let glyphs = configuration.styleEnvironment.chromeGlyphs
+    // The selected or expanded trigger can have a different width. Reserve
+    // the widest state so opening the menu never displaces another tab.
+    let overflowTriggerWidth =
+      [
+        glyphs.menuClosed, glyphs.menuOpen, glyphs.selectedMenuClosed, glyphs.selectedMenuOpen,
+      ].map { literalTabWidth(label: $0) }.max() ?? 0
     var visibleIndices: [Int] = []
     var usedWidth = 0
 
@@ -171,6 +177,7 @@ extension LiteralTabsTabViewStyle: TabViewStyle {
       selectedOverflowIndex: selectedOverflowIndex,
       focusedOverflowIndex: focusedOverflowIndex,
       triggerLabel: literalTabOverflowTriggerLabel(
+        glyphs: glyphs,
         isExpanded: configuration.isOverflowMenuExpanded,
         isSelected: selectedOverflowIndex != nil
       ),
@@ -267,6 +274,7 @@ private struct UnderlineTabStyleBody: View {
           item.route {
             UnderlineTabStyleItemView(
               item: item,
+              glyphs: configuration.styleEnvironment.chromeGlyphs,
               differentiate: configuration.styleEnvironment.differentiatesWithoutColor)
           }
         }
@@ -320,6 +328,7 @@ private struct LiteralTabsTabStyleBody: View {
             item.route {
               LiteralTabsTabStyleItemView(
                 item: item,
+                glyphs: configuration.styleEnvironment.chromeGlyphs,
                 differentiate: configuration.styleEnvironment.differentiatesWithoutColor)
             }
           }
@@ -328,6 +337,7 @@ private struct LiteralTabsTabStyleBody: View {
             trigger.route {
               LiteralTabsOverflowTriggerView(
                 trigger: trigger,
+                glyphs: configuration.styleEnvironment.chromeGlyphs,
                 differentiate: configuration.styleEnvironment.differentiatesWithoutColor,
                 showsFocus: trigger.isFocused && configuration.showsFocusEffect)
             }
@@ -368,6 +378,7 @@ private struct LiteralTabsTabStyleBody: View {
 /// or an invalidated ancestor is value-verified-reused instead of recomputed.
 private struct UnderlineTabStyleItemView: View, Equatable {
   let item: TabViewStyleItemConfiguration
+  let glyphs: ChromeGlyphs
   let differentiate: Bool
 
   var body: some View {
@@ -379,6 +390,7 @@ private struct UnderlineTabStyleItemView: View, Equatable {
       )
       .controlFocusUnderline(differentiate && item.isFocused)
       underlineRuleSegment(
+        glyphs: glyphs,
         label: item.label.displayText,
         isSelected: item.isSelected,
         isFocused: item.isFocused,
@@ -426,18 +438,21 @@ private struct PowerlineTabStyleItemView: View, Equatable {
 /// `Equatable` memo boundary (see ``UnderlineTabStyleItemView``).
 private struct LiteralTabsTabStyleItemView: View, Equatable {
   let item: TabViewStyleItemConfiguration
+  let glyphs: ChromeGlyphs
   let differentiate: Bool
 
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
-      literalTabItem(label: item.label.displayText)
+      literalTabItem(glyphs: glyphs, label: item.label.displayText)
       literalTabRuleSegment(
+        glyphs: glyphs,
         label: item.label.displayText,
         isSelected: item.isSelected,
         tone: .accent
       )
       .controlFocusUnderline(differentiate && item.isFocused)
       literalTabBottomChrome(
+        glyphs: glyphs,
         label: item.label.displayText,
         isSelected: item.isSelected,
         tone: .accent
@@ -456,19 +471,22 @@ private struct LiteralTabsTabStyleItemView: View, Equatable {
 /// `Equatable` memo boundary (see ``UnderlineTabStyleItemView``).
 private struct LiteralTabsOverflowTriggerView: View, Equatable {
   let trigger: TabViewOverflowTriggerConfiguration
+  let glyphs: ChromeGlyphs
   let differentiate: Bool
   let showsFocus: Bool
 
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
-      literalTabItem(label: trigger.label)
+      literalTabItem(glyphs: glyphs, label: trigger.label)
       literalTabRuleSegment(
+        glyphs: glyphs,
         label: trigger.label,
         isSelected: trigger.isSelected,
         tone: .accent
       )
       .controlFocusUnderline(differentiate && showsFocus)
       literalTabBottomChrome(
+        glyphs: glyphs,
         label: trigger.label,
         isSelected: trigger.isSelected,
         tone: .accent
@@ -512,7 +530,7 @@ private struct LiteralTabsStripBaseRule: PrimitiveView, ResolvableView {
         kindName: .literalTabsStripBaseRule,
         intrinsicSize: .init(width: 1, height: 1),
         drawMetadata: drawMetadata,
-        drawPayload: .rule(.single),
+        drawPayload: .rule(.init(borderSet: context.environmentValues.chromeGlyphs.tabFrame)),
         in: context
       )
     ]
@@ -535,6 +553,7 @@ private struct LiteralTabsOverflowMenuRowView: View, Equatable {
     )
 
     return makeControlFocusRow(
+      glyphs: styleEnvironment.chromeGlyphs,
       showsRail: item.isFocused || item.isSelected,
       railStyle: rowChrome.borderStyle,
       isHighlighted: item.isFocused || item.isSelected,
@@ -616,6 +635,7 @@ private func underlineTabItem(
 
 @MainActor
 private func underlineRuleSegment(
+  glyphs: ChromeGlyphs,
   label: String,
   isSelected: Bool,
   isFocused: Bool,
@@ -624,11 +644,11 @@ private func underlineRuleSegment(
   let width = tabLabelCellWidth(label)
   let glyph: Character =
     if isSelected && isFocused {
-      "▄"
+      glyphs.focusedSelectedTabRule
     } else if isSelected || isFocused {
-      "▂"
+      glyphs.activeTabRule
     } else {
-      "▁"
+      glyphs.tabRule
     }
   let foreground: AnyShapeStyle =
     if isSelected {
@@ -647,10 +667,14 @@ private func underlineRuleSegment(
 
 @MainActor
 private func literalTabItem(
+  glyphs: ChromeGlyphs,
   label: String
 ) -> some View {
   let interiorWidth = tabLabelCellWidth(label) + 2
-  let topText = "╭" + String(repeating: "─", count: interiorWidth) + "╮"
+  let frame = glyphs.tabFrame
+  let topText =
+    String(frame.topLeading) + String(repeating: frame.top, count: interiorWidth)
+    + String(frame.topTrailing)
 
   return Text(topText)
     .lineLimit(1)
@@ -660,6 +684,7 @@ private func literalTabItem(
 
 @MainActor
 private func literalTabRuleSegment(
+  glyphs: ChromeGlyphs,
   label: String,
   isSelected: Bool,
   tone: TerminalTone
@@ -672,7 +697,7 @@ private func literalTabRuleSegment(
     }
 
   return HStack(alignment: .top, spacing: 0) {
-    Text("│ ")
+    Text("\(glyphs.tabFrame.left) ")
       .lineLimit(1)
       .foregroundStyle(AnyShapeStyle(.foreground))
       .drawMetadata(.init(opacity: 1.0))
@@ -680,7 +705,7 @@ private func literalTabRuleSegment(
       .lineLimit(1)
       .foregroundStyle(labelForeground)
       .drawMetadata(.init(opacity: 1.0))
-    Text(" │")
+    Text(" \(glyphs.tabFrame.right)")
       .lineLimit(1)
       .foregroundStyle(AnyShapeStyle(.foreground))
       .drawMetadata(.init(opacity: 1.0))
@@ -690,6 +715,7 @@ private func literalTabRuleSegment(
 
 @MainActor
 private func literalTabBottomChrome(
+  glyphs: ChromeGlyphs,
   label: String,
   isSelected: Bool,
   tone _: TerminalTone
@@ -697,9 +723,11 @@ private func literalTabBottomChrome(
   let interiorWidth = tabLabelCellWidth(label) + 2
   let text =
     if isSelected {
-      "┘" + String(repeating: " ", count: interiorWidth) + "└"
+      String(glyphs.selectedTabLeft) + String(repeating: " ", count: interiorWidth)
+        + String(glyphs.selectedTabRight)
     } else {
-      "┴" + String(repeating: "─", count: interiorWidth) + "┴"
+      String(glyphs.tabJoin) + String(repeating: glyphs.tabFrame.bottom, count: interiorWidth)
+        + String(glyphs.tabJoin)
     }
 
   return Text(text)
@@ -749,7 +777,7 @@ private func powerlineTabItem(
       }
       .drawMetadata(.init(opacity: 1.0))
     if showsTrailingSeparator {
-      Text(trailingSeparatorStyle.glyph)
+      Text(trailingSeparatorStyle.glyph(in: styleEnvironment.chromeGlyphs))
         .lineLimit(1)
         .foregroundStyle(separatorForeground)
         .drawMetadata(.init(opacity: trailingSeparatorStyle.opacity))
@@ -762,14 +790,14 @@ private enum PowerlineSeparatorStyle {
   case selectedLeading
   case selectedTrailing
 
-  var glyph: String {
+  func glyph(in glyphs: ChromeGlyphs) -> String {
     switch self {
     case .plain:
-      "╱"
+      glyphs.powerlineSeparator
     case .selectedLeading:
-      "◢"
+      glyphs.powerlineLeading
     case .selectedTrailing:
-      "◤"
+      glyphs.powerlineTrailing
     }
   }
 
@@ -830,24 +858,20 @@ private func tabLabelCellWidth(
   layoutText(for: label, width: nil).size.width
 }
 
-private let literalTabOverflowCollapsedGlyph = "▾"
-private let literalTabOverflowExpandedGlyph = "▴"
-private let literalTabOverflowSelectedGlyph = "▼"
-private let literalTabOverflowExpandedSelectedGlyph = "▲"
-
 private func literalTabOverflowTriggerLabel(
+  glyphs: ChromeGlyphs,
   isExpanded: Bool,
   isSelected: Bool
 ) -> String {
   switch (isExpanded, isSelected) {
   case (false, false):
-    literalTabOverflowCollapsedGlyph
+    glyphs.menuClosed
   case (true, false):
-    literalTabOverflowExpandedGlyph
+    glyphs.menuOpen
   case (false, true):
-    literalTabOverflowSelectedGlyph
+    glyphs.selectedMenuClosed
   case (true, true):
-    literalTabOverflowExpandedSelectedGlyph
+    glyphs.selectedMenuOpen
   }
 }
 

@@ -201,14 +201,13 @@ public struct AnyToggleStyle: Sendable, CustomStringConvertible, CustomDebugStri
   /// The wrapped style's `snapshotLabel`.
   public var debugDescription: String { snapshotLabel }
 
-  /// The default toggle treatment: a radio glyph (`○` off, `◉` on, `◐` mixed)
-  /// before the label on a row that highlights while focused or pressed. It is a
-  /// fixed treatment, not an alias of ``AnyToggleStyle/checkbox``.
+  /// The default toggle treatment places a radio mark before the label on a
+  /// row that highlights while focused or pressed. It uses the same marks as
+  /// ``RadioGroupPickerStyle``.
   public static var automatic: Self {
     Self(AutomaticToggleStyle())
   }
-  /// The same row as ``AnyToggleStyle/automatic`` with checkbox glyphs: `☐` off,
-  /// `☒` on, `⊟` mixed.
+  /// The same row as ``AnyToggleStyle/automatic`` with checkbox marks.
   public static var checkbox: Self {
     Self(CheckboxToggleStyle())
   }
@@ -235,12 +234,11 @@ extension AnyToggleStyle: TypedReuseEqualityProviding {
 
 /// The `automatic` treatment for ``Toggle``: a radio glyph before the label.
 ///
-/// The row shows `○` when off, `◉` when on, and `◐` for the reserved mixed
-/// state, using the row chrome's foreground color for the identifying glyph.
+/// The standard tier shows `○` when off, `◉` when on, and `◐` for the reserved
+/// mixed state. The ASCII and basic tiers use `( )`, `(*)` and `(-)`.
 /// The row carries the focus treatment while the toggle is focused and
 /// ``ToggleStyleConfiguration/showsFocusEffect`` is true, and its background is
-/// highlighted while it carries that treatment or is pressed. The treatment is fixed,
-/// not environment-driven, and it is not the checkbox glyph set.
+/// highlighted while it carries that treatment or is pressed.
 public struct AutomaticToggleStyle: ToggleStyle {
   /// Creates the style.
   public init() {}
@@ -254,7 +252,10 @@ public struct AutomaticToggleStyle: ToggleStyle {
   /// - Returns: The radio-glyph toggle body.
   @MainActor
   public func makeBody(configuration: ToggleStyleConfiguration) -> some View {
-    GlyphToggleStyleBody(configuration: configuration, glyphs: .radio)
+    let marks = configuration.styleEnvironment.chromeGlyphs
+    GlyphToggleStyleBody(
+      configuration: configuration,
+      glyphs: .init(off: marks.radioOff, on: marks.radioOn, mixed: marks.radioMixed))
   }
 }
 
@@ -268,8 +269,8 @@ extension AutomaticToggleStyle: ReuseTransparentStyle {}
 
 /// The `checkbox` treatment for ``Toggle``: a checkbox glyph before the label.
 ///
-/// The row is the one ``AutomaticToggleStyle`` draws, with `☐` when off, `☒`
-/// when on, and `⊟` for the reserved mixed state.
+/// The standard tier uses `☐` when off, `☒` when on, and `⊟` for the reserved
+/// mixed state. The ASCII and basic tiers use `[ ]`, `[x]` and `[-]`.
 public struct CheckboxToggleStyle: ToggleStyle {
   /// Creates the style.
   public init() {}
@@ -283,7 +284,10 @@ public struct CheckboxToggleStyle: ToggleStyle {
   /// - Returns: The checkbox-glyph toggle body.
   @MainActor
   public func makeBody(configuration: ToggleStyleConfiguration) -> some View {
-    GlyphToggleStyleBody(configuration: configuration, glyphs: .checkbox)
+    let marks = configuration.styleEnvironment.chromeGlyphs
+    GlyphToggleStyleBody(
+      configuration: configuration,
+      glyphs: .init(off: marks.checkboxOff, on: marks.checkboxOn, mixed: marks.checkboxMixed))
   }
 }
 
@@ -350,9 +354,6 @@ private struct ToggleGlyphs {
   let off: String
   let on: String
   let mixed: String
-
-  static let radio = ToggleGlyphs(off: "○", on: "◉", mixed: "◐")
-  static let checkbox = ToggleGlyphs(off: "☐", on: "☒", mixed: "⊟")
 }
 
 /// The automatic and checkbox treatments: a state glyph before the label.
@@ -393,7 +394,11 @@ private struct ButtonToggleStyleBody: View {
       isSelected: selected
     ) {
       if configuration.styleEnvironment.differentiatesWithoutColor {
-        Text(configuration.isMixed ? "[-]" : configuration.isOn ? "[x]" : "[ ]")
+        let marks = configuration.styleEnvironment.chromeGlyphs
+        Text(
+          configuration.isMixed
+            ? marks.buttonToggleMixed
+            : configuration.isOn ? marks.buttonToggleOn : marks.buttonToggleOff)
       }
       configuration.label
     }

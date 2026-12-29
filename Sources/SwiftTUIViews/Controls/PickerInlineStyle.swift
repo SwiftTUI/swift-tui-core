@@ -30,12 +30,14 @@ package struct InlinePickerStyleBody: View {
     // Focus is communicated by the thick border overlay; avoid a tinted
     // container fill, which otherwise reads as every row being highlighted.
     let containerFillStyle = AnyShapeStyle(.background)
+    let glyphs = configuration.styleEnvironment.chromeGlyphs
     let resolvedLineWidth =
-      configuration.lineWidth ?? inlineRowIntrinsicLineWidth(for: configuration.options)
+      configuration.lineWidth
+      ?? inlineRowIntrinsicLineWidth(for: configuration.options, glyphs: glyphs)
     let rows = inlineRows(
       options: configuration.options,
       selectedIndex: configuration.selectedIndex,
-      viewportLineCount: configuration.viewportLineCount
+      viewportLineCount: configuration.viewportLineCount, glyphs: glyphs
     )
 
     VStack(alignment: .leading, spacing: 0) {
@@ -77,7 +79,7 @@ package struct InlinePickerStyleBody: View {
 private func inlineRows(
   options: [PickerStyleConfiguration.Option],
   selectedIndex: Int?,
-  viewportLineCount: Int?
+  viewportLineCount: Int?, glyphs: ChromeGlyphs
 ) -> [InlinePickerRow] {
   let indexedOptions = Array(options.enumerated())
   let rowOptions: ArraySlice<(offset: Int, element: PickerStyleConfiguration.Option)>
@@ -96,8 +98,8 @@ private func inlineRows(
     )
     let end = min(options.count, offset + visibleOptionCount)
     rowOptions = indexedOptions[offset..<end]
-    topMarker = offset > 0 ? "↑" : nil
-    bottomMarker = end < options.count ? "↓" : nil
+    topMarker = offset > 0 ? glyphs.overflowUp : nil
+    bottomMarker = end < options.count ? glyphs.overflowDown : nil
   } else {
     rowOptions = indexedOptions[indexedOptions.startIndex..<indexedOptions.endIndex]
     topMarker = nil

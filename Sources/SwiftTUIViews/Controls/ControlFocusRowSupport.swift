@@ -7,11 +7,10 @@ import SwiftTUICore
 // `makeControlFocusRow` composes the two into the standard interactive-row layout
 // used by lists, menus, pickers, and tab strips.
 
-package let controlFocusRailGlyph = "▌"
-
 @MainActor
 @ViewBuilder
 package func controlFocusRail(
+  glyphs: ChromeGlyphs,
   isVisible: Bool,
   style: AnyShapeStyle,
   inactiveStyle: AnyShapeStyle = AnyShapeStyle(.background),
@@ -19,11 +18,11 @@ package func controlFocusRail(
   reservesSpaceWhenHidden: Bool = false
 ) -> some View {
   if isVisible {
-    Text(controlFocusRailGlyph)
+    Text(String(glyphs.focusRail))
       .asciiFallback(asciiMarker)
       .foregroundStyle(style)
   } else if reservesSpaceWhenHidden {
-    Text(String(repeating: " ", count: controlFocusRailGlyph.count))
+    Text(String(repeating: " ", count: cellWidth(of: glyphs.focusRail)))
       .foregroundStyle(inactiveStyle)
   }
 }
@@ -46,6 +45,7 @@ package func highlightedControlRow<Row: View>(
 
 @MainActor
 package func makeControlFocusRow<Content: View>(
+  glyphs: ChromeGlyphs,
   showsRail: Bool,
   railStyle: AnyShapeStyle,
   isHighlighted: Bool,
@@ -60,6 +60,7 @@ package func makeControlFocusRow<Content: View>(
     HStack(alignment: .center, spacing: spacing) {
       if showsRail || reservesRailSpaceWhenHidden {
         controlFocusRail(
+          glyphs: glyphs,
           isVisible: showsRail,
           style: railStyle,
           inactiveStyle: inactiveRailStyle,

@@ -48,7 +48,8 @@ public import SwiftTUICore
 ///       configuration.trigger {
 ///         HStack(spacing: 1) {
 ///           configuration.label
-///           Text(configuration.isPresented ? "▴" : "▾")
+///           let glyphs = configuration.styleEnvironment.chromeGlyphs
+///           Text(configuration.isPresented ? glyphs.menuOpen : glyphs.menuClosed)
 ///         }
 ///       }
 ///     }
@@ -575,6 +576,7 @@ private struct MenuAutomaticTrigger: View {
   var body: some View {
     let showsFocus = configuration.isFocused && configuration.showsFocusEffect
     let chrome = menuTriggerChrome(for: configuration)
+    let glyphs = configuration.styleEnvironment.chromeGlyphs
     VStack(alignment: .leading, spacing: 0) {
       ControlStyleRow(
         chrome: chrome, showsFocus: showsFocus,
@@ -582,7 +584,7 @@ private struct MenuAutomaticTrigger: View {
       ) {
         configuration.label
         Spacer()
-        Text(configuration.isPresented ? "▴" : "▾")
+        Text(configuration.isPresented ? glyphs.menuOpen : glyphs.menuClosed)
       }
     }
   }
@@ -592,9 +594,10 @@ private struct MenuButtonTrigger: View {
   let configuration: MenuStyleConfiguration
   var body: some View {
     let chrome = menuTriggerChrome(for: configuration)
+    let glyphs = configuration.styleEnvironment.chromeGlyphs
     HStack(spacing: 1) {
       configuration.label
-      Text(configuration.isPresented ? "▴" : "▾")
+      Text(configuration.isPresented ? glyphs.menuOpen : glyphs.menuClosed)
     }
     .foregroundStyle(chrome.foregroundStyle)
     .background {

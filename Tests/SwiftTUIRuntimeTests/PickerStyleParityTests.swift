@@ -8,6 +8,65 @@ import Testing
 @MainActor
 @Suite("Picker style parity")
 struct PickerStyleParityTests {
+  @Test("Radio marks match Toggle and occupy their measured width", arguments: GlyphTier.allCases)
+  func radioMarks(_ tier: GlyphTier) {
+    var environment = EnvironmentValues()
+    environment.glyphTier = tier
+    let marks = tier >= .standard ? ("◉", "○", "☒", "☐") : ("(*)", "( )", "[x]", "[ ]")
+    let surface = DefaultRenderer().render(
+      VStack(alignment: .leading, spacing: 0) {
+        Picker("Mode", selection: .constant(1)) {
+          Text("Dark").tag(1)
+          Text("Light").tag(2)
+        }.pickerStyle(.radioGroup)
+        Toggle("Wi-Fi", isOn: .constant(true))
+        Toggle("Bluetooth", isOn: .constant(false))
+        Toggle("Sound", isOn: .constant(true)).toggleStyle(.checkbox)
+        Toggle("Haptics", isOn: .constant(false)).toggleStyle(.checkbox)
+      },
+      context: .init(identity: testIdentity("RadioMarks"), environmentValues: environment),
+      proposal: .init(width: 24, height: 10)
+    ).rasterSurface
+    let text = surface.lines.joined(separator: "\n")
+    #expect(text.contains(marks.0 + " Dark"), "\(text)")
+    #expect(text.contains(marks.1 + " Light"), "\(text)")
+    #expect(text.contains(marks.0 + " Wi-Fi"), "\(text)")
+    #expect(text.contains(marks.1 + " Bluetooth"), "\(text)")
+    #expect(text.contains(marks.2 + " Sound"), "\(text)")
+    #expect(text.contains(marks.3 + " Haptics"), "\(text)")
+  }
+
+  @Test("A custom radio mark participates in its option's pointer route")
+  func customRadioRoutes() throws {
+    var glyphs = ChromeGlyphs.standard(for: .standard)
+    glyphs.radioOn = "<+>"
+    glyphs.radioOff = "<->"
+    glyphs.focusRail = ":"
+    let probe = PickerParityProbe()
+    let harness = try StressRuntimeHarness(
+      rootIdentity: testIdentity("RadioRoutes"), size: .init(width: 24, height: 8)
+    ) {
+      VStack(alignment: .leading, spacing: 0) {
+        Picker("Mode", selection: probe.binding) {
+          Text("Dark").tag(0)
+          Text("Light").tag(1)
+        }.pickerStyle(.radioGroup)
+        Toggle("Enabled", isOn: .constant(true))
+      }
+      .environment(\.chromeGlyphs, glyphs)
+    }
+    defer { harness.shutdown() }
+    #expect(harness.frame.contains(": <+> Dark"))
+    #expect(harness.frame.contains("<+> Enabled"))
+    let labelPoint = try #require(harness.point(forText: "Light"))
+    try harness.clickText("<->")
+    #expect(probe.selection == 1)
+    #expect(probe.writes == 1)
+    let updated = try harness.renderAfterExternalMutation()
+    #expect(updated.contains(": <+> Light"))
+    #expect(harness.point(forText: "Light") == labelPoint)
+  }
+
   @Test("ASCII selection stays distinct from an adjoining picker border")
   func asciiSelection() {
     let ascii = TerminalSurfaceRenderer(capabilityProfile: .previewASCII)

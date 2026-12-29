@@ -465,7 +465,8 @@ private struct DisclosureGroupStyleBody: View {
           isPressed: configuration.isPressed, styleEnvironment: configuration.styleEnvironment,
           reservesRail: !compact
         ) {
-          Text(configuration.isExpanded ? "▾" : "▸")
+          let glyphs = configuration.styleEnvironment.chromeGlyphs
+          Text(configuration.isExpanded ? glyphs.disclosureOpen : glyphs.disclosureClosed)
             .foregroundStyle(
               configuration.isExpanded ? AnyShapeStyle(.tint) : AnyShapeStyle(.separator))
           configuration.label

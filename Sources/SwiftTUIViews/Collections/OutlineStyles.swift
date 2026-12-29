@@ -9,8 +9,8 @@ public import SwiftTUICore
 /// expansion state, disclosure, selection, focus, keyboard navigation, and
 /// accessibility semantics whatever the style resolves.
 ///
-/// ASCII substitution is deliberately not an outline style: capability-driven
-/// glyph degradation is rasterizer fallback behavior.
+/// Built-in connectors come from the environment's glyph table, so their
+/// widths participate in layout even on an ASCII terminal.
 ///
 /// Apply a style with `outlineStyle(_:)`, which writes the public
 /// `EnvironmentValues.outlineStyle` slot for the subtree, so the nearest
@@ -173,7 +173,14 @@ public struct AnyOutlineStyle: Sendable, CustomStringConvertible, CustomDebugStr
       resolved, problems: resolved.validationProblems, family: "OutlineStyle",
       styleLabel: description, identity: ViewNodeContext.current?.identity,
       report: { RuntimeIssueMailbox.record($0) },
-      fallback: { Self.automatic.box.resolveStyle(for: configuration) }
+      fallback: {
+        // A table override can make the automatic treatment invalid too.
+        let automatic = Self.automatic.box.resolveStyle(for: configuration)
+        guard !automatic.validationProblems.isEmpty else { return automatic }
+        var defaults = configuration
+        defaults.styleEnvironment.chromeGlyphsOverride = nil
+        return Self.automatic.box.resolveStyle(for: defaults)
+      }
     )
   }
 }
@@ -189,8 +196,7 @@ extension AnyOutlineStyle: TypedReuseEqualityProviding {
 
 /// The default outline style: a fixed alias of ``RoundedOutlineStyle``.
 ///
-/// It resolves the same rounded connector set, and it does not consult the
-/// configuration to do so.
+/// It resolves the rounded connectors in the current glyph table.
 public struct AutomaticOutlineStyle: OutlineStyle, Sendable {
   /// Creates the style.
   public init() {}
@@ -203,13 +209,13 @@ public struct AutomaticOutlineStyle: OutlineStyle, Sendable {
 
   /// Resolves the rounded connector set for every style environment.
   ///
-  /// - Parameter configuration: The style environment, which this style ignores.
+  /// - Parameter configuration: The style environment with the control glyphs.
   /// - Returns: `ResolvedOutlineStyle.rounded`.
   @MainActor
   public func resolveStyle(
     for configuration: OutlineStyleConfiguration
   ) -> ResolvedOutlineStyle {
-    .rounded
+    configuration.styleEnvironment.chromeGlyphs.roundedOutline
   }
 }
 
@@ -229,13 +235,13 @@ public struct RoundedOutlineStyle: OutlineStyle, Sendable {
 
   /// Resolves the rounded connector set for every style environment.
   ///
-  /// - Parameter configuration: The style environment, which this style ignores.
+  /// - Parameter configuration: The style environment with the control glyphs.
   /// - Returns: `ResolvedOutlineStyle.rounded`.
   @MainActor
   public func resolveStyle(
     for configuration: OutlineStyleConfiguration
   ) -> ResolvedOutlineStyle {
-    .rounded
+    configuration.styleEnvironment.chromeGlyphs.roundedOutline
   }
 }
 
@@ -254,13 +260,13 @@ public struct PlainOutlineStyle: OutlineStyle, Sendable {
 
   /// Resolves the square-cornered connector set for every style environment.
   ///
-  /// - Parameter configuration: The style environment, which this style ignores.
+  /// - Parameter configuration: The style environment with the control glyphs.
   /// - Returns: `ResolvedOutlineStyle.plain`.
   @MainActor
   public func resolveStyle(
     for configuration: OutlineStyleConfiguration
   ) -> ResolvedOutlineStyle {
-    .plain
+    configuration.styleEnvironment.chromeGlyphs.plainOutline
   }
 }
 

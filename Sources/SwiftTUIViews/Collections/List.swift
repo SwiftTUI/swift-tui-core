@@ -396,6 +396,7 @@ extension List {
       showsIndicators: inputs.showsIndicators,
       opacity: chrome.opacity
     )
+    payload.chromeGlyphs = inputs.styleEnvironment.chromeGlyphs
     if selectionPolicy.isMultiple || selectedIndices.count > 1 {
       payload.selectedRowIndices = selectedIndices
     }

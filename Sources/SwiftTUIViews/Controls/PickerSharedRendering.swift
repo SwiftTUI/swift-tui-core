@@ -13,15 +13,14 @@ import SwiftTUICore
 /// instead of wrapping to the label and leaving a jagged right edge.
 @MainActor
 func inlineRowIntrinsicLineWidth(
-  for options: [PickerStyleConfiguration.Option]
+  for options: [PickerStyleConfiguration.Option], glyphs: ChromeGlyphs
 ) -> Int {
   let maxLabelWidth =
     options
     .map { layoutText(for: $0.label, width: nil).size.width }
     .max() ?? 0
-  // `controlFocusRail` reserves a single cell for the rail glyph and
-  // `makeControlFocusRow` inserts one cell of spacing between rail and content.
-  return maxLabelWidth + 2
+  // Keep the rail's full width plus one cell of spacing on every row.
+  return maxLabelWidth + cellWidth(of: glyphs.focusRail) + 1
 }
 
 @MainActor
@@ -59,9 +58,10 @@ func pickerRow(
   let row =
     HStack(alignment: .center, spacing: 1) {
       controlFocusRail(
+        glyphs: styleEnvironment.chromeGlyphs,
         isVisible: isSelected,
         style: markerStyle,
-        asciiMarker: ">",
+        asciiMarker: ChromeGlyphs.standard(for: .ascii).focusRail,
         reservesSpaceWhenHidden: true
       )
       Text(label)

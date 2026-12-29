@@ -637,8 +637,34 @@ extension EnvironmentValues {
     )
     snapshot.accessibilityPreferences = accessibilityPreferences
     snapshot.stableOutput = stableOutput
+    snapshot.glyphTier = glyphTier
     snapshot.shapeFillGlyphs = shapeFillGlyphs
+    snapshot.chromeGlyphsOverride = chromeGlyphsOverride
     return snapshot
   }
 
+}
+
+private enum ChromeGlyphsKey: EnvironmentKey, UnattributedEnvironmentKey {
+  static let defaultValue: ChromeGlyphs? = nil
+}
+
+extension EnvironmentValues {
+  /// The control symbols for this subtree, chosen before measurement.
+  ///
+  /// Without an override, the table follows the host's `glyphTier`. To
+  /// customize a few symbols while retaining the host's other choices:
+  ///
+  /// ```swift
+  /// form.transformEnvironment(\.chromeGlyphs) { glyphs in
+  ///   glyphs.checkboxOn = "[+]"
+  ///   glyphs.checkboxOff = "[ ]"
+  /// }
+  /// ```
+  public var chromeGlyphs: ChromeGlyphs {
+    get { self[ChromeGlyphsKey.self] ?? .standard(for: glyphTier) }
+    set { self[ChromeGlyphsKey.self] = newValue }
+  }
+
+  package var chromeGlyphsOverride: ChromeGlyphs? { self[ChromeGlyphsKey.self] }
 }

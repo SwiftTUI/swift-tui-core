@@ -106,6 +106,28 @@ struct CollectionStyleValidationTests {
     var children: [Item]
   }
 
+  @Test("An invalid automatic glyph override recovers to the host's table")
+  func invalidChromeOverrides() {
+    var invalid = ChromeGlyphs.standard(for: .ascii)
+    invalid.insetTable.top = "界"
+    invalid.roundedOutline.leafConnector = "\n"
+    invalid.info = ""
+    func check(_ view: some View) {
+      let ascii = view.environment(\.glyphTier, .ascii)
+      let actual = render(ascii.environment(\.chromeGlyphs, invalid))
+      let baseline = render(ascii)
+      #expect(actual.rasterSurface.lines == baseline.rasterSurface.lines)
+      #expect(
+        actual.diagnostics.runtime.issues.contains { $0.typedCode == .Style.invalidResolution })
+    }
+    check(Table(0..<1, id: \.self, columns: [.init("A", width: 5)]) { _ in Text("Row") })
+    check(
+      OutlineGroup(
+        [Item(id: 1, children: [.init(id: 2, children: [])])], id: \.id, children: \.children
+      ) { Text("Row \($0.id)") })
+    check(Text("base").toast("Notice", isPresented: .constant(true), style: .info, duration: nil))
+  }
+
   @Test("Outline rejects row-breaking text and preserves custom widths")
   func outlineTextContract() {
     let view = OutlineGroup(

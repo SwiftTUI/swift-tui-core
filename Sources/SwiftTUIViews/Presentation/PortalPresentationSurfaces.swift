@@ -206,6 +206,7 @@ struct FullScreenContentPortalSurface: View {
 }
 
 private struct PortalHeader: View {
+  @Environment(\.chromeGlyphs) private var glyphs
   let title: String
   let dismiss: @MainActor @Sendable () -> Void
   let tone: TerminalTone
@@ -214,7 +215,7 @@ private struct PortalHeader: View {
     HStack(alignment: .center, spacing: 1) {
       if !title.isEmpty { Text(title).bold() }
       Spacer(minLength: 0)
-      Button("×", role: .close, action: dismiss).buttonStyle(.borderedProminent)
+      Button(glyphs.close, role: .close, action: dismiss).buttonStyle(.borderedProminent)
         .accessibilityLabel(title.isEmpty ? "Close" : "Close \(title)")
     }
     .frame(height: 1, alignment: .leading)

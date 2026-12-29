@@ -123,9 +123,9 @@ public struct ResolvedScrollViewStyle: Sendable, Equatable {
 
   /// Creates a resolved scroll view style.
   ///
-  /// Every parameter but `snapshotLabel` has a default that reproduces the
-  /// automatic appearance, so a custom style can name itself and override only
-  /// the fields it cares about.
+  /// The default indicator glyphs are the standard tier's. To inherit the
+  /// host tier and any chrome overrides, start with the value returned by
+  /// ``AutomaticScrollViewStyle/resolveStyle(for:)`` and edit the desired fields.
   ///
   /// - Parameters:
   ///   - snapshotLabel: The variant name reported beside the style's own label
@@ -146,7 +146,10 @@ public struct ResolvedScrollViewStyle: Sendable, Equatable {
   ///     of the content viewport rather than drawing over the content.
   public init(
     snapshotLabel: String, contentInsets: EdgeInsets = .zero,
-    verticalIndicatorGlyph: String = "▐", horizontalIndicatorGlyph: String = "▂",
+    verticalIndicatorGlyph: String = String(
+      ChromeGlyphs.standard(for: .standard).verticalScrollThumb),
+    horizontalIndicatorGlyph: String = String(
+      ChromeGlyphs.standard(for: .standard).horizontalScrollThumb),
     indicatorStyle: AnyShapeStyle = .semantic(.muted),
     focusedIndicatorStyle: AnyShapeStyle = .semantic(.tint),
     backgroundStyle: AnyShapeStyle? = nil, opacity: Double = 1,
@@ -256,8 +259,8 @@ public struct AnyScrollViewStyle: Sendable, CustomStringConvertible, CustomDebug
   /// The wrapped style's ``ScrollViewStyle/snapshotLabel``, the same text as
   /// ``description``.
   public var debugDescription: String { description }
-  /// The default scroll style: reserved indicator tracks drawn with `"▐"` and
-  /// `"▂"`, theme-derived focus paint, and the theme's disabled dimming.
+  /// The default scroll style uses the environment's thumb glyphs, reserved
+  /// tracks, theme-derived focus paint and the theme's disabled dimming.
   public static var automatic: Self { Self(AutomaticScrollViewStyle()) }
   /// The automatic appearance with no reserved track, so the indicator is drawn
   /// over the content's last column or row.
@@ -280,8 +283,8 @@ extension AnyScrollViewStyle: TypedReuseEqualityProviding {
 
 /// Preserves the current indicator glyphs, reserved tracks, and theme treatment.
 ///
-/// Differentiate Without Color changes a focused thumb to `"█"`.
-/// Otherwise indicators keep the default `"▐"` and `"▂"` glyphs on a reserved track, the
+/// Differentiate Without Color uses the focused thumb from the chrome glyphs.
+/// The standard tier draws `█` for focus, otherwise `▐` and `▂`. On a reserved track, the
 /// unfocused paint stays muted, and the opacity comes from the theme's control
 /// chrome, so a disabled scroll view dims. When the focus effect is enabled the
 /// focused indicator takes the theme's focused control border paint; otherwise
@@ -304,12 +307,15 @@ public struct AutomaticScrollViewStyle: ScrollViewStyle {
   {
     let environment = configuration.styleEnvironment
     let thicken = environment.differentiatesWithoutColor && configuration.showsFocusEffect
+    let glyphs = environment.chromeGlyphs
     return .init(
       snapshotLabel: snapshotLabel,
-      verticalIndicatorGlyph: thicken && configuration.focusedIndicatorAxes.contains(.vertical)
-        ? "█" : "▐",
-      horizontalIndicatorGlyph: thicken && configuration.focusedIndicatorAxes.contains(.horizontal)
-        ? "█" : "▂",
+      verticalIndicatorGlyph: String(
+        thicken && configuration.focusedIndicatorAxes.contains(.vertical)
+          ? glyphs.focusedScrollThumb : glyphs.verticalScrollThumb),
+      horizontalIndicatorGlyph: String(
+        thicken && configuration.focusedIndicatorAxes.contains(.horizontal)
+          ? glyphs.focusedScrollThumb : glyphs.horizontalScrollThumb),
       focusedIndicatorStyle: configuration.showsFocusEffect
         ? environment.controlChrome(isEnabled: configuration.isEnabled, isFocused: true).borderStyle
         : .semantic(.tint),

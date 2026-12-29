@@ -54,12 +54,13 @@ package struct TextInputDisplay: Equatable, Sendable {
     cursorFollowsFocus: Bool,
     width: Int?, spellingRanges: [Range<Int>] = [],
     cache: TextInputLayoutCache = .init(),
-    revision: UInt64? = nil
+    revision: UInt64? = nil,
+    secureMask: Character = ChromeGlyphs.standard(for: .standard).secureMask
   ) {
     let shouldShowPrompt = value.text.isEmpty && prompt != nil
     let source =
       traits.isSecure && !shouldShowPrompt
-      ? cache.maskedSource(count: value.source.count)
+      ? cache.maskedSource(count: value.source.count, glyph: secureMask)
       : (shouldShowPrompt ? prompt ?? "" : value.text)
     let options = TextInputLayoutOptions(
       wrapping: traits.isMultiline || width != nil ? .word : .none)

@@ -906,11 +906,11 @@ struct InteractiveRuntimeTests {
     #expect(result.finalState.selectionMode == .accent)
     #expect(
       terminal.frames.contains(where: {
-        $0.contains("(*) Inspect") && $0.contains("( ) Accent")
+        $0.contains("◉ Inspect") && $0.contains("○ Accent")
       }))
     let lastFrame = try #require(terminal.frames.last)
-    #expect(lastFrame.contains("( ) Inspect"))
-    #expect(lastFrame.contains("(*) Accent"))
+    #expect(lastFrame.contains("○ Inspect"))
+    #expect(lastFrame.contains("◉ Accent"))
     #expect(lastFrame.contains("Mode accent"))
   }
 

@@ -1,5 +1,5 @@
 import SwiftTUICore
-import SwiftTUITestSupport
+@_spi(Testing) import SwiftTUITestSupport
 import SwiftTUIViews
 import Testing
 
@@ -48,6 +48,7 @@ import Testing
     let reading = try reading(on: host)
     #expect(reading.size == .init(width: 30, height: 4))
     #expect(reading.appearance == host.appearance)
+    #expect(reading.glyphTier == host.capabilityProfile.glyphTier)
     #expect(reading.appearance.source == .environmentHeuristics)
     #expect(reading.theme == nil)
     #expect(reading.cellPixelMetrics == .init(width: 7, height: 15, source: .reported))
@@ -93,6 +94,32 @@ import Testing
     #expect(!plain.contains("38;"))
   }
 
+  @Test("the terminal profile reaches the view through the reader", arguments: GlyphTier.allCases)
+  func terminalTier(tier: GlyphTier) throws {
+    let env = ["LANG": "C", "SWIFTTUI_GLYPHS": tier.rawValue]
+    let profile = TerminalCapabilityProfile.detect(environment: env, isTTY: true)
+    let terminal = StatedTerminal(capabilityProfile: profile, appearance: Self.paper)
+    let host = TerminalReaderHost(terminal: terminal, enabled: false)
+    let reading = try reading(on: host)
+    #expect(reading.glyphTier == tier)
+  }
+
+  @Test("the snapshot renderer carries the requested tier into the style and the view")
+  func snapshotTier() {
+    struct ReadTier: View {
+      @Environment(\.glyphTier) private var tier
+      @Environment(\.styleEnvironmentSnapshot) private var style
+      var body: some View { Text("\(tier.rawValue) \(style.glyphTier.rawValue)") }
+    }
+    let renderer = ViewTestRenderer()
+    #expect(ViewTestContext().glyphTier == .standard)
+    #expect(GlyphTier.allCases.reversed().sorted() == [.ascii, .basic, .standard, .legacy])
+    for tier in GlyphTier.allCases {
+      let frame = renderer.render(ReadTier(), context: .init(glyphTier: tier))
+      #expect(frame.rasterSurface.lines == ["\(tier.rawValue) \(tier.rawValue)"])
+    }
+  }
+
   // MARK: - The in-memory raster host
 
   @Test("an in-memory raster host gives its style, its cell size and its pointer")
@@ -128,11 +155,37 @@ import Testing
       surfaceSize: .init(width: 20, height: 3), appearance: Self.paper, onFrame: { _ in })
     let configuration = host.hostLayoutConfiguration()
     #expect(configuration.geometry == nil)
+    #expect(configuration.glyphTier == .standard)
     #expect(configuration.accessibilityPreferences == .init())
     #expect(!host.supportsUserExit)
   }
 
+  @Test("the runtime can override the raster host's default tier", arguments: GlyphTier.allCases)
+  func rasterTier(tier: GlyphTier) throws {
+    let host = NativeRasterHost(
+      surfaceSize: .init(width: 20, height: 3), appearance: Self.paper, onFrame: { _ in })
+    let configuration = RuntimeConfiguration.detect(
+      environment: ["SWIFTTUI_GLYPHS": tier.rawValue], isStdoutTTY: false)
+    let reading = try #require(
+      try HostEnvironmentReading.afterOneFrame(on: host, configuration: configuration))
+    #expect(reading.glyphTier == tier)
+  }
+
   // MARK: - A terminal with a browser companion
+
+  @Test("a shared frame uses the common tier until the terminal detaches")
+  func sharedTier() throws {
+    let terminal = StatedTerminal(capabilityProfile: .previewASCII, appearance: Self.paper)
+    let browser = NativeRasterHost(
+      surfaceSize: .init(width: 20, height: 3), appearance: Self.night, onFrame: { _ in })
+    let shared = SharedSceneHost(terminal: terminal, terminalIsAttached: true)
+    shared.attachBrowser(BrowserStandIn(browser), isConnected: { true })
+    let common = try reading(on: shared)
+    #expect(common.glyphTier == .ascii)
+    try shared.setTerminalAttached(false)
+    let detached = try reading(on: shared)
+    #expect(detached.glyphTier == .standard)
+  }
 
   @Test("a shared host takes colours and pointer from a connected browser, cells from its terminal")
   func sharedHost() throws {

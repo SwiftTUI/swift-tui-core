@@ -103,6 +103,8 @@ package final class SharedSceneHost: LayoutConfigurationHost, BrowserEditingHost
       size: size, appearance: shown.appearance, theme: shown.theme,
       cellPixelSize: terminalIsAttached ? local.cellPixelSize : shown.cellPixelSize,
       pointer: shown.pointer, geometry: geometry,
+      // A single raster must fit both screens while both are attached.
+      glyphTier: terminalIsAttached ? min(local.glyphTier, shown.glyphTier) : shown.glyphTier,
       accessibilityPreferences: shown.accessibilityPreferences.inheriting(
         local.accessibilityPreferences))
   }

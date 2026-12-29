@@ -10,7 +10,7 @@ struct ControlStyleRow<Content: View>: View {
   let isPressed: Bool
   let styleEnvironment: StyleEnvironmentSnapshot
   var isSelected = false
-  /// Keeps one leading cell for the focus rail while unfocused, so gaining
+  /// Reserves the focus rail’s width while unfocused, so gaining
   /// focus never shifts the content. `false` draws no rail at all — the
   /// compact treatments — rather than a rail that appears on focus.
   var reservesRail = true
@@ -18,10 +18,10 @@ struct ControlStyleRow<Content: View>: View {
 
   var body: some View {
     HStack(alignment: .center, spacing: 1) {
-      if showsFocus && reservesRail {
-        Text("▌").foregroundStyle(chrome.foregroundStyle)
-      } else if reservesRail {
-        Text(" ").foregroundStyle(.background)
+      if reservesRail {
+        controlFocusRail(
+          glyphs: styleEnvironment.chromeGlyphs, isVisible: showsFocus,
+          style: chrome.foregroundStyle, reservesSpaceWhenHidden: true)
       }
       content
     }

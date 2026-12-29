@@ -76,12 +76,13 @@ package func wasiHostWireCapabilities(
   )
 }
 
-/// The issues of the environment that the page passed: one for each
-/// `SWIFTTUI_*` value that has no meaning. The setting keeps its default.
-package func wasiEnvironmentIssues(
+/// The page can override its glyph tier without consulting the process's
+/// terminal locale. The run loop reports each invalid setting on its first frame.
+package func wasiRuntimeConfiguration(
   environmentValue: @escaping (String) -> String?
-) -> [RuntimeIssue] {
+) -> RuntimeConfiguration {
   var reader = EnvironmentValueReader(environmentValue: environmentValue)
+  var configuration = RuntimeConfiguration(glyphs: reader.glyphOverride() ?? .unicode)
   let switches: [SwiftTUIEnvironmentVariable] = [
     .hostWireDelta, .hostWireStyleAppend, .geometryRevisions, .hostWireRelativeAccessibilityPaths,
     .hostWireEditingInputV2,
@@ -96,7 +97,8 @@ package func wasiEnvironmentIssues(
   _ = reader.value(
     .renderStyle, expecting: "a render style in base64", TerminalRenderStyleCodec.decodeBase64)
   reader.checkProcessSettings()
-  return reader.issues
+  configuration.issues = reader.issues
+  return configuration
 }
 
 /// Whether `SWIFTTUI_TRACE` arms the `frame-diagnostics` trace. The page gets
@@ -155,9 +157,6 @@ public enum WASIRunner {
 
     #if canImport(WASILibc)
       try validateWASITransport { environmentValue(named: $0) }
-      for issue in wasiEnvironmentIssues(environmentValue: { environmentValue(named: $0) }) {
-        RuntimeIssueMailbox.record(issue)
-      }
       _ = try await runSelectedScene(
         selection: wasiSelection(from: selections, selector: wasiSceneSelector()),
         sessionName: String(reflecting: A.self),
@@ -259,7 +258,8 @@ public enum WASIRunner {
             // recovery-ok: the output that fails here is the one of the frames,
             // and a frame that fails ends the run loop with its error.
             try? host.notifyFrameDiagnostic(record)
-          }) : nil
+          }) : nil,
+        runtimeConfiguration: wasiRuntimeConfiguration { environmentValue(named: $0) }
       )
       resources.runtimeIssueSink = RuntimeIssueSink { issue in
         do { try host.notifyRuntimeIssue(issue) } catch {

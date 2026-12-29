@@ -76,7 +76,8 @@ extension SecureField {
       prompt: prompt?.content,
       isFocused: isFocused,
       cursorFollowsFocus: cursorFollowsFocus,
-      width: nil, cache: editingSession.cache, revision: editingSession.displayRevision
+      width: nil, cache: editingSession.cache, revision: editingSession.displayRevision,
+      secureMask: editor.secureMask
     )
     let configuration = TextFieldStyleConfiguration(
       displayText: display.fallbackDisplayText,

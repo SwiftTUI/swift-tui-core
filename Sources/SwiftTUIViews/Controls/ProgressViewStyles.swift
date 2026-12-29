@@ -317,9 +317,9 @@ extension AutomaticProgressViewStyle: ReuseTransparentStyle {}
 ///
 /// The header places the label in the theme's accent border role and pushes
 /// the current-value label to the trailing edge with a spacer, and is omitted
-/// when the declaration has neither. Determinate progress draws
-/// ``ProgressViewStyleConfiguration/barWidth`` cells of `█` in the tint paint
-/// followed by `─` in the separator paint. Indeterminate progress moves a band
+/// when the declaration has neither. Determinate progress draws its fill and
+/// track from the environment's chrome glyphs. The standard tier uses `█` in
+/// the tint paint and `─` in the separator paint. Indeterminate progress moves a band
 /// of about a third of the width along the track, stepping with
 /// ``ProgressViewStyleConfiguration/indeterminatePhase``. Under reduced motion
 /// or stable output the track stays visible. Indeterminate progress shows
@@ -351,12 +351,13 @@ extension LinearProgressViewStyle: ReuseTransparentStyle {}
 /// The `circular` treatment for ``ProgressView``: a ring glyph under the same
 /// header, or a composed spinner.
 ///
-/// Determinate progress rounds the fraction to one of `○`, `◔`, `◑`, `◕`, `●`
-/// and paints it with the tint. Indeterminate progress composes a ``Spinner``,
+/// Determinate progress rounds the fraction to the nearest ring in the chrome
+/// glyphs and paints it with the tint. The standard tier uses `○`, `◔`, `◑`, `◕`, `●`.
+/// Indeterminate progress composes a ``Spinner``,
 /// which picks up the nearest ``SpinnerStyle`` from the environment, so
 /// `.spinnerStyle(...)` around the progress view changes its glyphs and
 /// cadence. Under reduced motion or stable output the determinate ring stays
-/// visible and indeterminate progress shows a static `…` without a spinner task.
+/// visible and indeterminate progress shows the static pending glyph without a spinner task.
 public struct CircularProgressViewStyle: ProgressViewStyle {
   /// Creates the style.
   public init() {}
@@ -424,25 +425,32 @@ private struct LinearProgressViewStyleBody: View {
 
   var body: some View {
     let width = max(1, configuration.barWidth)
+    let environment = configuration.styleEnvironment
     VStack(alignment: .leading, spacing: 0) {
       ProgressStyleHeader(configuration: configuration)
       if let fraction = configuration.fractionCompleted {
         let normalized = fraction.isFinite ? min(max(fraction, 0), 1) : 0
-        let track = metricTrackString(fraction: normalized, barWidth: width)
+        let track = metricTrackString(
+          fraction: normalized, barWidth: width, environment: environment)
         HStack(alignment: .center, spacing: 0) {
           Text(track.filled).foregroundStyle(.tint)
           Text(track.empty).foregroundStyle(.separator)
         }
       } else if configuration.accessibilityReduceMotion {
-        Text(String(repeating: "─", count: width)).foregroundStyle(.separator)
+        Text(String(repeating: environment.metricCell(\.metricTrack), count: width))
+          .foregroundStyle(.separator)
       } else {
         let band = max(1, width / 3 + (width % 3 == 0 ? 0 : 1))
         let travel = max(1, width - band + 1)
         let offset = Int(configuration.indeterminatePhase % UInt64(travel))
         HStack(alignment: .center, spacing: 0) {
-          Text(String(repeating: "─", count: offset)).foregroundStyle(.separator)
-          Text(String(repeating: "█", count: band)).foregroundStyle(.tint)
-          Text(String(repeating: "─", count: width - offset - band)).foregroundStyle(.separator)
+          Text(String(repeating: environment.metricCell(\.metricTrack), count: offset))
+            .foregroundStyle(.separator)
+          Text(String(repeating: environment.metricCell(\.progressFill), count: band))
+            .foregroundStyle(.tint)
+          Text(
+            String(repeating: environment.metricCell(\.metricTrack), count: width - offset - band)
+          ).foregroundStyle(.separator)
         }
       }
     }
@@ -457,10 +465,10 @@ private struct CircularProgressViewStyleBody: View {
       ProgressStyleHeader(configuration: configuration)
       if let fraction = configuration.fractionCompleted {
         let normalized = fraction.isFinite ? min(max(fraction, 0), 1) : 0
-        let rings = ["○", "◔", "◑", "◕", "●"]
-        Text(rings[Int((normalized * 4).rounded())]).foregroundStyle(.tint)
+        Text(configuration.styleEnvironment.progressRing(fraction: normalized))
+          .foregroundStyle(.tint)
       } else if configuration.accessibilityReduceMotion {
-        Text("…").foregroundStyle(.tint)
+        Text(configuration.styleEnvironment.metricCell(\.progressPending)).foregroundStyle(.tint)
       } else {
         Spinner()
       }

@@ -106,8 +106,9 @@ struct ProgressAccessibilityTests {
       .boxCornerOrbit, .brailleBlockFill, .brailleDotFade, .brailleDotOrbit, .brailleLinePulse,
       .brailleLineSweep, .brailleLoop, .brailleLoopFilled, .brailleRamp, .brailleRing,
       .brailleRingFilled, .brailleSweep, .circleFill, .circleOrbit, .clockFace, .diamondPulse,
-      .diceRoll, .dotChase, .globe, .glyphPulse, .halfCircle, .heavyArrowCompass,
-      .horizontalBarFill, .lineCompass, .moonPhase, .oghamPulse, .quadrantCorners, .quadrantOrbit,
+      .diceRoll, .dotChase, .ellipsis, .globe, .glyphPulse, .halfCircle, .heavyArrowCompass,
+      .horizontalBarFill, .line, .lineCompass, .moonPhase, .oghamPulse, .quadrantCorners,
+      .quadrantOrbit,
       .segmentedBar, .shadeFade, .triangleCompass, .verticalBarFill,
       .init(activeFrames: ["x", "y"], inactiveFrame: "-", finishedFrame: "+"),
     ]

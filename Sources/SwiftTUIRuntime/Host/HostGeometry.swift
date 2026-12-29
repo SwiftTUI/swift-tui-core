@@ -81,6 +81,7 @@ package struct HostLayoutConfiguration: Sendable {
   package let cellPixelSize: PixelSize?
   package let pointer: PointerInputCapabilities
   package let geometry: HostGeometryStamp?
+  package let glyphTier: GlyphTier
   package let accessibilityPreferences: AccessibilityPreferences
 
   package init(
@@ -90,6 +91,7 @@ package struct HostLayoutConfiguration: Sendable {
     cellPixelSize: PixelSize?,
     pointer: PointerInputCapabilities,
     geometry: HostGeometryStamp? = nil,
+    glyphTier: GlyphTier = .standard,
     accessibilityPreferences: AccessibilityPreferences = .init()
   ) {
     self.size = size
@@ -98,6 +100,7 @@ package struct HostLayoutConfiguration: Sendable {
     self.cellPixelSize = cellPixelSize
     self.pointer = pointer
     self.geometry = geometry
+    self.glyphTier = glyphTier
     self.accessibilityPreferences = accessibilityPreferences
   }
 }
@@ -114,10 +117,11 @@ extension HostMetricsProvider {
     if let host = self as? any LayoutConfigurationHost {
       return host.captureHostLayoutConfiguration()
     }
+    let terminal = self as? any TerminalHost
     return HostLayoutConfiguration(
-      size: surfaceSize,
-      appearance: (self as? any TerminalHost)?.appearance ?? .fallback,
-      theme: theme, cellPixelSize: cellPixelSize, pointer: pointerInputCapabilities
+      size: surfaceSize, appearance: terminal?.appearance ?? .fallback,
+      theme: theme, cellPixelSize: cellPixelSize, pointer: pointerInputCapabilities,
+      glyphTier: terminal?.capabilityProfile.glyphTier ?? .standard
     )
   }
 }

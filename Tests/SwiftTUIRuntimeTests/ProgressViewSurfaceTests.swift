@@ -6,6 +6,44 @@ import Testing
 
 @MainActor
 struct ProgressViewSurfaceTests {
+  @Test("a chrome override reaches determinate, moving and reduced-motion metrics before layout")
+  func metricChrome() {
+    var glyphs = ChromeGlyphs.standard(for: .standard)
+    glyphs.metricTrack = "_"
+    glyphs.progressFill = "+"
+    glyphs.progressRings = ["a", "b", "c"]
+    glyphs.progressPending = "!"
+    glyphs.sliderFill = "="
+    glyphs.sliderThumb = "@"
+    func render(_ view: some View) -> String {
+      DefaultRenderer().render(
+        view.environment(\.chromeGlyphs, glyphs),
+        context: .init(identity: testIdentity("MetricChrome"), applyEnvironmentValues: true),
+        proposal: .init(width: 32, height: 4)
+      ).rasterSurface.lines.joined()
+    }
+    let progress = ProgressView(value: 0.5, barWidth: 8)
+    let pending = ProgressView(barWidth: 8)
+    let slider = Slider("Value", value: .constant(0.5), in: 0...1)
+    #expect(render(progress).contains("++++____"))
+    #expect(render(progress.progressViewStyle(.circular)).contains("b"))
+    #expect(render(pending).contains("+++_____"))
+    #expect(
+      render(pending.environment(\.accessibilityPreferences.reduceMotion, true)).contains(
+        "________"))
+    #expect(
+      render(
+        pending.progressViewStyle(.circular).environment(
+          \.accessibilityPreferences.reduceMotion, true)
+      ).contains("!"))
+    #expect(render(slider).contains("====@___"))
+
+    glyphs.sliderThumb = "界"
+    glyphs.progressRings = []
+    #expect(render(slider).contains("====●___"))
+    #expect(render(progress.progressViewStyle(.circular)).contains("◑"))
+  }
+
   @Test("ProgressView renders an indeterminate loading bar without a numeric summary")
   func indeterminateProgressViewRendersLoadingBar() {
     let artifacts = DefaultRenderer().render(

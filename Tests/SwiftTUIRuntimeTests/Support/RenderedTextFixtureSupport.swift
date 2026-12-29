@@ -227,6 +227,9 @@ private func renderFixtureSnapshot<V: View>(
 ) -> String {
   var effectiveEnvironmentValues = environmentValues
   effectiveEnvironmentValues.terminalAppearance = configuration.appearance
+  // Give controls the same repertoire at measurement and at terminal output.
+  // A three-cell ASCII radio mark cannot be substituted after rasterization.
+  effectiveEnvironmentValues.glyphTier = configuration.capabilityProfile.glyphTier
 
   let fixedRoot = view.frame(
     width: size.width,

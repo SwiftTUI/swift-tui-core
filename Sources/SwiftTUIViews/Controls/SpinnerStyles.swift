@@ -15,15 +15,16 @@ public import SwiftTUICore
 /// subtree; the nearest modifier wins, and a ``Spinner`` composed by another
 /// style, such as ``CircularProgressViewStyle``, inherits it too.
 ///
-/// The built-ins are ``GlyphSpinnerStyle`` values: `.automatic`, the braille
-/// loop, and 37 further glyph presets. A custom sequence usually needs no
+/// The built-ins are ``GlyphSpinnerStyle`` values. The automatic spinner follows
+/// the chrome glyphs. There are 39 further presets. A custom sequence usually needs no
 /// conformance at all, just a ``GlyphSpinnerStyle`` with your frames; conform
 /// when the resolved style depends on the configuration.
 ///
-/// In Unicode output, `automatic` always uses Neutral braille frames. For a
-/// rotating symbol with the same width properties, choose `clockFace` or
-/// `triangleCompass`. The default ASCII frames are a vertical bar, slash,
-/// hyphen and backslash.
+/// The standard and legacy tiers default to a Neutral braille loop. The ASCII
+/// and basic tiers default to the `line` preset. Both `line` and `ellipsis` work
+/// in every tier. On restricted tiers, named presets whose active frames
+/// exceed the repertoire use the automatic frames. Custom styles retain their
+/// authored frames.
 ///
 /// ## Decorative presets
 ///
@@ -217,12 +218,15 @@ public struct ResolvedSpinnerStyle: Sendable, Equatable {
 /// distinctive `snapshotLabel`; custom application styles use the public
 /// initializer, whose label defaults to type reflection.
 public struct GlyphSpinnerStyle: SpinnerStyle, Equatable, Sendable {
-  private var usesBuiltinActiveFrames = false
+  private enum FrameSource: Sendable { case automatic, preset, custom }
+  private var frameSource: FrameSource = .custom
   private var usesBuiltinFinishedFrame = false
 
   /// The frames cycled while the spinner is active, one per tick, in order.
+  ///
+  /// Replacing the frames of a preset makes the sequence independent of the glyph tier.
   public var activeFrames: [String] {
-    didSet { if activeFrames != oldValue { usesBuiltinActiveFrames = false } }
+    didSet { if activeFrames != oldValue { frameSource = .custom } }
   }
   /// The frame rendered for the `inactive` stage.
   public var inactiveFrame: String
@@ -278,26 +282,34 @@ public struct GlyphSpinnerStyle: SpinnerStyle, Equatable, Sendable {
     self.snapshotLabel = snapshotLabel
   }
 
-  /// Returns this style's stored frames, cadence, and paint unchanged.
+  /// Chooses the automatic frames and any preset fallback before measurement.
   ///
-  /// The configuration is not consulted: stage, reduced motion, and the style
-  /// environment leave the resolved value the same, and the primitive applies
-  /// the stage and the motion policy to it.
-  ///
-  /// - Parameter configuration: The spinner's render state, unused here.
-  /// - Returns: A resolved style built from this style's stored properties.
+  /// Custom sequences, including a preset's edited frames, stay as authored.
   @MainActor
   public func resolveStyle(
     for configuration: SpinnerStyleConfiguration
   ) -> ResolvedSpinnerStyle {
+    let environment = configuration.styleEnvironment
+    let tier = environment.glyphTier
+    func needsFallback(_ frame: String) -> Bool {
+      tier < .standard
+        && frame.unicodeScalars.contains {
+          !$0.isASCII && !(tier == .basic && (0x2500...0x259F).contains($0.value))
+        }
+    }
+    let usesChrome =
+      frameSource == .automatic
+      || (frameSource == .preset && activeFrames.contains(where: needsFallback))
+    let replaceFinish = usesBuiltinFinishedFrame && needsFallback(finishedFrame)
+    let lineCadence = frameSource == .automatic && tier < .standard && interval == .milliseconds(64)
     var resolved = ResolvedSpinnerStyle(
-      activeFrames: activeFrames,
+      activeFrames: usesChrome ? environment.chromeGlyphs.spinnerFrames : activeFrames,
       inactiveFrame: inactiveFrame,
-      finishedFrame: finishedFrame,
-      interval: interval,
+      finishedFrame: replaceFinish ? environment.metricCell(\.progressFill) : finishedFrame,
+      interval: lineCadence ? Self.line.interval : interval,
       foregroundStyle: foregroundStyle
     )
-    resolved.usesBuiltinActiveFrames = usesBuiltinActiveFrames
+    resolved.usesBuiltinActiveFrames = frameSource != .custom
     resolved.usesBuiltinFinishedFrame = usesBuiltinFinishedFrame
     return resolved
   }
@@ -378,7 +390,8 @@ extension GlyphSpinnerStyle {
     _ activeFrames: [String],
     inactive: String = " ",
     finished: String = " ",
-    interval: Duration = .milliseconds(64)
+    interval: Duration = .milliseconds(64),
+    automatic: Bool = false
   ) -> GlyphSpinnerStyle {
     var style = GlyphSpinnerStyle(
       activeFrames: activeFrames,
@@ -387,19 +400,30 @@ extension GlyphSpinnerStyle {
       interval: interval,
       snapshotLabel: "SpinnerStyle.\(name)"
     )
-    style.usesBuiltinActiveFrames = true
+    style.frameSource = automatic ? .automatic : .preset
     style.usesBuiltinFinishedFrame = true
     return style
   }
 }
 
 extension SpinnerStyle where Self == GlyphSpinnerStyle {
-  /// The default spinner: the braille loop at 64 ms, inherited foreground.
-  ///
-  /// Ten frames, ⠋ ⠙ ⠹ ⠸ ⠼ ⠴ ⠦ ⠧ ⠇ ⠏, ending blank. The `brailleLoop` preset
-  /// is the same sequence under a different label.
+  /// The default spinner follows the chrome glyphs. The standard and legacy tiers
+  /// use a braille loop at 64 ms. The ASCII and basic tiers use `line` at 100 ms.
   public static var automatic: GlyphSpinnerStyle {
-    .builtin("automatic", ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"])
+    .builtin("automatic", ChromeGlyphs.standard(for: .standard).spinnerFrames, automatic: true)
+  }
+
+  /// A rotating ASCII line at 100 ms, one cell wide in every tier.
+  public static var line: GlyphSpinnerStyle {
+    .builtin("line", ChromeGlyphs.standard(for: .ascii).spinnerFrames, interval: .milliseconds(100))
+  }
+
+  /// One, two and three ASCII dots at 300 ms. Padding reserves three cells
+  /// at every tick and in the inactive and finished stages.
+  public static var ellipsis: GlyphSpinnerStyle {
+    .builtin(
+      "ellipsis", [".  ", ".. ", "..."], inactive: "   ", finished: "   ",
+      interval: .milliseconds(300))
   }
 
   /// An arc travelling around a circle, ◡ ◟ ◜ ◠ ◝ ◞, finishing on ○.
@@ -454,7 +478,7 @@ extension SpinnerStyle where Self == GlyphSpinnerStyle {
   /// ⣶ instead of a blank.
   public static var brailleLoopFilled: GlyphSpinnerStyle {
     .builtin(
-      "brailleLoopFilled", ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"], finished: "⣶")
+      "brailleLoopFilled", ChromeGlyphs.standard(for: .standard).spinnerFrames, finished: "⣶")
   }
 
   /// A quadrant block hopping clockwise from the lower left, ▖ ▘ ▝ ▗, ending
@@ -529,7 +553,7 @@ extension SpinnerStyle where Self == GlyphSpinnerStyle {
   /// The ten-frame braille loop ⠋ ⠙ ⠹ ⠸ ⠼ ⠴ ⠦ ⠧ ⠇ ⠏, the same sequence
   /// `automatic` renders, under its own label.
   public static var brailleLoop: GlyphSpinnerStyle {
-    .builtin("brailleLoop", ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"])
+    .builtin("brailleLoop", ChromeGlyphs.standard(for: .standard).spinnerFrames)
   }
 
   /// A block fading through the shade glyphs, █ ▓ ▒ ░, finishing solid.
@@ -640,8 +664,12 @@ extension SpinnerStyle where Self == GlyphSpinnerStyle {
 }
 
 extension AnySpinnerStyle {
-  /// The erased default spinner: the braille loop ⠋ ⠙ ⠹ ⠸ ⠼ ⠴ ⠦ ⠧ ⠇ ⠏ at 64 ms.
+  /// The erased default spinner, selected from the environment's chrome glyphs.
   public static var automatic: Self { Self(.automatic) }
+  /// A rotating ASCII line at 100 ms.
+  public static var line: Self { Self(.line) }
+  /// One, two and three ASCII dots at 300 ms, padded to three cells.
+  public static var ellipsis: Self { Self(.ellipsis) }
   /// The erased circle-orbit preset: an arc travelling around a circle,
   /// ◡ ◟ ◜ ◠ ◝ ◞, finishing on ○.
   /// Decorative. The finishing glyph has Ambiguous width.

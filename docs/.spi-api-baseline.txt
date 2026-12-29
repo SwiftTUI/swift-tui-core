@@ -435,7 +435,9 @@ SwiftTUITestSupport.StageClock.currentStage()
 SwiftTUITestSupport.StageClock.waitForStage(atLeast:)
 SwiftTUITestSupport.ViewTestContext
 SwiftTUITestSupport.ViewTestContext.environmentValues
+SwiftTUITestSupport.ViewTestContext.glyphTier
 SwiftTUITestSupport.ViewTestContext.identity
+SwiftTUITestSupport.ViewTestContext.init(glyphTier:)
 SwiftTUITestSupport.ViewTestContext.init(identity:environmentValues:invalidatedIdentities:)
 SwiftTUITestSupport.ViewTestContext.invalidatedIdentities
 SwiftTUITestSupport.ViewTestRenderer

@@ -52,6 +52,7 @@ struct EnvironmentResolverTests {
       ("SWIFTTUI_SOUNDNESS_PROBE", "2x"), ("SWIFTTUI_KITTY_KEYBOARD", "legacy"),
       ("SWIFTTUI_REUSE_TRACE", "file"), ("SWIFTTUI_TRACE", "hologram"),
       ("SWIFTTUI_TRACE", "memo@none"), ("SWIFTTUI_CANVAS_GLYPHS", "dots"),
+      ("SWIFTTUI_GLYPHS", "unicode"), ("SWIFTTUI_GLYPHS", "emoji"),
     ])
   func unknownValueAddsAnIssue(name: String, value: String) throws {
     var configuration = RuntimeConfiguration.detect(environment: [name: value], isStdoutTTY: true)
@@ -229,6 +230,44 @@ struct EnvironmentResolverTests {
     #expect(configuration.motion == .reduced)
     #expect(configuration.cursorFollowsFocus == true)
     #expect(configuration.glyphs == .unicode)
+  }
+
+  @Test("a glyph override can enable Unicode even in a C locale", arguments: GlyphTier.allCases)
+  func glyphOverride(tier: GlyphTier) {
+    let env = ["SWIFTTUI_GLYPHS": tier.rawValue, "LANG": "C"]
+    let configuration = RuntimeConfiguration.detect(environment: env, isStdoutTTY: true)
+    #expect(configuration.issues.isEmpty)
+    let standalone = TerminalCapabilityProfile.detect(environment: env, isTTY: true)
+    #expect(standalone.glyphTier == tier)
+    for initial in [TerminalCapabilityProfile.previewASCII, .previewUnicode] {
+      let profile = initial.applying(configuration)
+      #expect(profile.glyphTier == tier)
+      #expect(profile.glyphLevel == (tier == .ascii ? .ascii : .unicode))
+      let rendered = TerminalSurfaceRenderer(capabilityProfile: profile)
+        .render(RasterSurface(lines: ["─"]))
+      #expect(rendered == (tier == .ascii ? "-" : "─"))
+    }
+  }
+
+  @Test("SWIFTTUI_ASCII=1 wins over an explicit Unicode tier but 0 allows it")
+  func glyphOverridePrecedence() {
+    var env = ["SWIFTTUI_GLYPHS": "legacy", "LANG": "C.UTF-8"]
+    for (ascii, expected) in [("1", GlyphTier.ascii), ("0", .legacy)] {
+      env["SWIFTTUI_ASCII"] = ascii
+      let configuration = RuntimeConfiguration.detect(environment: env, isStdoutTTY: false)
+      #expect(configuration.issues.isEmpty)
+      #expect(
+        TerminalCapabilityProfile.detect(environment: env, isTTY: false).glyphTier == expected)
+      #expect(TerminalCapabilityProfile.trueColor.applying(configuration).glyphTier == expected)
+    }
+  }
+
+  @Test("a web server's locale does not restrict its browser's repertoire")
+  func browserGlyphs() {
+    var env = ["SWIFTTUI_WEB": "1", "LANG": "C"]
+    #expect(RuntimeConfiguration.detect(environment: env, isStdoutTTY: false).glyphs == .unicode)
+    env["SWIFTTUI_GLYPHS"] = "basic"
+    #expect(RuntimeConfiguration.detect(environment: env, isStdoutTTY: false).glyphs == .basic)
   }
 
   @Test("SWIFTTUI_ASCII=1 sets ASCII glyphs")

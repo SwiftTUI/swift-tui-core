@@ -198,7 +198,14 @@ public struct AnyTableStyle: Sendable, CustomStringConvertible, CustomDebugStrin
       resolved, problems: resolved.validationProblems, family: "TableStyle",
       styleLabel: description, identity: ViewNodeContext.current?.identity,
       report: { RuntimeIssueMailbox.record($0) },
-      fallback: { Self.automatic.box.resolveStyle(for: configuration) }
+      fallback: {
+        // A table override can make the automatic treatment invalid too.
+        let automatic = Self.automatic.box.resolveStyle(for: configuration)
+        guard !automatic.validationProblems.isEmpty else { return automatic }
+        var defaults = configuration
+        defaults.styleEnvironment.chromeGlyphsOverride = nil
+        return Self.automatic.box.resolveStyle(for: defaults)
+      }
     )
   }
 }
@@ -215,14 +222,16 @@ extension AnyTableStyle: TypedReuseEqualityProviding {
 // The frame carries focus independently of selection, even on a table
 // without a selected row. Preserve the column joins and their cell widths.
 private func builtInTableStyle(
-  _ base: ResolvedTableStyle, for configuration: TableStyleConfiguration
+  _ base: ResolvedTableStyle, glyphs: TableBorderGlyphs, for configuration: TableStyleConfiguration
 ) -> ResolvedTableStyle {
+  var style = base
+  style.borderGlyphs = glyphs
   guard configuration.styleEnvironment.differentiatesWithoutColor,
     configuration.isFocused, configuration.showsFocusEffect
-  else { return base }
-  var style = base
-  style.borderGlyphs.top = "━"
-  style.borderGlyphs.bottom = "━"
+  else { return style }
+  let rule = configuration.styleEnvironment.chromeGlyphs.focusedTableRule
+  style.borderGlyphs.top = rule
+  style.borderGlyphs.bottom = rule
   return style
 }
 
@@ -247,7 +256,8 @@ public struct AutomaticTableStyle: TableStyle, Sendable {
   public func resolveStyle(
     for configuration: TableStyleConfiguration
   ) -> ResolvedTableStyle {
-    builtInTableStyle(.inset, for: configuration)
+    builtInTableStyle(
+      .inset, glyphs: configuration.styleEnvironment.chromeGlyphs.insetTable, for: configuration)
   }
 }
 
@@ -273,7 +283,8 @@ public struct InsetTableStyle: TableStyle, Sendable {
   public func resolveStyle(
     for configuration: TableStyleConfiguration
   ) -> ResolvedTableStyle {
-    builtInTableStyle(.inset, for: configuration)
+    builtInTableStyle(
+      .inset, glyphs: configuration.styleEnvironment.chromeGlyphs.insetTable, for: configuration)
   }
 }
 
@@ -299,7 +310,9 @@ public struct BorderedTableStyle: TableStyle, Sendable {
   public func resolveStyle(
     for configuration: TableStyleConfiguration
   ) -> ResolvedTableStyle {
-    builtInTableStyle(.bordered, for: configuration)
+    builtInTableStyle(
+      .bordered, glyphs: configuration.styleEnvironment.chromeGlyphs.borderedTable,
+      for: configuration)
   }
 }
 

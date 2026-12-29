@@ -10,6 +10,7 @@ package import SwiftTUIRuntime
 package struct HostEnvironmentReading: Equatable, Sendable {
   package var size: CellSize
   package var appearance: TerminalAppearance
+  package var glyphTier: GlyphTier
   package var theme: Theme?
   package var cellPixelMetrics: CellPixelMetrics
   package var pointer: PointerInputCapabilities
@@ -21,15 +22,18 @@ package struct HostEnvironmentReading: Equatable, Sendable {
   /// Renders one frame on `host` and reads what its view learned.
   @MainActor
   package static func afterOneFrame(
-    on host: any HostMetricsProvider
+    on host: any HostMetricsProvider,
+    configuration: RuntimeConfiguration = .default
   ) throws -> HostEnvironmentReading? {
     let root = Identity(components: ["HostEnvironmentReading"])
     var reading: HostEnvironmentReading?
     let loop = SwiftTUIRuntime.RunLoop(
       rootIdentity: root, host: host, terminalInputReader: ClosedInput(),
       sceneStateStore: SceneStateStore(initialState: 0, invalidationIdentities: [root]),
-      focusTracker: FocusTracker(invalidationIdentities: [root])
-    ) { _, _ in HostEnvironmentProbe { reading = $0 } }
+      focusTracker: FocusTracker(invalidationIdentities: [root]),
+      runtimeConfiguration: configuration,
+      viewBuilder: .init { _ in HostEnvironmentProbe { reading = $0 } }
+    )
     defer { loop.endManuallyDrivenSession() }
     var frames = 0
     loop.scheduler.requestInvalidation(of: [root])
@@ -50,6 +54,7 @@ package struct HostEnvironmentReading: Equatable, Sendable {
 package struct HostEnvironmentProbe: View {
   @Environment(\.terminalSize) private var size
   @Environment(\.terminalAppearance) private var appearance
+  @Environment(\.glyphTier) private var glyphTier
   @Environment(\.theme) private var theme
   @Environment(\.cellPixelMetrics) private var cellPixelMetrics
   @Environment(\.pointerInputCapabilities) private var pointer
@@ -63,7 +68,8 @@ package struct HostEnvironmentProbe: View {
   package var body: some View {
     let _ = record(
       HostEnvironmentReading(
-        size: size, appearance: appearance, theme: theme, cellPixelMetrics: cellPixelMetrics,
+        size: size, appearance: appearance, glyphTier: glyphTier,
+        theme: theme, cellPixelMetrics: cellPixelMetrics,
         pointer: pointer))
     HStack(spacing: 0) {
       Text("T").foregroundStyle(.tint)

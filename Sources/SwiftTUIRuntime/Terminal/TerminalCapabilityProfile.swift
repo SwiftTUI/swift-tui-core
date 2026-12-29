@@ -44,7 +44,17 @@ public struct TerminalCapabilityProfile: Equatable, Sendable {
     case trueColor
   }
 
-  public var glyphLevel: GlyphLevel
+  /// The host repertoire that views read before measurement. The default
+  /// for a Unicode terminal is `.standard`. A user can choose another tier
+  /// with `SWIFTTUI_GLYPHS` or with a runtime configuration.
+  public var glyphTier: GlyphTier
+
+  /// Whether the terminal writer must substitute non-ASCII characters.
+  /// Setting this to `.unicode` restores the standard Unicode repertoire.
+  public var glyphLevel: GlyphLevel {
+    get { glyphTier == .ascii ? .ascii : .unicode }
+    set { glyphTier = newValue == .ascii ? .ascii : .standard }
+  }
   public var colorLevel: ColorLevel
   public var emitsStyleEscapeSequences: Bool
   public var supportsHyperlinks: Bool
@@ -69,7 +79,7 @@ public struct TerminalCapabilityProfile: Equatable, Sendable {
     supportsMouseReporting: Bool = false,
     supportsSynchronizedOutput: Bool = false
   ) {
-    self.glyphLevel = glyphLevel
+    self.glyphTier = glyphLevel == .ascii ? .ascii : .standard
     self.colorLevel = colorLevel
     self.emitsStyleEscapeSequences = emitsStyleEscapeSequences
     self.supportsHyperlinks = supportsHyperlinks
@@ -77,6 +87,7 @@ public struct TerminalCapabilityProfile: Equatable, Sendable {
     self.supportsSynchronizedOutput = supportsSynchronizedOutput
   }
 
+  /// A plain-text preview using the standard Unicode repertoire.
   public static let previewUnicode = Self(
     glyphLevel: .unicode,
     colorLevel: .none,
@@ -85,6 +96,12 @@ public struct TerminalCapabilityProfile: Equatable, Sendable {
     supportsMouseReporting: false
   )
 
+  /// A plain-text preview with ASCII output.
+  ///
+  /// To measure the ASCII control labels first, render the view with
+  /// `ViewTestContext(glyphTier: TerminalCapabilityProfile.previewASCII.glyphTier)`.
+  /// Applying the profile to an existing raster can only substitute within
+  /// the columns the view has already occupied.
   public static let previewASCII = Self(
     glyphLevel: .ascii,
     colorLevel: .none,
@@ -119,6 +136,9 @@ public struct TerminalCapabilityProfile: Equatable, Sendable {
 
   /// Detects a capability profile from environment variables and TTY status.
   ///
+  /// `SWIFTTUI_GLYPHS` selects `ascii`, `basic`, `standard` or `legacy` even
+  /// when the locale does not declare UTF-8. `SWIFTTUI_ASCII=1` wins over it.
+  ///
   /// On a TTY, set `SWIFTTUI_CANVAS_GLYPHS` to `quadrants`, `sextants`, or
   /// `octants` to override the densest supported solid grid. Kitty and Ghostty
   /// default to sextants. Ghostty reporting 1.2 or newer enables octants.
@@ -141,10 +161,13 @@ public struct TerminalCapabilityProfile: Equatable, Sendable {
     isTTY: Bool
   ) -> Self {
     #if os(Windows)
-      detectWindowsConsole(environment: environment, isTTY: isTTY)
+      var profile = detectWindowsConsole(environment: environment, isTTY: isTTY)
     #else
-      detectPOSIXTerminal(environment: environment, isTTY: isTTY)
+      var profile = detectPOSIXTerminal(environment: environment, isTTY: isTTY)
     #endif
+    var reader = EnvironmentValueReader { environment[$0] }
+    if let tier = reader.glyphOverride()?.forcedTier { profile.glyphTier = tier }
+    return profile
   }
 
   /// The POSIX arm of ``detect(environment:isTTY:)``: capabilities inferred
@@ -366,10 +389,8 @@ extension TerminalCapabilityProfile {
   ///     text colors while retaining emphasis. `.always` opts into approximation.
   /// - `RuntimeConfiguration.glyphs`:
   ///   - `.ascii`: forces `glyphLevel = .ascii`.
-  ///   - `.unicode`: does not override the detected level. Unicode is the strict superset. If
-  ///     detection picked ascii because of locale, the user's `.unicode`
-  ///     preference is treated as a "permit Unicode" hint rather than
-  ///     a "force unicode glyphs" override).
+  ///   - `.unicode`: preserves the detected tier, including an ASCII locale.
+  ///   - `.basic`, `.standard`, `.legacy`: explicitly select a Unicode tier.
   ///
   /// Other `RuntimeConfiguration` fields (motion, output, web, debug) are not
   /// terminal capability inputs. This method ignores them.
@@ -397,12 +418,7 @@ extension TerminalCapabilityProfile {
         result.colorLevel = .none
       }
     }
-    switch configuration.glyphs {
-    case .ascii:
-      result.glyphLevel = .ascii
-    case .unicode:
-      break
-    }
+    if let tier = configuration.glyphs.forcedTier { result.glyphTier = tier }
     return result
   }
 }

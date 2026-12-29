@@ -480,6 +480,13 @@ That scope names the enclosing control's owner for captured state and
 registrations. State the style itself declares binds to the style body's own
 node, so each styled control keeps its own copy.
 
+The host layout capture carries a `GlyphTier` into the root environment.
+`SwiftTUIPrimitives/Styling/ChromeGlyphs.swift` defines the standard tables.
+Views choose the effective table before measurement and capture it in the style
+environment. Collection payloads carry it through windowing and drawing so
+overflow arrows and selection marks match the chosen table. The terminal writer
+still substitutes glyphs when a Unicode surface reaches an ASCII output.
+
 Each framework environment key explicitly conforms to one of two markers. A
 key with `UnattributedEnvironmentKey` may be read without a recorded reader,
 so a change of its value denies reuse. Only keys qualified for tracked

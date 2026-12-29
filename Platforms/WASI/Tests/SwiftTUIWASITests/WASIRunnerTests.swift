@@ -48,6 +48,20 @@ struct WASIRunnerTests {
     }
   }
 
+  @Test("WASI accepts the same glyph overrides as a terminal and ignores its locale")
+  func glyphOverrides() {
+    var environment = ["LANG": "C"]
+    #expect(wasiRuntimeConfiguration { environment[$0] }.glyphs == .unicode)
+    environment["SWIFTTUI_GLYPHS"] = "basic"
+    #expect(wasiRuntimeConfiguration { environment[$0] }.glyphs == .basic)
+    environment["SWIFTTUI_ASCII"] = "1"
+    #expect(wasiRuntimeConfiguration { environment[$0] }.glyphs == .ascii)
+    environment["SWIFTTUI_GLYPHS"] = "ornate"
+    let configuration = wasiRuntimeConfiguration { environment[$0] }
+    #expect(configuration.glyphs == .ascii)
+    #expect(configuration.issues.compactMap(\.reason?.rawValue) == ["SWIFTTUI_GLYPHS"])
+  }
+
   @Test("each value of the page's environment that has no meaning is one issue")
   func environmentIssues() {
     let environment = [
@@ -57,7 +71,7 @@ struct WASIRunnerTests {
       "SWIFTTUI_HOST_WIRE_EDITING_INPUT_V2": "sometimes",
       "SWIFTTUI_RENDER_STYLE": "%%%", "SWIFTTUI_TRACE": "nonsense", "COLUMNS": "wide",
     ]
-    let issues = wasiEnvironmentIssues { environment[$0] }
+    let issues = wasiRuntimeConfiguration { environment[$0] }.issues
     #expect(issues.allSatisfy { $0.typedCode == .Configuration.unrecognizedValue })
     #expect(
       Set(issues.map(\.reason)) == [
@@ -67,8 +81,8 @@ struct WASIRunnerTests {
         .init(SwiftTUIEnvironmentVariable.hostWireEditingInputV2),
         .init(SwiftTUIEnvironmentVariable.renderStyle), .init(SwiftTUIEnvironmentVariable.trace),
       ])
-    #expect(wasiEnvironmentIssues { _ in nil }.isEmpty)
-    #expect(wasiEnvironmentIssues { _ in "" }.isEmpty)
+    #expect(wasiRuntimeConfiguration { _ in nil }.issues.isEmpty)
+    #expect(wasiRuntimeConfiguration { _ in "" }.issues.isEmpty)
   }
 
   @Test("WASI declares the convention at startup and cannot select a terminal convention")
@@ -151,7 +165,7 @@ struct WASIRunnerTests {
     for value in ["1", "true", " YES ", "on"] {
       let capabilities = wasiHostWireCapabilities { $0 == key ? value : nil }
       #expect(capabilities == HostWireCapabilities(relativeAccessibilityPaths: true))
-      #expect(wasiEnvironmentIssues { $0 == key ? value : nil }.isEmpty)
+      #expect(wasiRuntimeConfiguration { $0 == key ? value : nil }.issues.isEmpty)
     }
     for value in ["", "0", "false", "off", "maybe"] {
       let capabilities = wasiHostWireCapabilities { $0 == key ? value : nil }

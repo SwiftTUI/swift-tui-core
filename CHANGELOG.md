@@ -4,6 +4,15 @@
 
 ### Migrating alpha clients
 
+- Handle `.basic`, `.standard` and `.legacy` in exhaustive switches over
+  `RuntimeConfiguration.GlyphMode`. The default `.unicode` follows host detection.
+  Set `SWIFTTUI_GLYPHS` to choose a tier. `SWIFTTUI_ASCII=1` still wins.
+- Allow three cells for checkbox and radio marks in ASCII and basic layouts.
+  Standard radio-group pickers now use the same `◉` and `○` marks as toggles.
+  Adjust marks with `EnvironmentValues.chromeGlyphs`. The automatic spinner
+  uses the ASCII `.line` preset on restricted hosts. Choose `.ellipsis` for a
+  fixed three-cell spinner.
+
 - Replace `.border(set: .double)` with `.border(style: .double)`. Pass
   `placement:` to the view's border. Use `BorderPlacement` in declarations.
   For a custom palette, pass `StrokeStyle(borderSet: palette)`. Each of the

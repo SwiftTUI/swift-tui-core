@@ -406,7 +406,7 @@ private struct OutlineRow<Content: View>: PrimitiveView, IterativeResolvableView
   @ViewBuilder
   private func rowBody(
     prefix renderedPrefix: String,
-    spacing: Int
+    spacing: Int, glyphs: ChromeGlyphs
   ) -> some View {
     HStack(alignment: .firstTextBaseline, spacing: spacing) {
       if !renderedPrefix.isEmpty {
@@ -417,12 +417,14 @@ private struct OutlineRow<Content: View>: PrimitiveView, IterativeResolvableView
           .accessibilityHidden(true)
       }
       if let expanded {
-        Button(expanded.wrappedValue ? "▾" : "▸") { expanded.wrappedValue.toggle() }
-          .buttonStyle(.plain)
-          .accessibilityLabel(
-            "\(expanded.wrappedValue ? "Collapse" : "Expand") item \(position) at level \(level)"
-          )
-          .accessibilityProperties(.init(expanded: expanded.wrappedValue))
+        Button(expanded.wrappedValue ? glyphs.disclosureOpen : glyphs.disclosureClosed) {
+          expanded.wrappedValue.toggle()
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(
+          "\(expanded.wrappedValue ? "Collapse" : "Expand") item \(position) at level \(level)"
+        )
+        .accessibilityProperties(.init(expanded: expanded.wrappedValue))
       }
       ScopedOutlineRowContent(authoringScope: authoringScope, content: content)
     }
@@ -431,7 +433,8 @@ private struct OutlineRow<Content: View>: PrimitiveView, IterativeResolvableView
   func makeResolveWork(in context: ResolveContext) -> ResolveWork<[ResolvedNode]> {
     let isHosted = context.environmentValues.isResolvingHostedCollectionContent
     return resolveDeclaredChildrenWork(
-      rowBody(prefix: prefix, spacing: isHosted ? 1 : 0),
+      rowBody(
+        prefix: prefix, spacing: isHosted ? 1 : 0, glyphs: context.environmentValues.chromeGlyphs),
       in: context.child(component: .named("Content")),
       kindName: .outlineRow
     ).map { children in

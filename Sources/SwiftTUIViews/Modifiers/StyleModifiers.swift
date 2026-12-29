@@ -675,10 +675,9 @@ extension View {
   /// The style is stored in the environment, so it reaches every spinner
   /// below this modifier, and the nearest modifier wins.
   ///
-  /// Built-ins: ``AnySpinnerStyle/automatic``, the braille loop at 64 ms with inherited
-  /// foreground, plus 37 further glyph presets such as
-  /// ``AnySpinnerStyle/barRise``, ``AnySpinnerStyle/clockFace``, and
-  /// ``AnySpinnerStyle/moonPhase``.
+  /// ``AnySpinnerStyle/automatic`` follows the environment's chrome glyphs.
+  /// The other presets include the ASCII-safe ``AnySpinnerStyle/line`` and
+  /// ``AnySpinnerStyle/ellipsis``, and the decorative ``AnySpinnerStyle/moonPhase``.
   ///
   /// ``SpinnerStyle`` is a value-style family: the style maps the
   /// spinner's stage and the reduce-motion setting to frames, a frame

@@ -77,10 +77,12 @@ private struct DefaultPaletteStyleBody: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
-      TextField("Filter commands…", text: $query)
-        .focused($isQueryFocused)
-        .prefersDefaultFocus(in: filterFocusNamespace)
-        .onKeyPress(perform: handleFilterKeyPress)
+      TextField(
+        "Filter commands" + configuration.styleEnvironment.chromeGlyphs.ellipsis, text: $query
+      )
+      .focused($isQueryFocused)
+      .prefersDefaultFocus(in: filterFocusNamespace)
+      .onKeyPress(perform: handleFilterKeyPress)
       Divider()
       matchList
     }
@@ -167,7 +169,7 @@ private struct DefaultPaletteStyleBody: View {
         command.perform()
       } label: {
         HStack(spacing: 1) {
-          Text(isSelected ? ">" : " ")
+          Text(isSelected ? configuration.styleEnvironment.chromeGlyphs.paletteMarker : " ")
             .foregroundStyle(isSelected ? .tint : .background)
           Text(command.name)
           if let description = command.description {

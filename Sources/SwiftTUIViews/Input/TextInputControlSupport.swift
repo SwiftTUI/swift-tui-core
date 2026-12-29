@@ -42,6 +42,13 @@ final class TextInputController: TextEditingEndpoint {
   let identity: Identity
   let options: TextEditorOptions
   let map: TextEditingKeymap
+  let glyphs: ChromeGlyphs
+  var secureMask: Character {
+    let mask = glyphs.secureMask
+    return cellWidth(of: mask) == 1 && !mask.isWhitespace && !mask.isNewline
+      && mask.unicodeScalars.allSatisfy { $0.properties.generalCategory != .control }
+      ? mask : ChromeGlyphs.standard(for: .ascii).secureMask
+  }
   let services: TextEditingServices
   let boundary: TextEditorBoundaryAction?
   let submit: SubmitAction?
@@ -94,6 +101,7 @@ final class TextInputController: TextEditingEndpoint {
     focused = isFocused && enabled
     options = environment.textEditorOptions
     map = environment.textEditingKeymap
+    glyphs = environment.chromeGlyphs
     services = environment.textEditingServices
     boundary = environment.editorBoundaryAction
     submit = environment.submitAction

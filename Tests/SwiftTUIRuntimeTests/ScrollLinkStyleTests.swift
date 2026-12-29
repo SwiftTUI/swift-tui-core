@@ -104,6 +104,31 @@ struct ScrollLinkStyleTests {
     #expect(!text.contains("界"))
   }
 
+  @Test("both scroll treatments inherit chrome overrides and reject invalid thumb widths")
+  func indicatorChrome() {
+    for style in [AnyScrollViewStyle.automatic, .minimal] {
+      var glyphs = ChromeGlyphs.standard(for: .standard)
+      glyphs.verticalScrollThumb = "V"
+      glyphs.horizontalScrollThumb = "H"
+      func render() -> RenderResult {
+        DefaultRenderer().render(
+          ScrollView([.horizontal, .vertical]) {
+            Text("01234567890123456789\nsecond row\nthird row\nfourth row\nfifth row")
+          }.scrollViewStyle(style).environment(\.chromeGlyphs, glyphs),
+          context: .init(identity: testIdentity("IndicatorChrome"), applyEnvironmentValues: true),
+          proposal: .init(width: 10, height: 4))
+      }
+      let surface = render().rasterSurface.lines.joined()
+      #expect(surface.contains("V") && surface.contains("H"))
+      glyphs.verticalScrollThumb = "界"
+      let invalid = render()
+      let fallback = invalid.rasterSurface.lines.joined()
+      #expect(fallback.contains("▐") && fallback.contains("H"))
+      #expect(
+        invalid.diagnostics.runtime.issues.contains { $0.typedCode == .Style.invalidResolution })
+    }
+  }
+
   @Test("custom scroll styling retains the host's press-capture policy", arguments: [false, true])
   func hostCapability(supportsPanning: Bool) throws {
     let identity = testIdentity("StyledHostCapability")

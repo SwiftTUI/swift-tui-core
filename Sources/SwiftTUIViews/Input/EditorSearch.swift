@@ -90,8 +90,8 @@ struct EditorSearch {
     wrapped = index != next
   }
 
-  var summary: String {
-    let wrapped = wrapped ? " · Wrapped" : ""
+  func summary(glyphs: ChromeGlyphs) -> String {
+    let wrapped = wrapped ? " \(glyphs.editorSeparator) Wrapped" : ""
     return ranges.isEmpty ? "No matches" : "\(index + 1) of \(ranges.count)" + wrapped
   }
 

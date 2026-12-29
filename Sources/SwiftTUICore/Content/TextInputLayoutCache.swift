@@ -35,7 +35,7 @@ package final class TextInputLayoutCache: Sendable {
   private struct Storage: Sendable {
     var entries: [Entry] = []
     var change: Change?
-    var mask: (count: Int, text: String)?
+    var mask: (count: Int, glyph: Character, text: String)?
     var reflows = 0
     var incrementalReflows = 0
     var reusedRows = 0
@@ -47,11 +47,17 @@ package final class TextInputLayoutCache: Sendable {
 
   /// Retain only the repeated mask. Building a projection after a selection
   /// change must neither inspect nor retain the secure source characters.
-  package func maskedSource(count: Int) -> String {
+  package func maskedSource(
+    count: Int, glyph: Character = ChromeGlyphs.standard(for: .standard).secureMask
+  ) -> String {
     storage.withLock { state in
-      if let mask = state.mask, mask.count == count { return mask.text }
-      let text = String(repeating: "•", count: max(0, count))
-      state.mask = (count, text)
+      if let mask = state.mask {
+        if mask.glyph == glyph && mask.count == count { return mask.text }
+        // A new mask can have the same byte length and document revision.
+        if mask.glyph != glyph { state.entries.removeAll() }
+      }
+      let text = String(repeating: glyph, count: max(0, count))
+      state.mask = (count, glyph, text)
       return text
     }
   }

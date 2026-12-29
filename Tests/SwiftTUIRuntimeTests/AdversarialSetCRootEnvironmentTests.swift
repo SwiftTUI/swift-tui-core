@@ -52,6 +52,17 @@ struct AdversarialSetCRootEnvironmentTests {
     #expect(host.frame.contains("motion reduced"), "\(host.frame)")
   }
 
+  @Test("a change of glyph tier refreshes readers behind an equatable boundary")
+  func glyphTierChangeForcesRoot() throws {
+    let host = SetCHostSurface(SetCRootEnvironment.configuration())
+    let loop = try SetCRootEnvironment.loop(host, name: "glyphTier") { SetCEnvironmentRoot() }
+    defer { loop.lifecycleCoordinator.shutdown() }
+    try #require(host.frame.contains("glyphs standard"), "\(host.frame)")
+    host.configuration = SetCRootEnvironment.configuration(glyphTier: .basic)
+    try SetCRootEnvironment.wake(loop)
+    #expect(host.frame.contains("glyphs basic"), "\(host.frame)")
+  }
+
   @Test func setC144TerminalSizeChangeForcesRoot() throws {
     let host = SetCHostSurface(SetCRootEnvironment.configuration())
     let loop = try SetCRootEnvironment.loop(host, name: "setC144") { SetCEnvironmentRoot() }
@@ -79,6 +90,7 @@ private struct SetCEnvironmentReader: View, @MainActor Equatable {
   @Environment(\.pointerInputCapabilities) private var pointer
   @Environment(\.renderingReduceMotion) private var reduceMotion
   @Environment(\.terminalSize) private var size
+  @Environment(\.glyphTier) private var tier
 
   static func == (lhs: Self, rhs: Self) -> Bool { true }
 
@@ -88,7 +100,7 @@ private struct SetCEnvironmentReader: View, @MainActor Equatable {
       Text("metrics \(metrics.source == .reported ? "reported" : "estimated")")
       Text("hover \(pointer.supportsHover ? "yes" : "no")")
       Text("motion \(reduceMotion ? "reduced" : "full")")
-      Text("width \(size.width)")
+      Text("width \(size.width) glyphs \(tier.rawValue)")
     }
   }
 }
@@ -135,11 +147,12 @@ private enum SetCRootEnvironment {
     theme: Theme? = nil,
     cellPixelSize: PixelSize? = nil,
     pointer: PointerInputCapabilities = .cellOnly,
+    glyphTier: GlyphTier = .standard,
     accessibility: AccessibilityPreferences = .init()
   ) -> HostLayoutConfiguration {
     HostLayoutConfiguration(
       size: size, appearance: .fallback, theme: theme, cellPixelSize: cellPixelSize,
-      pointer: pointer,
+      pointer: pointer, glyphTier: glyphTier,
       accessibilityPreferences: accessibility)
   }
 

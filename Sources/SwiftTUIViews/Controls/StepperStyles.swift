@@ -434,6 +434,7 @@ private struct StepperStyleRow: View {
       isFocused: showsFocus,
       isPressed: configuration.isPressed)
     let accent = active ? contentChrome.foregroundStyle : chrome.foregroundStyle
+    let glyphs = configuration.styleEnvironment.chromeGlyphs
     let markLimits = compact && configuration.styleEnvironment.differentiatesWithoutColor
     ControlStyleRow(
       chrome: chrome, showsFocus: showsFocus,
@@ -445,8 +446,10 @@ private struct StepperStyleRow: View {
         configuration.decrement {
           Text(
             compact
-              ? (markLimits && !configuration.canDecrement ? "x" : "−")
-              : configuration.canDecrement ? "◂" : "◃"
+              ? (markLimits && !configuration.canDecrement
+                ? glyphs.stepperLimit : glyphs.stepperMinus)
+              : configuration.canDecrement
+                ? glyphs.stepperDecrement : glyphs.stepperDecrementDisabled
           )
           .foregroundStyle(configuration.canDecrement ? accent : AnyShapeStyle(.placeholder))
           .frame(width: actionTarget.width, height: actionTarget.height)
@@ -456,8 +459,10 @@ private struct StepperStyleRow: View {
         configuration.increment {
           Text(
             compact
-              ? (markLimits && !configuration.canIncrement ? "x" : "+")
-              : configuration.canIncrement ? "▸" : "▹"
+              ? (markLimits && !configuration.canIncrement
+                ? glyphs.stepperLimit : glyphs.stepperPlus)
+              : configuration.canIncrement
+                ? glyphs.stepperIncrement : glyphs.stepperIncrementDisabled
           )
           .foregroundStyle(configuration.canIncrement ? accent : AnyShapeStyle(.placeholder))
           .frame(width: actionTarget.width, height: actionTarget.height)

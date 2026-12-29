@@ -107,8 +107,12 @@ extension DrawExtractor {
       {
         let active = row == payload.selectedRowIndex
         if active || line.isSelectedRow {
-          let marker = active ? (line.isSelectedRow ? "+" : ">") : "*"
-          segments[1].content = marker + segments[1].content.dropFirst()
+          let glyphs = payload.chromeGlyphs
+          let marker =
+            active
+            ? (line.isSelectedRow ? glyphs.tableActiveMember : glyphs.selectionCursor)
+            : glyphs.tableMember
+          segments[1].content = String(marker) + segments[1].content.dropFirst()
           if hostsCommittedItems {
             segments[1].style.foregroundStyle = payload.selectedRowMarkerStyle
           }

@@ -321,12 +321,13 @@ package enum CollectionVisibleLayout {
     lines.append(contentsOf: visible)
     if indicators {
       var above = overflowIndicatorLine(
-        widths: widths, payload: payload, symbol: offset == 0 ? "" : "↑")
+        widths: widths, payload: payload, symbol: offset == 0 ? "" : payload.chromeGlyphs.overflowUp
+      )
       above.yOffset = top.count
       lines.append(above)
       var below = overflowIndicatorLine(
         widths: widths, payload: payload,
-        symbol: end >= geometry.displayLineCount ? "" : "↓")
+        symbol: end >= geometry.displayLineCount ? "" : payload.chromeGlyphs.overflowDown)
       below.yOffset = bodyStart + capacity
       lines.append(below)
     }
@@ -457,7 +458,9 @@ package enum CollectionVisibleLayout {
     var visibleBody: [TableDisplayLine] = []
     let hidesAbove = showsIndicators && range.offset > 0
     if hidesAbove {
-      visibleBody.append(overflowIndicatorLine(widths: widths, payload: payload, symbol: "↑"))
+      visibleBody.append(
+        overflowIndicatorLine(
+          widths: widths, payload: payload, symbol: payload.chromeGlyphs.overflowUp))
     }
     visibleBody.append(contentsOf: body[range.offset..<range.end])
     let hasRoomForLowerIndicator = !hidesAbove || maximumIndicators > 1
@@ -473,7 +476,9 @@ package enum CollectionVisibleLayout {
           count: min(padding, Rasterizer.maximumSurfaceExtent)))
     }
     if hidesBelow {
-      visibleBody.append(overflowIndicatorLine(widths: widths, payload: payload, symbol: "↓"))
+      visibleBody.append(
+        overflowIndicatorLine(
+          widths: widths, payload: payload, symbol: payload.chromeGlyphs.overflowDown))
     }
     var lines = top + visibleBody + bottom
     var yOffset = 0
@@ -607,7 +612,7 @@ package enum CollectionVisibleLayout {
         overflowIndicatorLine(
           widths: widths,
           payload: payload,
-          symbol: "↑"
+          symbol: payload.chromeGlyphs.overflowUp
         )
       )
     }
@@ -617,7 +622,7 @@ package enum CollectionVisibleLayout {
         overflowIndicatorLine(
           widths: widths,
           payload: payload,
-          symbol: "↓"
+          symbol: payload.chromeGlyphs.overflowDown
         )
       )
     }
@@ -851,7 +856,8 @@ package enum CollectionVisibleLayout {
     visibleBody.reserveCapacity(min(bodyCapacity, Rasterizer.maximumSurfaceExtent))
     if range.offset > 0 {
       visibleBody.append(
-        overflowIndicatorLine(widths: widths, payload: payload, symbol: "↑")
+        overflowIndicatorLine(
+          widths: widths, payload: payload, symbol: payload.chromeGlyphs.overflowUp)
       )
     }
     visibleBody.append(
@@ -866,7 +872,8 @@ package enum CollectionVisibleLayout {
     visibleBody = filled(visibleBody, capacity: bodyCapacity - (hidesRowsBelow ? 1 : 0))
     if hidesRowsBelow, visibleBody.count < bodyCapacity {
       visibleBody.append(
-        overflowIndicatorLine(widths: widths, payload: payload, symbol: "↓")
+        overflowIndicatorLine(
+          widths: widths, payload: payload, symbol: payload.chromeGlyphs.overflowDown)
       )
     }
     let visible = top + Array(visibleBody.prefix(bodyCapacity)) + bottom

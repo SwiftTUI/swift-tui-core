@@ -26,14 +26,16 @@ package struct MenuPickerStyleBody: View {
       } else {
         "Select"
       }
+    let glyphs = configuration.styleEnvironment.chromeGlyphs
     let triggerRow = makeControlFocusRow(
+      glyphs: glyphs,
       showsRail: showsFocus,
       railStyle: triggerChrome.borderStyle,
       isHighlighted: showsFocus,
       backgroundStyle: triggerChrome.backgroundStyle,
       reservesRailSpaceWhenHidden: true
     ) {
-      Text(configuration.isActiveNavigation ? "▴" : "▾")
+      Text(configuration.isActiveNavigation ? glyphs.menuOpen : glyphs.menuClosed)
       Text(selectedLabel)
         .controlStateCue(configuration.styleEnvironment)
         .lineLimit(1)
@@ -66,7 +68,8 @@ private struct MenuPickerOptionList: View {
 
   @MainActor
   var body: some View {
-    let rowLineWidth = inlineRowIntrinsicLineWidth(for: configuration.options)
+    let rowLineWidth = inlineRowIntrinsicLineWidth(
+      for: configuration.options, glyphs: configuration.styleEnvironment.chromeGlyphs)
     return VStack(alignment: .leading, spacing: 0) {
       ForEach(0..<configuration.options.count) { index in
         let option = configuration.options[index]

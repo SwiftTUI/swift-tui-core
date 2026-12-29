@@ -270,6 +270,39 @@ public string-style helpers or the public `Theme` shims.
 Authoring-facing control and container style APIs converge on public,
 extensible style protocols rather than closed public enums.
 
+### Control glyphs
+
+A host supplies `EnvironmentValues.glyphTier` before measurement. Styles read
+the same tier and the selected `ChromeGlyphs` from their `StyleEnvironmentSnapshot`.
+ASCII controls reserve three cells for `[x]` or `(*)`. The basic tier adds box
+drawing and block elements. Standard and legacy use `☒` and `◉`. Legacy also
+admits denser mosaic characters. A tier guides control artwork and leaves
+the language of authored text alone.
+
+Start from the host's table to change a subtree. Each copy shares its storage
+until an entry changes. A custom control can read `@Environment(\.chromeGlyphs)`
+to use the same marks.
+
+```swift
+form.transformEnvironment(\.chromeGlyphs) { marks in
+  marks.radioOn = "(+)"
+  marks.radioOff = "( )"
+}
+```
+
+To replace the table, pass a modified `ChromeGlyphs.standard(for:)` value to
+`.environment(\.chromeGlyphs, marks)`. An explicit table takes precedence over
+the tier default. Keep fixed-width marks one printable cell wide and use
+equal widths for alternative states. Named spinner presets that exceed a
+restricted tier use the automatic frames. The `.line` and `.ellipsis` presets
+work in every tier.
+
+For a one-shot render, pass the same terminal profile to both phases. Apply
+`.environment(\.glyphTier, profile.glyphTier)` to the root before calling
+`DefaultRenderer.render`, then use `TerminalSurfaceRenderer(capabilityProfile: profile)`
+for the output. The output writer can substitute a single cell but cannot
+reserve more space after layout. Tests can use `ViewTestContext(glyphTier: .ascii)`.
+
 ### Authoring style families
 
 - **Protocol-backed style families today** are `ShapeStyle`, `ToolbarStyle`,

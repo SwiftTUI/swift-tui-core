@@ -6,6 +6,19 @@ public import SwiftTUIRuntime
   public var environmentValues: EnvironmentValues
   public var invalidatedIdentities: Set<Identity>
 
+  /// The repertoire to present to the view before measurement. Defaults to
+  /// `.standard`, independently of the test process's terminal or locale.
+  public var glyphTier: GlyphTier {
+    get { environmentValues.glyphTier }
+    set { environmentValues.glyphTier = newValue }
+  }
+
+  /// Creates a snapshot context for the specified host repertoire.
+  public init(glyphTier: GlyphTier) {
+    self.init()
+    self.glyphTier = glyphTier
+  }
+
   public init(
     identity: Identity = Identity(components: ["ViewTest"]),
     environmentValues: EnvironmentValues = .init(),

@@ -72,7 +72,7 @@ extension TextInputController {
     let geometry: TextInputLayoutMap
     if isSecure {
       geometry = session.cache.layout(
-        for: session.cache.maskedSource(count: value.source.count),
+        for: session.cache.maskedSource(count: value.source.count, glyph: secureMask),
         width: nil, options: .init(wrapping: .none), revision: session.displayRevision)
     } else {
       guard let map = layout() else { return nil }

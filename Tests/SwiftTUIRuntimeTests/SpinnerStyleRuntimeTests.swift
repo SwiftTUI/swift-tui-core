@@ -26,6 +26,44 @@ struct SpinnerStyleRuntimeTests {
     }
   }
 
+  @Test("the automatic spinner measures the chrome frames and recovers from malformed overrides")
+  func spinnerChrome() {
+    func render(_ frames: [String]) -> RenderResult {
+      var glyphs = ChromeGlyphs.standard(for: .standard)
+      glyphs.spinnerFrames = frames
+      return DefaultRenderer().render(
+        HStack(spacing: 0) {
+          Spinner()
+          Text("!")
+        }
+        .environment(\.chromeGlyphs, glyphs),
+        context: .init(identity: testIdentity("SpinnerChrome"), applyEnvironmentValues: true),
+        proposal: .init(width: 12, height: 1))
+    }
+    let valid = render(["abc", "def"])
+    #expect(surface(of: valid).contains("abc!"))
+    #expect(styleIssues(in: valid).isEmpty)
+    for frames: [String] in [[], ["a", "bc"], [""]] {
+      let invalid = render(frames)
+      #expect(surface(of: invalid).contains("⠋!"))
+      #expect(styleIssues(in: invalid).count == 1)
+    }
+  }
+
+  @Test("the ellipsis reserves three cells before a sibling in every stage")
+  func ellipsisWidth() {
+    for stage in [Spinner.Stage.active, .inactive, .finished] {
+      let frame = DefaultRenderer().render(
+        HStack(spacing: 0) {
+          Spinner(stage: stage).spinnerStyle(.ellipsis)
+          Text("!")
+        },
+        context: .init(identity: testIdentity("Ellipsis"), applyEnvironmentValues: true),
+        proposal: .init(width: 12, height: 1))
+      #expect(surface(of: frame).contains(stage == .active ? ".  !" : "   !"))
+    }
+  }
+
   @Test("custom spinner frames keep ordinary text substitutions in ASCII")
   func customSpinnerASCII() {
     let ascii = TerminalSurfaceRenderer(capabilityProfile: .previewASCII)

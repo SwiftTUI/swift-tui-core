@@ -18,16 +18,16 @@ For products, supported imports, and re-export reachability, see [PUBLIC_MODULE_
 
 | Module | Top-level | All public |
 |---|---:|---:|
-| `SwiftTUIRuntime` | 57 | 525 |
+| `SwiftTUIRuntime` | 57 | 529 |
 | `SwiftTUIProfiling` | 9 | 52 |
-| `SwiftTUIViews` | 456 | 2921 |
+| `SwiftTUIViews` | 456 | 2927 |
 | `SwiftTUIAnimatedImage` | 6 | 46 |
 | `SwiftTUIPTYPrimitives` | 7 | 41 |
 | `SwiftTUICLIAttach` | 1 | 6 |
 | `SwiftTUIWASI` | 2 | 8 |
 | `SwiftTUIWebHost` | 3 | 17 |
 | `SwiftTUICore` | 46 | 307 |
-| `SwiftTUIPrimitives` | 196 | 1674 |
+| `SwiftTUIPrimitives` | 198 | 1755 |
 | `SwiftTUIGraph` | 77 | 661 |
 | `SwiftTUIPTYCPrimitives` | 0 | 0 |
 | `SwiftTUIPlatformIO` | 1 | 19 |
@@ -71,7 +71,7 @@ For products, supported imports, and re-export reachability, see [PUBLIC_MODULE_
 - `RunLoop` — class — 11 members
 - `RunLoopExitReason` — enum — 5 members
 - `RunLoopResult` — struct — 4 members
-- `RuntimeConfiguration` — struct — 69 members
+- `RuntimeConfiguration` — struct — 72 members
 - `RuntimeIssueSink` — extension — 1 member
 - `RuntimeRenderMode` — enum — 9 members
 - `Scene` — protocol — 5 members
@@ -82,7 +82,7 @@ For products, supported imports, and re-export reachability, see [PUBLIC_MODULE_
 - `SemanticFrameSequence` — struct — 6 members
 - `SignalReading` — protocol — 3 members
 - `StateKeyHandler` — typealias
-- `TerminalCapabilityProfile` — struct — 24 members
+- `TerminalCapabilityProfile` — struct — 25 members
 - `TerminalCommandHost` — protocol — 7 members
 - `TerminalGraphicsCapabilities` — struct — 13 members
 - `TerminalHost` — protocol — 10 members
@@ -147,7 +147,7 @@ For products, supported imports, and re-export reachability, see [PUBLIC_MODULE_
 - `AnyScrollViewStyle` — struct — 5 members
 - `AnySheetStyle` — struct — 6 members
 - `AnySliderStyle` — struct — 5 members
-- `AnySpinnerStyle` — struct — 41 members
+- `AnySpinnerStyle` — struct — 43 members
 - `AnyStepperStyle` — struct — 5 members
 - `AnyTableStyle` — struct — 6 members
 - `AnyTabViewStyle` — struct — 7 members
@@ -247,7 +247,7 @@ For products, supported imports, and re-export reachability, see [PUBLIC_MODULE_
 - `EnvironmentKey` — protocol — 2 members
 - `EnvironmentReader` — struct — 1 member
 - `EnvironmentTransformModifier` — struct
-- `EnvironmentValues` — struct — 41 members
+- `EnvironmentValues` — struct — 43 members
 - `EnvironmentWritingModifier` — struct
 - `EquatableView` — struct — 2 members
 - `ExclusiveGesture` — struct — 6 members
@@ -463,7 +463,7 @@ For products, supported imports, and re-export reachability, see [PUBLIC_MODULE_
 - `Spacer` — struct — 2 members
 - `SpatialTapGesture` — struct — 9 members
 - `Spinner` — struct — 7 members
-- `SpinnerStyle` — protocol — 41 members
+- `SpinnerStyle` — protocol — 43 members
 - `SpinnerStyleConfiguration` — struct — 3 members
 - `Spring` — struct — 19 members
 - `SpringKeyframe` — struct — 2 members
@@ -683,7 +683,7 @@ For products, supported imports, and re-export reachability, see [PUBLIC_MODULE_
 > carry `public` access but do not establish a supported direct import.
 > See the module map for re-export paths and symbol classifications below.
 
-### Canonical surface (193)
+### Canonical surface (195)
 
 - `AccessibilityPalette` — enum — 6 members
 - `AccessibilityPreferences` — struct — 8 members
@@ -740,6 +740,7 @@ For products, supported imports, and re-export reachability, see [PUBLIC_MODULE_
 - `CellSize` — struct — 4 members
 - `ChromaticAdaptationMethod` — enum — 3 members
 - `Chromaticity` — struct — 4 members
+- `ChromeGlyphs` — struct — 71 members
 - `Color` — struct — 43 members
 - `ColorError` — enum — 7 members
 - `ColorResolutionError` — enum — 3 members
@@ -759,6 +760,7 @@ For products, supported imports, and re-export reachability, see [PUBLIC_MODULE_
 - `ForeignSurfacePayload` — protocol — 1 member
 - `FrameDropBlocker` — enum — 22 members
 - `GamutMappingPolicy` — enum — 8 members
+- `GlyphTier` — enum — 6 members
 - `Gradient` — struct — 14 members
 - `GridSample` — struct — 4 members
 - `GridSize` — struct — 4 members
@@ -835,7 +837,7 @@ For products, supported imports, and re-export reachability, see [PUBLIC_MODULE_
 - `Size` — struct — 4 members
 - `Spacing` — struct — 4 members
 - `StrokeStyle` — struct — 23 members
-- `StyleEnvironmentSnapshot` — struct — 14 members
+- `StyleEnvironmentSnapshot` — struct — 16 members
 - `TableBorderGlyphs` — struct — 18 members
 - `TableCellAlignment` — enum — 4 members
 - `TableCellPayload` — struct — 5 members

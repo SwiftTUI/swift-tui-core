@@ -3,7 +3,7 @@ import SwiftTUICore
 // The segmented and radio-group picker style bodies.
 //
 // `SegmentedPickerStyleBody` lays options out horizontally as adjacent
-// segments; `RadioGroupPickerStyleBody` stacks them as `(*)`/`( )` rows. Each
+// segments; `RadioGroupPickerStyleBody` stacks them with radio marks. Each
 // has its own exclusively-used `private` renderer (`segmentedSegmentView`,
 // `radioGroupRow`).
 //
@@ -114,11 +114,19 @@ private func segmentedSegmentView(
     isFocused: configuration.isActiveNavigation && configuration.showsFocusEffect && isSelected,
     isSelected: isSelected
   )
-  // Reserve the same two cells on every segment so the pointer routes
-  // stay put as the selection moves. The authored option name stays intact.
-  let label =
-    configuration.styleEnvironment.differentiatesWithoutColor
-    ? (isSelected ? "[\(option.label)]" : " \(option.label) ") : option.label
+  // Reserve the same space on every segment so the pointer routes stay
+  // put as selection moves, even when the author supplies wider marks.
+  let label: String
+  if configuration.styleEnvironment.differentiatesWithoutColor {
+    let glyphs = configuration.styleEnvironment.chromeGlyphs
+    func mark(_ glyph: String) -> String {
+      isSelected
+        ? glyph : String(repeating: " ", count: layoutText(for: glyph, width: nil).size.width)
+    }
+    label = mark(glyphs.segmentLeading) + option.label + mark(glyphs.segmentTrailing)
+  } else {
+    label = option.label
+  }
   return option.route {
     Text(label)
       .controlStateCue(configuration.styleEnvironment, isEnabled: option.isEnabled)
@@ -153,15 +161,17 @@ private func radioGroupRow(
     isFocused: isFocused,
     isSelected: isFocused
   )
+  let glyphs = styleEnvironment.chromeGlyphs
   let row = makeControlFocusRow(
+    glyphs: glyphs,
     showsRail: isSelected,
     railStyle: isFocused ? rowChrome.borderStyle : AnyShapeStyle(.separator),
     isHighlighted: isSelected && isFocused,
     backgroundStyle: rowChrome.backgroundStyle,
-    asciiMarker: ">",
+    asciiMarker: ChromeGlyphs.standard(for: .ascii).focusRail,
     reservesRailSpaceWhenHidden: true
   ) {
-    Text(isSelected ? "(*)" : "( )")
+    Text(isSelected ? glyphs.radioOn : glyphs.radioOff)
       .foregroundStyle(
         isSelected
           ? (isFocused ? rowChrome.borderStyle : AnyShapeStyle(.separator))

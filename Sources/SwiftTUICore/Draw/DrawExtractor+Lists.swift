@@ -84,7 +84,10 @@ extension DrawExtractor {
         let showsCursor =
           differentiateWithoutColor && payload.showsSelectionMarker
           && payload.selectedRowForegroundStyle != nil && line.rowIndex == payload.selectedRowIndex
-        let marker = showsCursor && marker == "▌ " ? "▌>" : marker
+        let activeMember = showsCursor && line.rowIndex.map(payload.isRowSelected) == true
+        let marker =
+          activeMember
+          ? "\(payload.chromeGlyphs.listMarker)\(payload.chromeGlyphs.selectionCursor)" : marker
         let markerWidth = layoutText(for: marker, width: nil).size.width
         let markerBounds = CellRect(
           origin: lineBounds.origin,
@@ -209,7 +212,8 @@ extension DrawExtractor {
         contentsOf: verticalScrollIndicatorCommands(
           metrics: metrics,
           offset: offsetY,
-          glyph: appearance?.verticalGlyph ?? "▐",
+          glyph: appearance?.verticalGlyph
+            ?? String(ChromeGlyphs.standard(for: .standard).verticalScrollThumb),
           style: scrollIndicatorStyle(
             for: .vertical, drawMetadata: drawMetadata, effectiveOpacity: effectiveOpacity)
         )
@@ -227,7 +231,8 @@ extension DrawExtractor {
         contentsOf: horizontalScrollIndicatorCommands(
           metrics: metrics,
           offset: offsetX,
-          glyph: appearance?.horizontalGlyph ?? "▂",
+          glyph: appearance?.horizontalGlyph
+            ?? String(ChromeGlyphs.standard(for: .standard).horizontalScrollThumb),
           style: scrollIndicatorStyle(
             for: .horizontal, drawMetadata: drawMetadata, effectiveOpacity: effectiveOpacity)
         )

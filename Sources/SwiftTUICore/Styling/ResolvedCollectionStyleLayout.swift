@@ -340,11 +340,11 @@ extension ResolvedListStyle {
       let style = TextStyle(foregroundStyle: .semantic(.separator), opacity: payload.opacity)
       lines.insert(
         .init(
-          kind: .text(offset == 0 ? "" : "↑", style), isHeader: true,
+          kind: .text(offset == 0 ? "" : payload.chromeGlyphs.overflowUp, style), isHeader: true,
           rowIndex: nil, yOffset: 0), at: 0)
       lines.append(
         .init(
-          kind: .text(showsLastLine ? "" : "↓", style),
+          kind: .text(showsLastLine ? "" : payload.chromeGlyphs.overflowDown, style),
           isHeader: true, rowIndex: nil, yOffset: bounds.size.height - 1))
     }
     var layout = ListVisibleLayout(
@@ -524,12 +524,7 @@ extension ResolvedListStyle {
         partial.height += 1
         partial.sectionHasContent = true
       case .row:
-        let prefix =
-          if payload.showsSelectionMarker {
-            partial.rowIndex == payload.selectedRowIndex ? "> " : "  "
-          } else {
-            ""
-          }
+        let prefix = payload.selectionMarker(for: partial.rowIndex)
         partial.width = max(
           partial.width,
           layoutText(for: prefix + item.text, width: nil).size.width
@@ -837,8 +832,8 @@ extension ResolvedListStyle {
         contentsOf: Array(
           repeating: indicator(""),
           count: min(max(0, capacity - cells), Rasterizer.maximumSurfaceExtent)))
-      visible.insert(indicator(offset == 0 ? "" : "↑"), at: 0)
-      visible.append(indicator(end >= displayLines.count ? "" : "↓"))
+      visible.insert(indicator(offset == 0 ? "" : payload.chromeGlyphs.overflowUp), at: 0)
+      visible.append(indicator(end >= displayLines.count ? "" : payload.chromeGlyphs.overflowDown))
     }
     return (visible, 0, 0, false, maximumAnchorRow, position, navigation)
   }
@@ -923,7 +918,7 @@ extension ResolvedListStyle {
     )
     visible.insert(
       .init(
-        kind: .text(offset == 0 ? "" : "↑", indicatorStyle),
+        kind: .text(offset == 0 ? "" : payload.chromeGlyphs.overflowUp, indicatorStyle),
         isHeader: true,
         rowIndex: nil
       ),
@@ -931,7 +926,8 @@ extension ResolvedListStyle {
     )
     visible.append(
       .init(
-        kind: .text(end >= displayLineCount ? "" : "↓", indicatorStyle),
+        kind: .text(
+          end >= displayLineCount ? "" : payload.chromeGlyphs.overflowDown, indicatorStyle),
         isHeader: true,
         rowIndex: nil
       )
@@ -1025,8 +1021,8 @@ extension ResolvedListStyle {
       contentsOf: Array(
         repeating: indicator(""),
         count: min(max(0, capacity - cells), Rasterizer.maximumSurfaceExtent)))
-    visible.insert(indicator(offset == 0 ? "" : "↑"), at: 0)
-    visible.append(indicator(end >= displayLineCount ? "" : "↓"))
+    visible.insert(indicator(offset == 0 ? "" : payload.chromeGlyphs.overflowUp), at: 0)
+    visible.append(indicator(end >= displayLineCount ? "" : payload.chromeGlyphs.overflowDown))
     return (visible, 0, 0, false, maximumAnchorRow, position, nil)
   }
 

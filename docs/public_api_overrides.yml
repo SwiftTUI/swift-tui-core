@@ -687,6 +687,8 @@ classifications:
     - SwiftTUIPrimitives.CellDrawingRegion
     - SwiftTUIPrimitives.CellEffectBuffer
     - SwiftTUIPrimitives.CellEffectContext
+    - SwiftTUIPrimitives.ChromeGlyphs
+    - SwiftTUIPrimitives.GlyphTier
     - SwiftTUIPrimitives.CellGlyph
     - SwiftTUIPrimitives.CellLayer
     - SwiftTUIPrimitives.CellLayerKernel

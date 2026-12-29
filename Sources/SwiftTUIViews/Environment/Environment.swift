@@ -282,7 +282,9 @@ public struct EnvironmentValues: Equatable, Sendable {
     }
     style.accessibilityPreferences = accessibilityPreferences
     style.stableOutput = stableOutput
+    style.glyphTier = glyphTier
     style.shapeFillGlyphs = shapeFillGlyphs
+    style.chromeGlyphsOverride = chromeGlyphsOverride
     return EnvironmentSnapshot(
       debugSignature: snapshot.debugSignature,
       untypedValues: snapshot.untypedValues,

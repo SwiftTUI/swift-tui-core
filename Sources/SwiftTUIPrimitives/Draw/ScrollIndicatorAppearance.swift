@@ -11,7 +11,8 @@ package struct ScrollIndicatorAppearance: Equatable, Sendable {
 
   package init(
     contentInsets: EdgeInsets = .zero,
-    verticalGlyph: String = "▐", horizontalGlyph: String = "▂",
+    verticalGlyph: String = String(ChromeGlyphs.standard(for: .standard).verticalScrollThumb),
+    horizontalGlyph: String = String(ChromeGlyphs.standard(for: .standard).horizontalScrollThumb),
     verticalStyle: AnyShapeStyle = .semantic(.muted),
     horizontalStyle: AnyShapeStyle = .semantic(.muted),
     reservesSpace: Bool = true

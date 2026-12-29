@@ -92,7 +92,14 @@ extension AnyToastStyle {
       styleLabel: description,
       identity: nil,
       report: RuntimeIssueMailbox.record,
-      fallback: { Self.info.resolveStyle(for: configuration) }
+      fallback: {
+        // A table override can make the automatic treatment invalid too.
+        let automatic = Self.info.resolveStyle(for: configuration)
+        guard !automatic.validationProblems.isEmpty else { return automatic }
+        var defaults = configuration
+        defaults.styleEnvironment.chromeGlyphsOverride = nil
+        return Self.info.resolveStyle(for: defaults)
+      }
     )
   }
 }
@@ -401,7 +408,8 @@ public struct InfoToastStyle: ToastStyle {
   ) -> ResolvedToastStyle {
     semanticResolvedToastStyle(
       tone: .info,
-      icon: configuration.styleEnvironment.differentiatesWithoutColor ? "Info:" : "i"
+      icon: configuration.styleEnvironment.differentiatesWithoutColor
+        ? "Info:" : configuration.styleEnvironment.chromeGlyphs.info
     )
   }
 }
@@ -425,7 +433,8 @@ public struct SuccessToastStyle: ToastStyle {
   ) -> ResolvedToastStyle {
     semanticResolvedToastStyle(
       tone: .success,
-      icon: configuration.styleEnvironment.differentiatesWithoutColor ? "Success:" : "✓"
+      icon: configuration.styleEnvironment.differentiatesWithoutColor
+        ? "Success:" : configuration.styleEnvironment.chromeGlyphs.success
     )
   }
 }
@@ -449,7 +458,8 @@ public struct WarningToastStyle: ToastStyle {
   ) -> ResolvedToastStyle {
     semanticResolvedToastStyle(
       tone: .warning,
-      icon: configuration.styleEnvironment.differentiatesWithoutColor ? "Warning:" : "!"
+      icon: configuration.styleEnvironment.differentiatesWithoutColor
+        ? "Warning:" : configuration.styleEnvironment.chromeGlyphs.warning
     )
   }
 }
@@ -473,7 +483,8 @@ public struct DangerToastStyle: ToastStyle {
   ) -> ResolvedToastStyle {
     semanticResolvedToastStyle(
       tone: .danger,
-      icon: configuration.styleEnvironment.differentiatesWithoutColor ? "Danger:" : "✗"
+      icon: configuration.styleEnvironment.differentiatesWithoutColor
+        ? "Danger:" : configuration.styleEnvironment.chromeGlyphs.danger
     )
   }
 }

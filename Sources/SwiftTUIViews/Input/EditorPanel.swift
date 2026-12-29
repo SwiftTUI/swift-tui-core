@@ -64,7 +64,7 @@ struct EditorPanel {
     input = .init(text: text, selection: .init(anchor: TextOffset(0), head: TextOffset(text.count)))
   }
 
-  func preview(cells: Int) -> String {
+  func preview(glyphs: ChromeGlyphs, cells: Int) -> String {
     let head = input.source.index(at: input.selection.head.rawValue)
     // Reserve the caret first. A wide query must scroll by cells even in
     // the single row that doubles as the compact status display.
@@ -74,9 +74,9 @@ struct EditorPanel {
       for character in characters.prefix(remaining) {
         let glyph: Character
         if character.isNewline {
-          glyph = "↵"
+          glyph = glyphs.editorReturn
         } else if character == "\t" {
-          glyph = "⇥"
+          glyph = glyphs.editorTab
         } else {
           glyph = TextInputLayoutMapBuilder.displayedCharacter(character)
         }
@@ -88,7 +88,7 @@ struct EditorPanel {
       return result
     }
     let before = visible(input.text[..<head].reversed())
-    return String(before.reversed()) + "▏" + visible(input.text[head...])
+    return String(before.reversed()) + glyphs.editorCaret + visible(input.text[head...])
   }
 }
 
@@ -102,13 +102,14 @@ package struct EditorPanelPresentation: View, Sendable {
   var alignment: Alignment = .bottomLeading
   var compact = false
   var capturesInput = false
+  var glyphs: ChromeGlyphs = .standard(for: .standard)
   var showsArrows = false
   var badgeWidth: Int?
 
   var announcement: String? {
     let title = spokenPrompt ?? prompt
     guard let choice = feedback ?? choice else { return title }
-    return (title.map { $0 + " · " } ?? "") + choice
+    return (title.map { $0 + " \(glyphs.editorSeparator) " } ?? "") + choice
   }
 
   package var body: some View {
@@ -118,7 +119,10 @@ package struct EditorPanelPresentation: View, Sendable {
           Text(verbatim: prompt).bold().lineLimit(1)
         }
         if let choice {
-          Text(verbatim: (showsArrows ? "↑ ↓ " : "") + (visibleChoice ?? choice)).reverse()
+          Text(
+            verbatim: (showsArrows ? "\(glyphs.overflowUp) \(glyphs.overflowDown) " : "")
+              + (visibleChoice ?? choice)
+          ).reverse()
             .lineLimit(1)
         }
       }
@@ -163,7 +167,7 @@ extension TextInputController {
     let mode =
       session.document.isSelecting ? "Selecting" : (session.document.overwrite ? "Overwrite" : nil)
     guard session.panel != nil || session.status != nil || mode != nil else { return .init() }
-    var result = EditorPanelPresentation()
+    var result = EditorPanelPresentation(glyphs: glyphs)
     let height = viewport?.clippedViewportRect.size.height ?? 1
     let width = viewport?.clippedViewportRect.size.width ?? 1
     result.compact = height <= 1
@@ -192,9 +196,9 @@ extension TextInputController {
       let abbreviated = width <= label.count + 4
       let prefix = abbreviated ? (width > compact.count ? compact : "") : label + "  "
       if abbreviated {
-        result.spokenPrompt = label + "  " + panel.preview(cells: 160)
+        result.spokenPrompt = label + "  " + panel.preview(glyphs: glyphs, cells: 160)
       }
-      return prefix + panel.preview(cells: width - prefix.count)
+      return prefix + panel.preview(glyphs: glyphs, cells: width - prefix.count)
     }
     result.capturesInput = true
     switch panel.kind {
@@ -213,15 +217,19 @@ extension TextInputController {
       let exact = session.find.matchesCase ? "case" : "ignore case"
       let whole = session.find.wholeWords ? "whole words" : "anywhere"
       result.prompt = prompt(title)
-      let summary = session.find.summary + "  Ctrl+C " + exact + "  Ctrl+G " + whole
+      let summary = session.find.summary(glyphs: glyphs) + "  Ctrl+C " + exact + "  Ctrl+G " + whole
       result.feedback = summary
       if !result.compact || panel.showSearchSummary { result.choice = summary }
     case .replacement(let all):
       result.prompt = prompt(all ? "Replace all with" : "Replace with")
-      if !result.compact { result.choice = session.find.summary + "  Return to apply" }
+      if !result.compact {
+        result.choice = session.find.summary(glyphs: glyphs) + "  Return to apply"
+      }
     case .literal:
-      result.prompt = prompt("Literal · Ctrl+G to review", compact: "^G ")
-      if !result.compact { result.choice = "Return for newline · Esc to cancel" }
+      result.prompt = prompt("Literal \(glyphs.editorSeparator) Ctrl+G to review", compact: "^G ")
+      if !result.compact {
+        result.choice = "Return for newline \(glyphs.editorSeparator) Esc to cancel"
+      }
     case .review:
       let count = panel.input.source.count
       let description = count == 1 ? "1 character" : "\(count) characters"
@@ -229,15 +237,16 @@ extension TextInputController {
       let verb = panel.index == 0 ? "Insert" : "Cancel"
       result.choice = result.compact ? "\(verb) \(description)" : verb
     case .loading:
-      result.prompt = "Checking…  Esc to cancel"
+      result.prompt = "Checking\(glyphs.ellipsis)  Esc to cancel"
     case .suggestions(_, let choices):
-      result.prompt = "Suggestions · Return or Tab to accept"
+      result.prompt = "Suggestions \(glyphs.editorSeparator) Return or Tab to accept"
       if choices.indices.contains(panel.index) {
         result.choice = choices[panel.index] + "  \(panel.index + 1)/\(choices.count)"
       }
     case .definition(let definition):
       let page = definition.page(at: panel.index, width: width)
-      result.prompt = "Definition \(page.index + 1)/\(page.count) · Esc to close"
+      result.prompt =
+        "Definition \(page.index + 1)/\(page.count) \(glyphs.editorSeparator) Esc to close"
       result.choice = definition.source.substring(page.range)
     }
     if width >= 12 && result.choice != nil {
@@ -319,7 +328,7 @@ extension TextInputController {
     }
     session.closePanel()
     place(.init(anchor: TextOffset(range.lowerBound), head: TextOffset(range.upperBound)))
-    status(session.find.summary)
+    status(session.find.summary(glyphs: glyphs))
     return .changed
   }
 

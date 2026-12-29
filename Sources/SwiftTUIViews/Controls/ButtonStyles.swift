@@ -388,6 +388,7 @@ public struct AutomaticButtonStyle: Sendable, ButtonStyle {
   ) -> some View {
     ButtonChromeStyleBody(
       label: configuration.builtInLabel,
+      glyphs: configuration.styleEnvironment.chromeGlyphs,
       chrome: resolvedBuiltInButtonChrome(
         kind: .automatic,
         configuration: configuration
@@ -429,6 +430,7 @@ public struct PlainButtonStyle: Sendable, ButtonStyle {
   ) -> some View {
     ButtonPlainStyleBody(
       label: configuration.builtInLabel,
+      glyphs: configuration.styleEnvironment.chromeGlyphs,
       chrome: resolvedBuiltInButtonChrome(
         kind: .plain,
         configuration: configuration
@@ -465,6 +467,7 @@ public struct BorderedButtonStyle: Sendable, ButtonStyle {
   ) -> some View {
     ButtonChromeStyleBody(
       label: configuration.builtInLabel,
+      glyphs: configuration.styleEnvironment.chromeGlyphs,
       chrome: resolvedBuiltInButtonChrome(
         kind: .bordered,
         configuration: configuration
@@ -518,6 +521,7 @@ public struct BorderedProminentButtonStyle: Sendable, ButtonStyle {
   ) -> some View {
     ButtonChromeStyleBody(
       label: configuration.builtInLabel,
+      glyphs: configuration.styleEnvironment.chromeGlyphs,
       chrome: resolvedBuiltInButtonChrome(
         kind: .borderedProminent,
         configuration: configuration
@@ -559,6 +563,7 @@ public struct LinkButtonStyle: Sendable, ButtonStyle {
   ) -> some View {
     ButtonLinkStyleBody(
       label: configuration.builtInLabel,
+      glyphs: configuration.styleEnvironment.chromeGlyphs,
       chrome: resolvedBuiltInButtonChrome(
         kind: .link,
         configuration: configuration

@@ -24,7 +24,9 @@ public struct Spinner: View {
   let stage: Stage
   @State var iteration: UInt = 0
 
-  private static let asciiFrames: [Character] = ["|", "/", "-", "\\"]
+  // A Unicode snapshot may also be sent to an ASCII-only terminal after layout.
+  private static let asciiFrames = ChromeGlyphs.standard(for: .ascii).spinnerFrames.compactMap(
+    \.first)
 
   public var body: some View {
     // The spinner's own node, captured here: a tick invalidation re-runs
@@ -75,26 +77,15 @@ public struct Spinner: View {
     styleEnvironment: StyleEnvironmentSnapshot,
     owner: SwiftTUICore.ViewNode?
   ) -> ResolvedSpinnerStyle {
-    let resolvedStyle = style.resolveStyle(
-      for: SpinnerStyleConfiguration(
-        stage: stage,
-        accessibilityReduceMotion: accessibilityReduceMotion,
-        styleEnvironment: styleEnvironment
-      )
+    let configuration = SpinnerStyleConfiguration(
+      stage: stage,
+      accessibilityReduceMotion: accessibilityReduceMotion,
+      styleEnvironment: styleEnvironment
     )
-    var problems: [String] = []
-    if resolvedStyle.activeFrames.isEmpty {
-      problems.append("active frames are empty")
-    }
+    let resolvedStyle = style.resolveStyle(for: configuration)
+    var problems = Self.frameProblems(resolvedStyle.activeFrames)
     if resolvedStyle.interval <= .zero {
       problems.append("interval is not positive")
-    }
-    let frameWidths = Set(resolvedStyle.activeFrames.map(Self.frameCellWidth(of:)))
-    if frameWidths.contains(0) {
-      problems.append("active frames have zero terminal-cell width")
-    }
-    if frameWidths.count > 1 {
-      problems.append("active frames mix terminal-cell widths \(frameWidths.sorted())")
     }
     if problems.isEmpty {
       // A valid style clears the record, so a later regression to the same
@@ -122,13 +113,12 @@ public struct Spinner: View {
         RuntimeIssueMailbox.record(issue)
       },
       fallback: {
-        AnySpinnerStyle.automatic.resolveStyle(
-          for: SpinnerStyleConfiguration(
-            stage: stage,
-            accessibilityReduceMotion: accessibilityReduceMotion,
-            styleEnvironment: styleEnvironment
-          )
-        )
+        // An invalid table override can itself be the cause of the fallback.
+        var fallback = configuration
+        if !Self.frameProblems(styleEnvironment.chromeGlyphs.spinnerFrames).isEmpty {
+          fallback.styleEnvironment.chromeGlyphs = .standard(for: styleEnvironment.glyphTier)
+        }
+        return AnySpinnerStyle.automatic.resolveStyle(for: fallback)
       }
     )
   }
@@ -161,6 +151,19 @@ public struct Spinner: View {
       return
     }
     owner.setStateSlotSilently(ordinal: reportedInvalidResolutionOrdinal, value: message)
+  }
+
+  private static func frameProblems(_ frames: [String]) -> [String] {
+    guard !frames.isEmpty else { return ["active frames are empty"] }
+    var problems: [String] = []
+    let widths = Set(frames.map(frameCellWidth(of:)))
+    if widths.contains(0) {
+      problems.append("active frames have zero terminal-cell width")
+    }
+    if widths.count > 1 {
+      problems.append("active frames mix terminal-cell widths \(widths.sorted())")
+    }
+    return problems
   }
 
   private static func frameCellWidth(of frame: String) -> Int {
@@ -213,7 +216,9 @@ public struct Spinner: View {
           .asciiFallback(resolvedStyle.usesBuiltinActiveFrames ? marker : nil)
       case .finished:
         Text(resolvedStyle.finishedFrame)
-          .asciiFallback(resolvedStyle.usesBuiltinFinishedFrame ? "#" : nil)
+          .asciiFallback(
+            resolvedStyle.usesBuiltinFinishedFrame
+              ? ChromeGlyphs.standard(for: .ascii).progressFill : nil)
       case .inactive:
         Text(resolvedStyle.inactiveFrame)
       }

@@ -3258,7 +3258,7 @@ struct SwiftUISurfaceTests {
     let surface = artifacts.rasterSurface.lines.joined(separator: "\n")
     #expect(
       artifacts.semanticSnapshot.focusRegions.map(\.identity) == [testIdentity("RadioPicker")])
-    #expect(surface.contains("( ) Two"))
+    #expect(surface.contains("○ Two"))
     #expect(
       registry.dispatch(identity: testIdentity("RadioPicker"), keyPress: KeyPress(.arrowDown)))
     #expect(box.value == 2)
@@ -3392,7 +3392,7 @@ struct SwiftUISurfaceTests {
       )
     ).rasterSurface.lines.joined(separator: "\n")
 
-    #expect(surface.contains("▌ (*) Two"))
+    #expect(surface.contains("▌ ◉ Two"))
   }
 
   @Test("Picker inline, segmented, and radioGroup styles render editing chrome directly from focus")

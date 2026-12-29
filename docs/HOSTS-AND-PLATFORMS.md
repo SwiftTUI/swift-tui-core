@@ -41,19 +41,47 @@ The terminal renderer keeps the single dashed form because its underline
 codes have no separate dash-dot variants. Strikethrough has only an on/off
 code. The browser receives the original pattern and color over the host wire.
 
+## Glyph tiers
+
+A view reads `@Environment(\.glyphTier)` before layout. A style reads
+`configuration.styleEnvironment.glyphTier`. Each tier includes the previous
+one. The tier describes control symbols. It does not limit the language an
+app can display.
+
+| Tier | Symbols added |
+| --- | --- |
+| `ascii` | Printable 7-bit ASCII |
+| `basic` | Box Drawing and Block Elements (U+2500 through U+259F) |
+| `standard` | Braille, geometric shapes, arrows and common symbols |
+| `legacy` | Symbols for Legacy Computing, including sextants, octants and complementary eighth blocks |
+
+The POSIX terminal profile uses `standard` for a UTF-8 locale and `ascii`
+otherwise. Windows consoles, browser hosts, the native raster host and the
+snapshot renderer default to `standard`. When two screens share a frame, the
+host chooses the lower of their two tiers. A change of tier forces a new
+root evaluation, so even a control behind an equatable boundary can remeasure.
+
+Set `SWIFTTUI_GLYPHS` to a tier name to override detection. A launch reports
+an unrecognized value and keeps its default. `SWIFTTUI_ASCII=1` and the
+`--ascii` flag both take precedence over the tier name. In a test, pass
+`ViewTestContext(glyphTier: .basic)` to `ViewTestRenderer.render` to exercise
+the basic repertoire independently of the test process's terminal.
+
 ## ASCII terminal output
 
-The terminal renderer substitutes ASCII after layout. A checkbox uses `-`,
-`x` and `=` for off, on and mixed. A selected picker row uses `>` beside
-the border. A stepper uses `<` and `>` while it can move and `[` and `]`
-at the limits. The default spinner cycles through a vertical bar, slash,
-hyphen and backslash. Each occupied braille cell of a shape becomes `#`.
+Built-in styles choose their `ChromeGlyphs` before measuring the view. The
+ASCII and basic tables use `[ ]`, `[x]` and `[-]` for a checkbox and `( )`,
+`(*)` and `(-)` for a radio button. The label starts after all three cells.
+The automatic spinner cycles through a vertical bar, slash, hyphen and
+backslash. A stepper uses `<` and `>` while it can move and `[` and `]` at
+the limits.
 
-Spinner frames and picker markers carry a substitution tied to the original
-scalar. Drawn shapes share one substitution across nonempty braille masks
-(U+2801 through U+28FF), so a change of mask does not split a style run.
-Authored braille text receives the ordinary unknown-character placeholder.
-A wide glyph keeps both of its columns.
+The terminal renderer also substitutes ASCII after layout. This step keeps
+the width of each cell, so formatting an existing Unicode raster with
+`.previewASCII` cannot make room for a three-cell checkbox. To preview the
+layout too, give the test context the profile's `glyphTier` before rendering.
+Each occupied braille cell of a shape becomes `#`. Authored braille receives
+the ordinary unknown-character placeholder. A wide glyph keeps both columns.
 
 ## Canvas and shape glyphs
 

@@ -14,7 +14,21 @@ func validatedResolvedScrollViewStyle(
   var automaticResolvedStyle: ResolvedScrollViewStyle?
   var automatic: ResolvedScrollViewStyle {
     if let automaticResolvedStyle { return automaticResolvedStyle }
-    let resolved = AutomaticScrollViewStyle().resolveStyle(for: configuration)
+    var resolved = AutomaticScrollViewStyle().resolveStyle(for: configuration)
+    // The override itself can be the source of the invalid glyph. Fall back to
+    // the host's table for that axis without discarding valid customizations.
+    if !isCell(resolved.verticalIndicatorGlyph) || !isCell(resolved.horizontalIndicatorGlyph) {
+      var defaults = configuration
+      defaults.styleEnvironment.chromeGlyphs = .standard(
+        for: configuration.styleEnvironment.glyphTier)
+      let baseline = AutomaticScrollViewStyle().resolveStyle(for: defaults)
+      if !isCell(resolved.verticalIndicatorGlyph) {
+        resolved.verticalIndicatorGlyph = baseline.verticalIndicatorGlyph
+      }
+      if !isCell(resolved.horizontalIndicatorGlyph) {
+        resolved.horizontalIndicatorGlyph = baseline.horizontalIndicatorGlyph
+      }
+    }
     automaticResolvedStyle = resolved
     return resolved
   }

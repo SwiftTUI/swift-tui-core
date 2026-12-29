@@ -38,6 +38,7 @@ public final class NativeRasterHost:
         size: state.surfaceSize, appearance: state.renderStyle.appearance,
         theme: state.renderStyle.theme, cellPixelSize: state.cellPixelSize,
         pointer: state.pointerInputCapabilities,
+        glyphTier: .standard,
         accessibilityPreferences: state.renderStyle.accessibilityPreferences
       )
     }

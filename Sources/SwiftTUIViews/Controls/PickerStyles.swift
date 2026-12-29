@@ -445,7 +445,7 @@ public struct AnyPickerStyle: Sendable, CustomStringConvertible, CustomDebugStri
     Self(SegmentedPickerStyle())
   }
 
-  /// Options stacked as `(*)` and `( )` rows in a rounded, bordered container
+  /// Options stacked with the same radio marks as ``Toggle`` in a rounded container
   /// under the picker's label. Up and Down step the selection.
   public static var radioGroup: Self {
     Self(RadioGroupPickerStyle())
@@ -642,7 +642,8 @@ public struct SegmentedPickerStyle: Sendable, PickerStyle {
 /// A vertical radio-button picker style.
 ///
 /// The authored label sits above a rounded, one-cell-inset container holding one
-/// row per option, each prefixed with `(*)` when selected and `( )` when not.
+/// row per option. Radio marks match the automatic ``Toggle`` style. The standard
+/// tier uses `◉` and `○`, and the ASCII tier uses `(*)` and `( )`.
 /// The selected row also shows a leading marker, which takes the border color
 /// and the row highlight only while navigation is running and the focus effect
 /// is active. The container's border is stroked heavy while the focus effect is

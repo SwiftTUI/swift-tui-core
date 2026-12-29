@@ -391,8 +391,16 @@ package final class StyleHeavyFieldsStorage: Sendable {
 public struct StyleEnvironmentSnapshot: Equatable, Sendable {
   /// Live choices available to every custom style.
   public var accessibilityPreferences = AccessibilityPreferences()
+  /// Symbols used for control chrome at this point in the view hierarchy.
+  public var chromeGlyphs: ChromeGlyphs {
+    get { chromeGlyphsOverride ?? .standard(for: glyphTier) }
+    set { chromeGlyphsOverride = newValue }
+  }
+  package var chromeGlyphsOverride: ChromeGlyphs?
   /// Capture policy stays separate from the preference exposed to app authors.
   package var stableOutput = false
+  /// The host's recommended repertoire for this control, before layout.
+  public var glyphTier: GlyphTier = .standard
   package var shapeFillGlyphs: ShapeFillGlyphs = .quadrants
   package var renderingReduceMotion: Bool {
     stableOutput || accessibilityPreferences.reduceMotion == true
@@ -529,7 +537,9 @@ public struct StyleEnvironmentSnapshot: Equatable, Sendable {
       && lhs.isEnabled == rhs.isEnabled
       && lhs.cellPixelMetrics == rhs.cellPixelMetrics
       && lhs.accessibilityPreferences == rhs.accessibilityPreferences
+      && lhs.chromeGlyphsOverride == rhs.chromeGlyphsOverride
       && lhs.stableOutput == rhs.stableOutput
+      && lhs.glyphTier == rhs.glyphTier
       && lhs.shapeFillGlyphs == rhs.shapeFillGlyphs
   }
 }

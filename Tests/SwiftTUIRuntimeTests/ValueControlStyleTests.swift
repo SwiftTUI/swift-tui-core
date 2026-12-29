@@ -122,6 +122,29 @@ struct ValueControlStyleTests {
     #expect(value.value == 7)
   }
 
+  @Test("a themed slider keeps its marker and input route on the same cell")
+  func chromeSliderInput() throws {
+    let value = ValueStyleBox(2)
+    var glyphs = ChromeGlyphs.standard(for: .ascii)
+    glyphs.sliderThumb = "@"
+    // The invalid two-cell fill must not move the thumb or expand the hit region.
+    glyphs.sliderFill = "界"
+    let harness = try StressRuntimeHarness(
+      rootIdentity: testIdentity("ChromeSlider"), size: .init(width: 48, height: 10)
+    ) {
+      Slider("Level", value: value.binding, in: 0...10).environment(\.chromeGlyphs, glyphs)
+    }
+    defer { harness.shutdown() }
+    #expect(!harness.frame.contains("界"))
+    let marker = try #require(harness.point(forText: "@"))
+    _ = try harness.click(marker)
+    #expect(value.value == 2)
+    _ = try harness.click(.init(x: marker.x + 6, y: marker.y))
+    #expect(value.value == 10)
+    _ = try harness.click(.init(x: marker.x - 1, y: marker.y))
+    #expect(value.value == 0)
+  }
+
   @Test("the track route keeps a drag captured after the pointer leaves its bounds")
   func sliderTrackCapture() throws {
     let value = ValueStyleBox(0)

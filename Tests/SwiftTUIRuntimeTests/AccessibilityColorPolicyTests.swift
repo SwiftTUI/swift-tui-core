@@ -13,7 +13,7 @@ struct AccessibilityColorPolicyTests {
     .brailleDotFade, .brailleLineSweep, .brailleRing, .arcOrbit, .brailleLoop, .shadeFade,
     .dotChase, .globe, .moonPhase, .segmentedBar, .arrowCompass, .glyphPulse, .blockCorners,
     .horizontalBarFill, .quadrantCorners, .verticalBarFill, .heavyArrowCompass, .lineCompass,
-    .asteriskCycle, .oghamPulse,
+    .asteriskCycle, .oghamPulse, .line, .ellipsis,
   ]
 
   private func renderCue(
@@ -360,6 +360,73 @@ struct AccessibilityColorPolicyTests {
     }
   }
 
+  @Test(
+    "Built-in chrome respects the host tier before terminal substitution",
+    arguments: [GlyphTier.ascii, .basic], [false, true])
+  func portableStyles(tier: GlyphTier, focused: Bool) {
+    var environment = EnvironmentValues()
+    environment.glyphTier = tier
+    let renderer = TerminalSurfaceRenderer(
+      capabilityProfile: tier == .ascii ? .previewASCII : .previewUnicode)
+    forEachControl(environment, focused: focused) { surface, name in
+      let output = renderer.render(surface)
+      #expect(!output.isEmpty && !output.contains("?"), "\(name) rendered \(output)")
+      let supported = output.unicodeScalars.allSatisfy {
+        $0.isASCII || (tier == .basic && (0x2500...0x259F).contains($0.value))
+      }
+      #expect(supported, "\(name) rendered \(output)")
+      // Geometric borders and dividers are strokes. Terminal output still
+      // converts them to ASCII. Text marks must already fit the basic set.
+      let invalid = surface.lines.joined().unicodeScalars.filter {
+        !$0.isASCII && !(0x2500...0x259F).contains($0.value)
+      }
+      #expect(invalid.isEmpty, "\(name) used \(invalid) before substitution")
+    }
+  }
+
+  @Test("One glyph override reaches control bodies, collection layout and portal chrome")
+  func customChrome() {
+    var glyphs = ChromeGlyphs.standard(for: .standard)
+    glyphs.checkboxOn = "[yes]"
+    glyphs.insetTable.top = "~"
+    glyphs.activeTabRule = "="
+    glyphs.success = "OK"
+    glyphs.secureMask = ":"
+    let original = ChromeGlyphs.standard(for: .standard)
+    #expect(original.checkboxOn == "☒")
+    #expect(original.insetTable.top == "─")
+    let form = VStack(alignment: .leading, spacing: 0) {
+      Toggle("Save", isOn: .constant(true)).toggleStyle(.checkbox)
+      Table(0..<1, id: \.self, columns: [.init("Value", width: 6)]) { _ in Text("Row") }
+      SecureField("Code", text: .constant("secret")).textFieldStyle(.plain)
+    }
+    let text = renderCue(form.environment(\.chromeGlyphs, glyphs), differentiate: false)
+      .lines.joined(separator: "\n")
+    #expect(text.contains("[yes] Save"), "\(text)")
+    #expect(text.contains("~~~"), "\(text)")
+    #expect(text.contains("::::::") && !text.contains("secret"), "\(text)")
+    let tabs = TabView(selection: Binding.constant(1)) {
+      Tab("First", value: 1) { Text("Content") }
+      Tab("Second", value: 2) { Text("Other") }
+    }.environment(\.chromeGlyphs, glyphs)
+    #expect(renderCue(tabs, differentiate: false).lines.joined().contains("====="))
+    let toast = Text("Base").toast(
+      "Notice", isPresented: .constant(true), style: .success, duration: nil
+    ).environment(\.chromeGlyphs, glyphs)
+    #expect(renderCue(toast, differentiate: false).lines.joined().contains("OK Notice"))
+  }
+
+  @Test("The secure mask cache follows the glyph even at the same document revision")
+  func secureMaskChange() {
+    let cache = TextInputLayoutCache()
+    for mark: Character in ["*", ":", "•"] {
+      let display = TextInputDisplay(
+        value: .init(text: "123"), traits: .secureField, prompt: nil, isFocused: false,
+        cursorFollowsFocus: false, width: nil, cache: cache, revision: 1, secureMask: mark)
+      #expect(display.displayText == String(repeating: mark, count: 3))
+    }
+  }
+
   // Keep the contrast and ASCII checks on the same inventory of built-in styles.
   private func forEachControl(
     _ input: EnvironmentValues, focused: Bool,
@@ -455,6 +522,23 @@ struct AccessibilityColorPolicyTests {
           Tab("First", value: 1) { Text("Content") }
           Tab("Second", value: 2) { Text("Other") }
         }.tabViewStyle(style))
+    }
+    if input.glyphTier < .standard {
+      struct Node: Identifiable {
+        let id: String
+        let children: [Node]
+      }
+      for style in [AnyOutlineStyle.automatic, .rounded, .plain] {
+        let nodes = [Node(id: "Root", children: [.init(id: "Leaf", children: [])])]
+        verify(OutlineGroup(nodes, children: \.children) { Text($0.id) }.outlineStyle(style))
+      }
+      for style in [AnyScrollViewStyle.automatic, .minimal] {
+        verify(ScrollView { Text("Items").frame(height: 20) }.scrollViewStyle(style))
+      }
+      for style in [AnyToastStyle.info, .success, .warning, .danger] {
+        verify(
+          Text("Base").toast("Notice", isPresented: .constant(true), style: style, duration: nil))
+      }
     }
     for style in Self.spinners {
       verify(Spinner().spinnerStyle(style))

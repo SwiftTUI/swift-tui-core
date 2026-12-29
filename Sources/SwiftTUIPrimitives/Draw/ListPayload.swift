@@ -63,6 +63,7 @@ public struct ListItemPayload: Equatable, Sendable {
 
 /// Low-level payload used to draw lists in the render pipeline.
 public struct ListPayload: Equatable, Sendable {
+  package var chromeGlyphs: ChromeGlyphs = .standard(for: .standard)
   public var items: [ListItemPayload]
   public var selectedRowIndex: Int?
   /// Membership for multi-selection; nil preserves the single active-row contract.
@@ -71,8 +72,9 @@ public struct ListPayload: Equatable, Sendable {
 
   package func selectionMarker(for index: Int) -> String {
     guard showsSelectionMarker else { return "" }
-    if isRowSelected(index) { return "▌ " }
-    return selectedRowIndices != nil && selectedRowIndex == index ? "> " : "  "
+    if isRowSelected(index) { return "\(chromeGlyphs.listMarker) " }
+    return selectedRowIndices != nil && selectedRowIndex == index
+      ? "\(chromeGlyphs.selectionCursor) " : "  "
   }
 
   public var style: ResolvedListStyle

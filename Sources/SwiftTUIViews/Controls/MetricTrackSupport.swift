@@ -45,9 +45,41 @@ package func meterSummaryText(
   return "\(percentage)%"
 }
 
+extension StyleEnvironmentSnapshot {
+  // A wide glyph would shift the rendered marker away from the slider's input route.
+  func metricCell(_ key: WritableKeyPath<ChromeGlyphs.Symbols, Character>) -> String {
+    let glyph = chromeGlyphs[dynamicMember: key]
+    return Self.isMetricCell(glyph)
+      ? String(glyph) : String(ChromeGlyphs.standard(for: glyphTier)[dynamicMember: key])
+  }
+
+  func progressRing(fraction: Double) -> String {
+    let rings = chromeGlyphs.progressRings
+    guard !rings.isEmpty,
+      rings.allSatisfy({ $0.count == 1 && $0.first.map(Self.isMetricCell) == true })
+    else {
+      return Self.ring(in: ChromeGlyphs.standard(for: glyphTier).progressRings, fraction: fraction)
+    }
+    return Self.ring(in: rings, fraction: fraction)
+  }
+
+  private static func ring(in rings: [String], fraction: Double) -> String {
+    rings[Int((fraction * Double(rings.count - 1)).rounded())]
+  }
+
+  private static func isMetricCell(_ glyph: Character) -> Bool {
+    cellWidth(of: glyph) == 1
+      && glyph.unicodeScalars.allSatisfy {
+        let category = $0.properties.generalCategory
+        return category != .control && category != .lineSeparator && category != .paragraphSeparator
+      }
+  }
+}
+
 package func metricTrackString(
   fraction: Double,
-  barWidth: Int
+  barWidth: Int,
+  environment: StyleEnvironmentSnapshot = .init()
 ) -> (filled: String, empty: String) {
   let segmentCount = max(1, barWidth)
   let normalized = fraction.isNaN ? 0 : min(max(fraction, 0), 1)
@@ -57,8 +89,8 @@ package func metricTrackString(
     : min(segmentCount, max(0, Int((normalized * Double(segmentCount)).rounded())))
   let emptyCount = max(0, segmentCount - filledCount)
   return (
-    filled: String(repeating: "█", count: filledCount),
-    empty: String(repeating: "─", count: emptyCount)
+    filled: String(repeating: environment.metricCell(\.progressFill), count: filledCount),
+    empty: String(repeating: environment.metricCell(\.metricTrack), count: emptyCount)
   )
 }
 

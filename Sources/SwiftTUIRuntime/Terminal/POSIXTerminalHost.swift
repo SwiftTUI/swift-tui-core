@@ -129,6 +129,7 @@ public enum TerminalHostError: Error, Equatable, Sendable, CustomStringConvertib
       .init(
         size: surfaceSize, appearance: appearance, theme: theme,
         cellPixelSize: cellPixelSize, pointer: pointerInputCapabilities,
+        glyphTier: capabilityProfile.glyphTier,
         accessibilityPreferences: accessibilityPreferences)
     }
 

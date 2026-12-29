@@ -53,10 +53,19 @@ public struct RuntimeConfiguration: Sendable, Equatable {
   }
 
   public enum GlyphMode: String, Sendable, Equatable {
-    /// Allow the full Unicode glyph repertoire including box-drawing and emoji.
+    /// Use the host's detected repertoire, including its ASCII fallback.
     case unicode
-    /// Restrict output to 7-bit ASCII glyphs (no box-drawing, emoji, or non-ASCII Unicode).
+    /// Choose ASCII chrome and restrict terminal output to 7-bit ASCII.
     case ascii
+    /// Use ASCII, box drawing and block elements for controls.
+    case basic
+    /// Also allow braille, shapes, arrows and common symbols.
+    case standard
+    /// Also allow Symbols for Legacy Computing.
+    case legacy
+
+    /// Only the automatic mode (`.unicode`) defers to the host.
+    package var forcedTier: GlyphTier? { GlyphTier(rawValue: rawValue) }
   }
 
   public enum MotionMode: String, Sendable, Equatable {

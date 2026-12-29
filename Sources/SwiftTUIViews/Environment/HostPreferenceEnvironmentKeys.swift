@@ -4,6 +4,10 @@ private enum AccessibilityPreferencesKey: EnvironmentKey, UnattributedEnvironmen
   static let defaultValue = AccessibilityPreferences()
 }
 
+private enum GlyphTierKey: EnvironmentKey, UnattributedEnvironmentKey {
+  static let defaultValue = GlyphTier.standard
+}
+
 private enum StableOutputKey: EnvironmentKey, UnattributedEnvironmentKey {
   static let defaultValue = false
 }
@@ -13,6 +17,25 @@ private enum CursorFollowsFocusKey: EnvironmentKey, UnattributedEnvironmentKey {
 }
 
 extension EnvironmentValues {
+  /// The host's recommended repertoire for control glyphs.
+  ///
+  /// Read this before layout so that a longer fallback fits the control.
+  /// A style can also read the tier from its configuration's style environment.
+  /// Set it for a preview or when rendering a view once with a known terminal
+  /// profile. The terminal writer still enforces the actual output capability.
+  ///
+  /// ```swift
+  /// @Environment(\.glyphTier) private var tier
+  ///
+  /// var body: some View {
+  ///   Text(tier >= .standard ? "→" : "->")
+  /// }
+  /// ```
+  public var glyphTier: GlyphTier {
+    get { self[GlyphTierKey.self] }
+    set { self[GlyphTierKey.self] = newValue }
+  }
+
   /// The effective host preferences; a subtree can override individual choices.
   public var accessibilityPreferences: AccessibilityPreferences {
     get { self[AccessibilityPreferencesKey.self] }

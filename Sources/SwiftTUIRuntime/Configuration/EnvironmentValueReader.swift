@@ -28,6 +28,17 @@ package struct EnvironmentValueReader {
     value(key, expecting: "1 or 0", FeatureFlags.booleanValue)
   }
 
+  /// Share the same override and precedence rules between a standalone
+  /// terminal profile and a launch that also reports invalid settings.
+  package mutating func glyphOverride() -> RuntimeConfiguration.GlyphMode? {
+    let ascii = preference(.ascii)
+    let selected = value(
+      .glyphs, expecting: GlyphTier.allCases.map(\.rawValue).joined(separator: ", "),
+      GlyphTier.init(rawValue:))
+    if ascii == true { return .ascii }
+    return selected.flatMap { RuntimeConfiguration.GlyphMode(rawValue: $0.rawValue) }
+  }
+
   /// Checks the settings that take effect where they are read, once for the
   /// process. The check is here, so that the issues of one environment arrive
   /// together.

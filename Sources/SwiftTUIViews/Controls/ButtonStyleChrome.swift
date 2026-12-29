@@ -206,17 +206,20 @@ private func chromeTone(
 
 package struct ButtonPlainStyleBody<Label: View>: View {
   let label: Label
+  let glyphs: ChromeGlyphs
   let chrome: ControlChrome
   let showsFocus: Bool
   let reservesRailGutter: Bool
 
   package init(
     label: Label,
+    glyphs: ChromeGlyphs,
     chrome: ControlChrome,
     showsFocus: Bool,
     reservesRailGutter: Bool = true
   ) {
     self.label = label
+    self.glyphs = glyphs
     self.chrome = chrome
     self.showsFocus = showsFocus
     self.reservesRailGutter = reservesRailGutter
@@ -251,6 +254,7 @@ package struct ButtonPlainStyleBody<Label: View>: View {
     // (automatic, borderedProminent) draw no border overlay at all
     // and use the chrome fill, plus an optional label underline.
     makeControlFocusRow(
+      glyphs: glyphs,
       showsRail: showsFocus,
       railStyle: chrome.borderStyle,
       isHighlighted: showsFocus,
@@ -267,6 +271,7 @@ package struct ButtonPlainStyleBody<Label: View>: View {
 
 package struct ButtonLinkStyleBody<Label: View>: View {
   let label: Label
+  let glyphs: ChromeGlyphs
   let chrome: ControlChrome
   let showsFocus: Bool
 
@@ -274,6 +279,7 @@ package struct ButtonLinkStyleBody<Label: View>: View {
   package var body: some View {
     ButtonPlainStyleBody(
       label: label.underline(),
+      glyphs: glyphs,
       chrome: chrome,
       showsFocus: showsFocus
     )
@@ -285,6 +291,7 @@ package struct ButtonLinkStyleBody<Label: View>: View {
 
 package struct ButtonChromeStyleBody<Label: View>: View {
   let label: Label
+  let glyphs: ChromeGlyphs
   let chrome: ControlChrome
   let controlProminence: ControlProminence
   let buttonBorderShape: ButtonBorderShape
@@ -298,6 +305,7 @@ package struct ButtonChromeStyleBody<Label: View>: View {
     let styledLabel =
       ButtonPlainStyleBody(
         label: label,
+        glyphs: glyphs,
         chrome: chrome,
         showsFocus: false,
         reservesRailGutter: false

@@ -47,9 +47,6 @@ extension RuntimeConfiguration {
         return profile.colorLevel == .none ? .never : .auto
       }()
 
-    // Glyphs: directly mirror TerminalCapabilityProfile.detect.
-    let glyphs: GlyphMode = profile.glyphLevel == .ascii ? .ascii : .unicode
-
     // Stable output: non-TTY or CI suppresses built-in motion for deterministic
     // capture, but it is not exposed to app code as an accessibility preference.
     let isCI = environment["CI"].map { !$0.isEmpty && $0 != "false" && $0 != "0" } ?? false
@@ -58,15 +55,12 @@ extension RuntimeConfiguration {
 
     // Output mode.
     var output: OutputMode = .tui
-    var glyphsResolved = glyphs
 
     var reader = EnvironmentValueReader { environment[$0] }
     func preference(_ key: SwiftTUIEnvironmentVariable) -> Bool? { reader.preference(key) }
 
     // SWIFTTUI_* family — overlay on top of the above.
-    if preference(.ascii) == true {
-      glyphsResolved = .ascii
-    }
+    let glyphOverride = reader.glyphOverride()
     if preference(.reduceMotion) == true { motion = .reduced }
     var cursorFollowsFocus = preference(.cursorFollowsFocus) ?? false
     // SWIFTTUI_ACCESSIBLE is a convenience alias for reduced motion plus
@@ -98,6 +92,8 @@ extension RuntimeConfiguration {
       return WebConfig(port: port, bind: bind, openBrowser: openBrowser, sceneID: sceneID)
     }()
 
+    // A browser has its own repertoire, independent of the server's locale.
+    let detectedGlyphs: GlyphMode = web == nil && profile.glyphLevel == .ascii ? .ascii : .unicode
     // Hosted viewers are interactive even when the server has no terminal.
     if web != nil { stableOutput = false }
     stableOutput = preference(.stableOutput) ?? stableOutput
@@ -106,7 +102,7 @@ extension RuntimeConfiguration {
 
     var configuration = RuntimeConfiguration(
       color: color,
-      glyphs: glyphsResolved,
+      glyphs: glyphOverride ?? detectedGlyphs,
       motion: motion,
       stableOutput: stableOutput,
       // A hosted session presents surface frames; JSON is a terminal output mode.

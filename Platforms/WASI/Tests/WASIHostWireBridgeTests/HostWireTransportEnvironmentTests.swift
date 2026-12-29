@@ -29,6 +29,7 @@
 
       var reading = try #require(try HostEnvironmentReading.afterOneFrame(on: host))
       #expect(reading.size == .init(width: 20, height: 3))
+      #expect(reading.glyphTier == .standard)
       #expect(reading.appearance == first.appearance)
       #expect(reading.theme == nil)
       #expect(reading.cellPixelMetrics == .estimated)

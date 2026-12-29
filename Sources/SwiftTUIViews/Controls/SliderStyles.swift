@@ -369,8 +369,8 @@ extension AutomaticSliderStyle: ReuseTransparentStyle {}
 ///
 /// The row reserves a leading cell for the focus rail and draws the rail in
 /// the row's foreground paint while the focus effect is active. The track spans
-/// ``SliderStyleConfiguration/trackCellCount`` cells and prints the completed
-/// span as `━`, the current position as `●`, and the remainder as `─`. While
+/// ``SliderStyleConfiguration/trackCellCount`` cells. The standard chrome prints
+/// the completed span as `━`, the position as `●`, and the remainder as `─`. While
 /// the control is focused or pressed, the track and value take the control
 /// foreground paint over a filled background; otherwise it uses the row's
 /// foreground paint. The label uses the row's foreground paint, and the
@@ -416,6 +416,7 @@ private struct LinearSliderStyleBody: View {
       isEnabled: configuration.isEnabled,
       isFocused: showsFocus,
       isPressed: configuration.isPressed)
+    let environment = configuration.styleEnvironment
     let width = max(1, configuration.trackCellCount)
     let position = sliderMarkerPosition(fraction: configuration.fractionCompleted, width: width)
     ControlStyleRow(
@@ -426,8 +427,10 @@ private struct LinearSliderStyleBody: View {
       HStack(alignment: .center, spacing: 1) {
         configuration.track {
           Text(
-            String(repeating: "━", count: position) + "●"
-              + String(repeating: "─", count: width - position - 1)
+            String(repeating: environment.metricCell(\.sliderFill), count: position)
+              + environment.metricCell(\.sliderThumb)
+              + String(
+                repeating: environment.metricCell(\.metricTrack), count: width - position - 1)
           )
           .foregroundStyle(active ? contentChrome.foregroundStyle : chrome.foregroundStyle)
         }
