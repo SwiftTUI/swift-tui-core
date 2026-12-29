@@ -178,7 +178,7 @@ public struct ButtonStyleConfiguration: Sendable {
   /// Whether the button accepts activation.
   ///
   /// A disabled button still renders. The built-ins draw it in the placeholder
-  /// color and carry a dimming opacity in the chrome they resolve.
+  /// color at full opacity to retain contrast.
   public var isEnabled: Bool
   /// Whether the button owns keyboard focus, regardless of whether a focus
   /// treatment is allowed.
@@ -409,7 +409,7 @@ public struct AutomaticButtonStyle: Sendable, ButtonStyle {
 /// preceded by a focus rail painted in the role's focused border tone. The
 /// rail's gutter stays reserved while the rail is hidden, so focus does not
 /// change the button's width, and a disabled button uses the placeholder color
-/// with the chrome's dimming opacity.
+/// at full opacity.
 public struct PlainButtonStyle: Sendable, ButtonStyle {
   /// Creates the style.
   public init() {}
@@ -419,8 +419,8 @@ public struct PlainButtonStyle: Sendable, ButtonStyle {
     "AnyButtonStyle.plain"
   }
 
-  /// Builds the borderless body: a focus rail followed by the label, tinted and
-  /// dimmed by the resolved plain chrome.
+  /// Builds the borderless body: a focus rail followed by the label, tinted by
+  /// the resolved plain chrome.
   ///
   /// - Parameter configuration: The captured label and render state.
   /// - Returns: The borderless button body.

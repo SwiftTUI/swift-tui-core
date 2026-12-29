@@ -23,7 +23,7 @@ package struct SegmentedPickerStyleBody: View {
 
     VStack(alignment: .leading, spacing: 0) {
       configuration.label
-        .foregroundStyle(.terminalBorder(.accent))
+        .foregroundStyle(configuration.headingStyle)
       HStack(alignment: .center, spacing: 1) {
         ForEach(0..<configuration.options.count) { index in
           segmentedSegmentView(
@@ -66,23 +66,26 @@ struct CompactSegmentedPickerBody: View {
         glyphs: glyphs, isVisible: focused, style: .semantic(.tint),
         reservesSpaceWhenHidden: true)
       configuration.label.lineLimit(1)
+        .foregroundStyle(
+          environment.resolvedStyle(for: configuration.isEnabled ? .foreground : .placeholder))
       HStack(spacing: 0) {
         ForEach(0..<configuration.options.count) { index in
           let option = configuration.options[index]
           let chrome = environment.controlChrome(
             isEnabled: option.isEnabled, isFocused: focused && option.isSelected,
             isSelected: option.isSelected)
+          let fill = option.isEnabled ? AnyShapeStyle(.tint) : chrome.foregroundStyle
           option.route {
             HStack(spacing: 0) {
-              cap(leading, selected: option.isSelected)
+              cap(leading, selected: option.isSelected, fill: fill)
               Text(option.label).lineLimit(1)
                 .underline(focused && option.isSelected)
                 .foregroundStyle(
                   option.isSelected ? chrome.contentBackgroundStyle : chrome.foregroundStyle
                 )
-                .background { if option.isSelected { Rectangle().fill(.tint) } }
+                .background { if option.isSelected { Rectangle().fill(fill) } }
                 .controlStateCue(environment, isEnabled: option.isEnabled)
-              cap(trailing, selected: option.isSelected)
+              cap(trailing, selected: option.isSelected, fill: fill)
             }
             .drawMetadata(.init(opacity: chrome.opacity))
           }
@@ -91,9 +94,9 @@ struct CompactSegmentedPickerBody: View {
     }
   }
 
-  private func cap(_ glyph: String, selected: Bool) -> some View {
+  private func cap(_ glyph: String, selected: Bool, fill: AnyShapeStyle) -> some View {
     let width = layoutText(for: glyph, width: nil).size.width
-    return Text(selected ? glyph : String(repeating: " ", count: width)).foregroundStyle(.tint)
+    return Text(selected ? glyph : String(repeating: " ", count: width)).foregroundStyle(fill)
   }
 }
 
@@ -110,7 +113,7 @@ package struct RadioGroupPickerStyleBody: View {
 
     VStack(alignment: .leading, spacing: 0) {
       configuration.label
-        .foregroundStyle(.terminalBorder(.accent))
+        .foregroundStyle(configuration.headingStyle)
       VStack(alignment: .leading, spacing: 0) {
         ForEach(0..<configuration.options.count) { index in
           let option = configuration.options[index]
@@ -179,7 +182,7 @@ private func segmentedSegmentView(
       .lineLimit(1)
       .background {
         if isSelected {
-          Rectangle().fill(.tint)
+          Rectangle().fill(option.isEnabled ? AnyShapeStyle(.tint) : segmentChrome.foregroundStyle)
         } else if configuration.isActiveNavigation && configuration.showsFocusEffect {
           Rectangle().inset(by: 1).fill(
             segmentChrome.backgroundStyle
@@ -225,11 +228,7 @@ private func radioGroupRow(
       )
     Text(label)
       .controlStateCue(styleEnvironment, isEnabled: isEnabled)
-      .foregroundStyle(
-        isSelected
-          ? (isFocused ? rowChrome.foregroundStyle : AnyShapeStyle(.foreground))
-          : AnyShapeStyle(.foreground)
-      )
+      .foregroundStyle(rowChrome.foregroundStyle)
     Spacer(minLength: 0)
   }
   .drawMetadata(.init(opacity: rowChrome.opacity))

@@ -469,7 +469,6 @@ private struct StepperStyleRow: View {
             .frame(width: actionTarget.width, height: actionTarget.height)
           }
         }
-        .opacity(contentChrome.opacity)
         .background {
           if active { Rectangle().fill(contentChrome.backgroundStyle) }
         }

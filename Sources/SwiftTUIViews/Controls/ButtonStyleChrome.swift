@@ -104,8 +104,7 @@ private func resolvedPlainButtonChrome(
     return .init(
       foregroundStyle: styleEnvironment.themeStyle(for: .placeholder),
       contentBackgroundStyle: background,
-      borderForegroundStyle: background,
-      opacity: 0.6
+      borderForegroundStyle: background
     )
   }
 
@@ -134,8 +133,7 @@ private func resolvedLinkChrome(
     return .init(
       foregroundStyle: styleEnvironment.themeStyle(for: .placeholder),
       contentBackgroundStyle: background,
-      borderForegroundStyle: background,
-      opacity: 0.6
+      borderForegroundStyle: background
     )
   }
 

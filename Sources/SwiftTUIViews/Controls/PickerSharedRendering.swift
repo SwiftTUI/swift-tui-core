@@ -8,6 +8,12 @@ import SwiftTUICore
 // genuine cross-file sharing — `internal` (not `package`) because
 // `pickerRow` takes an `internal` `StyleEnvironmentSnapshot` parameter.
 
+extension PickerStyleConfiguration {
+  var headingStyle: AnyShapeStyle {
+    isEnabled ? .init(.terminalBorder(.accent)) : styleEnvironment.resolvedStyle(for: .placeholder)
+  }
+}
+
 /// Intrinsic row width used so every inline/menu option row occupies the
 /// same cell width — the selected-row highlight then covers the full row
 /// instead of wrapping to the label and leaving a jagged right edge.
@@ -44,12 +50,6 @@ func pickerRow(
     } else {
       AnyShapeStyle(.background)
     }
-  let labelStyle: AnyShapeStyle =
-    if isSelected {
-      isActiveNavigation ? rowChrome.foregroundStyle : AnyShapeStyle(.foreground)
-    } else {
-      AnyShapeStyle(.foreground)
-    }
   // Size the row first, then apply the highlight — otherwise
   // `.background` would hug the HStack's natural (text-only) width and
   // leave a jagged right edge. `.frame(alignment: .leading)` pins the
@@ -67,7 +67,7 @@ func pickerRow(
       Text(label)
         .controlStateCue(styleEnvironment, isEnabled: isEnabled)
         .lineLimit(1)
-        .foregroundStyle(labelStyle)
+        .foregroundStyle(rowChrome.foregroundStyle)
     }
     .frame(width: lineWidth, alignment: .leading)
     .background {

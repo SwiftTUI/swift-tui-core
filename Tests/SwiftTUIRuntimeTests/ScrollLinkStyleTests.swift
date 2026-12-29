@@ -409,23 +409,27 @@ struct ScrollLinkStyleTests {
     #expect(cleared.style.strikethroughStyle == .init(pattern: .solid))
   }
 
-  @Test("a disabled plain link dims exactly like a disabled automatic link")
+  @Test("disabled links share legible placeholder ink and keep their underline choice")
   func plainLinkStyleKeepsDisabledOpacity() throws {
     let frame = DefaultRenderer().render(
       VStack(alignment: .leading, spacing: 0) {
         Link("Automatic", destination: "https://example.com")
         Link("Plain", destination: "https://example.com").linkStyle(.plain)
+        Link("Underlined", destination: "https://example.com").linkStyle(.underlined)
       }
       .disabled(true),
       context: .init(identity: testIdentity("DisabledLinks")),
-      proposal: .init(width: 20, height: 2))
+      proposal: .init(width: 20, height: 3))
     let runs = allLinkRuns(in: frame.resolvedTree)
     let automatic = try #require(runs.first { $0.text == "Automatic" })
     let plain = try #require(runs.first { $0.text == "Plain" })
-    #expect(automatic.style.opacity < 1)
+    let underlined = try #require(runs.first { $0.text == "Underlined" })
+    #expect(automatic.style.opacity == 1)
     #expect(plain.style.opacity == automatic.style.opacity)
     #expect(plain.style.underlineStyle == nil)
-    #expect(plain.style.foregroundStyle == nil)
+    #expect(plain.style.foregroundStyle == automatic.style.foregroundStyle)
+    #expect(underlined.style.foregroundStyle == automatic.style.foregroundStyle)
+    #expect(underlined.style.underlineStyle?.pattern == .dot)
   }
 
   @Test("an out-of-range link opacity falls back to automatic and reports once")
@@ -453,7 +457,7 @@ struct ScrollLinkStyleTests {
     )
   }
 
-  @Test("invalid custom opacity keeps disabled dimming and independent custom paint")
+  @Test("invalid custom opacity keeps inherited opacity and independent custom paint")
   func invalidDisabledLinkOpacity() throws {
     for opacity in [4.0, -1, .infinity, .nan] {
       let artifacts = DefaultRenderer().render(

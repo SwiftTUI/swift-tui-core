@@ -2372,7 +2372,7 @@ struct SwiftUISurfaceTests {
     #expect(
       resolveStyleColor(style: disabled.borderStyle, theme: semanticTheme, appearance: appearance)
         != nil)
-    #expect(disabled.opacity == 0.6)
+    #expect(disabled.opacity == 1)
   }
 
   @Test("Label composes icon and title with SwiftUI-shaped builder semantics")
