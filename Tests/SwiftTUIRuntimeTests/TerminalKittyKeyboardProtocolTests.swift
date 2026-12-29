@@ -619,7 +619,13 @@ struct TerminalKittyKeyboardProtocolTests {
         await peerReady.wait()
         try host.enterSession()
         defer { try? host.exitSession() }
-        #expect(startup.value.hasSuffix(Self.outputQuery + query + Self.push5 + query))
+        // A newly opened PTY can report zero rows and columns. Width samples
+        // need four rows and six columns to avoid wrapping.
+        let size = host.surfaceSize
+        let prefix =
+          size.height >= 4 && size.width >= 6
+          ? Self.outputQuery : TerminalInputCapabilityQuery.sessionQueries
+        #expect(startup.value.hasSuffix(prefix + query + Self.push5 + query))
         #expect(host.capabilityProfile.supportsSynchronizedOutput)
         #expect(!host.capabilityProfile.supportsHyperlinks)
         #expect(host.capabilityProfile.glyphLevel == .ascii)

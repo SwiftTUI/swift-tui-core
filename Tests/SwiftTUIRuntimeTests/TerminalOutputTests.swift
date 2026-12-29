@@ -19,7 +19,8 @@ struct TerminalOutputTests {
   func ambiguousWidthPolicy() async {
     func profile(_ name: String) -> TerminalCapabilityProfile {
       let configuration = RuntimeConfiguration.detect(
-        environment: ["SWIFTTUI_AMBIGUOUS_WIDTH": name], isStdoutTTY: true)
+        environment: ["SWIFTTUI_AMBIGUOUS_WIDTH": name, "SWIFTTUI_GLYPHS": "standard"],
+        isStdoutTTY: true)
       return TerminalCapabilityProfile.trueColor.applying(configuration)
     }
     let narrow = profile("narrow")
