@@ -161,6 +161,20 @@ struct GlyphComponentTests {
     #expect(harness.frame.contains("Samples"))
   }
 
+  @Test func changingTheShadowKeepsTheContentMounted() throws {
+    let harness = try StressRuntimeHarness(
+      rootIdentity: testIdentity("ChangingShadow"), size: .init(width: 36, height: 6)
+    ) { ShadowToggleFixture() }
+    defer { harness.shutdown() }
+    for count in 1...2 {
+      _ = try harness.clickText("Count")
+      #expect(harness.frame.contains("Count \(count)"))
+      _ = try harness.clickText("Toggle shadow")
+      #expect(harness.frame.contains(count == 1 ? "shadow on" : "shadow off"))
+      #expect(harness.frame.contains("Count \(count)"))
+    }
+  }
+
   @Test func shadows() {
     let tile = Text("AB\nCD").frame(width: 2, height: 2)
     func painted(_ shadow: CellShadow?, _ tier: GlyphTier = .standard) -> RasterSurface {
@@ -185,6 +199,25 @@ struct GlyphComponentTests {
     #expect(painted(.halfBlock).lines == ["AB▖45", "CD▌45", "▝▀▘45"])
     #expect(painted(.halfBlock, .ascii).lines == plain.lines)
     #expect(painted(.shade(.light), .ascii).lines == ["AB345", "CD.45", "1..45"])
+  }
+}
+
+private struct ShadowToggleFixture: View {
+  @State private var showsShadow = false
+
+  var body: some View {
+    VStack {
+      Button(showsShadow ? "Toggle shadow on" : "Toggle shadow off") { showsShadow.toggle() }
+      ShadowCounter().shadow(showsShadow ? .dimmed : nil)
+    }
+  }
+
+  private struct ShadowCounter: View {
+    @State private var count = 0
+
+    var body: some View {
+      Button("Count \(count)") { count += 1 }
+    }
   }
 }
 
