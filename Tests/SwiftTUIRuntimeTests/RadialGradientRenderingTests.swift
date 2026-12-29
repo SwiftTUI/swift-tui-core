@@ -73,19 +73,18 @@ struct RadialGradientRenderingTests {
     )
     let cells = artifacts.rasterSurface.cells
 
-    // The center cell is (10, 10).  At the default 8x16 metrics a cell is
-    // twice as tall as it is wide, so four cells right and two cells down
-    // are the same *device-pixel* distance from the center: a circular
-    // falloff must give them the same color.
-    let right = cells[10][14].style?.backgroundColor
-    let down = cells[12][10].style?.backgroundColor
-    #expect(right != nil)
-    #expect(right == down)
-
-    // ...and the same offset counted in raw cells must *not* match, which
-    // is precisely the vertical over-reach the correction removes.
-    let downUncorrected = cells[14][10].style?.backgroundColor
-    #expect(right != downUncorrected)
+    // Both cells are four horizontal units from the center at 8×16.
+    // Their samples lie one quarter of a *physical* cell to either side.
+    let right = cells[10][14]
+    let down = cells[12][10]
+    #expect(right.character == "▌")
+    #expect(down.character == "▀")
+    let red = Color.red
+    #expect(right.style?.foregroundColor == red.interpolated(to: .blue, progress: 3.75 / 8))
+    #expect(right.style?.backgroundColor == red.interpolated(to: .blue, progress: 4.25 / 8))
+    #expect(down.style?.foregroundColor == red.interpolated(to: .blue, progress: 3.5 / 8))
+    #expect(down.style?.backgroundColor == red.interpolated(to: .blue, progress: 4.5 / 8))
+    #expect(right.style?.backgroundColor != cells[14][10].style?.backgroundColor)
   }
 
   /// Full-surface comparison of overlapping screen-blended ripples over text
@@ -96,9 +95,8 @@ struct RadialGradientRenderingTests {
   func screenBlendedRipplesMatchReferenceWalk() {
     func render() -> RasterSurface {
       DefaultRenderer().render(
-        // Ripples below, text above: a sampled fill writes a blank glyph
-        // with its blended background, so content it covers must sit on top,
-        // as the counter demo places its label over its ripple layers.
+        // Ripples below, text above. The counter label takes the mean
+        // background from each covered gradient pair.
         ZStack {
           ForEach(0..<6, id: \.self) { index in
             Rectangle()

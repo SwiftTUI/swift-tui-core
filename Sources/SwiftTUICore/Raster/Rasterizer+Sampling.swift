@@ -3,7 +3,8 @@ extension Rasterizer {
     _ gradient: LinearGradient,
     in bounds: CellRect,
     x: Int,
-    y: Int
+    y: Int,
+    offset: Point = .init(x: 0.5, y: 0.5)
   ) -> Color? {
     let stops = gradient.gradient.stops
     guard let first = stops.first else {
@@ -16,8 +17,8 @@ extension Rasterizer {
     let start = (x: gradient.startPoint.x, y: gradient.startPoint.y)
     let end = (x: gradient.endPoint.x, y: gradient.endPoint.y)
     let point = (
-      x: Double(x - bounds.origin.x) + 0.5,
-      y: Double(y - bounds.origin.y) + 0.5
+      x: Double(x - bounds.origin.x) + offset.x,
+      y: Double(y - bounds.origin.y) + offset.y
     )
     let normalizedPoint = (
       x: point.x / Double(max(1, bounds.size.width)),
@@ -54,6 +55,7 @@ extension Rasterizer {
         continue
       }
 
+      if lower.color == upper.color { return lower.color }
       let range = max(0.0001, upper.location - lower.location)
       let localT = (t - lower.location) / range
       return lower.color.interpolated(to: upper.color, progress: localT)
@@ -69,7 +71,8 @@ extension Rasterizer {
     in bounds: CellRect,
     aspectRatio: Double,
     x: Int,
-    y: Int
+    y: Int,
+    offset: Point = .init(x: 0.5, y: 0.5)
   ) -> Color? {
     let stops = gradient.gradient.stops
     guard let first = stops.first else {
@@ -94,8 +97,8 @@ extension Rasterizer {
     // ``CellPixelMetrics``.  Radii stay denominated in horizontal cells, so
     // the horizontal reach of an existing gradient is unchanged and only the
     // vertical over-reach is corrected.
-    let px = Double(x) + 0.5
-    let py = Double(y) + 0.5
+    let px = Double(x) + offset.x
+    let py = Double(y) + offset.y
     let dx = px - center.x
     let dy = (py - center.y) * aspectRatio
     let distance = (dx * dx + dy * dy).squareRoot()
@@ -325,13 +328,19 @@ extension Rasterizer {
     paintEffects: [DrawEffect]
   ) {
     let underlayCell = cells[y][x]
-    let underlay = underlayCell.attributes
+    let underlay =
+      underlayCell.style?.terminalFallback == .gradientFill
+      ? RasterCellAttributes.make(
+        style: ResolvedTextStyle(backgroundColor: underlayCell.backgroundForContent),
+        hyperlink: nil)
+      : underlayCell.attributes
     let memo = paintLayerRecorder?.attributeMemo
     var finalCharacter = character
     let finalAttributes: RasterCellAttributes?
 
-    if glyphWidth == 1, isVerticalHalfBlock(character),
-      let composedBlock = compositeVerticalBlockCell(
+    if glyphWidth == 1,
+      isVerticalHalfBlock(character) || overlay?.style?.terminalFallback == .gradientFill,
+      let composedBlock = compositeHalfBlockCell(
         RasterCell(character: character, spanWidth: 1, attributes: overlay),
         over: underlayCell, blendMode: blendMode)
     {
@@ -424,7 +433,7 @@ extension Rasterizer {
   }
 
   /// Whether `character` is one of the two half-block glyphs that
-  /// `compositeVerticalBlockCell` composes with the cell beneath.
+  /// `compositeHalfBlockCell` composes with the cell beneath.
   @inline(__always)
   private func isVerticalHalfBlock(_ character: Character) -> Bool {
     // Both glyphs are single non-ASCII scalars; ASCII text skips the compare.

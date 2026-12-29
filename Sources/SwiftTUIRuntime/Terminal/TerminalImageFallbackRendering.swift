@@ -9,7 +9,7 @@ struct RasterImageOverlay: Sendable {
 func fallbackRenderMode(
   for capabilityProfile: TerminalCapabilityProfile
 ) -> TerminalImageRenderMode {
-  if capabilityProfile.glyphLevel == .unicode {
+  if capabilityProfile.layoutGlyphTier >= .basic {
     switch capabilityProfile.colorLevel {
     case .trueColor:
       return .fallbackTrueColor
@@ -35,13 +35,17 @@ func fallbackOutputSize(
       height: cellSize.height
     )
   case .fallbackANSI16, .fallbackANSI256, .fallbackTrueColor:
-    .init(
-      width: cellSize.width,
-      height: cellSize.height * 2
-    )
+    quadrantSampleSize(cellSize)
   case .kitty, .sixel:
     .zero
   }
+}
+
+private func quadrantSampleSize(_ cells: CellSize) -> PixelSize {
+  guard cells.width > 0, cells.height > 0, cells.width <= Int.max / 4 / cells.height else {
+    return .zero
+  }
+  return .init(width: cells.width * 2, height: cells.height * 2)
 }
 
 func fallbackPaletteSize(
@@ -94,18 +98,11 @@ private func directColorOverlay(
   for image: DecodedImage,
   cellSize: CellSize
 ) -> RasterImageOverlay? {
-  guard cellSize.width > 0, cellSize.height > 0 else {
-    return nil
-  }
-
-  let samples = scaledPixels(
-    from: image,
-    outputSize: .init(width: cellSize.width, height: cellSize.height * 2)
-  )
-  return halfBlockOverlay(
-    colors: samples.map { $0.map(\.color) },
-    cellSize: cellSize
-  )
+  let size = quadrantSampleSize(cellSize)
+  guard size.width > 0 else { return nil }
+  let samples = scaledPixels(from: image, outputSize: size)
+  guard samples.count == size.width * size.height else { return nil }
+  return quadrantOverlay(cellSize: cellSize) { samples[$0]?.color }
 }
 
 private func indexedColorOverlay(
@@ -113,30 +110,21 @@ private func indexedColorOverlay(
   cellSize: CellSize,
   palette: [Color]
 ) -> RasterImageOverlay? {
-  guard cellSize.width > 0, cellSize.height > 0, !palette.isEmpty else {
-    return nil
-  }
-
-  let sampleSize = PixelSize(
-    width: cellSize.width,
-    height: cellSize.height * 2
-  )
+  let sampleSize = quadrantSampleSize(cellSize)
+  guard sampleSize.width > 0, !palette.isEmpty else { return nil }
   let samples = scaledPixels(
     from: image,
     outputSize: sampleSize
   )
+  guard samples.count == sampleSize.width * sampleSize.height else { return nil }
   let indices = floydSteinbergQuantizedIndices(
     pixels: samples,
     size: sampleSize,
     palette: palette
   )
-  let colors = indices.enumerated().map { position, index in
-    index.map { palette[$0].withAlpha(Double(samples[position]?.alpha ?? 0) / 255) }
+  return quadrantOverlay(cellSize: cellSize) { position in
+    indices[position].map { palette[$0].withAlpha(Double(samples[position]?.alpha ?? 0) / 255) }
   }
-  return halfBlockOverlay(
-    colors: colors,
-    cellSize: cellSize
-  )
 }
 
 private func asciiOverlay(
@@ -180,64 +168,35 @@ private func asciiOverlay(
   )
 }
 
-private func halfBlockOverlay(
-  colors: [Color?],
-  cellSize: CellSize
-) -> RasterImageOverlay? {
-  guard
-    cellSize.width > 0,
-    cellSize.height > 0,
-    colors.count == cellSize.width * cellSize.height * 2
-  else {
-    return nil
-  }
-
+/// Two samples in each direction, with error diffusion (where applicable)
+/// performed on the complete image before fitting individual glyphs.
+private func quadrantOverlay(
+  cellSize: CellSize, pixel: (Int) -> Color?
+) -> RasterImageOverlay {
   var rows: [[RasterCell?]] = Array(
     repeating: Array(repeating: nil, count: cellSize.width),
-    count: cellSize.height
-  )
-
+    count: cellSize.height)
+  let stride = cellSize.width * 2
   for y in 0..<cellSize.height {
     for x in 0..<cellSize.width {
-      let topIndex = ((y * 2) * cellSize.width) + x
-      let bottomIndex = (((y * 2) + 1) * cellSize.width) + x
-      let topColor = colors[topIndex]
-      let bottomColor = colors[bottomIndex]
-      guard topColor != nil || bottomColor != nil else {
-        continue
-      }
-
-      let character: Character
-      let style: ResolvedTextStyle
-
-      switch (topColor, bottomColor) {
-      case (let top?, let bottom?):
-        character = "▀"
-        style = .init(
-          foregroundColor: top,
-          backgroundColor: bottom
-        )
-      case (let top?, nil):
-        character = "▀"
-        style = .init(foregroundColor: top)
-      case (nil, let bottom?):
-        character = "▄"
-        style = .init(foregroundColor: bottom)
-      case (nil, nil):
-        continue
-      }
-
-      rows[y][x] = .init(
-        character: character,
-        style: style
-      )
+      let origin = 2 * y * stride + 2 * x
+      guard
+        let cell = PixelMosaic.cell(
+          rows: 2, tier: .basic,
+          pixel: { dx, dy in
+            pixel(origin + dy * stride + dx)
+          })
+      else { continue }
+      // Keep a solid color in both channels. Unlike a plain space, a
+      // uniform image tile must also composite correctly over prior images.
+      let style = ResolvedTextStyle(
+        foregroundColor: cell.foreground ?? cell.background,
+        backgroundColor: cell.background)
+      let glyph: Character = cell.character == " " ? "▀" : cell.character
+      rows[y][x] = RasterCell(character: glyph, style: style)
     }
   }
-
-  return .init(
-    size: cellSize,
-    cells: rows
-  )
+  return RasterImageOverlay(size: cellSize, cells: rows)
 }
 
 private func ansi16Palette() -> [Color] {

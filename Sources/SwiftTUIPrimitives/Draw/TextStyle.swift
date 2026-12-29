@@ -121,6 +121,7 @@ public struct TextStyle: Equatable, Sendable {
 /// in user text must survive even when the terminal lacks a canvas grid.
 package enum TerminalGlyphFallback: Equatable, Sendable {
   case brailleShape
+  case gradientFill
   case sextantCanvas
   case octantCanvas
   case scalar(Unicode.Scalar, UInt8)
@@ -137,6 +138,7 @@ package enum TerminalGlyphFallback: Equatable, Sendable {
       return nil
     }
     switch self {
+    case .gradientFill: return " "
     case .sextantCanvas:
       return CanvasGridBuffer.sextantFallbacks[glyph] == nil ? nil : "#"
     case .octantCanvas:
