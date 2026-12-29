@@ -292,12 +292,13 @@ package struct DrawNode: Equatable, Sendable {
   // Pack extraction context in the low bit and the shape-clip flag in the sign
   // without widening this hot value beyond its 256-byte stack budget.
   private var subtreeNodeSummary: Int
-  package var subtreeNodeCount: Int { abs(subtreeNodeSummary) >> 5 }
+  package var subtreeNodeCount: Int { abs(subtreeNodeSummary) >> 6 }
   package var hasInheritedDrawContext: Bool { abs(subtreeNodeSummary) & 1 != 0 }
   package var subtreeHasCellEffect: Bool { abs(subtreeNodeSummary) & 2 != 0 }
   package var isTransient: Bool { abs(subtreeNodeSummary) & 4 != 0 }
   package var subtreeDrawsInViewport: Bool { abs(subtreeNodeSummary) & 8 != 0 }
   package var subtreeHasPreparedCells: Bool { abs(subtreeNodeSummary) & 16 != 0 }
+  var subtreeHasVerticalRule: Bool { abs(subtreeNodeSummary) & 32 != 0 }
   package var subtreeHasShapeClip: Bool { subtreeNodeSummary < 0 }
   /// The absolute union of this node's layout and paint bounds and every descendant's
   /// `subtreeBounds`. `.offset`/`.position` bake their translation into the
@@ -333,7 +334,7 @@ package struct DrawNode: Equatable, Sendable {
     self.commands = commands
     self.postCommands = postCommands
     self.children = children
-    subtreeNodeSummary = 32 | (hasInheritedDrawContext ? 1 : 0) | (isTransient ? 4 : 0)
+    subtreeNodeSummary = 64 | (hasInheritedDrawContext ? 1 : 0) | (isTransient ? 4 : 0)
     subtreeBounds = bounds
     recomputeSubtreeAggregates()
   }
@@ -378,6 +379,8 @@ package struct DrawNode: Equatable, Sendable {
 
   private mutating func recomputeSubtreeAggregates() {
     var count = 1
+    var hasVerticalRule =
+      commands.contains(where: \.hasVerticalRule) || postCommands.contains(where: \.hasVerticalRule)
     var hasShapeClip = !metadata.shapeClips.isEmpty
     var hasCellEffect = drawEffects.ordered.contains {
       if case .cellLayer = $0 { true } else { false }
@@ -408,6 +411,7 @@ package struct DrawNode: Equatable, Sendable {
     var extent = paintBounds
     for child in children {
       count += child.subtreeNodeCount
+      hasVerticalRule = hasVerticalRule || child.subtreeHasVerticalRule
       hasShapeClip = hasShapeClip || child.subtreeHasShapeClip
       hasCellEffect = hasCellEffect || child.subtreeHasCellEffect
       hasPreparedCells = hasPreparedCells || child.subtreeHasPreparedCells
@@ -415,7 +419,8 @@ package struct DrawNode: Equatable, Sendable {
       extent = extent.union(child.subtreeBounds)
     }
     let summary =
-      (count << 5) | (hasInheritedDrawContext ? 1 : 0) | (hasCellEffect ? 2 : 0)
+      (count << 6) | (hasVerticalRule ? 32 : 0) | (hasInheritedDrawContext ? 1 : 0)
+      | (hasCellEffect ? 2 : 0)
       | (isTransient ? 4 : 0) | (drawsInViewport ? 8 : 0) | (hasPreparedCells ? 16 : 0)
     subtreeNodeSummary = hasShapeClip ? -summary : summary
     subtreeBounds = extent
@@ -467,3 +472,35 @@ extension DrawNode: DeeplyNestedValueTree {
     package var unprotectedChildDepth: UInt8 { $children }
   }
 #endif
+
+extension DrawCommand {
+  fileprivate var hasVerticalRule: Bool {
+    switch self {
+    case .rule(let bounds, _, _, let axis):
+      axis == .horizontal || (axis == nil && bounds.size.height > bounds.size.width)
+    case .group(_, let commands):
+      commands.contains(where: \.hasVerticalRule)
+    case .clip(_, let child):
+      child.hasVerticalRule
+    default:
+      false
+    }
+  }
+
+  func collectVerticalRuleEdges(in edges: inout Set<Int>, height: Int) {
+    switch self {
+    case .rule(let bounds, _, _, _) where hasVerticalRule:
+      // The cells just before and after each endpoint are a dependency
+      // pair. Edges are indexed by the lower row of the pair.
+      for edge in [bounds.origin.y, bounds.maxY] where edge > 0 && edge < height {
+        edges.insert(edge)
+      }
+    case .group(_, let commands):
+      for command in commands { command.collectVerticalRuleEdges(in: &edges, height: height) }
+    case .clip(_, let child):
+      child.collectVerticalRuleEdges(in: &edges, height: height)
+    default:
+      break
+    }
+  }
+}

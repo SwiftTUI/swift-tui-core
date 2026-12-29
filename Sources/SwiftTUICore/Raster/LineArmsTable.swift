@@ -30,11 +30,55 @@ internal final class LineArmsTable {
     var soft: LineArms
     var roundsCorner: Bool
     var glyph: Character
+    var alphabet: LineAlphabet
+    var fallbackWeight: LineWeight
   }
 
   private var entries: [CellPoint: Entry] = [:]
 
+  private var endpoints: [(CellPoint, LineDirection)] = []
+
   internal init() {}
+
+  /// Only a rule's free cap may reach the next cell. A dashed gap, a clip,
+  /// and the end of a side of a rectangle are not rule endpoints.
+  func recordEndpoint(_ point: CellPoint, toward direction: LineDirection) {
+    endpoints.append((point, direction))
+  }
+
+  /// Resolve after both painters have run. Check the surviving ink at *both*
+  /// ends so painting over either stroke cancels the join, in either order.
+  func joinNeighbors(in cells: inout [[RasterCell]]) {
+    for (point, direction) in endpoints {
+      guard let source = entries[point], source.soft[direction] != .none,
+        cells[point.y][point.x].character == source.glyph,
+        Self.drawnArms(hard: source.hard, soft: source.soft)[direction] != .none
+      else { continue }
+      var neighbor = point
+      switch direction {
+      case .north: neighbor.y -= 1
+      case .east: neighbor.x += 1
+      case .south: neighbor.y += 1
+      case .west: neighbor.x -= 1
+      }
+      guard var target = entries[neighbor],
+        cells[neighbor.y][neighbor.x].character == target.glyph,
+        target.hard[direction.opposite] == .none,
+        direction.isHorizontal
+          ? target.hard.north != .none || target.hard.south != .none
+          : target.hard.west != .none || target.hard.east != .none
+      else { continue }
+      target.hard[direction.opposite] = source.soft[direction]
+      let arms = Self.drawnArms(hard: target.hard, soft: target.soft)
+      guard
+        let glyph = target.alphabet.glyph(
+          for: arms, roundedCorner: target.roundsCorner, fallbackWeight: target.fallbackWeight)
+      else { continue }
+      target.glyph = glyph
+      entries[neighbor] = target
+      cells[neighbor.y][neighbor.x].character = glyph
+    }
+  }
 
   /// Track joins tentatively until the shader emits the corresponding stroke.
   func snapshot() -> LineArmsTable {
@@ -71,7 +115,8 @@ internal final class LineArmsTable {
     }
     guard let existing = entries[point], existing.glyph == current else {
       entries[point] = Entry(
-        hard: incoming, soft: ink.softArms, roundsCorner: ink.roundsCorner, glyph: ink.glyph)
+        hard: incoming, soft: ink.softArms, roundsCorner: ink.roundsCorner, glyph: ink.glyph,
+        alphabet: ink.alphabet, fallbackWeight: ink.fallbackWeight)
       return ink.glyph
     }
 
@@ -103,7 +148,9 @@ internal final class LineArmsTable {
       ink.alphabet.glyph(
         for: drawn, roundedCorner: roundsCorner, fallbackWeight: ink.fallbackWeight)
       ?? ink.glyph
-    entries[point] = Entry(hard: hard, soft: soft, roundsCorner: roundsCorner, glyph: glyph)
+    entries[point] = Entry(
+      hard: hard, soft: soft, roundsCorner: roundsCorner, glyph: glyph, alphabet: ink.alphabet,
+      fallbackWeight: ink.fallbackWeight)
     return glyph
   }
 

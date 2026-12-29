@@ -1,4 +1,38 @@
 extension Rasterizer {
+  /// A vertical rule can now change the stroke one row beyond its cap.
+  /// Repaint each endpoint together with its neighbor, including chains of
+  /// one-cell rules. Horizontal joins already occupy the same damage row.
+  func strokeDamageClosure(
+    for draw: DrawNode, dirtyRows: Set<Int>, previousLayers: [RasterPaintLayer],
+    surfaceHeight: Int
+  ) -> Set<Int> {
+    var edges = Set<Int>()
+    var pending = draw.subtreeHasVerticalRule ? [draw] : []
+    while let node = pending.popLast() {
+      for command in node.commands + node.postCommands {
+        command.collectVerticalRuleEdges(in: &edges, height: surfaceHeight)
+      }
+      for child in node.children where child.subtreeHasVerticalRule { pending.append(child) }
+    }
+    var rows = dirtyRows
+    while true {
+      rows =
+        paintOrderDamageClosure(
+          rows, previousLayers: previousLayers, surfaceHeight: surfaceHeight
+        ).dirtyRows
+      guard !edges.isEmpty else { return rows }
+      let count = rows.count
+      var work = Array(rows)
+      while let row = work.popLast() {
+        if edges.contains(row), rows.insert(row - 1).inserted { work.append(row - 1) }
+        if row < surfaceHeight, edges.contains(row + 1), rows.insert(row + 1).inserted {
+          work.append(row + 1)
+        }
+      }
+      if rows.count == count { return rows }
+    }
+  }
+
   /// Expands row damage to a paint-order-closed suffix when an existing image
   /// placement is going to be re-emitted.
   ///

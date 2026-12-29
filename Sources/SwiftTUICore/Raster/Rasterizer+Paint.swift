@@ -429,6 +429,7 @@ extension Rasterizer {
         viewport: paintLayerRecorder?.cellCapture?.viewport,
         paintDomain: paintLayerRecorder?.cellCapture?.paintDomain)
     }
+    let layerArms = LineArmsTable()
     paint(
       node: isolatedNode,
       cells: &layer.cells,
@@ -441,8 +442,9 @@ extension Rasterizer {
       paintLayerRecorder: scratch,
       // A layer paints into its own cells, so its strokes merge with each
       // other and not with the strokes beneath the layer.
-      lineArms: LineArmsTable(), maskFrame: context.maskFrame
+      lineArms: layerArms, maskFrame: context.maskFrame
     )
+    layerArms.joinNeighbors(in: &layer.cells)
     layer.capture =
       (isolatedNode.subtreeHasCellEffect
         || paintLayerRecorder?.cellCapture?.projectsImages == true)

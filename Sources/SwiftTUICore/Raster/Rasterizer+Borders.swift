@@ -165,6 +165,16 @@ extension Rasterizer {
       within: strokeWindow(for: line, cells: cells, clip: clip)
     ) { ink in
       let cell = ink.cell
+      if let lineArms, ink.hardArms != nil {
+        let point = CellPoint(x: line.origin.x + cell.x, y: line.origin.y + cell.y)
+        if drawsHorizontal {
+          if cell.x == 0 { lineArms.recordEndpoint(point, toward: .west) }
+          if cell.x == line.size.width - 1 { lineArms.recordEndpoint(point, toward: .east) }
+        } else {
+          if cell.y == 0 { lineArms.recordEndpoint(point, toward: .north) }
+          if cell.y == line.size.height - 1 { lineArms.recordEndpoint(point, toward: .south) }
+        }
+      }
       writeStrokeGlyph(
         mergedGlyph(
           ink, atX: line.origin.x + cell.x, y: line.origin.y + cell.y,

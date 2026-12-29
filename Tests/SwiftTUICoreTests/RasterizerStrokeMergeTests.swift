@@ -32,6 +32,44 @@ struct RasterizerStrokeMergeTests {
       ])
   }
 
+  @Test("A rule joins a neighboring ring in either paint order", arguments: [true, false])
+  func adjacentRule(ruleFirst: Bool) {
+    let ring = mergeRing(id: "ring", bounds: mergeRect(0, 0, 8, 5))
+    let rule = mergeRule(id: "rule", bounds: mergeRect(1, 2, 6, 1))
+    let tree = mergeRoot(size: size, children: ruleFirst ? [rule, ring] : [ring, rule])
+    let surface = Rasterizer().rasterize(tree, minimumSize: size)
+    #expect(surface.lines[2] == "├──────┤")
+  }
+
+  @Test("A neighboring text glyph never supplies line arms")
+  func adjacentText() {
+    let tree = mergeRoot(
+      size: size,
+      children: [
+        mergeText(id: "text", bounds: mergeRect(0, 2, 8, 1), text: "│      x"),
+        mergeRule(id: "rule", bounds: mergeRect(1, 2, 6, 1)),
+      ])
+    #expect(Rasterizer().rasterize(tree, minimumSize: size).lines[2] == "│──────x")
+  }
+
+  @Test("Vertical joins repaint a cap with its neighbor", arguments: [0, 1, 3, 4])
+  func adjacentVertical(row: Int) {
+    let tree = mergeRoot(
+      size: size,
+      children: [
+        mergeRing(id: "ring", bounds: mergeRect(0, 0, 8, 5)),
+        mergeRule(id: "rule", bounds: mergeRect(2, 1, 1, 3), axis: .horizontal),
+      ])
+    let rasterizer = Rasterizer(incrementalVerificationPolicy: .verifySoundDamage)
+    let fresh = rasterizer.rasterize(tree, minimumSize: size)
+    #expect(fresh.lines.first == "┌─┬────┐")
+    #expect(fresh.lines.last == "└─┴────┘")
+    let verified = rasterizer.rasterizeCollectingVisibleIdentities(
+      tree, minimumSize: size, previousSurface: fresh, reuseHint: .init(dirtyRows: [row]))
+    #expect(verified.incrementalMismatch == nil)
+    #expect(verified.surface == fresh)
+  }
+
   @Test("the merge does not depend on which stroke is drawn first")
   func drawOrder() {
     let ringFirst = Rasterizer().rasterize(
@@ -224,7 +262,7 @@ struct RasterizerStrokeMergeTests {
         children: [
           mergeRing(id: "ring", bounds: mergeRect(0, 0, 8, 6)),
           mergeText(id: "upper", bounds: mergeRect(1, 1, 6, 1), text: upper),
-          mergeRule(id: "rule", bounds: mergeRect(0, 2, 8, 1)),
+          mergeRule(id: "rule", bounds: mergeRect(1, 2, 6, 1)),
           mergeText(id: "lower", bounds: mergeRect(1, 4, 6, 1), text: lower),
         ])
     }
@@ -284,13 +322,14 @@ private func mergeRing(
 }
 
 private func mergeRule(
-  id: String, bounds: CellRect, stroke: StrokeStyle = .single, color: Color = .white
+  id: String, bounds: CellRect, stroke: StrokeStyle = .single, color: Color = .white,
+  axis: Axis = .vertical
 ) -> DrawNode {
   DrawNode(
     identity: testIdentity("StrokeMerge", id),
     bounds: bounds,
     commands: [
-      .rule(bounds: bounds, style: AnyShapeStyle(color), strokeStyle: stroke, stackAxis: .vertical)
+      .rule(bounds: bounds, style: AnyShapeStyle(color), strokeStyle: stroke, stackAxis: axis)
     ]
   )
 }

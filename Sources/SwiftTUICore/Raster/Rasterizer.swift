@@ -285,6 +285,7 @@ package struct Rasterizer: Sendable {
         for: draw, size: surfaceSize, includeUnknown: includeUnknown)
     }
 
+    let lineArms = LineArmsTable()
     paint(
       node: draw,
       cells: &cells,
@@ -294,8 +295,9 @@ package struct Rasterizer: Sendable {
       dirtySpans: nil,
       visibleIdentities: &visibleIdentities,
       paintLayerRecorder: paintLayerRecorder,
-      lineArms: LineArmsTable()
+      lineArms: lineArms
     )
+    lineArms.joinNeighbors(in: &cells)
     if paintLayerRecorder.backdropImages?.needsPreparationReplay == true {
       // The returned shader determines which lower images it can read. Paint
       // again with the immutable receipt to restore every unrelated placement.
@@ -364,11 +366,11 @@ package struct Rasterizer: Sendable {
     let closedDirtyRows =
       needsEffectDamage
       ? Set(0..<surfaceSize.height)
-      : paintOrderDamageClosure(
-        dirtyRows,
+      : strokeDamageClosure(
+        for: draw, dirtyRows: dirtyRows,
         previousLayers: previousSurface.paintLayers,
         surfaceHeight: surfaceSize.height
-      ).dirtyRows
+      )
     let closureRows = closedDirtyRows.subtracting(dirtyRows)
     if !closureRows.isEmpty {
       dirtyRows = closedDirtyRows
@@ -405,6 +407,7 @@ package struct Rasterizer: Sendable {
 
     var visibleIdentities: Set<Identity> = []
 
+    let lineArms = LineArmsTable()
     paint(
       node: draw,
       cells: &cells,
@@ -414,8 +417,9 @@ package struct Rasterizer: Sendable {
       dirtySpans: dirtySpans,
       visibleIdentities: &visibleIdentities,
       paintLayerRecorder: paintLayerRecorder,
-      lineArms: LineArmsTable()
+      lineArms: lineArms
     )
+    lineArms.joinNeighbors(in: &cells)
     // Recomputed from the merged (retained + fresh) sidecar every raster:
     // retained attachments converge to the trim they already carried, and a
     // repainted occluder re-trims the attachments beneath it. Runs before
