@@ -102,7 +102,7 @@ public struct Text: PrimitiveView, ResolvableView {
 
   @inline(never)
   package func resolveElements(in context: ResolveContext) -> [ResolvedNode] {
-    if context.environmentValues.redactionReasons.contains(.placeholder) {
+    if context.environmentValues.drawsRedactionPlaceholder {
       var metadata = semanticMetadata
       metadata.accessibilityLabel = "Loading"
       metadata.accessibilityProperties = .init(valueDescription: "Placeholder")

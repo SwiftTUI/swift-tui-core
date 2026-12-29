@@ -1184,6 +1184,30 @@ struct ReaderScopedEnvironmentReuseTests {
     #expect(renderer.viewGraph.environmentDriftBoundaryIdentities.isEmpty)
   }
 
+  @Test("ambient redaction changes invalidate text behind an equal memo boundary")
+  func redactionChangeDeniesReuse() {
+    let renderer = makeRenderer()
+    struct Root: View {
+      let reasons: RedactionReasons
+
+      var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+          Boundary(content: Text("inner"))
+        }
+        .environment(\.redactionReasons, reasons)
+      }
+    }
+
+    for reasons: RedactionReasons in [[], .placeholder, []] {
+      let frame = renderer.render(
+        Root(reasons: reasons),
+        context: .init(identity: rootIdentity, invalidatedIdentities: [rootIdentity]))
+      let lines = frame.rasterSurface.lines
+      #expect(lines == (reasons.isEmpty ? ["boundary", "inner"] : ["░░░░░░░░", "░░░░░"]))
+      #expect(!toleratedBoundary(in: renderer))
+    }
+  }
+
   // MARK: - The conditional-read repair
 
   /// The hole the drift repair exists to close.

@@ -209,6 +209,17 @@ struct DependencyModelTests {
     )
   }
 
+  @Test("only an explicit redaction read enters the author's dependency set")
+  func redactionReadsAreExplicit() throws {
+    let implicit = try resolveDependencies(Text("ready"))
+    let explicit = try resolveDependencies(
+      EnvironmentReader(\.redactionReasons) { reasons in
+        Text(reasons.isEmpty ? "ready" : "loading")
+      })
+    #expect(implicit.environmentReads.isEmpty)
+    #expect(explicit.environmentReads.count == 1)
+  }
+
   @Test("observable environment reads record both the key and object token")
   func observableEnvironmentReadsRecordKeyAndObjectToken() throws {
     let model = DependencyObservableModel()
