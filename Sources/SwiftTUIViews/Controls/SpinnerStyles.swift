@@ -158,11 +158,14 @@ public struct ResolvedSpinnerStyle: Sendable, Equatable {
   /// The frames cycled while the spinner is active, one per tick, in order.
   ///
   /// Every frame must occupy the same number of terminal cells, and the list
-  /// must not be empty. Under reduced motion or stable output only the first
-  /// frame renders.
+  /// must not be empty. Stable output keeps the first frame. Reduce Motion
+  /// uses the static working mark.
   public var activeFrames: [String] {
     didSet { if activeFrames != oldValue { usesBuiltinActiveFrames = false } }
   }
+  /// A static indication of work under Reduce Motion. By default the knob is
+  /// `●` on standard and legacy hosts and `*` on basic and ASCII hosts.
+  public var reducedMotionFrame: String?
   /// The frame rendered for the `inactive` stage, a single space by default.
   ///
   /// It may differ in cell width from the active frames, and it is not
@@ -176,7 +179,7 @@ public struct ResolvedSpinnerStyle: Sendable, Equatable {
   public var finishedFrame: String {
     didSet { if finishedFrame != oldValue { usesBuiltinFinishedFrame = false } }
   }
-  /// The delay between active frames, 64 ms by default.
+  /// The delay between active frames, 80 ms by default.
   ///
   /// It must be greater than zero. The primitive owns the clock, so the
   /// interval is the cadence request, not a guarantee about scheduling.
@@ -189,23 +192,26 @@ public struct ResolvedSpinnerStyle: Sendable, Equatable {
   /// - Parameters:
   ///   - activeFrames: The frames cycled while the spinner is active. They
   ///     must be non-empty and of one cell width.
+  ///   - reducedMotionFrame: Static mark for a user who requests reduced motion.
   ///   - inactiveFrame: The frame for the `inactive` stage; a space by
   ///     default, which renders as a blank cell.
   ///   - finishedFrame: The frame for the `finished` stage; a space by
   ///     default.
-  ///   - interval: The delay between active frames; 64 ms by default, and it
+  ///   - interval: The delay between active frames; 80 ms by default, and it
   ///     must be positive.
   ///   - foregroundStyle: The glyph paint, or `nil` to inherit the ambient
   ///     foreground style.
   public init(
     activeFrames: [String],
     inactiveFrame: String = " ",
+    reducedMotionFrame: String? = nil,
     finishedFrame: String = " ",
-    interval: Duration = .milliseconds(64),
+    interval: Duration = .milliseconds(80),
     foregroundStyle: AnyShapeStyle? = nil
   ) {
     self.activeFrames = activeFrames
     self.inactiveFrame = inactiveFrame
+    self.reducedMotionFrame = reducedMotionFrame
     self.finishedFrame = finishedFrame
     self.interval = interval
     self.foregroundStyle = foregroundStyle
@@ -228,6 +234,9 @@ public struct GlyphSpinnerStyle: SpinnerStyle, Equatable, Sendable {
   public var activeFrames: [String] {
     didSet { if activeFrames != oldValue { frameSource = .custom } }
   }
+  /// A static indication of work under Reduce Motion. By default the knob is
+  /// `●` on standard and legacy hosts and `*` on basic and ASCII hosts.
+  public var reducedMotionFrame: String?
   /// The frame rendered for the `inactive` stage.
   public var inactiveFrame: String
   /// The frame rendered for the `finished` stage.
@@ -254,11 +263,12 @@ public struct GlyphSpinnerStyle: SpinnerStyle, Equatable, Sendable {
   ///   - activeFrames: The frames cycled while the spinner is active. They
   ///     must be non-empty and of one cell width, or the spinner reports
   ///     `style.invalidResolution` and renders the automatic preset.
+  ///   - reducedMotionFrame: Static mark for a user who requests reduced motion.
   ///   - inactiveFrame: The frame for the `inactive` stage; a space by
   ///     default.
   ///   - finishedFrame: The frame for the `finished` stage; a space by
   ///     default.
-  ///   - interval: The delay between active frames; 64 ms by default, and it
+  ///   - interval: The delay between active frames; 80 ms by default, and it
   ///     must be positive.
   ///   - foregroundStyle: The glyph paint, or `nil` to inherit the ambient
   ///     foreground style.
@@ -269,13 +279,15 @@ public struct GlyphSpinnerStyle: SpinnerStyle, Equatable, Sendable {
   public init(
     activeFrames: [String],
     inactiveFrame: String = " ",
+    reducedMotionFrame: String? = nil,
     finishedFrame: String = " ",
-    interval: Duration = .milliseconds(64),
+    interval: Duration = .milliseconds(80),
     foregroundStyle: AnyShapeStyle? = nil,
     snapshotLabel: String = String(reflecting: GlyphSpinnerStyle.self)
   ) {
     self.activeFrames = activeFrames
     self.inactiveFrame = inactiveFrame
+    self.reducedMotionFrame = reducedMotionFrame
     self.finishedFrame = finishedFrame
     self.interval = interval
     self.foregroundStyle = foregroundStyle
@@ -301,10 +313,11 @@ public struct GlyphSpinnerStyle: SpinnerStyle, Equatable, Sendable {
       frameSource == .automatic
       || (frameSource == .preset && activeFrames.contains(where: needsFallback))
     let replaceFinish = usesBuiltinFinishedFrame && needsFallback(finishedFrame)
-    let lineCadence = frameSource == .automatic && tier < .standard && interval == .milliseconds(64)
+    let lineCadence = frameSource == .automatic && tier < .standard && interval == .milliseconds(80)
     var resolved = ResolvedSpinnerStyle(
       activeFrames: usesChrome ? environment.chromeGlyphs.spinnerFrames : activeFrames,
       inactiveFrame: inactiveFrame,
+      reducedMotionFrame: reducedMotionFrame.flatMap { needsFallback($0) || $0.isEmpty ? nil : $0 },
       finishedFrame: replaceFinish ? environment.metricCell(\.progressFill) : finishedFrame,
       interval: lineCadence ? Self.line.interval : interval,
       foregroundStyle: foregroundStyle
@@ -383,14 +396,14 @@ extension AnySpinnerStyle: TypedReuseEqualityProviding {
 
 /// The built-in preset catalog: one `GlyphSpinnerStyle` value per retained
 /// treatment, each pinning a `"SpinnerStyle.<name>"` snapshot label. Frames
-/// run at 64 ms with inherited foreground unless the preset says otherwise.
+/// run at 80 ms with inherited foreground unless the preset says otherwise.
 extension GlyphSpinnerStyle {
   static func builtin(
     _ name: String,
     _ activeFrames: [String],
     inactive: String = " ",
     finished: String = " ",
-    interval: Duration = .milliseconds(64),
+    interval: Duration,
     automatic: Bool = false
   ) -> GlyphSpinnerStyle {
     var style = GlyphSpinnerStyle(
@@ -400,6 +413,8 @@ extension GlyphSpinnerStyle {
       interval: interval,
       snapshotLabel: "SpinnerStyle.\(name)"
     )
+    if name == "oghamPulse" { style.reducedMotionFrame = "ᚁ" }
+    if name == "ellipsis" { style.reducedMotionFrame = "..." }
     style.frameSource = automatic ? .automatic : .preset
     style.usesBuiltinFinishedFrame = true
     return style
@@ -408,9 +423,12 @@ extension GlyphSpinnerStyle {
 
 extension SpinnerStyle where Self == GlyphSpinnerStyle {
   /// The default spinner follows the chrome glyphs. The standard and legacy tiers
-  /// use a braille loop at 64 ms. The ASCII and basic tiers use `line` at 100 ms.
+  /// use a braille loop at 80 ms. The ASCII and basic tiers use `line` at 100 ms.
+  /// One frame every 80 ms.
   public static var automatic: GlyphSpinnerStyle {
-    .builtin("automatic", ChromeGlyphs.standard(for: .standard).spinnerFrames, automatic: true)
+    .builtin(
+      "automatic", ChromeGlyphs.standard(for: .standard).spinnerFrames, interval: .milliseconds(80),
+      automatic: true)
   }
 
   /// A rotating ASCII line at 100 ms, one cell wide in every tier.
@@ -428,217 +446,270 @@ extension SpinnerStyle where Self == GlyphSpinnerStyle {
 
   /// An arc travelling around a circle, ◡ ◟ ◜ ◠ ◝ ◞, finishing on ○.
   /// Decorative. The finishing glyph has Ambiguous width.
+  /// One frame every 100 ms.
   public static var circleOrbit: GlyphSpinnerStyle {
-    .builtin("circleOrbit", ["◡", "◟", "◜", "◠", "◝", "◞"], finished: "○")
+    .builtin(
+      "circleOrbit", ["◡", "◟", "◜", "◠", "◝", "◞"], finished: "○", interval: .milliseconds(100))
   }
 
   /// A gap orbiting a filled braille cell, ⣾ ⣷ ⣯ ⣟ ⡿ ⢿ ⣽ ⣻, finishing on the
   /// full cell ⣿.
+  /// One frame every 80 ms.
   public static var brailleRingFilled: GlyphSpinnerStyle {
     .builtin(
-      "brailleRingFilled", ["⣾", "⣷", "⣯", "⣟", "⡿", "⢿", "⣽", "⣻"], finished: "⣿")
+      "brailleRingFilled", ["⣾", "⣷", "⣯", "⣟", "⡿", "⢿", "⣽", "⣻"], finished: "⣿",
+      interval: .milliseconds(80))
   }
 
   /// A braille cell filling from the top down, ⠉ ⠛ ⠿ ⣿, finishing full.
+  /// One frame every 80 ms.
   public static var brailleBlockFill: GlyphSpinnerStyle {
-    .builtin("brailleBlockFill", ["⠉", "⠛", "⠿", "⣿"], finished: "⣿")
+    .builtin("brailleBlockFill", ["⠉", "⠛", "⠿", "⣿"], finished: "⣿", interval: .milliseconds(80))
   }
 
   /// A block bar growing in eight steps, ▁ ▂ ▃ ▄ ▅ ▆ ▇ █, finishing full.
   /// Identical to the `verticalBarFill` preset.
   /// Decorative. The active glyphs have Ambiguous width.
+  /// One frame every 100 ms.
   public static var barRise: GlyphSpinnerStyle {
-    .builtin("barRise", ["▁", "▂", "▃", "▄", "▅", "▆", "▇", "█"], finished: "█")
+    .builtin(
+      "barRise", ["▁", "▂", "▃", "▄", "▅", "▆", "▇", "█"], finished: "█",
+      interval: .milliseconds(100))
   }
 
   /// A circle filling in five steps, ○ ◔ ◑ ◕ ●, finishing solid.
   /// Decorative. Frames mix Neutral and Ambiguous widths.
+  /// One frame every 120 ms.
   public static var circleFill: GlyphSpinnerStyle {
-    .builtin("circleFill", ["○", "◔", "◑", "◕", "●"], finished: "●")
+    .builtin("circleFill", ["○", "◔", "◑", "◕", "●"], finished: "●", interval: .milliseconds(120))
   }
 
   /// A two-dot braille stroke sweeping around the cell, ⠉ ⠘ ⠰ ⢠ ⣀ ⡄ ⠆ ⠃,
   /// ending blank.
+  /// One frame every 80 ms.
   public static var brailleSweep: GlyphSpinnerStyle {
-    .builtin("brailleSweep", ["⠉", "⠘", "⠰", "⢠", "⣀", "⡄", "⠆", "⠃"])
+    .builtin("brailleSweep", ["⠉", "⠘", "⠰", "⢠", "⣀", "⡄", "⠆", "⠃"], interval: .milliseconds(80))
   }
 
   /// A diamond pulsing hollow to solid and back, ◇ ◈ ◆ ◈, finishing on ◆.
   /// Decorative. The active glyphs have Ambiguous width.
+  /// One frame every 120 ms.
   public static var diamondPulse: GlyphSpinnerStyle {
-    .builtin("diamondPulse", ["◇", "◈", "◆", "◈"], finished: "◆")
+    .builtin("diamondPulse", ["◇", "◈", "◆", "◈"], finished: "◆", interval: .milliseconds(120))
   }
 
   /// A single braille dot orbiting the cell, ⠁ ⠈ ⠐ ⠠ ⢀ ⡀ ⠄ ⠂, ending blank.
+  /// One frame every 80 ms.
   public static var brailleDotOrbit: GlyphSpinnerStyle {
-    .builtin("brailleDotOrbit", ["⠁", "⠈", "⠐", "⠠", "⢀", "⡀", "⠄", "⠂"])
+    .builtin(
+      "brailleDotOrbit", ["⠁", "⠈", "⠐", "⠠", "⢀", "⡀", "⠄", "⠂"], interval: .milliseconds(80))
   }
 
   /// The ten-frame braille loop ⠋ ⠙ ⠹ ⠸ ⠼ ⠴ ⠦ ⠧ ⠇ ⠏, finishing on the filled
   /// ⣶ instead of a blank.
+  /// One frame every 80 ms.
   public static var brailleLoopFilled: GlyphSpinnerStyle {
     .builtin(
-      "brailleLoopFilled", ChromeGlyphs.standard(for: .standard).spinnerFrames, finished: "⣶")
+      "brailleLoopFilled", ChromeGlyphs.standard(for: .standard).spinnerFrames, finished: "⣶",
+      interval: .milliseconds(80))
   }
 
   /// A quadrant block hopping clockwise from the lower left, ▖ ▘ ▝ ▗, ending
   /// blank.
+  /// One frame every 100 ms.
   public static var quadrantOrbit: GlyphSpinnerStyle {
-    .builtin("quadrantOrbit", ["▖", "▘", "▝", "▗"])
+    .builtin("quadrantOrbit", ["▖", "▘", "▝", "▗"], interval: .milliseconds(100))
   }
 
   /// A filled quadrant turning counterclockwise, ◷ ◶ ◵ ◴, ending blank.
+  /// One frame every 100 ms.
   public static var clockFace: GlyphSpinnerStyle {
-    .builtin("clockFace", ["◷", "◶", "◵", "◴"])
+    .builtin("clockFace", ["◷", "◶", "◵", "◴"], interval: .milliseconds(100))
   }
 
   /// A half-filled circle rotating, ◓ ◑ ◒ ◐, ending blank.
   /// Decorative. Frames mix Neutral and Ambiguous widths. Use `clockFace` for Neutral frames.
+  /// One frame every 100 ms.
   public static var halfCircle: GlyphSpinnerStyle {
-    .builtin("halfCircle", ["◓", "◑", "◒", "◐"])
+    .builtin("halfCircle", ["◓", "◑", "◒", "◐"], interval: .milliseconds(100))
   }
 
   /// A small triangle pointing up, right, down, then left: ▴ ▸ ▾ ◂.
+  /// One frame every 100 ms.
   public static var triangleCompass: GlyphSpinnerStyle {
-    .builtin("triangleCompass", ["▴", "▸", "▾", "◂"])
+    .builtin("triangleCompass", ["▴", "▸", "▾", "◂"], interval: .milliseconds(100))
   }
 
   /// A braille cell filling and emptying again, ⣀ ⣤ ⣶ ⣾ ⣿ ⣾ ⣶ ⣤, finishing
   /// full.
+  /// One frame every 80 ms.
   public static var brailleRamp: GlyphSpinnerStyle {
-    .builtin("brailleRamp", ["⣀", "⣤", "⣶", "⣾", "⣿", "⣾", "⣶", "⣤"], finished: "⣿")
+    .builtin(
+      "brailleRamp", ["⣀", "⣤", "⣶", "⣾", "⣿", "⣾", "⣶", "⣤"], finished: "⣿",
+      interval: .milliseconds(80))
   }
 
   /// A braille line moving top, middle, bottom, middle: ⠉ ⠒ ⣀ ⠒.
+  /// One frame every 80 ms.
   public static var brailleLinePulse: GlyphSpinnerStyle {
-    .builtin("brailleLinePulse", ["⠉", "⠒", "⣀", "⠒"])
+    .builtin("brailleLinePulse", ["⠉", "⠒", "⣀", "⠒"], interval: .milliseconds(80))
   }
 
   /// The six die faces in order, ⚀ ⚁ ⚂ ⚃ ⚄ ⚅, ending blank.
   /// Decorative. Die faces may need a fallback font.
+  /// One frame every 120 ms.
   public static var diceRoll: GlyphSpinnerStyle {
-    .builtin("diceRoll", ["⚀", "⚁", "⚂", "⚃", "⚄", "⚅"])
+    .builtin("diceRoll", ["⚀", "⚁", "⚂", "⚃", "⚄", "⚅"], interval: .milliseconds(120))
   }
 
   /// A box-drawing corner rotating clockwise, ┌ ┐ ┘ └, ending blank.
   /// Decorative. The active glyphs have Ambiguous width.
+  /// One frame every 100 ms.
   public static var boxCornerOrbit: GlyphSpinnerStyle {
-    .builtin("boxCornerOrbit", ["┌", "┐", "┘", "└"])
+    .builtin("boxCornerOrbit", ["┌", "┐", "┘", "└"], interval: .milliseconds(100))
   }
 
   /// A single braille dot walking down the right column and back up the left,
   /// ⠈ ⠐ ⠠ ⠄ ⠂ ⠁, ending blank.
+  /// One frame every 80 ms.
   public static var brailleDotFade: GlyphSpinnerStyle {
-    .builtin("brailleDotFade", ["⠈", "⠐", "⠠", "⠄", "⠂", "⠁"])
+    .builtin("brailleDotFade", ["⠈", "⠐", "⠠", "⠄", "⠂", "⠁"], interval: .milliseconds(80))
   }
 
   /// A braille two-dot line rotating around the cell, ⠘ ⠰ ⠤ ⠆ ⠃ ⠉, ending
   /// blank.
+  /// One frame every 80 ms.
   public static var brailleLineSweep: GlyphSpinnerStyle {
-    .builtin("brailleLineSweep", ["⠘", "⠰", "⠤", "⠆", "⠃", "⠉"])
+    .builtin("brailleLineSweep", ["⠘", "⠰", "⠤", "⠆", "⠃", "⠉"], interval: .milliseconds(80))
   }
 
   /// A gap orbiting a filled braille cell, ⣾ ⣷ ⣯ ⣟ ⡿ ⢿ ⣽ ⣻: the
   /// `brailleRingFilled` frames, ending blank rather than on ⣿.
+  /// One frame every 80 ms.
   public static var brailleRing: GlyphSpinnerStyle {
-    .builtin("brailleRing", ["⣾", "⣷", "⣯", "⣟", "⡿", "⢿", "⣽", "⣻"])
+    .builtin("brailleRing", ["⣾", "⣷", "⣯", "⣟", "⡿", "⢿", "⣽", "⣻"], interval: .milliseconds(80))
   }
 
   /// A quarter arc rotating clockwise from the upper left, ◜ ◝ ◞ ◟, ending
   /// blank.
+  /// One frame every 100 ms.
   public static var arcOrbit: GlyphSpinnerStyle {
-    .builtin("arcOrbit", ["◜", "◝", "◞", "◟"])
+    .builtin("arcOrbit", ["◜", "◝", "◞", "◟"], interval: .milliseconds(100))
   }
 
   /// The ten-frame braille loop ⠋ ⠙ ⠹ ⠸ ⠼ ⠴ ⠦ ⠧ ⠇ ⠏, the same sequence
   /// `automatic` renders, under its own label.
+  /// One frame every 80 ms.
   public static var brailleLoop: GlyphSpinnerStyle {
-    .builtin("brailleLoop", ChromeGlyphs.standard(for: .standard).spinnerFrames)
+    .builtin(
+      "brailleLoop", ChromeGlyphs.standard(for: .standard).spinnerFrames,
+      interval: .milliseconds(80))
   }
 
   /// A block fading through the shade glyphs, █ ▓ ▒ ░, finishing solid.
   /// Decorative. Frames mix Neutral and Ambiguous widths.
+  /// One frame every 120 ms.
   public static var shadeFade: GlyphSpinnerStyle {
-    .builtin("shadeFade", ["█", "▓", "▒", "░"], finished: "█")
+    .builtin("shadeFade", ["█", "▓", "▒", "░"], finished: "█", interval: .milliseconds(120))
   }
 
   /// Three cells with one dot moving along them, `∙∙∙` `●∙∙` `∙●∙` `∙∙●`,
   /// finishing `●●●`.
   /// Decorative. Frames mix Neutral and Ambiguous widths.
+  /// One frame every 120 ms.
   public static var dotChase: GlyphSpinnerStyle {
-    .builtin("dotChase", ["∙∙∙", "●∙∙", "∙●∙", "∙∙●"], finished: "●●●")
+    .builtin(
+      "dotChase", ["∙∙∙", "●∙∙", "∙●∙", "∙∙●"], finished: "●●●", interval: .milliseconds(120))
   }
 
   /// The three globe emoji, 🌍 🌎 🌏, two cells wide, ending blank.
   /// Decorative. Color emoji may use a different font.
+  /// One frame every 160 ms.
   public static var globe: GlyphSpinnerStyle {
-    .builtin("globe", ["🌍", "🌎", "🌏"])
+    .builtin("globe", ["🌍", "🌎", "🌏"], interval: .milliseconds(160))
   }
 
   /// The eight moon phases, 🌑 🌒 🌓 🌔 🌕 🌖 🌗 🌘, two cells wide, finishing
   /// on the full moon.
   /// Decorative. Color emoji may use a different font.
+  /// One frame every 160 ms.
   public static var moonPhase: GlyphSpinnerStyle {
-    .builtin("moonPhase", ["🌑", "🌒", "🌓", "🌔", "🌕", "🌖", "🌗", "🌘"], finished: "🌕")
+    .builtin(
+      "moonPhase", ["🌑", "🌒", "🌓", "🌔", "🌕", "🌖", "🌗", "🌘"], finished: "🌕",
+      interval: .milliseconds(160))
   }
 
   /// A three-segment bar filling then emptying, ▱▱▱ to ▰▰▰ and back,
   /// finishing full. The inactive stage reserves the same three cells.
+  /// One frame every 120 ms.
   public static var segmentedBar: GlyphSpinnerStyle {
     .builtin(
       "segmentedBar", ["▱▱▱", "▰▱▱", "▰▰▱", "▰▰▰", "▰▰▱", "▰▱▱", "▱▱▱"],
-      inactive: "   ", finished: "▰▰▰")
+      inactive: "   ", finished: "▰▰▰", interval: .milliseconds(120))
   }
 
   /// A light arrow turning clockwise through the four cardinal directions, ← ↑ → ↓.
   /// Decorative. The active glyphs have Ambiguous width.
+  /// One frame every 100 ms.
   public static var arrowCompass: GlyphSpinnerStyle {
-    .builtin("arrowCompass", ["←", "↑", "→", "↓"])
+    .builtin("arrowCompass", ["←", "↑", "→", "↓"], interval: .milliseconds(100))
   }
 
   /// A decorative glyph pulsing between ᔐ and ᔑ through ᯇ, finishing on ᦟ.
   /// Decorative. These script characters can draw from multiple fallback fonts.
+  /// One frame every 120 ms.
   public static var glyphPulse: GlyphSpinnerStyle {
-    .builtin("glyphPulse", ["ᔐ", "ᯇ", "ᔑ", "ᯇ"], finished: "ᦟ")
+    .builtin("glyphPulse", ["ᔐ", "ᯇ", "ᔑ", "ᯇ"], finished: "ᦟ", interval: .milliseconds(120))
   }
 
   /// A three-quarter block rotating, ▙ ▛ ▜ ▟, finishing on the full block █.
   /// Decorative. The finishing glyph has Ambiguous width.
+  /// One frame every 100 ms.
   public static var blockCorners: GlyphSpinnerStyle {
-    .builtin("blockCorners", ["▙", "▛", "▜", "▟"], finished: "█")
+    .builtin("blockCorners", ["▙", "▛", "▜", "▟"], finished: "█", interval: .milliseconds(100))
   }
 
   /// A cell filling left to right in eighths, ▏ ▎ ▍ ▌ ▋ ▊ ▉ █, finishing full.
   /// Decorative. The active glyphs have Ambiguous width.
+  /// One frame every 100 ms.
   public static var horizontalBarFill: GlyphSpinnerStyle {
-    .builtin("horizontalBarFill", ["▏", "▎", "▍", "▌", "▋", "▊", "▉", "█"], finished: "█")
+    .builtin(
+      "horizontalBarFill", ["▏", "▎", "▍", "▌", "▋", "▊", "▉", "█"], finished: "█",
+      interval: .milliseconds(100))
   }
 
   /// A quadrant block hopping clockwise from the upper right, ▝ ▗ ▖ ▘,
   /// finishing on the full block █.
   /// Decorative. The finishing glyph has Ambiguous width.
+  /// One frame every 100 ms.
   public static var quadrantCorners: GlyphSpinnerStyle {
-    .builtin("quadrantCorners", ["▝", "▗", "▖", "▘"], finished: "█")
+    .builtin("quadrantCorners", ["▝", "▗", "▖", "▘"], finished: "█", interval: .milliseconds(100))
   }
 
   /// A block bar growing in eight steps, ▁ ▂ ▃ ▄ ▅ ▆ ▇ █, finishing full.
   /// Identical to the `barRise` preset.
   /// Decorative. The active glyphs have Ambiguous width.
+  /// One frame every 100 ms.
   public static var verticalBarFill: GlyphSpinnerStyle {
-    .builtin("verticalBarFill", ["▁", "▂", "▃", "▄", "▅", "▆", "▇", "█"], finished: "█")
+    .builtin(
+      "verticalBarFill", ["▁", "▂", "▃", "▄", "▅", "▆", "▇", "█"], finished: "█",
+      interval: .milliseconds(100))
   }
 
   /// A double-stroke arrow turning clockwise through the eight compass points
   /// from ⇑, ending blank.
   /// Decorative. Frames mix Neutral and Ambiguous widths.
+  /// One frame every 100 ms.
   public static var heavyArrowCompass: GlyphSpinnerStyle {
-    .builtin("heavyArrowCompass", ["⇑", "⇗", "⇒", "⇘", "⇓", "⇙", "⇐", "⇖"])
+    .builtin(
+      "heavyArrowCompass", ["⇑", "⇗", "⇒", "⇘", "⇓", "⇙", "⇐", "⇖"], interval: .milliseconds(100))
   }
 
   /// A line rotating through │ ╱ ─ ╲, finishing on the crossing ┼.
   /// Decorative. The active glyphs have Ambiguous width.
+  /// One frame every 100 ms.
   public static var lineCompass: GlyphSpinnerStyle {
-    .builtin("lineCompass", ["│", "╱", "─", "╲"], finished: "┼")
+    .builtin("lineCompass", ["│", "╱", "─", "╲"], finished: "┼", interval: .milliseconds(100))
   }
 
   /// A four-glyph cycle of asterisk, middle dot, plus, and division sign,
@@ -652,6 +723,7 @@ extension SpinnerStyle where Self == GlyphSpinnerStyle {
   /// with a blank between ladders and at the end, finishing on ᚔ. The first
   /// frame stays visibly active when accessibility reduces motion.
   /// Decorative. Ogham may need a fallback font.
+  /// One frame every 120 ms.
   public static var oghamPulse: GlyphSpinnerStyle {
     .builtin(
       "oghamPulse",
@@ -659,7 +731,7 @@ extension SpinnerStyle where Self == GlyphSpinnerStyle {
         "ᚁ", "ᚂ", "ᚃ", "ᚄ", "ᚅ", "ᚄ", "ᚃ", "ᚂ", "ᚁ", " ", "ᚆ", "ᚇ", "ᚈ", "ᚉ", "ᚊ", "ᚉ",
         "ᚈ", "ᚇ", "ᚆ", " ",
       ],
-      finished: "ᚔ")
+      finished: "ᚔ", interval: .milliseconds(120))
   }
 }
 

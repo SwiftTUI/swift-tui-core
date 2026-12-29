@@ -7,6 +7,19 @@ import Testing
 @MainActor
 @Suite("Run-loop indicator clock", .timeLimit(.minutes(1)))
 struct RunLoopIndicatorClockTests {
+  @Test("one idle spinner schedules a bounded number of presentations")
+  func idleSpinnerCost() async throws {
+    let harness = try RunLoopTestHarness(size: .init(width: 80, height: 24)) { Spinner() }
+    defer { harness.shutdown() }
+    try await harness.waitForIndicatorTasks()
+    let initial = harness.frameCount
+    let elapsed = try ContinuousClock().measure { _ = try harness.advance(by: .seconds(8)) }
+    print(
+      "Single spinner over 8 virtual seconds: \(harness.frameCount - initial) presentations in \(elapsed)"
+    )
+    #expect(harness.frameCount - initial == 100)
+  }
+
   @Test("the progress band moves once at 120 ms and at every subsequent deadline")
   func progressCadence() async throws {
     let harness = try RunLoopTestHarness(size: .init(width: 12, height: 1)) { ProgressView() }
@@ -20,7 +33,7 @@ struct RunLoopIndicatorClockTests {
     #expect(harness.frame == first)
     for tick in 1...10 {
       #expect(try harness.advance(by: .milliseconds(tick == 1 ? 1 : 120)) == 1)
-      let offset = tick % 9
+      let offset = tick <= 8 ? tick : 16 - tick
       let band =
         String(repeating: "─", count: offset) + "████"
         + String(repeating: "─", count: 8 - offset)
@@ -59,7 +72,7 @@ struct RunLoopIndicatorClockTests {
     #expect(first.lines == ["──████──────", "D"])
   }
 
-  @Test("removal cancels both deadlines on the input turn and remount starts afresh")
+  @Test("removal cancels both deadlines on the input turn and remount rejoins the clock")
   func removalAndRemount() async throws {
     let harness = try RunLoopTestHarness(size: .init(width: 12, height: 2)) { TimedIndicators() }
     defer { harness.shutdown() }
@@ -74,10 +87,11 @@ struct RunLoopIndicatorClockTests {
     #expect(harness.frame == removed)
     try harness.press(KeyPress(.character("t")))
     try await harness.waitForIndicatorTasks(2)
-    #expect(harness.lines == ["████────────", "A"])
-    #expect(try harness.advance(by: .milliseconds(79)) == 0)
-    #expect(try harness.advance(by: .milliseconds(41)) == 2)
-    #expect(harness.lines == ["─████───────", "B"])
+    // At 1,079 ms, the spinner is on frame 13 and the pulse on frame 8.
+    #expect(harness.lines == ["────────████", "B"])
+    #expect(try harness.advance(by: .milliseconds(1)) == 1)
+    #expect(try harness.advance(by: .milliseconds(40)) == 1)
+    #expect(harness.lines == ["───────████─", "C"])
     harness.shutdown()
     #expect(harness.nextWake == nil)
   }
@@ -91,12 +105,28 @@ struct RunLoopIndicatorClockTests {
     #expect(harness.lines == ["─████───────", "B"])
 
     try harness.press(KeyPress(.character("m")))
-    // The band disappears, leaving the static track above the first spinner glyph.
-    #expect(harness.lines == ["────────────", "A"])
+    // The band disappears, leaving the static track above the working mark.
+    #expect(harness.lines == ["────────────", "●"])
     let frame = harness.frame
     #expect(harness.nextWake == nil)
     #expect(try harness.advance(by: .seconds(1)) == 0)
     #expect(harness.frame == frame)
+  }
+
+  @Test("a spinner mounted between deadlines immediately shares its sibling's frame")
+  func staggeredAppearances() async throws {
+    let harness = try RunLoopTestHarness(size: .init(width: 6, height: 1)) { StaggeredSpinners() }
+    defer { harness.shutdown() }
+    try await harness.waitForIndicatorTasks()
+    try harness.advance(by: .milliseconds(195))
+    try harness.press(KeyPress(.character("t")))
+    try await harness.waitForIndicatorTasks(2)
+    #expect(harness.lines == ["⠹⠹"])
+    for _ in 0..<14 {
+      #expect(try harness.advanceToNextWake())
+      let line = try #require(harness.lines.first)
+      #expect(line.count == 2 && line.first == line.last)
+    }
   }
 
   @Test("a pending registration wait ends on cancellation or shutdown", arguments: [false, true])
@@ -175,5 +205,20 @@ private struct TimedIndicators: View {
     }
     .environment(\.accessibilityPreferences.reduceMotion, reduced)
     .frame(width: 12, height: 2, alignment: .topLeading)
+  }
+}
+
+private struct StaggeredSpinners: View {
+  @State private var show = false
+  var body: some View {
+    HStack(spacing: 0) {
+      Spinner()
+      if show { Spinner() }
+    }
+    .focusable()
+    .onKeyPress(.character("t")) { _ in
+      show.toggle()
+      return .handled
+    }
   }
 }

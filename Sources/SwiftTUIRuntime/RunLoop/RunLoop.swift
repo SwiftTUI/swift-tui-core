@@ -330,7 +330,9 @@ public final class RunLoop<State: Equatable & Sendable, Content: View>:
     self.focusTracker = focusTracker
     self.keyHandler = keyHandler
     self.environment = environment
-    self.environmentValues = environmentValues
+    var sessionEnvironment = environmentValues
+    sessionEnvironment.indicatorSession = IndicatorSession()
+    self.environmentValues = sessionEnvironment
     self.runtimeConfiguration = runtimeConfiguration
     self.proposalOverride = proposal
     self.exitKeyBindings = exitKeyBindings

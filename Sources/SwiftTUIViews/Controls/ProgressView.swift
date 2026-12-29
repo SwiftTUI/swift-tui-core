@@ -119,7 +119,9 @@ public struct ProgressView<Label: View, CurrentValueLabel: View>: PrimitiveView,
     let currentValueLabel = defaultValueLabel?(value, total) ?? self.currentValueLabel
     let rawFraction = progressFraction(value: value, total: total)
     let fraction = rawFraction.isFinite ? rawFraction : 0
-    let animates = isIndeterminate && !context.environmentValues.renderingReduceMotion
+    let animates = isIndeterminate && context.environmentValues.motionLevel == .full
+    let session = context.environmentValues.indicatorSession
+    let cadence = Duration.milliseconds(120)
     let tasks: [TaskDescriptor]
     if animates {
       // Cadence belongs to the primitive so every style receives a live
@@ -132,8 +134,8 @@ public struct ProgressView<Label: View, CurrentValueLabel: View>: PrimitiveView,
       HandlerDescriptorIntake(context: context).registerTask(
         identity: context.identity, descriptor: descriptor
       ) {
-        await IndicatorTaskClock.run(every: .milliseconds(120)) {
-          phase.wrappedValue &+= 1
+        await IndicatorTaskClock.run(every: cadence, session: session) { tick in
+          phase.wrappedValue = tick
         }
       }
       tasks = [descriptor]
@@ -156,8 +158,10 @@ public struct ProgressView<Label: View, CurrentValueLabel: View>: PrimitiveView,
           currentValueLabel.authoredAccessibilityValueLabel()
         },
       barWidth: max(1, barWidth),
-      indeterminatePhase: animates ? indeterminatePhase : 0,
-      accessibilityReduceMotion: context.environmentValues.renderingReduceMotion,
+      indeterminatePhase: animates
+        ? IndicatorTaskClock.phase(
+          every: cadence, session: session, fallback: indeterminatePhase) : 0,
+      accessibilityReduceMotion: context.environmentValues.motionLevel != .full,
       styleEnvironment: context.environmentValues.styleEnvironmentSnapshot
     )
     var semantics = SemanticMetadata(accessibilityRole: .progressBar).namingControl(with: label)

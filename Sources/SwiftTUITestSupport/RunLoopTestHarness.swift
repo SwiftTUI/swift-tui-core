@@ -566,7 +566,9 @@ private final class RunLoopTestHarnessClock: IndicatorTickDriver {
     let cancelled = AsyncEvent()
     indicators.append(
       Indicator(
-        deadline: now.advanced(by: interval), interval: interval, tick: tick,
+        deadline: now.advanced(
+          by: IndicatorTaskClock.sample(elapsed: now.offset, interval: interval).delay),
+        interval: interval, tick: tick,
         cancelled: cancelled))
     registrations.notify()
     // Removal and the next advance can happen on the same actor turn. Mark

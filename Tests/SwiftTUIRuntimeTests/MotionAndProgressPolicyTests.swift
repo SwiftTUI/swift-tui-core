@@ -7,6 +7,58 @@ import Testing
 @MainActor
 @Suite
 struct MotionAndProgressPolicyTests {
+  @Test("capture wins over user motion and finite value feedback lasts at most 100 ms")
+  func motionLevels() throws {
+    #expect(policyEnvironment().motionLevel == .full)
+    #expect(policyEnvironment(accessibilityReduceMotion: true).motionLevel == .reduced)
+    #expect(
+      policyEnvironment(accessibilityReduceMotion: true, stableOutput: true).motionLevel == .none)
+    #expect(Animation.default.valueFeedback(at: .reduced)?.totalDuration == .milliseconds(100))
+    #expect(Animation.default.repeatForever().valueFeedback(at: .reduced) == nil)
+    #expect(Animation.default.valueFeedback(at: .none) == nil)
+    for stable in [false, true] {
+      let renderer = DefaultRenderer()
+      let context = ResolveContext(
+        identity: testIdentity("ShortValueChange"),
+        environmentValues: policyEnvironment(accessibilityReduceMotion: true, stableOutput: stable))
+      let animation = Animation.linear(duration: .seconds(1))
+      _ = renderer.render(animatedText(shifted: false, animation: animation), context: context)
+      _ = renderer.render(animatedText(shifted: true, animation: animation), context: context)
+      #expect((renderer.internalAnimationController.activeAnimationCount > 0) == !stable)
+    }
+  }
+
+  @Test(
+    "under Reduce Motion the static working mark can be customized, while capture keeps frame zero")
+  func staticSpinnerMarks() {
+    func mark(_ style: GlyphSpinnerStyle, _ environment: EnvironmentValues) -> String {
+      renderedSurface(
+        Spinner().spinnerStyle(style), environmentValues: environment,
+        identity: testIdentity("StaticSpinner"))
+    }
+    var environment = policyEnvironment(accessibilityReduceMotion: true)
+    #expect(mark(.automatic, environment).contains("●"))
+    #expect(
+      mark(.init(activeFrames: ["A", "B"], reducedMotionFrame: "Busy"), environment).contains(
+        "Busy"))
+    environment.glyphTier = .ascii
+    #expect(mark(.automatic, environment).contains("*"))
+    #expect(
+      mark(.init(activeFrames: ["A", "B"]), policyEnvironment(stableOutput: true)).contains("A"))
+  }
+
+  @Test("a late indicator tick skips missed frames against the injected monotonic time")
+  func lateTick() {
+    let step = Duration.milliseconds(80)
+    let late = IndicatorTaskClock.sample(elapsed: .milliseconds(275), interval: step)
+    #expect(late.phase == 3)
+    #expect(late.delay == .milliseconds(45))
+    let pause = IndicatorTaskClock.sample(
+      elapsed: .seconds(3600) + .milliseconds(40), interval: step)
+    #expect(pause.phase == 45_000)
+    #expect(pause.delay == .milliseconds(40))
+  }
+
   @Test("runtime configuration maps reduced motion into resolve context")
   func runtimeConfigurationMapsPolicyIntoResolveContext() throws {
     let rootIdentity = testIdentity("RuntimeMotionPolicyRoot")
@@ -103,7 +155,7 @@ struct MotionAndProgressPolicyTests {
     let environment = policyEnvironment(accessibilityReduceMotion: !stable, stableOutput: stable)
     for (value, summary, track, ring) in [
       (0.0, "0/1", "────────────", "○"),
-      (0.62, "0.62/1", "███████─────", "◑"),
+      (0.62, "0.62/1", "███████▌────", "◑"),
       (1.0, "1/1", "████████████", "●"),
     ] {
       for (style, indicator) in [(AnyProgressViewStyle.linear, track), (.circular, ring)] {
@@ -144,7 +196,7 @@ struct MotionAndProgressPolicyTests {
 
     #expect(normalRegistry.snapshot().count == 1)
     #expect(reducedRegistry.snapshot().isEmpty)
-    #expect(reducedSurface.contains("|"))
+    #expect(reducedSurface.contains("●"))
   }
 
   @Test("reduced motion suppresses repeated value animations")
