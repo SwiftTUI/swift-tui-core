@@ -12,6 +12,8 @@ guide, the build/test/release process, and the known-flake register) lives in
 the [`swift-tui-org` coordination repository](https://github.com/SwiftTUI/swift-tui-org/tree/main/docs/swift-tui)
 (see [Development documentation](#development-documentation) below).
 
+See [Drawing with terminal glyphs](GLYPHS.md) for frames, rails and patterns.
+
 ## Map
 
 ```mermaid

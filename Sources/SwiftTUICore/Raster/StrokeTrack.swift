@@ -64,7 +64,8 @@ package struct StrokeMask: Equatable, Sendable {
   package var dash: StrokeDashPattern?
   /// Rectangular tracks and rules can use dashed line glyphs in place of
   /// the sampled pattern. An explicit dash always uses the pattern.
-  private(set) var usesDashGlyphs = false
+  private(set) var dashAlphabet: LineAlphabet?
+  var usesDashGlyphs: Bool { dashAlphabet != nil }
   package var trim: StrokeTrim?
   /// The track position the dash pattern is measured from.
   package var origin: Double
@@ -98,7 +99,9 @@ package struct StrokeMask: Equatable, Sendable {
       origin: origin,
       trimOrigin: trimOrigin
     )
-    usesDashGlyphs = style.dash.isEmpty && style.borderSet.hasDashGlyphs
+    if style.dash.isEmpty && style.borderSet.hasDashGlyphs {
+      dashAlphabet = .dashed(horizontal: style.borderSet.top, vertical: style.borderSet.left)
+    }
   }
 
   /// Whether every position is on, so the stroke can skip the test.
@@ -582,12 +585,12 @@ extension RectangleStrokeTrack {
         let line = pen.arms(for: cell, resolved: resolved)
         body(
           Ink(
-            cell: cell, glyph: mask.usesDashGlyphs ? LineAlphabet.dashedGlyph(glyph) : glyph,
+            cell: cell, glyph: mask.dashAlphabet?.dashedGlyph(glyph) ?? glyph,
             hardArms: line?.hard,
             softArms: line?.soft ?? LineArms(),
             roundsCorner: line?.roundsCorner ?? false,
             fallbackWeight: line?.fallbackWeight ?? .none,
-            alphabet: mask.usesDashGlyphs ? .dashed : line?.alphabet ?? .boxDrawing))
+            alphabet: mask.dashAlphabet ?? line?.alphabet ?? .boxDrawing))
       }
     }
   }
@@ -598,18 +601,17 @@ package enum LineAlphabet: Equatable, Sendable {
   /// Unicode box drawing, which has a glyph for most sets of arms and weights.
   case boxDrawing
   /// Straight runs are dashed. Corners and merged junctions stay solid.
-  case dashed
+  case dashed(horizontal: Character, vertical: Character)
   /// Three glyphs, as the ASCII palette has: `-`, `|`, and `+` wherever both
   /// axes draw. It has no weights, no half-lines and no rounded corners.
   case plain(horizontal: Character, vertical: Character, junction: Character)
 
-  static func dashedGlyph(_ glyph: Character) -> Character {
+  func dashedGlyph(_ glyph: Character) -> Character {
+    guard case .dashed(let horizontal, let vertical) = self else { return glyph }
     switch glyph {
-    case "─": "╌"
-    case "│": "╎"
-    case "━": "╍"
-    case "┃": "╏"
-    default: glyph
+    case "─", "━": return horizontal
+    case "│", "┃": return vertical
+    default: return glyph
     }
   }
 
@@ -625,7 +627,7 @@ package enum LineAlphabet: Equatable, Sendable {
       let glyph =
         arms.glyph(roundedCorner: roundedCorner)
         ?? arms.reweighted(to: fallbackWeight).glyph(roundedCorner: roundedCorner)
-      return self == .dashed ? glyph.map(Self.dashedGlyph) : glyph
+      return glyph.map(dashedGlyph)
     case .plain(let horizontal, let vertical, let junction):
       let drawsHorizontal = arms.east != .none || arms.west != .none
       let drawsVertical = arms.north != .none || arms.south != .none
@@ -658,7 +660,7 @@ package enum StrokePen: Equatable, Sendable {
     // Give dashed runs the same arms as their solid counterparts, including
     // when an explicit dash array overrides the palette's fixed glyphs.
     if borderSet.hasDashGlyphs {
-      let weight: LineWeight = borderSet == .dashed ? .light : .heavy
+      let weight: LineWeight = borderSet.topLeading == "┌" ? .light : .heavy
       self = .line(horizontal: weight, vertical: weight, roundsCorners: roundsCorners)
       return
     }

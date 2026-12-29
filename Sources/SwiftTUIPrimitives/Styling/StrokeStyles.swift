@@ -112,7 +112,8 @@ extension StrokeStyle {
 
 extension BorderSet {
   package var hasDashGlyphs: Bool {
-    self == .dashed || self == .dashedHeavy
+    self == .dashed || self == .dashedHeavy || self == .dashedTriple
+      || self == .dashedTripleHeavy || self == .dashedQuadruple || self == .dashedQuadrupleHeavy
   }
 }
 

@@ -15,6 +15,7 @@ extension Rasterizer {
     paintEffects: [DrawEffect] = [],
     lineArms: LineArmsTable? = nil
   ) {
+    let strokeStyle = strokeStyle.forHost(environment.glyphTier)
     guard bounds.size.width > 0, bounds.size.height > 0, strokeStyle.borderSet != .none else {
       return
     }
@@ -93,6 +94,9 @@ extension Rasterizer {
         mergedGlyph(
           ink, atX: shapeBounds.origin.x + cell.x, y: shapeBounds.origin.y + cell.y,
           cells: cells, clip: clip, dirtyRows: dirtyRows, lineArms: lineArms),
+        reversed: strokeStyle.borderSet.reverses(
+          side: track.paintSide(for: cell, sides: .all), x: cell.x, y: cell.y,
+          size: shapeBounds.size, sides: .all),
         foregroundColorMode: foregroundColorMode,
         environment: environment,
         bounds: shapeBounds,
@@ -122,6 +126,7 @@ extension Rasterizer {
     paintEffects: [DrawEffect] = [],
     lineArms: LineArmsTable? = nil
   ) {
+    let strokeStyle = strokeStyle.forHost(environment.glyphTier)
     guard bounds.size.width > 0, bounds.size.height > 0, strokeStyle.borderSet != .none else {
       return
     }
@@ -179,6 +184,7 @@ extension Rasterizer {
         mergedGlyph(
           ink, atX: line.origin.x + cell.x, y: line.origin.y + cell.y,
           cells: cells, clip: clip, dirtyRows: dirtyRows, lineArms: lineArms),
+        reversed: strokeStyle.borderSet.reversed.contains(drawsHorizontal ? .top : .left),
         foregroundColorMode: foregroundColorMode,
         environment: environment,
         bounds: bounds,
@@ -223,6 +229,7 @@ extension Rasterizer {
   internal func writeStrokeGlyph(
     _ character: Character,
     width: Int = 1,
+    reversed: Bool = false,
     foregroundColorMode: ResolvedShapeColorMode,
     environment: StyleEnvironmentSnapshot,
     bounds: CellRect,
@@ -242,9 +249,15 @@ extension Rasterizer {
     else { return }
     // Composite only the foreground. Reading a neighboring cell here would
     // let adjacent rows bleed into the ring and make paint order observable.
+    let background = currentCellBackground(cells: cells, x: x, y: y)
+    var style = ResolvedTextStyle(foregroundColor: foregroundColor)
+    if reversed, foregroundColor.alpha == 1, let background, background.alpha == 1 {
+      // Store the exchanged paints directly so every host sees the same pair.
+      style.foregroundColor = background
+      style.backgroundColor = foregroundColor
+    }
     let resolvedStyle = accessibilityGraphicStyle(
-      ResolvedTextStyle(foregroundColor: foregroundColor), environment: environment,
-      currentBackground: currentCellBackground(cells: cells, x: x, y: y))
+      style, environment: environment, currentBackground: background)
     write(
       character,
       width: width,

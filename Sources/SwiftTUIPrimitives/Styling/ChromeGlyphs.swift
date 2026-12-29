@@ -15,8 +15,10 @@ public struct ChromeGlyphs: Equatable, Sendable {
   /// For example, `glyphs.radioOn = "(+)"` changes the selected radio mark
   /// in both a toggle and a radio-group picker.
   public struct Symbols: Equatable, Sendable {
+    /// Keycap symbols and footer separator.
+    public var keys = KeySymbols()
     /// Leading rail of a focused control or selected picker option.
-    public var focusRail: Character = "▌"
+    public var focusRail: Character = BorderSet.accentBar.left
     /// Unselected radio option or off toggle.
     public var radioOff = "○"
     /// Selected radio option or on toggle.
@@ -94,7 +96,7 @@ public struct ChromeGlyphs: Equatable, Sendable {
     public var spinnerFrames = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"]
 
     /// Selection rail in the first cell of a list gutter.
-    public var listMarker: Character = "▌"
+    public var listMarker: Character = BorderSet.accentBar.left
     /// Current keyboard position in a list or table.
     public var selectionCursor: Character = ">"
     /// Selected table row outside the current keyboard position.
@@ -189,7 +191,7 @@ public struct ChromeGlyphs: Equatable, Sendable {
   private static let basic = Self(portableSymbols())
   private static let ascii: Self = {
     var symbols = portableSymbols()
-    symbols.focusRail = ">"
+    symbols.focusRail = BorderSet.accentBar.forHost(.ascii).left
     symbols.listMarker = "|"
     symbols.progressFill = "#"
     symbols.metricTrack = "-"
@@ -211,9 +213,7 @@ public struct ChromeGlyphs: Equatable, Sendable {
     symbols.focusedTableRule.bottom = "="
     symbols.insetTable = .insetGrouped.ascii
     symbols.borderedTable = .plain.ascii
-    symbols.roundedOutline.continuingIndenter = "| "
-    symbols.roundedOutline.branchConnector = "+- "
-    symbols.roundedOutline.leafConnector = "`- "
+    symbols.roundedOutline = .ascii
     symbols.plainOutline = symbols.roundedOutline
     symbols.plainOutline.snapshotLabel = ResolvedOutlineStyle.plain.snapshotLabel
     return Self(symbols)
@@ -221,6 +221,7 @@ public struct ChromeGlyphs: Equatable, Sendable {
 
   private static func portableSymbols() -> Symbols {
     var symbols = Symbols()
+    symbols.keys = .portable
     symbols.radioOff = "( )"
     symbols.radioOn = "(*)"
     symbols.radioMixed = "(-)"
@@ -258,5 +259,24 @@ public struct ChromeGlyphs: Equatable, Sendable {
     symbols.editorTab = ">"
     symbols.editorSeparator = "-"
     return symbols
+  }
+}
+
+extension ChromeGlyphs {
+  /// Symbols used by keyboard hints. Customize these through `chromeGlyphs.keys`.
+  public struct KeySymbols: Equatable, Sendable {
+    public var control = "⌃"
+    public var option = "⌥"
+    public var shift = "⇧"
+    public var command = "⌘"
+    public var enter = "⏎"
+    public var escape = "⎋"
+    public var backspace = "⌫"
+    public var tab = "⇥"
+    public var separator = "·"
+
+    static let portable = Self(
+      control: "^", option: "Alt+", shift: "Shift+", command: "Cmd+", enter: "Enter",
+      escape: "Esc", backspace: "Backspace", tab: "Tab", separator: "|")
   }
 }

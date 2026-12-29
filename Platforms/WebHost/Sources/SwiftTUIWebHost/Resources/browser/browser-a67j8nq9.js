@@ -5218,19 +5218,25 @@ function canRenderGeometricGlyph(text) {
   let codePoint = singleCodePoint(text);
   if (codePoint === void 0)
     return !1;
-  return codePoint >= 9472 && codePoint <= 9631 || codePoint >= 10240 && codePoint <= 10495;
+  return codePoint >= 9472 && codePoint <= 9631 || codePoint >= 10240 && codePoint <= 10495 || isLegacyBlock(codePoint) || codePoint >= 118016 && mosaicMasks.has(codePoint);
 }
-function emitGlyphGeometry(context, text, rect2) {
+function emitGlyphGeometry(context, text, rect2, pixelScale) {
   let codePoint = singleCodePoint(text);
   if (codePoint === void 0)
     return !1;
   if (codePoint >= 9472 && codePoint <= 9599)
     return drawBoxDrawingCodePoint(context, codePoint, rect2);
+  let ink = pixelScale && !(codePoint >= 9617 && codePoint <= 9619) ? snappedBlocks(context, pixelScale) : context;
   if (codePoint >= 9600 && codePoint <= 9631)
-    return drawBlockElement(context, codePoint, rect2);
+    return drawBlockElement(ink, codePoint, rect2);
   if (codePoint >= 10240 && codePoint <= 10495)
-    return drawBraille(context, codePoint, rect2);
-  return !1;
+    return drawMosaic(ink, rect2, codePoint - 10240, brailleBits);
+  if (isLegacyBlock(codePoint))
+    return drawLegacyBlock(ink, codePoint, rect2);
+  let mask = mosaicMasks.get(codePoint);
+  if (mask === void 0)
+    return !1;
+  return drawMosaic(ink, rect2, mask, codePoint >= 129792 && codePoint <= 129851 ? sextantBits : octantBits);
 }
 function singleCodePoint(text) {
   let characters = Array.from(text);
@@ -5375,6 +5381,39 @@ function drawArc(context, rect2, corner) {
   }
   context.stroke();
 }
+function snappedBlocks(context, scale) {
+  return { fillRect(x, y, width, height) {
+    let left = Math.round(x * scale), top = Math.round(y * scale), right = Math.round((x + width) * scale), bottom = Math.round((y + height) * scale);
+    context.fillRect(left / scale, top / scale, (right - left) / scale, (bottom - top) / scale);
+  } };
+}
+function isLegacyBlock(codePoint) {
+  return codePoint >= 129916 && codePoint <= 129919 || codePoint >= 129922 && codePoint <= 129931;
+}
+var complementaryEighths = [
+  2,
+  3,
+  5,
+  6,
+  7
+];
+function drawLegacyBlock(context, codePoint, rect2) {
+  let { x, y, width, height } = rect2;
+  if (codePoint < 129920) {
+    let left = codePoint <= 129917, top = codePoint === 129917 || codePoint === 129918, dx = width / 8, dy = height / 8;
+    return context.fillRect(x, top ? y : y + height - dy, width, dy), context.fillRect(left ? x : x + width - dx, top ? y + dy : y, dx, height - dy), !0;
+  }
+  let upper = codePoint < 129927, count = complementaryEighths[codePoint - (upper ? 129922 : 129927)];
+  if (count === void 0)
+    return !1;
+  if (upper)
+    context.fillRect(x, y, width, height * count / 8);
+  else {
+    let extent = width * count / 8;
+    context.fillRect(x + width - extent, y, extent, height);
+  }
+  return !0;
+}
 function drawBlockElement(context, codePoint, rect2) {
   let maxX = rect2.x + rect2.width, maxY = rect2.y + rect2.height, lowerEighths = (count) => {
     let height = rect2.height * count / 8;
@@ -5500,58 +5539,69 @@ function drawShade(context, rect2, density) {
           context.fillRect(dotX, dotY, 1, 1);
       }
 }
-var brailleSubpixels = [
-  [
-    1,
+var mosaicMasks = buildMosaicMasks();
+function buildMosaicMasks() {
+  let masks = /* @__PURE__ */ new Map([
+    [118440, 1],
+    [118443, 2],
+    [129922, 3],
+    [130022, 20],
+    [130023, 40],
+    [129925, 63],
+    [118435, 64],
+    [118432, 128]
+  ]), unifiedOctants = /* @__PURE__ */ new Set([
+    ...masks.values(),
+    192,
+    252
+  ]), halves = [
     0,
-    0
-  ],
-  [
-    8,
-    1,
-    0
-  ],
-  [
-    2,
-    0,
-    1
-  ],
-  [
-    16,
-    1,
-    1
-  ],
-  [
-    4,
-    0,
-    2
-  ],
-  [
-    32,
-    1,
-    2
-  ],
-  [
-    64,
-    0,
-    3
-  ],
-  [
-    128,
-    1,
-    3
-  ]
-];
-function drawBraille(context, codePoint, rect2) {
-  let mask = codePoint - 10240;
+    5,
+    10,
+    15
+  ];
+  for (let top of halves)
+    for (let bottom of halves)
+      unifiedOctants.add(top | bottom << 4);
+  let octant = 118016;
+  for (let mask = 0;mask < 256; mask++)
+    if (!unifiedOctants.has(mask))
+      masks.set(octant++, mask);
+  let sextant = 129792;
+  for (let mask = 1;mask < 63; mask++)
+    if (mask !== 21 && mask !== 42)
+      masks.set(sextant++, mask);
+  return masks;
+}
+var brailleBits = [
+  1,
+  8,
+  2,
+  16,
+  4,
+  32,
+  64,
+  128
+], octantBits = [
+  1,
+  2,
+  4,
+  8,
+  16,
+  32,
+  64,
+  128
+], sextantBits = octantBits.slice(0, 6);
+function drawMosaic(context, rect2, mask, bits) {
   if (mask === 0)
     return !0;
-  let cellWidth = rect2.width / 2, rowHeight = rect2.height / 4;
-  for (let [bit, col, row] of brailleSubpixels) {
-    if ((mask & bit) === 0)
-      continue;
-    let x = rect2.x + col * cellWidth, y = rect2.y + row * rowHeight;
-    context.fillRect(x, y, cellWidth, rowHeight);
+  let width = rect2.width / 2, height = rect2.height / (bits.length / 2), index = 0;
+  for (let bit of bits) {
+    if ((mask & bit) !== 0) {
+      let x = rect2.x + index % 2 * width, y = rect2.y + Math.floor(index / 2) * height;
+      context.fillRect(x, y, width, height);
+    }
+    index++;
   }
   return !0;
 }
@@ -5658,12 +5708,17 @@ var MAX_DECODED_IMAGE_CACHE_BYTES = 67108864, MAX_SHADE_TILES = 128, MAX_SHADE_T
     this.trimDecodedImages();
     let forcedColors = globalThis.matchMedia?.("(forced-colors: active)").matches ?? !1, colorsChanged = forcedColors !== this.forcedColors;
     this.forcedColors = forcedColors;
+    let scale = metrics.pixelScale ?? (globalThis.window?.devicePixelRatio || 1);
+    if (metrics.pixelScale === void 0)
+      metrics = {
+        ...metrics,
+        pixelScale: scale
+      };
     let dirtyRegion = frame && !colorsChanged ? this.dirtyRegionForDamage(damage, frame, metrics) : void 0, recoveredPayloadIds = new Set(recoveredImagePayloadIds);
     if (dirtyRegion?.rects.length === 0) {
       this.prepareImages(frame?.images ?? [], recoveredPayloadIds);
       return;
     }
-    let scale = metrics.pixelScale ?? (globalThis.window?.devicePixelRatio || 1);
     if (context.setTransform(scale, 0, 0, scale, 0, 0), this.remainingNewShadeTiles = scale > 0 && Number.isInteger(scale) ? MAX_NEW_SHADE_TILES_PER_PAINT : void 0, context.textBaseline = "alphabetic", context.fillStyle = forcedColors ? "Canvas" : webTUITerminalBackgroundColor(metrics.style), dirtyRegion)
       for (let rect2 of dirtyRegion.rects)
         context.clearRect(rect2.x, rect2.y, rect2.width, rect2.height), context.fillRect(rect2.x, rect2.y, rect2.width, rect2.height);
@@ -5869,20 +5924,20 @@ var MAX_DECODED_IMAGE_CACHE_BYTES = 67108864, MAX_SHADE_TILES = 128, MAX_SHADE_T
     }
   }
   drawCell(context, metrics, x, y, text, span, style) {
-    let rectX = x * metrics.cellWidth, rectY = y * metrics.cellHeight, width = Math.max(1, span) * metrics.cellWidth, reversed = !!((style?.em ?? 0) & 16), background = this.forcedColors ? reversed ? "CanvasText" : "Canvas" : resolvedSurfaceBackground(style, metrics.style), foreground = this.forcedColors ? reversed ? "Canvas" : "CanvasText" : resolvedSurfaceForeground(style, metrics.style), opacity = style?.opacity ?? 1;
+    let rect2 = cellRect(metrics, x, y, span), { x: rectX, y: rectY, width, height } = rect2, emphasis = style?.em ?? 0, reversed = !!(emphasis & 16), background = this.forcedColors ? reversed ? "CanvasText" : "Canvas" : resolvedSurfaceBackground(style, metrics.style), foreground = this.forcedColors ? reversed ? "Canvas" : "CanvasText" : resolvedSurfaceForeground(style, metrics.style), opacity = style?.opacity ?? 1;
     if (background)
-      context.globalAlpha = opacity, context.fillStyle = background, context.fillRect(rectX, rectY, width, metrics.cellHeight);
-    if (text !== " " || style?.underline || style?.strikethrough) {
-      context.save(), context.beginPath(), context.rect(rectX, rectY, width, metrics.cellHeight), context.clip();
+      context.globalAlpha = opacity, context.fillStyle = background, context.fillRect(rectX, rectY, width, height);
+    if (text !== " " || style?.underline || style?.strikethrough || emphasis & 32) {
+      context.save(), context.beginPath(), context.rect(rectX, rectY, width, height), context.clip();
       try {
-        if (context.globalAlpha = opacity, text !== " " && !this.drawShadeTile(context, text, foreground, rectX, rectY, width, metrics.cellHeight)) {
-          if (context.fillStyle = foreground, context.strokeStyle = foreground, !canRenderGeometricGlyph(text) || !emitGlyphGeometry(context, text, {
-            x: rectX,
-            y: rectY,
-            width,
-            height: metrics.cellHeight
-          }))
-            context.font = fontForStyle(metrics.style, style), context.fillText(text, rectX, rectY + Math.floor((metrics.cellHeight + metrics.style.fontSize) / 2) - 2);
+        if (context.globalAlpha = emphasis & 4 ? opacity * 0.5 : opacity, text !== " " && !this.drawShadeTile(context, text, foreground, rectX, rectY, width, height)) {
+          if (context.fillStyle = foreground, context.strokeStyle = foreground, !canRenderGeometricGlyph(text) || !emitGlyphGeometry(context, text, rect2, metrics.pixelScale))
+            context.font = fontForStyle(metrics.style, style), context.fillText(text, x * metrics.cellWidth, y * metrics.cellHeight + Math.floor((metrics.cellHeight + metrics.style.fontSize) / 2) - 2);
+        }
+        if (emphasis & 32) {
+          context.fillStyle = foreground;
+          let scale = metrics.pixelScale ?? 1;
+          context.fillRect(rectX, rectY, width, Math.max(1, Math.round(scale)) / scale);
         }
         this.drawTextLine(context, metrics, rectX, rectY, width, style?.underline, "underline", foreground), this.drawTextLine(context, metrics, rectX, rectY, width, style?.strikethrough, "strike", foreground);
       } finally {
@@ -5975,11 +6030,12 @@ function isPaintableHostWireImage(image) {
   return isSupportedImageFormat(image.format) && boundsWidth > 0 && boundsHeight > 0 && clipWidth > 0 && clipHeight > 0;
 }
 function cellRect(metrics, x, y, span) {
+  let scale = metrics.pixelScale ?? 1, column = metrics.cellWidth * scale, row = metrics.cellHeight * scale, left = Math.round(x * column), top = Math.round(y * row);
   return {
-    x: x * metrics.cellWidth,
-    y: y * metrics.cellHeight,
-    width: Math.max(1, span) * metrics.cellWidth,
-    height: metrics.cellHeight
+    x: left / scale,
+    y: top / scale,
+    width: (Math.round((x + Math.max(1, span)) * column) - left) / scale,
+    height: (Math.round((y + 1) * row) - top) / scale
   };
 }
 async function decodeImage(dataBase64, format) {
@@ -6425,11 +6481,6 @@ function mergeDamageRanges(ranges) {
 
 // dist/src/WebHostSceneRuntime.js
 var runLogLine = /^\d{4}-\d\d-\d\dT[\d:.]+Z SwiftTUI runtime /;
-function legacyWheelMode(captureWheelInput) {
-  if (captureWheelInput === void 0)
-    return "chain";
-  return captureWheelInput ? "capture" : "passive";
-}
 function coarsePointerQuery() {
   if (typeof globalThis.matchMedia !== "function")
     return;
@@ -6524,7 +6575,7 @@ var WebHostSceneRuntime = class {
       origin: "host",
       message: description,
       description
-    }, !0)), this.onFrameDiagnostic = options.onFrameDiagnostic, this.onSurfacePainted = options.onSurfacePainted, this.synchronizeAccessibilityFocus = options.synchronizeAccessibilityFocus ?? !0, this.wheelMode = options.wheelMode ?? legacyWheelMode(options.captureWheelInput), this.sceneFrame = options.sceneFrame ?? "fill", this.painter = new CanvasSurfacePainter({ onImagePayloadMiss: (ids) => this.bridge?.requestImagePayloads?.(ids) });
+    }, !0)), this.onFrameDiagnostic = options.onFrameDiagnostic, this.onSurfacePainted = options.onSurfacePainted, this.synchronizeAccessibilityFocus = options.synchronizeAccessibilityFocus ?? !0, this.wheelMode = options.wheelMode ?? "chain", this.sceneFrame = options.sceneFrame ?? "fill", this.painter = new CanvasSurfacePainter({ onImagePayloadMiss: (ids) => this.bridge?.requestImagePayloads?.(ids) });
     let paintScheduling = options.paintScheduling ?? defaultAnimationFrameScheduler();
     this.paintScheduler = new SurfacePaintScheduler(paintScheduling === "synchronous" ? void 0 : paintScheduling, (request) => this.paint(request), (frame) => !this.geometry || this.geometrySession.canPresent(frame), (message) => {
       if (options.onSceneFailure) {

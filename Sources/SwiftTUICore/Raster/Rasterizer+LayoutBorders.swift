@@ -27,6 +27,7 @@ extension Rasterizer {
 
     // A set with no glyphs reserves no cells and draws nothing. These widths
     // match the insets reserved by `LayoutEngine.borderEdgeCells(set:sides:)`.
+    let stroke = stroke.forHost(environment.glyphTier)
     let set = stroke.borderSet
     let drawsTop = sides.contains(.top) && set.topDisplayWidth > 0
     let drawsBottom = sides.contains(.bottom) && set.bottomDisplayWidth > 0
@@ -60,6 +61,8 @@ extension Rasterizer {
       writeStrokeGlyph(
         glyph,
         width: glyphWidth,
+        reversed: set.reverses(
+          side: side, x: localX, y: localY, size: outer.size, sides: drawnSides),
         foregroundColorMode: foregroundMode,
         environment: environment,
         bounds: outer,
@@ -157,6 +160,30 @@ extension Rasterizer {
       }
       paintGlyph(left, side: side, localX: run.range.lowerBound, localY: row)
       paintGlyph(right, side: side, localX: run.range.upperBound - 1, localY: row)
+    }
+  }
+}
+
+extension BorderSet {
+  func reverses(side: BorderSide, x: Int, y: Int, size: CellSize, sides: Edge.Set) -> Bool {
+    guard !reversed.isEmpty else { return false }
+    if size.width > 1, size.height > 1 {
+      let leading = x == 0 && sides.contains(.leading)
+      let trailing = x == size.width - 1 && sides.contains(.trailing)
+      if y == 0 && sides.contains(.top) {
+        if leading { return reversed.contains(.topLeading) }
+        if trailing { return reversed.contains(.topTrailing) }
+      }
+      if y == size.height - 1 && sides.contains(.bottom) {
+        if leading { return reversed.contains(.bottomLeading) }
+        if trailing { return reversed.contains(.bottomTrailing) }
+      }
+    }
+    switch side {
+    case .top: return reversed.contains(.top)
+    case .right: return reversed.contains(.right)
+    case .bottom: return reversed.contains(.bottom)
+    case .left: return reversed.contains(.left)
     }
   }
 }
