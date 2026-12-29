@@ -46,6 +46,31 @@ ink and an opaque fill below it, the rasterizer exchanges the two colours on
 the top and right. Both the terminal and browser receive the same painted
 cells. Without both opaque colours it leaves the original glyph and ink intact.
 
+## Table borders
+
+The automatic table draws a rounded frame and a rule under the header.
+Use `.tableStyle(.grid)` to restore the rounded grid with rules between
+body rows, or `.tableStyle(.bordered)` for a square grid.
+
+For a custom style, replace the fifteen strings in `TableBorderGlyphs` with
+`BorderSet` values. Pass the result as `borderGlyphs` to `ResolvedTableStyle`.
+This example keeps the rounded grid and makes the header rule heavier.
+
+```swift
+let rules = TableBorderGlyphs(
+  outline: .rounded, columns: .single, headerRule: .heavy, rowRule: .single)
+```
+
+`outline` replaces the outer edges and corners. Use `columns` for the
+vertical dividers and split the old middle rule into `headerRule` and
+`rowRule`. The renderer joins intersecting strokes, so remove explicit
+junctions such as `topJoin` and `middleJoin`. An optional `headerFrame`
+overrides the top edge and the verticals above the header rule.
+
+`TableBorderGlyphs()` uses a square frame and omits body rules.
+`TableBorderGlyphs.plain` adds them. Set a rule to `.none` to release its
+row. Setting `columns` to `.none` leaves a one-cell gap between columns.
+
 ## Cards and buttons
 
 ```swift
