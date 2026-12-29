@@ -338,7 +338,9 @@ extension SwitchToggleStyle: ReuseTransparentStyle {}
 /// Differentiate Without Color adds `[ ]`, `[x]` or `[-]` for off, on or mixed.
 /// The row takes one cell of horizontal padding, resolves its
 /// chrome as selected while the toggle is on (or in the reserved mixed state),
-/// and is highlighted while it is on, focused, or pressed.
+/// and is highlighted while it is on, focused, or pressed. When focus,
+/// a press, or the disabled palette already determines the row color, the
+/// selected row swaps ink and fill to preserve the value and its contrast.
 public struct ButtonToggleStyle: ToggleStyle {
   /// Creates the style.
   public init() {}
@@ -415,13 +417,23 @@ private struct GlyphToggleStyleBody: View {
 private struct ButtonToggleStyleBody: View {
   let configuration: ToggleStyleConfiguration
 
-  var body: some View {
-    let showsFocus = configuration.isFocused && configuration.showsFocusEffect
-    let selected = configuration.isOn || configuration.isMixed
-    let chrome = configuration.styleEnvironment.rowChrome(
+  private func rowChrome(selected: Bool, showsFocus: Bool) -> ControlChrome {
+    var chrome = configuration.styleEnvironment.rowChrome(
       isEnabled: configuration.isEnabled,
       isFocused: showsFocus,
       isPressed: configuration.isPressed, isSelected: selected)
+    if selected && (!configuration.isEnabled || showsFocus || configuration.isPressed) {
+      let ink = chrome.foregroundStyle
+      chrome.foregroundStyle = chrome.contentBackgroundStyle
+      chrome.contentBackgroundStyle = ink
+    }
+    return chrome
+  }
+
+  var body: some View {
+    let showsFocus = configuration.isFocused && configuration.showsFocusEffect
+    let selected = configuration.isOn || configuration.isMixed
+    let chrome = rowChrome(selected: selected, showsFocus: showsFocus)
     ControlStyleRow(
       chrome: chrome, showsFocus: showsFocus,
       isPressed: configuration.isPressed, styleEnvironment: configuration.styleEnvironment,

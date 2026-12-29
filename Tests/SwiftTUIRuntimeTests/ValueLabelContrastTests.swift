@@ -7,6 +7,36 @@ import Testing
 @MainActor
 struct ValueLabelContrastTests {
   @Test(
+    "button toggle preserves on and off in focused and disabled palettes",
+    arguments: [false, true], [false, true])
+  func buttonToggle(light: Bool, enabled: Bool) throws {
+    let appearance: TerminalAppearance =
+      light
+      ? .init(foregroundColor: .black, backgroundColor: .white, tintColor: .blue)
+      : .fallback
+    let id = testIdentity("Toggle")
+    var environment = EnvironmentValues()
+    environment.terminalAppearance = appearance
+    if enabled { environment.focusedIdentity = id }
+    func colors(_ on: Bool) throws -> (String, String) {
+      let surface = DefaultRenderer().render(
+        Toggle("Sound", isOn: .constant(on)).toggleStyle(.button).disabled(!enabled).id(id),
+        context: .init(identity: testIdentity("Root"), environmentValues: environment),
+        proposal: .init(width: 14, height: 1)
+      ).rasterSurface
+      let cell = try #require(surface.cells.joined().first { $0.character == "S" })
+      let ink = cell.style?.foregroundColor ?? appearance.foregroundColor
+      let paper = cell.style?.backgroundColor ?? appearance.backgroundColor
+      #expect(ink.contrastRatio(to: paper) >= 4.5)
+      return (ink.hexString(), paper.hexString())
+    }
+    let off = try colors(false)
+    let on = try colors(true)
+    #expect(off.0 == on.1)
+    #expect(off.1 == on.0)
+  }
+
+  @Test(
     "prominent actions keep their weight and hit area across states", arguments: [false, true],
     [false, true])
   func prominentActions(enabled: Bool, focused: Bool) throws {
