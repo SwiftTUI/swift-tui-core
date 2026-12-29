@@ -164,9 +164,13 @@ func meshGradientFractionalOpacityTextPaint() throws {
   let rasterizer = Rasterizer()
 
   for x in 0..<meshTextBounds.size.width {
-    let background = try #require(
-      rasterizer.sample(underlay, in: meshTextBounds, x: x, y: 0)
-    )
+    let left = try #require(
+      rasterizer.sample(underlay, in: meshTextBounds, x: x, y: 0, offset: .init(x: 0.25, y: 0.5)))
+    let right = try #require(
+      rasterizer.sample(underlay, in: meshTextBounds, x: x, y: 0, offset: .init(x: 0.75, y: 0.5)))
+    let background = Color(
+      red: (left.red + right.red) / 2, green: (left.green + right.green) / 2,
+      blue: (left.blue + right.blue) / 2)
     let expected = prepared.color(atCellX: x, y: 0).mixed(
       with: background,
       amount: 1 - opacity
