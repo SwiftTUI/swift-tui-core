@@ -137,6 +137,10 @@ public struct ButtonStyleConfiguration: Sendable {
   public struct Label: View, Sendable {
     package let payload: CapturedSubviewPayload
 
+    fileprivate init(payload: CapturedSubviewPayload) {
+      self.payload = payload
+    }
+
     package init<V: View>(
       stateOwnerScope: StateOwnerScope?,
       accessibilityContext: ResolveContext? = nil,
@@ -339,10 +343,18 @@ extension ButtonStyleConfiguration {
   /// Keep the author's label identity stable as focus and press change. Every
   /// treatment uses the same cue, including a filled button with no focus rail.
   @MainActor
-  fileprivate var builtInLabel: some View {
-    label.controlStateCue(
+  fileprivate var builtInLabel: Label {
+    let cue = ControlStateCue(
       styleEnvironment, showsFocus: isFocused && showsFocusEffect,
       isPressed: isPressed, isEnabled: isEnabled)
+    guard cue != .none else { return label }
+    // Apply the decoration where the captured slot already resolves. A
+    // modifier around the label would add a graph node to every button.
+    let original = label.payload
+    let decorated = ScopedContentPayload(resolveElementsWork: { context, _ in
+      original.resolveElementsWork(in: cue.applying(to: context))
+    })
+    return Label(payload: CapturedSubviewPayload(decorated))
   }
 }
 

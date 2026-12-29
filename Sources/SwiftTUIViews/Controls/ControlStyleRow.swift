@@ -49,26 +49,33 @@ extension View {
     _ environment: StyleEnvironmentSnapshot,
     showsFocus: Bool = false, isPressed: Bool = false, isEnabled: Bool = true
   ) -> some View {
-    let cue: ControlStateCue
-    if !environment.differentiatesWithoutColor {
-      cue = .none
-    } else if !isEnabled || !environment.isEnabled {
-      cue = .disabled
-    } else if isPressed {
-      cue = .pressed
-    } else {
-      cue = showsFocus ? .focused : .none
-    }
-    return modifier(cue)
+    modifier(
+      ControlStateCue(
+        environment, showsFocus: showsFocus, isPressed: isPressed, isEnabled: isEnabled))
   }
 }
 
 /// Keep the modifier's identity stable across state changes. An inactive cue
 /// leaves inherited decorations and the reusable resolve context untouched.
-private enum ControlStateCue: IterativePrimitiveViewModifier,
+enum ControlStateCue: IterativePrimitiveViewModifier,
   ContextEditingPrimitiveViewModifier, Equatable, Sendable
 {
   case none, disabled, pressed, focused
+
+  init(
+    _ environment: StyleEnvironmentSnapshot,
+    showsFocus: Bool, isPressed: Bool, isEnabled: Bool
+  ) {
+    if !environment.differentiatesWithoutColor {
+      self = .none
+    } else if !isEnabled || !environment.isEnabled {
+      self = .disabled
+    } else if isPressed {
+      self = .pressed
+    } else {
+      self = showsFocus ? .focused : .none
+    }
+  }
 
   func makeResolveWork<Content: View>(
     content: ModifierResolveInputs<Content>, in context: ResolveContext
@@ -82,6 +89,10 @@ private enum ControlStateCue: IterativePrimitiveViewModifier,
   func dynamicPropertyContentPreparation<Content: View>(
     content _: ModifierResolveInputs<Content>, in context: ResolveContext
   ) -> ResolveContext {
+    applying(to: context)
+  }
+
+  func applying(to context: ResolveContext) -> ResolveContext {
     switch self {
     case .none: context
     case .disabled: context.settingEnvironment(\.strikethroughStyle, to: .init())
