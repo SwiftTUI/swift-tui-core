@@ -297,9 +297,8 @@ public struct AnyButtonStyle: Sendable, CustomStringConvertible, CustomDebugStri
   }
 
   /// A bordered treatment that raises prominence: it reports `.increased` from
-  /// ``ButtonStyle/resolvedProminence(base:)`` and renders the same dense,
-  /// filled body as ``AnyButtonStyle/automatic``, including the focus underline
-  /// when Differentiate Without Color is enabled.
+  /// ``ButtonStyle/resolvedProminence(base:)`` and emphasizes the label in bold.
+  /// It keeps the dense geometry and focus behavior of ``AnyButtonStyle/automatic``.
   public static var borderedProminent: Self {
     Self(BorderedProminentButtonStyle())
   }
@@ -484,10 +483,10 @@ public struct BorderedButtonStyle: Sendable, ButtonStyle {
 
 /// A bordered button style with increased control prominence.
 ///
-/// It raises prominence through ``resolvedProminence(base:)`` and then renders
-/// the same dense, filled body as ``AutomaticButtonStyle``: rounded corners at
-/// increased prominence, no border overlay, and no focus rail. Focus changes
-/// the fill and, with Differentiate Without Color, underlines the label.
+/// It raises prominence through ``resolvedProminence(base:)`` and bolds the label.
+/// A one-line primary action keeps the same footprint as ``AutomaticButtonStyle``.
+/// Focus changes the fill and, with Differentiate Without Color, underlines
+/// the label.
 public struct BorderedProminentButtonStyle: Sendable, ButtonStyle {
   /// Creates the style.
   public init() {}
@@ -520,7 +519,7 @@ public struct BorderedProminentButtonStyle: Sendable, ButtonStyle {
     configuration: ButtonStyleConfiguration
   ) -> some View {
     ButtonChromeStyleBody(
-      label: configuration.builtInLabel,
+      label: configuration.builtInLabel.drawMetadata(.init(emphasis: .bold)),
       glyphs: configuration.styleEnvironment.chromeGlyphs,
       chrome: resolvedBuiltInButtonChrome(
         kind: .borderedProminent,

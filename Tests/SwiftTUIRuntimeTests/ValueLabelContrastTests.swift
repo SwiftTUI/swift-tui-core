@@ -7,6 +7,32 @@ import Testing
 @MainActor
 struct ValueLabelContrastTests {
   @Test(
+    "prominent actions keep their weight and hit area across states", arguments: [false, true],
+    [false, true])
+  func prominentActions(enabled: Bool, focused: Bool) throws {
+    let id = testIdentity("Action")
+    var environment = EnvironmentValues()
+    if focused && enabled { environment.focusedIdentity = id }
+    func render(_ style: AnyButtonStyle) -> RenderResult {
+      DefaultRenderer().render(
+        Button("Save") {}.buttonStyle(style).disabled(!enabled).id(id),
+        context: .init(identity: testIdentity("Root"), environmentValues: environment),
+        proposal: .init(width: 12, height: 1))
+    }
+    let automatic = render(.automatic)
+    let prominent = render(.borderedProminent)
+    #expect(automatic.rasterSurface.lines == prominent.rasterSurface.lines)
+    #expect(
+      automatic.semanticSnapshot.interactionRegions.map(\.rect)
+        == prominent.semanticSnapshot.interactionRegions.map(\.rect))
+    let ordinary = try #require(
+      automatic.rasterSurface.cells.joined().first { $0.character == "S" })
+    let primary = try #require(prominent.rasterSurface.cells.joined().first { $0.character == "S" })
+    #expect(ordinary.style?.emphasis.contains(.bold) != true)
+    #expect(primary.style?.emphasis.contains(.bold) == true)
+  }
+
+  @Test(
     "disabled controls retain legible labels, values and selected segments",
     arguments: [false, true])
   func disabledControls(light: Bool) throws {
