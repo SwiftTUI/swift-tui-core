@@ -135,8 +135,15 @@ extension Rasterizer {
     let containsEveryWalkedCell =
       if case .rectangle = geometry, case .full = mode { true } else { false }
 
+    // A vertical linear gradient has the same pair of inks across the row.
+    // Cache the samples, never a composite that depends on the underlay.
+    let repeatsAcrossRow =
+      if case .sampled(let gradient) = colorMode {
+        gradient.startPoint.x == gradient.endPoint.x
+      } else { false }
     let rowStart = max(walkRect.origin.x, 0)
     for y in walkRect.origin.y..<walkRect.maxY {
+      var rowSamples: FillSamples?
       // Per-row cull (D70): skips `shapeContains` and the per-cell colour
       // resolution below for rows `write` would clamp away anyway.
       if let dirtyRows, !dirtyRows.contains(y) {
@@ -239,20 +246,17 @@ extension Rasterizer {
             paintEffects: paintEffects
           )
         } else {
-          // Sampled (gradient) fill: resolve per-cell.
-          let fillColor = resolveColor(
-            from: colorMode,
-            bounds: shapeBounds,
-            sampleX: x,
-            sampleY: y
-          )
+          let samples =
+            rowSamples
+            ?? fillSamples(
+              colorMode, bounds: shapeBounds, x: x, y: y,
+              tier: environment.glyphTier)
+          if repeatsAcrossRow { rowSamples = samples }
           if case .sampledRadial = colorMode {
-            work.radialSamples += 1
+            work.radialSamples += environment.glyphTier == .ascii ? 1 : 2
           }
           paintSampledFillCell(
-            fillColor,
-            colorMode: colorMode,
-            shapeBounds: shapeBounds,
+            samples,
             atX: x,
             y: y,
             cells: &cells,
@@ -291,20 +295,10 @@ extension Rasterizer {
     return intersect(onSurface, clip)
   }
 
-  /// Paints one sampled-fill cell from the colour already resolved for it.
-  ///
-  /// Mirrors the reference per-cell body: a partially transparent sample
-  /// blends (or tints) the cell, a fully transparent one writes nothing and
-  /// records nothing, and an opaque sample overwrites the cell. The reference
-  /// resolved an opaque sample a second time to build its style; the sampler
-  /// is a pure function of the colour mode, bounds, and cell, so the style
-  /// built from the sample in hand is the same style. Under the equivalence
-  /// switch the second resolution is kept so the switch reproduces the
-  /// reference byte for byte.
+  /// A translucent layer over text tints the existing glyph. Over an empty
+  /// cell or a previous gradient each half can instead be composed separately.
   private func paintSampledFillCell(
-    _ fillColor: Color?,
-    colorMode: ResolvedShapeColorMode,
-    shapeBounds: CellRect,
+    _ samples: FillSamples,
     atX x: Int,
     y: Int,
     cells: inout [[RasterCell]],
@@ -315,6 +309,28 @@ extension Rasterizer {
     paintEffects: [DrawEffect],
     work: inout RasterWorkCounters
   ) {
+    var fillColor = samples.first
+    if let first = samples.first, let second = samples.second {
+      guard first.alpha > 0 || second.alpha > 0 else {
+        work.zeroAlphaSkips += 1
+        return
+      }
+      if first.alpha < 1 || second.alpha < 1, blendMode == nil,
+        cells[y][x].character != " ", cells[y][x].style?.terminalFallback != .gradientFill
+      {
+        fillColor = meanFillColor(first, second)
+      } else {
+        var style = ResolvedTextStyle(foregroundColor: first, backgroundColor: second)
+        style.terminalFallback = .gradientFill
+        if blendMode != nil { work.blendedWrites += 1 }
+        write(
+          samples.horizontal ? "▌" : "▀", style: style, atX: x, y: y, cells: &cells,
+          clip: clip, blendMode: blendMode, dirtyRows: dirtyRows,
+          paintLayerRecorder: paintLayerRecorder, paintEffects: paintEffects)
+        return
+      }
+    }
+
     if let fillColor, fillColor.alpha < 1 {
       if fillColor.alpha > 0 {
         if let blendMode {
@@ -350,18 +366,8 @@ extension Rasterizer {
       return
     }
 
-    let style: ResolvedTextStyle?
-    if Rasterizer.forceReferenceRadialWalk {
-      style = resolvedBackgroundTextStyle(
-        colorMode: colorMode,
-        bounds: shapeBounds,
-        x: x,
-        y: y
-      )
-    } else {
-      let resolvedStyle = ResolvedTextStyle(backgroundColor: fillColor)
-      style = resolvedStyle.isDefault ? nil : resolvedStyle
-    }
+    let resolvedStyle = ResolvedTextStyle(backgroundColor: fillColor)
+    let style = resolvedStyle.isDefault ? nil : resolvedStyle
     if blendMode != nil {
       work.blendedWrites += 1
     }
@@ -410,11 +416,14 @@ extension Rasterizer {
     paintEffects: [DrawEffect],
     work: inout RasterWorkCounters
   ) {
-    let outerRadius = support.outerRadius
-    let innerRadius = support.innerRadius
+    // The support proof used cell centers. Expand the annulus to include
+    // quarter-cell samples along either axis, in horizontal cell units.
+    let margin = environment.glyphTier == .ascii ? 0 : 0.25 * max(1, prepared.aspectRatio)
+    let outerRadius = support.outerRadius + margin
+    let innerRadius = max(0, support.innerRadius - margin)
     // Whole-layer cull. The farthest cell centre is a corner cell (the
     // distance is convex), and half a cell of margin absorbs rounding.
-    if outerRadius <= 0
+    if support.outerRadius <= 0
       || innerRadius > prepared.farthestCellCenterDistance(in: walkRect) + 0.5
     {
       work.culledLayers += 1
@@ -424,7 +433,6 @@ extension Rasterizer {
     let innerSquared = innerRadius * innerRadius
     let centerX = prepared.centerX
     let rowStart = max(walkRect.origin.x, 0)
-    var segmentHint = 0
 
     for y in walkRect.origin.y..<walkRect.maxY {
       if let dirtyRows, !dirtyRows.contains(y) {
@@ -492,12 +500,12 @@ extension Rasterizer {
           else {
             continue
           }
-          work.radialSamples += 1
-          let fillColor = prepared.color(atCellX: x, y: y, segmentHint: &segmentHint)
+          work.radialSamples += environment.glyphTier == .ascii ? 1 : 2
+          let samples = fillSamples(
+            .sampledRadial(prepared), bounds: shapeBounds, x: x, y: y,
+            tier: environment.glyphTier)
           paintSampledFillCell(
-            fillColor,
-            colorMode: .sampledRadial(prepared),
-            shapeBounds: shapeBounds,
+            samples,
             atX: x,
             y: y,
             cells: &cells,
@@ -714,6 +722,10 @@ extension Rasterizer {
         strokeBorder: strokeBorder, strokeStyle: strokeStyle, environment: environment) : nil
     let originX = visible.origin.x
     let originY = visible.origin.y
+    var work = RasterWorkCounters()
+    let pairedInterior =
+      !stroke && !useBraille && !colorMode.isPositionIndependent
+      && environment.glyphTier >= .basic
 
     for cellY in 0..<visible.size.height {
       if let dirtyRows, !dirtyRows.contains(originY + cellY) { continue }
@@ -729,6 +741,20 @@ extension Rasterizer {
         } else {
           guard let cell = canvas?.cell(x: cellX, y: cellY), cell.mask != 0 else { continue }
           glyph = useBraille ? cell.glyph : cell.solidFillGlyph
+        }
+        // Partial coverage needs the glyph to describe the silhouette.
+        // A fully covered cell has both channels available for a gradient.
+        if pairedInterior, glyph == "█", targetX < cells[targetY].count {
+          let samples = fillSamples(
+            colorMode, bounds: shapeBounds, x: targetX, y: targetY, tier: environment.glyphTier)
+          if samples.second != nil {
+            paintSampledFillCell(
+              samples, atX: targetX, y: targetY, cells: &cells, clip: clip, blendMode: blendMode,
+              dirtyRows: dirtyRows, paintLayerRecorder: paintLayerRecorder,
+              paintEffects: paintEffects,
+              work: &work)
+            continue
+          }
         }
         let foregroundColor = resolveColor(
           from: colorMode,

@@ -157,7 +157,9 @@ internal struct PreparedRadialGradient: Sendable {
   /// already excluded `t` below the first stop), and the backward-then-forward
   /// scan below lands on that index from any starting hint. `Gradient` keeps
   /// stops sorted after mutation as well as construction.
-  func color(atCellX x: Int, y: Int, segmentHint: inout Int) -> Color? {
+  func color(atCellX x: Int, y: Int, segmentHint: inout Int, offset: Point = .init(x: 0.5, y: 0.5))
+    -> Color?
+  {
     guard let first = stops.first else {
       return nil
     }
@@ -165,8 +167,8 @@ internal struct PreparedRadialGradient: Sendable {
       return first.color
     }
 
-    let px = Double(x) + 0.5
-    let py = Double(y) + 0.5
+    let px = Double(x) + offset.x
+    let py = Double(y) + offset.y
     let dx = px - centerX
     let dy = (py - centerY) * aspectRatio
     let distance = (dx * dx + dy * dy).squareRoot()
@@ -187,9 +189,9 @@ internal struct PreparedRadialGradient: Sendable {
     return mix(segment: index, t: t)
   }
 
-  func color(atCellX x: Int, y: Int) -> Color? {
+  func color(atCellX x: Int, y: Int, offset: Point = .init(x: 0.5, y: 0.5)) -> Color? {
     var hint = 0
-    return color(atCellX: x, y: y, segmentHint: &hint)
+    return color(atCellX: x, y: y, segmentHint: &hint, offset: offset)
   }
 
   private func mix(segment index: Int, t: Double) -> Color {

@@ -18,7 +18,8 @@ extension Rasterizer {
     in bounds: CellRect,
     aspectRatio: Double,
     x: Int,
-    y: Int
+    y: Int,
+    offset: Point = .init(x: 0.5, y: 0.5)
   ) -> Color? {
     let stops = gradient.gradient.stops
     guard let first = stops.first else {
@@ -35,8 +36,8 @@ extension Rasterizer {
     // the cell aspect ratio, so a quarter turn is a quarter turn on screen and
     // not a quarter of the way round the shape's cell proportions. `y` points
     // down, so the angle increases clockwise, which is also as SwiftUI's does.
-    let dx = Double(x) + 0.5 - centerX
-    let dy = (Double(y) + 0.5 - centerY) * aspectRatio
+    let dx = Double(x) + offset.x - centerX
+    let dy = (Double(y) + offset.y - centerY) * aspectRatio
     let location = gradient.location(atAngle: atan2(dy, dx))
     return Self.color(in: stops, at: location) ?? first.color
   }

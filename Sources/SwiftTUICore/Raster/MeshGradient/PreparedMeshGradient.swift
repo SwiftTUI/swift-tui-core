@@ -342,11 +342,11 @@ package struct PreparedMeshGradient: Sendable {
       let maxY = max(triangle.a.position.y, max(triangle.b.position.y, triangle.c.position.y))
       let first = max(
         bounds.origin.y,
-        SaturatingConversion.int(Double((minY - 0.5).rounded(.up)), rounding: .up)
+        SaturatingConversion.int(Double((minY - 0.75).rounded(.up)), rounding: .up)
       )
       let last = min(
         bounds.maxY - 1,
-        SaturatingConversion.int(Double((maxY - 0.5).rounded(.down)), rounding: .down)
+        SaturatingConversion.int(Double((maxY - 0.25).rounded(.down)), rounding: .down)
       )
       guard first <= last else { continue }
       for y in first...last {
@@ -404,7 +404,7 @@ package struct PreparedMeshGradient: Sendable {
     )
   }
 
-  package func color(atCellX x: Int, y: Int) -> Color {
+  package func color(atCellX x: Int, y: Int, offset: Point = .init(x: 0.5, y: 0.5)) -> Color {
     guard
       x >= bounds.origin.x,
       x < bounds.maxX,
@@ -414,7 +414,7 @@ package struct PreparedMeshGradient: Sendable {
       return background
     }
 
-    let point = SIMD2<Float>(Float(x) + 0.5, Float(y) + 0.5)
+    let point = SIMD2<Float>(Float(x) + Float(offset.x), Float(y) + Float(offset.y))
     var match: (patchIndex: Int, parameter: SIMD2<Float>)?
     for triangleIndex in rowBins[y - bounds.origin.y] {
       let triangle = triangles[triangleIndex]

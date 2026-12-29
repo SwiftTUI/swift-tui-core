@@ -719,7 +719,7 @@ private func apply(
 
       guard let cell = overlay.cells[y][x] else { continue }
       cells[targetY][targetX] =
-        compositeVerticalBlockCell(
+        compositeHalfBlockCell(
           cell, over: cells[targetY][targetX]) ?? cell
     }
   }

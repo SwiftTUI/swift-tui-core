@@ -192,8 +192,8 @@ struct RadialGradientRasterEquivalenceTests {
     let work = probe.snapshot()
     let referenceWork = referenceProbe.snapshot()
     let area = surface.width * surface.height
-    #expect(referenceWork.radialSamples == area, "reference samples every cell")
-    #expect(work.radialSamples < area / 4, "sampled \(work.radialSamples) of \(area)")
+    #expect(referenceWork.radialSamples == 2 * area, "reference samples every cell twice")
+    #expect(work.radialSamples < 2 * area / 4, "sampled \(work.radialSamples) of \(2 * area)")
     #expect(work.visitedCells < area / 4, "visited \(work.visitedCells) of \(area)")
     #expect(work.spanRows > 0 && work.spanRows <= surface.height)
     #expect(work.skippedRows > 0)

@@ -117,7 +117,7 @@ extension Rasterizer {
     guard y >= 0, y < cells.count, x >= 0, x < cells[y].count else {
       return nil
     }
-    return cells[y][x].style?.backgroundColor
+    return cells[y][x].backgroundForContent
   }
 
   internal func resolvedTextColorModes(
@@ -441,14 +441,18 @@ extension Rasterizer {
     from mode: ResolvedShapeColorMode,
     bounds: CellRect,
     sampleX: Int,
-    sampleY: Int
+    sampleY: Int,
+    offset: Point = .init(x: 0.5, y: 0.5)
   ) -> Color? {
     switch mode {
     case .opaque(let inner):
-      return resolveColor(from: inner, bounds: bounds, sampleX: sampleX, sampleY: sampleY)
-        .map(removingTransparency)
+      return resolveColor(
+        from: inner, bounds: bounds, sampleX: sampleX, sampleY: sampleY, offset: offset
+      )
+      .map(removingTransparency)
     case .accessibility(let inner, let palette):
-      return resolveColor(from: inner, bounds: bounds, sampleX: sampleX, sampleY: sampleY)?
+      return resolveColor(
+        from: inner, bounds: bounds, sampleX: sampleX, sampleY: sampleY, offset: offset)?
         .accessibilityMapped(palette)
     case .constant(let color):
       return color
@@ -457,7 +461,7 @@ extension Rasterizer {
         gradient,
         in: bounds,
         x: sampleX,
-        y: sampleY
+        y: sampleY, offset: offset
       )
     case .sampledRadial(let prepared):
       // The prepared sampler is bit-exact with the reference for the bounds
@@ -470,20 +474,20 @@ extension Rasterizer {
           in: bounds,
           aspectRatio: prepared.aspectRatio,
           x: sampleX,
-          y: sampleY
+          y: sampleY, offset: offset
         )
       }
-      return prepared.color(atCellX: sampleX, y: sampleY)
+      return prepared.color(atCellX: sampleX, y: sampleY, offset: offset)
     case .sampledAngular(let gradient, let aspectRatio):
       return sample(
         gradient,
         in: bounds,
         aspectRatio: aspectRatio,
         x: sampleX,
-        y: sampleY
+        y: sampleY, offset: offset
       )
     case .sampledMesh(let gradient):
-      return gradient.color(atCellX: sampleX, y: sampleY)
+      return gradient.color(atCellX: sampleX, y: sampleY, offset: offset)
     case .tile(let tile):
       // Callers that reduce a tile style to a scalar color use the
       // foreground's representative color when one is available. The
@@ -532,23 +536,6 @@ extension Rasterizer {
         backgroundColor: bg
       ), environment: environment, currentBackground: currentBackground)
     return resolved.isDefault ? nil : resolved
-  }
-
-  internal func resolvedBackgroundTextStyle(
-    colorMode: ResolvedShapeColorMode,
-    bounds: CellRect,
-    x: Int,
-    y: Int
-  ) -> ResolvedTextStyle? {
-    let resolvedStyle = ResolvedTextStyle(
-      backgroundColor: resolveColor(
-        from: colorMode,
-        bounds: bounds,
-        sampleX: x,
-        sampleY: y
-      )
-    )
-    return resolvedStyle.isDefault ? nil : resolvedStyle
   }
 
   private func applyingOpacity(
