@@ -41,9 +41,9 @@ extension DrawCommand {
       .richText(let bounds, _, _, _, _),
       .image(let bounds, _, _),
       .fill(let bounds, _, _, _, _),
-      .stroke(let bounds, _, _, _, _, _, _),
+      .stroke(let bounds, _, _, _, _, _),
       .rule(let bounds, _, _, _),
-      .border(let bounds, _, _, _, _, _, _),
+      .border(let bounds, _, _, _),
       .canvas(let bounds, _, _),
       .foreignSurface(let bounds, _),
       .clip(let bounds, _):
@@ -107,11 +107,9 @@ extension DrawCommand {
         && pMode == cMode
     case (
       .stroke(
-        let pBounds, let pGeometry, let pInset, let pStyle, let pStroke, let pBorder,
-        let pBackground),
+        let pBounds, let pGeometry, let pInset, let pStyle, let pStroke, let pBorder),
       .stroke(
-        let cBounds, let cGeometry, let cInset, let cStyle, let cStroke, let cBorder,
-        let cBackground)
+        let cBounds, let cGeometry, let cInset, let cStyle, let cStroke, let cBorder)
     ):
       return cBounds == pBounds.offsetBy(dy: dy)
         && pGeometry == cGeometry
@@ -119,7 +117,6 @@ extension DrawCommand {
         && pStyle == cStyle
         && pStroke == cStroke
         && pBorder == cBorder
-        && pBackground == cBackground
     case (
       .rule(let pBounds, let pStyle, let pStroke, let pAxis),
       .rule(let cBounds, let cStyle, let cStroke, let cAxis)
@@ -130,18 +127,13 @@ extension DrawCommand {
         && pAxis == cAxis
     case (
       .border(
-        let pBounds, let pSet, let pForeground, let pBackground, let pBlend, let pPhase,
-        let pSides),
+        let pBounds, let pSet, let pForeground, let pSides),
       .border(
-        let cBounds, let cSet, let cForeground, let cBackground, let cBlend, let cPhase,
-        let cSides)
+        let cBounds, let cSet, let cForeground, let cSides)
     ):
       return cBounds == pBounds.offsetBy(dy: dy)
         && pSet == cSet
         && pForeground == cForeground
-        && pBackground == cBackground
-        && pBlend == cBlend
-        && pPhase == cPhase
         && pSides == cSides
     case (.image, _), (.canvas, _), (.foreignSurface, _):
       // Images carry attachment/graphics side effects the blit does not
@@ -155,7 +147,7 @@ extension DrawCommand {
 
   /// A conservative decomposition of the cells this command can ink, used for
   /// repaint-relevance tests. For ring-shaped chrome (an un-filled rectangle
-  /// stroke or a layout border without background) the interior is empty, so
+  /// stroke or a layout border) the interior is empty, so
   /// the decomposition returns the perimeter strips — that is what lets a
   /// static container border beside a scrolling band avoid tainting every
   /// band row its bounding box covers. Everything else reports its bounds.
@@ -199,9 +191,9 @@ extension DrawCommand {
 
   private var primitiveInkRects: [CellRect] {
     switch self {
-    case .stroke(let bounds, .rectangle, 0, _, let strokeStyle, _, nil):
-      return Self.perimeterRects(of: bounds, thickness: max(1, strokeStyle.legacyLineWidth))
-    case .border(let bounds, _, _, nil, _, _, let sides):
+    case .stroke(let bounds, .rectangle, 0, _, _, _):
+      return Self.perimeterRects(of: bounds)
+    case .border(let bounds, _, _, let sides):
       var rects: [CellRect] = []
       if sides.contains(.top) {
         rects.append(
@@ -225,7 +217,7 @@ extension DrawCommand {
       }
       return rects.isEmpty ? [bounds] : rects
     case .fill(let bounds, _, let inset, _, _) where inset < 0,
-      .stroke(let bounds, _, let inset, _, _, _, _) where inset < 0:
+      .stroke(let bounds, _, let inset, _, _, _) where inset < 0:
       return shapeInsetBounds(bounds, by: inset).map { [$0] } ?? []
     default:
       return [topLevelBounds]
@@ -267,21 +259,11 @@ extension DrawCommand {
       }
       return (bounds, edge)
     case .stroke(
-      let bounds, let geometry, let insetAmount, let style, let strokeStyle, _, let backgroundStyle)
+      let bounds, let geometry, let insetAmount, let style, let strokeStyle, _)
     where style.isPositionIndependent(in: environment):
       // A position-independent paint does not make a masked outline uniform.
       // The dash and trim select different perimeter cells on different rows.
       guard StrokeMask(strokeStyle).isSolid else { return nil }
-      if let backgroundStyle {
-        for sideStyle in [
-          backgroundStyle.top, backgroundStyle.right, backgroundStyle.bottom,
-          backgroundStyle.left,
-        ] {
-          if let sideStyle, !sideStyle.isPositionIndependent(in: environment) {
-            return nil
-          }
-        }
-      }
       guard let edge = edgeZone(geometry, insetAmount: insetAmount) else {
         return nil
       }
@@ -291,23 +273,23 @@ extension DrawCommand {
     }
   }
 
-  private static func perimeterRects(of bounds: CellRect, thickness: Int) -> [CellRect] {
+  private static func perimeterRects(of bounds: CellRect) -> [CellRect] {
     let width = bounds.size.width
     let height = bounds.size.height
-    guard height > 2 * thickness, width > 2 * thickness else {
+    guard height > 2, width > 2 else {
       return [bounds]
     }
     return [
-      CellRect(origin: bounds.origin, size: CellSize(width: width, height: thickness)),
+      CellRect(origin: bounds.origin, size: CellSize(width: width, height: 1)),
       CellRect(
-        origin: CellPoint(x: bounds.origin.x, y: bounds.maxY - thickness),
-        size: CellSize(width: width, height: thickness)),
+        origin: CellPoint(x: bounds.origin.x, y: bounds.maxY - 1),
+        size: CellSize(width: width, height: 1)),
       CellRect(
-        origin: CellPoint(x: bounds.origin.x, y: bounds.origin.y + thickness),
-        size: CellSize(width: thickness, height: height - 2 * thickness)),
+        origin: CellPoint(x: bounds.origin.x, y: bounds.origin.y + 1),
+        size: CellSize(width: 1, height: height - 2)),
       CellRect(
-        origin: CellPoint(x: bounds.maxX - thickness, y: bounds.origin.y + thickness),
-        size: CellSize(width: thickness, height: height - 2 * thickness)),
+        origin: CellPoint(x: bounds.maxX - 1, y: bounds.origin.y + 1),
+        size: CellSize(width: 1, height: height - 2)),
     ]
   }
 }

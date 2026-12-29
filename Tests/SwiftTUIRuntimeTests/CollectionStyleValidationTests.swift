@@ -64,11 +64,6 @@ struct CollectionStyleValidationTests {
       value.container = chrome
       invalid.append(value)
     }
-    for width in [0, Int.max] {
-      var value = ResolvedListStyle.insetGrouped
-      value.container?.strokeStyle.legacyLineWidth = width
-      invalid.append(value)
-    }
     for value in invalid {
       expectFallback(render(view.listStyle(FixedList(value: value))), baseline, family: "ListStyle")
     }

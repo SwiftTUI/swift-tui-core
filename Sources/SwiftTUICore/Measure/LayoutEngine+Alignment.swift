@@ -506,7 +506,7 @@ extension LayoutEngine {
             offsetX: edge == .leading ? consumed : 0,
             offsetY: edge == .top ? consumed : 0
           )
-        case .border(let set, let placement, _, _, _, _, let sides):
+        case .border(let set, let placement, _, let sides):
           let insets = borderLayoutInsets(
             set: set, placement: placement, sides: sides)
           baseDimensions = propagatedViewDimensions(

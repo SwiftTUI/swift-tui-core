@@ -20,14 +20,14 @@ For products, supported imports, and re-export reachability, see [PUBLIC_MODULE_
 |---|---:|---:|
 | `SwiftTUIRuntime` | 57 | 525 |
 | `SwiftTUIProfiling` | 9 | 52 |
-| `SwiftTUIViews` | 456 | 2929 |
+| `SwiftTUIViews` | 456 | 2921 |
 | `SwiftTUIAnimatedImage` | 6 | 46 |
 | `SwiftTUIPTYPrimitives` | 7 | 41 |
 | `SwiftTUICLIAttach` | 1 | 6 |
 | `SwiftTUIWASI` | 2 | 8 |
-| `SwiftTUIWebHost` | 3 | 18 |
+| `SwiftTUIWebHost` | 3 | 17 |
 | `SwiftTUICore` | 46 | 307 |
-| `SwiftTUIPrimitives` | 199 | 1693 |
+| `SwiftTUIPrimitives` | 196 | 1674 |
 | `SwiftTUIGraph` | 77 | 661 |
 | `SwiftTUIPTYCPrimitives` | 0 | 0 |
 | `SwiftTUIPlatformIO` | 1 | 19 |
@@ -124,7 +124,7 @@ For products, supported imports, and re-export reachability, see [PUBLIC_MODULE_
 - `AnimationCompletionCriteria` — struct — 2 members
 - `AnimationContext` — struct — 3 members
 - `AnimationEnvironmentSnapshot` — struct — 1 member
-- `AnimationState` — struct — 3 members
+- `AnimationState` — struct — 2 members
 - `AnimationStateKey` — protocol — 2 members
 - `AnimationTimelineSchedule` — struct — 7 members
 - `AnyButtonStyle` — struct — 8 members
@@ -294,7 +294,7 @@ For products, supported imports, and re-export reachability, see [PUBLIC_MODULE_
 - `InlinePickerStyle` — struct — 4 members
 - `InsetGroupedListStyle` — struct — 3 members
 - `InsetShape` — struct — 6 members
-- `InsettableShape` — protocol — 5 members
+- `InsettableShape` — protocol — 3 members
 - `InsetTableStyle` — struct — 3 members
 - `ItemNavigationDestinationModifier` — struct
 - `KeyframeAnimator` — struct — 3 members
@@ -450,7 +450,7 @@ For products, supported imports, and re-export reachability, see [PUBLIC_MODULE_
 - `SemanticMetadataModifier` — struct
 - `SequenceGesture` — struct — 8 members
 - `SettingsStore` — class — 5 members
-- `Shape` — protocol — 18 members
+- `Shape` — protocol — 16 members
 - `ShapeStyle` — extension — 8 members
 - `SheetStyle` — protocol — 6 members
 - `SheetStyleConfiguration` — struct — 4 members
@@ -555,7 +555,7 @@ For products, supported imports, and re-export reachability, see [PUBLIC_MODULE_
 - `VerticalAlignmentGuideModifier` — struct
 - `VerticalControlGroupStyle` — struct — 3 members
 - `VerticalEdge` — enum — 1 member
-- `View` — protocol — 272 members
+- `View` — protocol — 269 members
 - `ViewBuilder` — enum — 10 members
 - `ViewModifier` — protocol — 7 members
 - `ViewModifierContent` — struct — 1 member
@@ -617,7 +617,7 @@ For products, supported imports, and re-export reachability, see [PUBLIC_MODULE_
 
 - `WebHostConfig` — struct — 8 members
 - `WebHostRunner` — enum — 4 members
-- `WebHostRunnerError` — enum — 3 members
+- `WebHostRunnerError` — enum — 2 members
 
 ## SwiftTUICore
 
@@ -683,7 +683,7 @@ For products, supported imports, and re-export reachability, see [PUBLIC_MODULE_
 > carry `public` access but do not establish a supported direct import.
 > See the module map for re-export paths and symbol classifications below.
 
-### Canonical surface (196)
+### Canonical surface (193)
 
 - `AccessibilityPalette` — enum — 6 members
 - `AccessibilityPreferences` — struct — 8 members
@@ -702,9 +702,6 @@ For products, supported imports, and re-export reachability, see [PUBLIC_MODULE_
 - `AxisSet` — struct — 4 members
 - `BaseStyle` — struct — 10 members
 - `BlendMode` — enum — 7 members
-- `BorderBackgroundStyle` — struct — 9 members
-- `BorderBlend` — struct — 5 members
-- `BorderEdgeStyle` — struct — 9 members
 - `BorderSet` — struct — 28 members
 - `BrailleCanvas` — struct — 16 members
 - `BrailleCell` — struct — 7 members
@@ -749,7 +746,7 @@ For products, supported imports, and re-export reachability, see [PUBLIC_MODULE_
 - `ColorSchemeContrast` — enum — 3 members
 - `CompositingSpace` — enum — 5 members
 - `ContainerChrome` — struct — 3 members
-- `ControlChrome` — struct — 8 members
+- `ControlChrome` — struct — 7 members
 - `ControlProminence` — enum — 2 members
 - `DeltaEMethod` — enum — 5 members
 - `Double` — extension — 3 members
@@ -770,7 +767,7 @@ For products, supported imports, and re-export reachability, see [PUBLIC_MODULE_
 - `HorizontalAlignment` — struct — 7 members
 - `HoverPhase` — enum — 3 members
 - `HueInterpolationPath` — enum — 5 members
-- `Identity` — struct — 18 members
+- `Identity` — struct — 17 members
 - `IdentityComponent` — struct — 10 members
 - `ImageAssetReference` — enum — 3 members
 - `ImagePayload` — struct — 6 members
@@ -837,7 +834,7 @@ For products, supported imports, and re-export reachability, see [PUBLIC_MODULE_
 - `ShapeStyle` — protocol — 37 members
 - `Size` — struct — 4 members
 - `Spacing` — struct — 4 members
-- `StrokeStyle` — struct — 28 members
+- `StrokeStyle` — struct — 23 members
 - `StyleEnvironmentSnapshot` — struct — 14 members
 - `TableBorderGlyphs` — struct — 18 members
 - `TableCellAlignment` — enum — 4 members
@@ -860,7 +857,7 @@ For products, supported imports, and re-export reachability, see [PUBLIC_MODULE_
 - `TerminalRenderStyle` — struct — 13 members
 - `TerminalTone` — enum — 7 members
 - `TextFigureColorMode` — struct — 8 members
-- `TextFigureFont` — typealias
+- `TextFigureFont` — enum — 14 members
 - `TextFigurePayload` — struct — 5 members
 - `TextLineStyle` — struct — 15 members
 - `TextStyle` — struct — 20 members

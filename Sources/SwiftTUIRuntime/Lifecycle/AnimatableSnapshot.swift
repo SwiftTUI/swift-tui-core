@@ -105,7 +105,7 @@ package struct AnimatableSnapshot: Sendable {
         if let fill = extractAnimatableShapeStyle(from: style) {
           snapshot[.shapeFillStyle] = fill
         }
-      case .stroke(let style, _, _, _):
+      case .stroke(let style, _, _):
         if let stroke = extractAnimatableShapeStyle(from: style) {
           snapshot[.shapeStrokeStyle] = stroke
         }
@@ -164,23 +164,8 @@ package struct AnimatableSnapshot: Sendable {
     case .frame(let width, let height, _):
       if let width { snapshot[.frameWidth] = AnyAnimatable(width) }
       if let height { snapshot[.frameHeight] = AnyAnimatable(height) }
-    case .border(_, _, let foreground, _, let blend, let blendPhase, _):
-      // Only populate the phase slot when a ``BorderBlend`` is attached.
-      // `.border` layouts without a blend have nothing to animate here —
-      // the static zero default would otherwise create a phantom
-      // "identity → 0" diff on any border that ever transitioned from
-      // a blend to a plain foreground.
-      if blend != nil {
-        snapshot[.borderBlendPhase] = AnyAnimatable(blendPhase)
-      } else if let foreground,
-        foreground.top == foreground.right, foreground.top == foreground.bottom,
-        foreground.top == foreground.left,
-        let paint = Self.extractAnimatableShapeStyle(from: foreground.top)
-      {
-        // A border painted with one style animates that paint, as a shape
-        // stroke does. It is how a conic gradient's angle chases round a
-        // border. A border with a different paint on each side does not
-        // animate, because a slot holds one value.
+    case .border(_, _, let foreground, _):
+      if let paint = Self.extractAnimatableShapeStyle(from: foreground) {
         snapshot[.borderForegroundStyle] = paint
       }
     case .flexibleFrame(
@@ -225,7 +210,7 @@ package struct AnimatableSnapshot: Sendable {
       return node.drawMetadata.layoutBorderStroke
     }
     if case .shape(let payload) = node.drawPayload,
-      case .stroke(_, let strokeStyle, _, _) = payload.operation
+      case .stroke(_, let strokeStyle, _) = payload.operation
     {
       return strokeStyle
     }
@@ -244,14 +229,13 @@ package struct AnimatableSnapshot: Sendable {
       drawMetadata.layoutBorderStroke = stroke
       node.drawMetadata = drawMetadata
     } else if case .shape(let payload) = node.drawPayload,
-      case .stroke(let style, _, let strokeBorder, let backgroundStyle) = payload.operation
+      case .stroke(let style, _, let strokeBorder) = payload.operation
     {
       var updated = payload
       updated.operation = .stroke(
         style: style,
         strokeStyle: stroke,
-        strokeBorder: strokeBorder,
-        backgroundStyle: backgroundStyle
+        strokeBorder: strokeBorder
       )
       node.drawPayload = .shape(updated)
     } else if case .rule = node.drawPayload {
@@ -264,7 +248,7 @@ package struct AnimatableSnapshot: Sendable {
   /// Borders and rules are never trimmed.
   package static func shapeStrokeTrim(of node: ResolvedNode) -> StrokeTrim? {
     guard case .shape(let payload) = node.drawPayload,
-      case .stroke(_, let strokeStyle, _, _) = payload.operation
+      case .stroke(_, let strokeStyle, _) = payload.operation
     else {
       return nil
     }

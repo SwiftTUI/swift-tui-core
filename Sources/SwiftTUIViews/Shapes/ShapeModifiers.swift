@@ -37,88 +37,31 @@ extension Shape {
 // MARK: - Stroke
 
 extension Shape {
-  /// Strokes the shape's outline with an explicit shape style.
+
+  /// Strokes the outline with a shape style, keeping each cell's background.
   public func stroke<S: ShapeStyle>(
     _ style: S,
     style strokeStyle: StrokeStyle = .init()
   ) -> some View {
-    stroke(
-      style,
-      style: strokeStyle,
-      background: nil as BorderBackgroundStyle?
-    )
+    stroked(AnyShapeStyle(style), strokeStyle: strokeStyle, border: false)
   }
 
-  /// Strokes the shape's outline with an explicit shape style and a border
-  /// background.
-  @available(*, deprecated, message: "Put a fill or a background under the stroke.")
-  public func stroke<S: ShapeStyle, B: ShapeStyle>(
-    _ style: S,
-    style strokeStyle: StrokeStyle = .init(),
-    background backgroundStyle: B
-  ) -> some View {
-    stroke(
-      style,
-      style: strokeStyle,
-      background: BorderBackgroundStyle(backgroundStyle)
-    )
+  /// Strokes the outline with the inherited foreground style.
+  public func stroke(style strokeStyle: StrokeStyle = .init()) -> some View {
+    stroked(nil, strokeStyle: strokeStyle, border: false)
   }
 
-  /// Strokes the shape's outline with the inherited foreground style.
-  public func stroke(
-    style strokeStyle: StrokeStyle = .init()
-  ) -> some View {
-    stroke(
-      style: strokeStyle,
-      background: nil as BorderBackgroundStyle?
-    )
-  }
-
-  /// Strokes the shape's outline with the inherited foreground style and a
-  /// border background.
-  @available(*, deprecated, message: "Put a fill or a background under the stroke.")
-  public func stroke<B: ShapeStyle>(
-    style strokeStyle: StrokeStyle = .init(),
-    background backgroundStyle: B
-  ) -> some View {
-    stroke(
-      style: strokeStyle,
-      background: BorderBackgroundStyle(backgroundStyle)
-    )
-  }
-
-  package func stroke<S: ShapeStyle>(
-    _ style: S,
-    style strokeStyle: StrokeStyle = .init(),
-    background backgroundStyle: BorderBackgroundStyle?
+  fileprivate func stroked(
+    _ style: AnyShapeStyle?, strokeStyle: StrokeStyle, border: Bool
   ) -> some View {
     ShapeRenderView(
       kindName: resolvedShapeKind,
       geometry: geometry,
       insetAmount: insetAmount,
       operation: .stroke(
-        style: AnyShapeStyle(style),
+        style: style,
         strokeStyle: strokeStyle.trimmed(to: strokeTrim),
-        strokeBorder: false,
-        backgroundStyle: backgroundStyle
-      ),
-      animatableShape: animatableShapeProvider(fills: false)
-    )
-  }
-
-  package func stroke(
-    style strokeStyle: StrokeStyle = .init(),
-    background backgroundStyle: BorderBackgroundStyle?
-  ) -> some View {
-    ShapeRenderView(
-      kindName: resolvedShapeKind,
-      geometry: geometry,
-      insetAmount: insetAmount,
-      operation: .stroke(
-        style: nil,
-        strokeStyle: strokeStyle.trimmed(to: strokeTrim),
-        strokeBorder: false,
-        backgroundStyle: backgroundStyle
+        strokeBorder: border
       ),
       animatableShape: animatableShapeProvider(fills: false)
     )
@@ -128,94 +71,20 @@ extension Shape {
 // MARK: - Stroke border
 
 extension InsettableShape {
-  /// Strokes a border inside the shape with an explicit shape style.
+  /// Strokes a border inside the shape, keeping each cell's background.
+  ///
+  /// In an overlay, the border reserves its ring in the view's background
+  /// fill so control chrome can show the surrounding surface at the edge.
   public func strokeBorder<S: ShapeStyle>(
     _ style: S,
     style strokeStyle: StrokeStyle = .init()
   ) -> some View {
-    strokeBorder(
-      style,
-      style: strokeStyle,
-      background: nil as BorderBackgroundStyle?
-    )
-  }
-
-  /// Strokes a border inside the shape with an explicit shape style and a
-  /// border background.
-  @available(*, deprecated, message: "Put a fill or a background under the stroke.")
-  public func strokeBorder<S: ShapeStyle, B: ShapeStyle>(
-    _ style: S,
-    style strokeStyle: StrokeStyle = .init(),
-    background backgroundStyle: B
-  ) -> some View {
-    strokeBorder(
-      style,
-      style: strokeStyle,
-      background: BorderBackgroundStyle(backgroundStyle)
-    )
+    stroked(AnyShapeStyle(style), strokeStyle: strokeStyle, border: true)
   }
 
   /// Strokes a border inside the shape with the inherited foreground style.
-  ///
-  /// Mirrors SwiftUI's `strokeBorder(style:antialiased:)`: with no explicit
-  /// `ShapeStyle` the border resolves through the active `foregroundStyle`
-  /// (and ultimately the semantic `SemanticStyleRole.separator` role).
-  public func strokeBorder(
-    style strokeStyle: StrokeStyle = .init()
-  ) -> some View {
-    strokeBorder(
-      style: strokeStyle,
-      background: nil as BorderBackgroundStyle?
-    )
-  }
-
-  /// Strokes a border inside the shape with the inherited foreground style and
-  /// a border background.
-  @available(*, deprecated, message: "Put a fill or a background under the stroke.")
-  public func strokeBorder<B: ShapeStyle>(
-    style strokeStyle: StrokeStyle = .init(),
-    background backgroundStyle: B
-  ) -> some View {
-    strokeBorder(
-      style: strokeStyle,
-      background: BorderBackgroundStyle(backgroundStyle)
-    )
-  }
-
-  package func strokeBorder<S: ShapeStyle>(
-    _ style: S,
-    style strokeStyle: StrokeStyle = .init(),
-    background backgroundStyle: BorderBackgroundStyle?
-  ) -> some View {
-    ShapeRenderView(
-      kindName: resolvedShapeKind,
-      geometry: geometry,
-      insetAmount: insetAmount,
-      operation: .stroke(
-        style: AnyShapeStyle(style),
-        strokeStyle: strokeStyle.trimmed(to: strokeTrim),
-        strokeBorder: true,
-        backgroundStyle: backgroundStyle
-      ),
-      animatableShape: animatableShapeProvider(fills: false)
-    )
-  }
-
-  package func strokeBorder(
-    style strokeStyle: StrokeStyle = .init(),
-    background backgroundStyle: BorderBackgroundStyle?
-  ) -> some View {
-    ShapeRenderView(
-      kindName: resolvedShapeKind,
-      geometry: geometry,
-      insetAmount: insetAmount,
-      operation: .stroke(
-        style: nil,
-        strokeStyle: strokeStyle.trimmed(to: strokeTrim),
-        strokeBorder: true,
-        backgroundStyle: backgroundStyle
-      ),
-      animatableShape: animatableShapeProvider(fills: false)
-    )
+  /// Without an inherited style it uses the semantic foreground color.
+  public func strokeBorder(style strokeStyle: StrokeStyle = .init()) -> some View {
+    stroked(nil, strokeStyle: strokeStyle, border: true)
   }
 }

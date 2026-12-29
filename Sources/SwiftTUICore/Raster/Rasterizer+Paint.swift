@@ -1146,8 +1146,7 @@ extension Rasterizer {
           paintEffects: paintEffects
         )
       case .stroke(
-        let bounds, let geometry, let insetAmount, let style, let strokeStyle, let strokeBorder,
-        let backgroundStyle):
+        let bounds, let geometry, let insetAmount, let style, let strokeStyle, let strokeBorder):
         paintStroke(
           in: bounds,
           geometry: geometry,
@@ -1155,7 +1154,6 @@ extension Rasterizer {
           style: style,
           strokeStyle: strokeStyle,
           strokeBorder: strokeBorder,
-          backgroundStyle: backgroundStyle,
           environment: environment,
           cells: &cells,
           clip: frame.clip,
@@ -1184,18 +1182,12 @@ extension Rasterizer {
         let bounds,
         let stroke,
         let foreground,
-        let background,
-        let blend,
-        let blendPhase,
         let sides
       ):
         drawLayoutBorder(
           in: bounds,
           stroke: stroke,
           foreground: foreground,
-          background: background,
-          blend: blend,
-          blendPhase: blendPhase,
           sides: sides,
           environment: environment,
           cells: &cells,

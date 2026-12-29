@@ -403,20 +403,26 @@ struct AdversarialSetAAnimationValueTests {
 
   private enum CallCountKey: AnimationStateKey { static let defaultValue = 0 }
 
-  @available(*, deprecated, message: "Exercises the legacy string subscript.")
-  @Test("set A 250: animation state copies and type replacement cannot expose stale values")
-  func setA250AnimationStateCopyAndTypeReplacement() {
-    // Hypothesis: type-erased state can retain a value under the wrong type or share a mutable copy's storage.
+  private enum PayloadKey: AnimationStateKey { static let defaultValue: [Int]? = nil }
+  private enum OtherPayloadKey: AnimationStateKey { static let defaultValue: [Int]? = [9] }
+
+  @Test("set A 250: animation state copies isolate keys with the same optional value type")
+  func setA250AnimationStateCopyAndOptionalReset() {
+    // Each key fixes its value type at compile time. Equal value types must still have distinct slots.
     var original = AnimationState()
-    original["payload", as: [Int].self] = [1, 2]
+    #expect(original[PayloadKey.self] == nil)
+    #expect(original[OtherPayloadKey.self] == [9])
+    original[PayloadKey.self] = [1, 2]
     var copy = original
-    copy["payload", as: String.self] = "replacement"
-    #expect(copy["payload", as: [Int].self] == nil)
-    #expect(copy["payload", as: String.self] == "replacement")
-    #expect(original["payload", as: [Int].self] == [1, 2])
-    copy["payload", as: String.self] = nil
-    #expect(copy["payload", as: String.self] == nil)
-    #expect(original["payload", as: [Int].self] == [1, 2])
+    copy[OtherPayloadKey.self] = [3]
+    #expect(copy[PayloadKey.self] == [1, 2])
+    copy[PayloadKey.self] = nil
+    #expect(copy[PayloadKey.self] == nil)
+    #expect(copy[OtherPayloadKey.self] == [3])
+    copy[OtherPayloadKey.self] = nil
+    #expect(copy[OtherPayloadKey.self] == nil)
+    #expect(original[PayloadKey.self] == [1, 2])
+    #expect(original[OtherPayloadKey.self] == [9])
   }
 
   private struct CountingLinearCurve: CustomAnimation {

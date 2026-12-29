@@ -132,7 +132,7 @@ package final class HotReloadSession {
             + "The state that it lost starts again with its initial value.",
           detail: losses.map { "\(Self.place(of: $0.address.slot)): \($0.reason)" }
             .joined(separator: "; "),
-          identity: Identity(components: generationRoot.components + owner.components))
+          identity: generationRoot.appending(owner))
       }
   }
 

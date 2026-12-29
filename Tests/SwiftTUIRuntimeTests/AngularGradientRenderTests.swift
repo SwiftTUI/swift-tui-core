@@ -127,10 +127,10 @@ struct AngularGradientRenderTests {
       to: &frame, at: t0.advanced(by: .milliseconds(500)))
 
     var style: AnyShapeStyle?
-    if case .border(_, _, let foreground, _, _, _, _) = frame.layoutBehavior {
-      style = foreground?.top
+    if case .border(_, _, let foreground, _) = frame.layoutBehavior {
+      style = foreground
     } else if case .shape(let payload) = frame.drawPayload,
-      case .stroke(let paint, _, _, _) = payload.operation
+      case .stroke(let paint, _, _) = payload.operation
     {
       style = paint
     }
@@ -149,8 +149,7 @@ struct AngularGradientRenderTests {
         kind: .view(.border),
         layoutBehavior: .border(
           .single, placement: .outset,
-          foreground: BorderEdgeStyle(AnyShapeStyle(gradient)),
-          background: nil, blend: nil, blendPhase: 0, sides: .all))
+          foreground: AnyShapeStyle(gradient), sides: .all))
     }
     #expect(result.pending)
     let start = try #require(result.start)
@@ -173,16 +172,5 @@ struct AngularGradientRenderTests {
     #expect(result.pending)
     let start = try #require(result.start)
     #expect(abs(start - 1) < 0.05, "got \(start)")
-  }
-
-  @Test("the deprecated blend border still draws, for the deprecation window")
-  @available(*, deprecated)
-  func deprecatedBlendBorder() {
-    let blend = BorderBlend([Color.red, Color.blue, Color.red])
-    let rows = cells(
-      EmptyView().frame(width: 6, height: 3).border(blend: blend, set: .single),
-      width: 6, height: 3)
-    #expect(String(rows[0].map(\.character)) == "┌────┐")
-    #expect(ink(rows[0][0]) == .red)
   }
 }

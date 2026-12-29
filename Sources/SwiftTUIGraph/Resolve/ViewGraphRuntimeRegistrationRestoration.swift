@@ -20,7 +20,7 @@ package enum ViewGraphRuntimeRegistrationRestorer {
         return lhs.node.viewNodeID < rhs.node.viewNodeID
       }
       return lhs.path == rhs.path
-        ? lhs.node.identity.components.lexicographicallyPrecedes(rhs.node.identity.components)
+        ? lhs.node.identity.componentsPrecede(rhs.node.identity)
         : lhs.path < rhs.path
     }) {
       entry.node.restoreOwnRuntimeRegistrations(into: registrations)

@@ -11,9 +11,9 @@ import Testing
 struct AdversarialSetAIdentityCurrencyTests {
   @Test func setA751DistinctComponentSequencesRemainTotallyOrdered() {
     // Hypothesis: joined display paths make two unequal public Identity values incomparable.
-    // Identity publicly promises Comparable; neither init(components:) nor child(String) restricts slashes.
+    // Both imported and explicitly named components can contain slashes.
     let left = Identity(components: ["workspace/files", "item"])
-    let right = Identity(components: ["workspace", "files/item"])
+    let right = Identity(components: ["workspace"]).child(.named("files/item"))
     #expect(left.depth == 1 && right.depth == 1)
     #expect(left.path == right.path)
     #expect(left != right)

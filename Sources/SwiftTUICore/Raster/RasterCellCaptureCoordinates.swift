@@ -78,19 +78,18 @@ extension DrawCommand {
             .fill(
               bounds: local(b), geometry: geometry, insetAmount: inset, style: style, mode: mode))
         case .stroke(
-          let b, let geometry, let inset, let style, let stroke, let border, let background):
+          let b, let geometry, let inset, let style, let stroke, let border):
           results.append(
             .stroke(
               bounds: local(b), geometry: geometry, insetAmount: inset,
-              style: style, strokeStyle: stroke, strokeBorder: border, backgroundStyle: background))
+              style: style, strokeStyle: stroke, strokeBorder: border))
         case .rule(let b, let style, let stroke, let axis):
           results.append(
             .rule(bounds: local(b), style: style, strokeStyle: stroke, stackAxis: axis))
-        case .border(let b, let stroke, let fg, let bg, let blend, let phase, let sides):
+        case .border(let b, let stroke, let fg, let sides):
           results.append(
             .border(
-              bounds: local(b), stroke: stroke, foreground: fg, background: bg,
-              blend: blend, blendPhase: phase, sides: sides))
+              bounds: local(b), stroke: stroke, foreground: fg, sides: sides))
         case .canvas(let b, let payload, let fg):
           results.append(.canvas(bounds: local(b), payload: payload, foregroundStyle: fg))
         case .foreignSurface(let b, let payload):

@@ -664,9 +664,6 @@ classifications:
     - SwiftTUIPrimitives.AxisSet
     - SwiftTUIPrimitives.BaseStyle
     - SwiftTUIPrimitives.BlendMode
-    - SwiftTUIPrimitives.BorderBackgroundStyle
-    - SwiftTUIPrimitives.BorderBlend
-    - SwiftTUIPrimitives.BorderEdgeStyle
     - SwiftTUIPrimitives.BorderSet
     - SwiftTUIPrimitives.BrailleCanvas
     - SwiftTUIPrimitives.BrailleCell

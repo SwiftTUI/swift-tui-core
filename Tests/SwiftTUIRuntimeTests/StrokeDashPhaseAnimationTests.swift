@@ -35,11 +35,7 @@ struct StrokeDashPhaseAnimationTests {
         layoutBehavior: .border(
           stroke.borderSet,
           placement: .outset,
-          foreground: nil,
-          background: nil,
-          blend: nil,
-          blendPhase: 0,
-          sides: .all
+          foreground: .semantic(.foreground), sides: .all
         ),
         drawMetadata: drawMetadata
       )

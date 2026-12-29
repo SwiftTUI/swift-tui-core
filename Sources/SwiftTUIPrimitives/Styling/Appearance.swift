@@ -56,9 +56,6 @@ public struct ControlChrome: Equatable, Sendable {
   public var contentBackgroundStyle: AnyShapeStyle
   /// The paint for the control's border glyphs.
   public var borderForegroundStyle: AnyShapeStyle
-  /// The paint filling the cells the border occupies, or `nil` to leave them
-  /// unfilled. `nil` in every chrome the built-in resolvers return.
-  public var borderBackgroundStyle: BorderBackgroundStyle?
   /// The opacity to render the control at, from 0 to 1.
   ///
   /// `1` in every state except disabled, where the built-in resolvers return
@@ -71,20 +68,16 @@ public struct ControlChrome: Equatable, Sendable {
   ///   - foregroundStyle: The paint for text and glyphs.
   ///   - contentBackgroundStyle: The paint behind the content.
   ///   - borderForegroundStyle: The paint for border glyphs.
-  ///   - borderBackgroundStyle: The paint behind the border cells, or `nil`.
-  ///     Defaults to `nil`.
   ///   - opacity: The render opacity from 0 to 1. Defaults to `1`.
   public init(
     foregroundStyle: AnyShapeStyle,
     contentBackgroundStyle: AnyShapeStyle,
     borderForegroundStyle: AnyShapeStyle,
-    borderBackgroundStyle: BorderBackgroundStyle? = nil,
     opacity: Double = 1
   ) {
     self.foregroundStyle = foregroundStyle
     self.contentBackgroundStyle = contentBackgroundStyle
     self.borderForegroundStyle = borderForegroundStyle
-    self.borderBackgroundStyle = borderBackgroundStyle
     self.opacity = opacity
   }
 

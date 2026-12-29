@@ -1,5 +1,4 @@
 @_spi(Testing) public import SwiftTUICore
-@_exported import SwiftTUIVendorFigletEmbeddedFonts
 
 /// Displays ASCII-art text using embedded FIGlet fonts.
 ///
@@ -7,7 +6,7 @@
 /// `standard`, then plain text if necessary. See `TextFigureFont` for the
 /// letters, digits and punctuation each font supports.
 public struct TextFigure: PrimitiveView, ResolvableView {
-  public typealias Font = EmbeddedFigletFont
+  public typealias Font = TextFigureFont
   public typealias ColorMode = TextFigureColorMode
 
   public var content: String

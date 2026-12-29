@@ -744,7 +744,7 @@ package final class AnimationController: Sendable {
       case .opacity, .foregroundShapeStyle, .backgroundShapeStyle, .borderShapeStyle,
         .verticalScrollIndicator, .horizontalScrollIndicator,
         .tableHeaderForeground, .tableHeaderBackground,
-        .borderBlendPhase, .borderForegroundStyle, .strokeDashPhase, .shapeTrim, .shapeFillStyle,
+        .borderForegroundStyle, .strokeDashPhase, .shapeTrim, .shapeFillStyle,
         .shapeStrokeStyle,
         .shapePath,
         .clipShapePaths,

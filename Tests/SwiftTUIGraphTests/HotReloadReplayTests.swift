@@ -199,7 +199,26 @@ struct HotReloadReplayTests {
         }))
   }
   private func absolute(_ relative: Identity) -> Identity {
-    Identity(components: destination.components + relative.components)
+    destination.appending(relative)
+  }
+
+  @Test func wrapperRebasePreservesTypedOwnerAndDescendantComponents() throws {
+    // The wire spelling of this indexed kind also looks like an overlay entry.
+    // Comparing only raw values would miss an accidental decode during rebasing.
+    let item = owner.explicitID("a%/#3[b]", occurrence: 2)
+    let wrapped = Identity(components: [.named("Wrapper")]).appending(item)
+    let replay = HotReloadReplay(
+      snapshot: .init(sourceRoot: source, entries: [entry(10, owner: item)]),
+      destinationRoot: destination, owners: [schema([10], owner: wrapped)])
+    let field = IdentityComponent.indexed("entry:Field", index: 7)
+    let focus = source.appending(item).child(field)
+    let rebased = try #require(replay.rebasedIdentity(focus, from: source))
+    #expect(rebased == destination.appending(wrapped).child(field))
+    #expect(rebased.lastComponent?.index(ofKind: "entry:Field") == 7)
+    #expect(rebased.entityOccurrenceComponents == item.entityOccurrenceComponents)
+    #expect(rebased.path.hasSuffix("/ID[\"a%25%2F%233[b]\"#2]/entry:Field[7]"))
+    #expect(HotReloadReplay.relative(source, to: source)?.typedComponents.isEmpty == true)
+    #expect(HotReloadReplay.relative(destination, to: source) == nil)
   }
 
   @Test func exactRebaseInitializesBeforeFirstReadWithoutAliasing() throws {

@@ -68,7 +68,7 @@ struct DrawingRenderingRegressionTests {
     #expect(RasterSurface(lines: []).size == .zero)
   }
 
-  @Test("STUI-57: curved stroke backgrounds sample each cell", arguments: [0, 1, 2, 3])
+  @Test("STUI-57: curved strokes preserve the gradient beneath each cell", arguments: [0, 1, 2, 3])
   func curvedStrokeGradient(kind: Int) throws {
     let bounds = CellRect(origin: .zero, size: .init(width: 40, height: 12))
     let geometry: ShapeGeometry
@@ -85,10 +85,12 @@ struct DrawingRenderingRegressionTests {
     let draw = DrawNode(
       identity: testIdentity("StrokeGradient"), bounds: bounds,
       commands: [
+        .fill(
+          bounds: bounds, geometry: .rectangle, insetAmount: 0,
+          style: AnyShapeStyle(gradient), mode: .full),
         .stroke(
           bounds: bounds, geometry: geometry, insetAmount: 0,
-          style: AnyShapeStyle(Color.white), strokeStyle: StrokeStyle(), strokeBorder: true,
-          backgroundStyle: BorderBackgroundStyle(gradient))
+          style: AnyShapeStyle(Color.white), strokeStyle: .single, strokeBorder: true),
       ])
     let rasterizer = Rasterizer()
     let surface = rasterizer.rasterize(draw)

@@ -122,9 +122,9 @@ extension DrawCommand {
       .styledPreformattedText(let bounds, _, _),
       .richText(let bounds, _, _, _, _),
       .fill(let bounds, _, _, _, _),
-      .stroke(let bounds, _, _, _, _, _, _),
+      .stroke(let bounds, _, _, _, _, _),
       .rule(let bounds, _, _, _),
-      .border(let bounds, _, _, _, _, _, _),
+      .border(let bounds, _, _, _),
       .canvas(let bounds, _, _),
       .foreignSurface(let bounds, _):
       return bounds

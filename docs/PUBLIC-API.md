@@ -75,6 +75,17 @@ The canonical public surface is the API ordinary app code uses first:
   `VStack`, `HStack`, `ZStack`, `ScrollView`, `List`, `Table`, `OutlineGroup`,
   `NavigationStack`, `TabView`, and `Button`. They also include `Toggle`,
   `Slider`, `TextField`, `TextEditor`, `Picker`, `Text`, `Image`, and the rest.
+- For banners, `TextFigure.Font` names the framework's `TextFigureFont`.
+  Iterate `TextFigure.availableFonts` for a picker or persist a selection
+  using its string `rawValue`. Missing glyphs switch the entire figure to
+  `.standard`, then to plain text if necessary.
+- `StrokeStyle` selects a border palette, join and dash pattern. See the
+  [shape rendering rules](HOSTS-AND-PLATFORMS.md#shape-rendering-divergence-register)
+  for placement, side colors, corner radius and the one-cell stroke width.
+- A `CustomAnimation` reads and writes `context.state[MyKey.self]`. Declare
+  an `AnimationStateKey` with a `Sendable` default value for each independent
+  slot. Keys with the same value type keep separate state. An optional key
+  can store an explicit `nil` even when its initial value is non-nil.
 - Property wrappers and environment plumbing: `@State`, `@Binding`,
   [`@AppStorage` and `@SceneStorage`](#app-and-scene-storage),
   `@Environment`, `@FocusState`, `@AccessibilityFocusState`, `@FocusedValue`, `@FocusedBinding`, and the

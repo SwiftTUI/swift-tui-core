@@ -227,7 +227,7 @@ extension LayoutEngine {
         safeArea: safeArea,
         passContext: passContext
       )
-    case .border(let set, let placement, _, _, _, _, let sides):
+    case .border(let set, let placement, _, let sides):
       guard let childMeasurement = measured.childMeasurements.first,
         let child = resolved.children.first
       else {

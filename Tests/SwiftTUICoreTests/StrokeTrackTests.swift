@@ -129,14 +129,14 @@ struct StrokeTrackTests {
     arguments: [
       BorderSet.single, .rounded, .double, .heavy, .singleDouble, .doubleSingle,
     ])
-  func linePalettesMatchTheirPresets(borderSet: BorderSet) throws {
-    let lines = render(width: 4, height: 3, borderSet: borderSet)
-    let top = try #require(borderSet.top.first)
-    let bottom = try #require(borderSet.bottom.first)
-    #expect(lines[0] == borderSet.topLeading + String([top, top]) + borderSet.topTrailing)
-    #expect(lines[1] == borderSet.left + "  " + borderSet.right)
+  func linePalettesMatchTheirPresets(borderSet set: BorderSet) {
+    let lines = render(width: 4, height: 3, borderSet: set)
     #expect(
-      lines[2] == borderSet.bottomLeading + String([bottom, bottom]) + borderSet.bottomTrailing)
+      lines == [
+        String([set.topLeading, set.top, set.top, set.topTrailing]),
+        String([set.left, " ", " ", set.right]),
+        String([set.bottomLeading, set.bottom, set.bottom, set.bottomTrailing]),
+      ])
   }
 
   @Test("an edge palette picks its glyph from the side or corner")

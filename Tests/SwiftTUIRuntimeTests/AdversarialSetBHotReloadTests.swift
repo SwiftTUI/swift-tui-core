@@ -366,7 +366,7 @@ private func setBSlot(_ ordinal: Int) -> StateSlotIdentifier {
 }
 
 private func setBAbsolute(_ relative: Identity) -> Identity {
-  Identity(components: setBDestinationRoot.components + relative.components)
+  setBDestinationRoot.appending(relative)
 }
 
 private func setBDiffersByOneComponent(_ shorter: Identity, _ longer: Identity) -> Bool {

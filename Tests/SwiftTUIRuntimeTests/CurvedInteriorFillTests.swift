@@ -46,7 +46,7 @@ struct CurvedInteriorFillTests {
         DefaultRenderer().render(
           EmptyView().frame(width: width, height: 6, alignment: .topLeading)
             .background(fill)
-            .overlay { shape.strokeBorder(Color.white, style: StrokeStyle(legacyLineWidth: 2)) },
+            .overlay { shape.strokeBorder(Color.white) },
           context: .init(identity: testIdentity("T267")))
       }
       return gradient ? renderBackground(background) : renderBackground(Color.blue)
@@ -63,7 +63,13 @@ struct CurvedInteriorFillTests {
     #expect(abs(interior.red - Color.blue.red) < 0.00001)
     #expect(abs(interior.green - Color.blue.green) < 0.00001)
     #expect(abs(interior.blue - Color.blue.blue) < 0.00001)
-    #expect(cells[3][1].style?.foregroundColor == nil)
-    #expect(cells[3][1].style?.backgroundColor == nil)
+    // The inset leaves four rows for the fill. A circle fitted to those
+    // rows spans eight columns at the default 2:1 cell aspect ratio.
+    #expect(cells[3][0].style?.backgroundColor == nil)
+    let firstFillColumn = shape == 0 ? 2 : 1
+    let adjacent = cells[3][firstFillColumn].style
+    let color = try #require(adjacent?.backgroundColor ?? adjacent?.foregroundColor)
+    #expect(abs(color.blue - Color.blue.blue) < 0.00001)
+    #expect(abs(color.red - Color.blue.red) < 0.00001)
   }
 }

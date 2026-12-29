@@ -899,7 +899,9 @@ struct OffscreenFrameElisionRuntimeTests {
       var nodes = [try #require(visible.previousPlacedRoot)]
       var phase: Double?
       while let node = nodes.popLast() {
-        if case .border(_, _, _, _, .some, let value, _) = node.layoutBehavior { phase = value }
+        if case .border(_, _, .angularGradient(let gradient), _) = node.layoutBehavior {
+          phase = gradient.startAngle.degrees / 360
+        }
         nodes.append(contentsOf: node.children)
       }
       #expect(abs((phase ?? -1) - 0.33) < 0.0001)
@@ -1545,7 +1547,7 @@ struct OffscreenFrameElisionRuntimeTests {
       // share an animation transaction — that separation, not their ordering,
       // is what keeps the removal's box unambiguous. By the time this drain
       // returns BOTH are live: `removingIdentities` holds the departing panel
-      // and `activeAnimationKeys` holds the border's `borderBlendPhase`.
+      // and `activeAnimationKeys` holds the border's `borderForegroundStyle`.
       //
       // This setup MUST use the SYNCHRONOUS driver. The async driver suspends at
       // `acquireFrameArtifactsAsync` and can drop a committed frame's tail under
@@ -2083,11 +2085,10 @@ private struct OffscreenAnimatedProbe: View {
         Text("chasing")
           .padding(1)
           .frame(width: 10, height: 3)
-          .blendBorder(
-            blend: BorderBlend([.red, .yellow, .green, .cyan, .blue, .red]),
-            set: .single,
-            phase: phase
-          )
+          .border(
+            .conicGradient(
+              colors: [.red, .yellow, .green, .cyan, .blue, .red], angle: .degrees(phase * 360)),
+            style: .single)
       }
     }
     .frame(width: 20, height: 2)
@@ -2121,11 +2122,10 @@ private struct OffscreenCompletingProbe: View {
         Text("chasing")
           .padding(1)
           .frame(width: 10, height: 3)
-          .blendBorder(
-            blend: BorderBlend([.red, .yellow, .green, .cyan, .blue, .red]),
-            set: .single,
-            phase: phase
-          )
+          .border(
+            .conicGradient(
+              colors: [.red, .yellow, .green, .cyan, .blue, .red], angle: .degrees(phase * 360)),
+            style: .single)
       }
     }
     .frame(width: 20, height: 2)
@@ -2140,7 +2140,7 @@ private struct OffscreenCompletingProbe: View {
 }
 
 /// An off-screen view whose `frameHeight` is animated by `withAnimation` — a
-/// LAYOUT-affecting animation, not the paint-only `borderBlendPhase` every
+/// LAYOUT-affecting animation, not the paint-only `borderForegroundStyle` every
 /// other probe drives. The animated `.frame(height:)` sits far below a 2-row
 /// ScrollView viewport, so its painted bounds never intersect the viewport and
 /// the identity is never recorded in `drawnIdentities`. The height oscillates
@@ -2189,11 +2189,10 @@ private struct OnScreenAnimatedProbe: View {
         Text("chasing")
           .padding(1)
           .frame(width: 10, height: 3)
-          .blendBorder(
-            blend: BorderBlend([.red, .yellow, .green, .cyan, .blue, .red]),
-            set: .single,
-            phase: phase
-          )
+          .border(
+            .conicGradient(
+              colors: [.red, .yellow, .green, .cyan, .blue, .red], angle: .degrees(phase * 360)),
+            style: .single)
       }
     }
     .frame(width: 20, height: 20)
@@ -2300,10 +2299,10 @@ private struct InterleavedOffscreenBorder: View {
     Text("chasing")
       .padding(1)
       .frame(width: 10, height: 3)
-      .blendBorder(
-        blend: BorderBlend([.red, .yellow, .green, .cyan, .blue, .red]),
-        set: .single,
-        phase: phase
+      .border(
+        .conicGradient(
+          colors: [.red, .yellow, .green, .cyan, .blue, .red], angle: .degrees(phase * 360)),
+        style: .single
       )
       .onAppear {
         withAnimation(

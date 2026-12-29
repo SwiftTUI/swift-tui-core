@@ -1800,67 +1800,32 @@ struct SwiftUISurfaceTests {
     #expect(artifacts.rasterSurface.cells[2][3].style?.backgroundColor != nil)
   }
 
-  @Test("explicit internal border background styles only the border ring")
+  @Test("a bare strokeBorder inherits the current foreground color")
   @MainActor
-  func explicitBorderBackgroundOnlyStylesBorderRing() {
-    let artifacts = DefaultRenderer().render(
-      RoundedRectangle(cornerRadius: 1)
-        .strokeBorder(.danger, background: BorderBackgroundStyle(AnyShapeStyle(.warning)))
-        .frame(width: 5, height: 3, alignment: .topLeading),
-      context: .init(identity: testIdentity("BorderBackground"))
-    )
-
+  func strokeBorderInheritsForeground() {
+    func render<V: View>(_ view: V) -> RasterSurface {
+      DefaultRenderer().render(
+        view.frame(width: 5, height: 3),
+        context: .init(identity: testIdentity("BorderRole"))
+      ).rasterSurface
+    }
     #expect(
-      artifacts.rasterSurface.lines == [
-        "╭───╮",
-        "│   │",
-        "╰───╯",
-      ])
-    #expect(artifacts.rasterSurface.cells[0][0].style?.backgroundColor != nil)
-    #expect(artifacts.rasterSurface.cells[1][2].style == nil)
+      render(Rectangle().strokeBorder().foregroundStyle(Color.red))
+        == render(Rectangle().strokeBorder(Color.red)))
   }
 
-  @Test("the deprecated strokeBorder background still styles the full border ring")
+  @Test("a full surface fill under the stroke reaches the ring and interior")
   @MainActor
-  @available(*, deprecated)
-  func publicStrokeBorderBackgroundStylesBorderRing() {
-    let artifacts = DefaultRenderer().render(
-      RoundedRectangle(cornerRadius: 1)
-        .strokeBorder(.danger, background: .warning)
-        .frame(width: 5, height: 3, alignment: .topLeading),
-      context: .init(identity: testIdentity("PublicBorderBackground"))
-    )
-
-    #expect(artifacts.rasterSurface.lines == ["╭───╮", "│   │", "╰───╯"])
-    #expect(artifacts.rasterSurface.cells[0][2].style?.backgroundColor == Color.yellow)
-    #expect(artifacts.rasterSurface.cells[1][0].style?.backgroundColor == Color.yellow)
-    #expect(artifacts.rasterSurface.cells[1][2].style == nil)
-  }
-
-  @Test("border background styles can target each edge independently")
-  @MainActor
-  func borderBackgroundStylesCanTargetEdgesIndependently() {
-    let artifacts = DefaultRenderer().render(
-      Rectangle()
-        .strokeBorder(
-          .separator,
-          background: BorderBackgroundStyle(
-            top: Color.yellow,
-            right: Color.blue,
-            bottom: Color.green,
-            left: Color.red
-          )
-        )
-        .frame(width: 5, height: 4, alignment: .topLeading),
-      context: .init(identity: testIdentity("DirectionalBorderBackground"))
-    )
-
-    #expect(artifacts.rasterSurface.lines == ["┌───┐", "│   │", "│   │", "└───┘"])
-    #expect(artifacts.rasterSurface.cells[0][0].style?.backgroundColor == Color.yellow)
-    #expect(artifacts.rasterSurface.cells[1][0].style?.backgroundColor == Color.red)
-    #expect(artifacts.rasterSurface.cells[1][4].style?.backgroundColor == Color.blue)
-    #expect(artifacts.rasterSurface.cells[3][2].style?.backgroundColor == Color.green)
-    #expect(artifacts.rasterSurface.cells[1][2].style == nil)
+  func strokeOverMenuSurface() {
+    let surface = DefaultRenderer().render(
+      EmptyView().frame(width: 5, height: 3)
+        .background(Color.yellow)
+        .overlay { RoundedRectangle(cornerRadius: 1).stroke(.danger) },
+      context: .init(identity: testIdentity("MenuSurface"))
+    ).rasterSurface
+    #expect(surface.lines == ["╭───╮", "│   │", "╰───╯"])
+    #expect(surface.cells[0][0].style?.backgroundColor == Color.yellow)
+    #expect(surface.cells[1][2].style?.backgroundColor == Color.yellow)
   }
 
   @Test("stroke borders keep the background beneath them")
@@ -6538,7 +6503,7 @@ struct SwiftUISurfaceTests {
         }
         .overlay {
           RoundedRectangle(cornerRadius: 1)
-            .strokeBorder(.separator, background: BorderBackgroundStyle(.warning))
+            .strokeBorder(.separator)
         },
       context: .init(identity: testIdentity("TightFrame")),
       proposal: .init(width: 8, height: 1)
@@ -6682,7 +6647,7 @@ struct SwiftUISurfaceTests {
             }
             .overlay {
               RoundedRectangle(cornerRadius: 1)
-                .strokeBorder(.separator, background: BorderBackgroundStyle(.warning))
+                .strokeBorder(.separator)
             }
         }
       }

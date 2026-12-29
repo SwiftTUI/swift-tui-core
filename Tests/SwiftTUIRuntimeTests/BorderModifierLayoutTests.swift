@@ -85,8 +85,8 @@ struct BorderModifierLayoutTests {
       })
   }
 
-  @Test("every public border overload defaults to inset placement")
-  func everyBorderOverloadDefaultsToInset() {
+  @Test("solid, stacked and gradient borders default to inset placement")
+  func borderPaintsDefaultToInset() {
     let expectedSize = CellSize(width: 3, height: 3)
     let content = VStack(spacing: 0) {
       Text("abc")
@@ -99,15 +99,12 @@ struct BorderModifierLayoutTests {
       context: .init(identity: testIdentity("BorderStyleOverloadDefault"))
     )
     let perEdge = DefaultRenderer().render(
-      content.edgeStyledBorder(BorderEdgeStyle(Color.red), set: .single),
+      content.border(Color.red, sides: .top).border(Color.blue, sides: .leading),
       context: .init(identity: testIdentity("BorderEdgeOverloadDefault"))
     )
     let blended = DefaultRenderer().render(
-      content.blendBorder(
-        blend: BorderBlend([Color.red, Color.blue]),
-        set: .single
-      ),
-      context: .init(identity: testIdentity("BorderBlendOverloadDefault"))
+      content.border(.conicGradient(colors: [.red, .blue])),
+      context: .init(identity: testIdentity("BorderGradientDefault"))
     )
 
     #expect(styled.rasterSurface.size == expectedSize)

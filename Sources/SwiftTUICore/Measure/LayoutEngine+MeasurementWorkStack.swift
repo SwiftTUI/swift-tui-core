@@ -704,7 +704,7 @@ extension LayoutEngine {
         )
       )
       work.append(.measure(node.children[1], insetProposal, grade))
-    case .border(let set, let placement, _, _, _, _, let sides):
+    case .border(let set, let placement, _, let sides):
       let insets = borderLayoutInsets(
         set: set,
         placement: placement,

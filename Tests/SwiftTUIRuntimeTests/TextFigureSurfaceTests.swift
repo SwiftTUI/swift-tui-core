@@ -9,6 +9,22 @@ import Testing
 @MainActor
 @Suite
 struct TextFigureSurfaceTests {
+  @Test("TextFigure.Font preserves every public spelling and its position in the picker")
+  func publicFontSelection() {
+    let fonts: [TextFigure.Font] = TextFigureFont.allCases
+    let names = [
+      "208", "3d", "ansi-shadow", "bloodyx", "calvin-sm", "cnerip", "doom", "future", "pagga",
+      "slant", "sm-block", "small", "standard",
+    ]
+    #expect(TextFigure.availableFonts == fonts)
+    #expect(fonts.map(\.rawValue) == names)
+    #expect(names.compactMap(TextFigure.Font.init(rawValue:)) == fonts)
+    for font in fonts {
+      let payload = TextFigurePayload(content: "ABC", font: font)
+      #expect(TextFigureSupport.layoutMetrics(for: payload).renderedFont == font)
+    }
+  }
+
   @Test("Embedded fonts draw their documented letters, digits and punctuation")
   func embeddedCoverage() throws {
     // Inspect raw font surfaces so a successful fallback cannot mask a lost glyph.
@@ -26,7 +42,7 @@ struct TextFigureSurfaceTests {
         case .font3D, .doom, .future, .pagga, .slant, .smBlock, .small, .standard:
           String(printable)
         }
-      let font = try FigletFont(named: name.rawValue, fontLibrary: TextFigureFont.library)
+      let font = try FigletFont(named: name.rawValue, fontLibrary: EmbeddedFigletFont.library)
       let figlet = Figlet(font: font)
       let visible = try printable.filter { character in
         let surface = try figlet.renderSurface(String(character))

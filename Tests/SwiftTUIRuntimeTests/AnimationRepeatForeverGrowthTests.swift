@@ -10,7 +10,7 @@ import Testing
 /// bug.
 ///
 /// The user's repro: navigate to the Borders & Shapes tab, which mounts
-/// a `BorderBlend` chasing-light animation under
+/// a chasing-light gradient animation under
 /// `withAnimation(.linear(duration: .milliseconds(3000)).repeatForever)`
 /// alongside a `Canvas` sparkline further down the same `ScrollView`
 /// content.  Once the animation is in flight every 33 ms tick frame
@@ -22,7 +22,7 @@ import Testing
 /// equivalence bugs were both kicking in.
 ///
 ///   1. ``LayoutBehavior.border``'s `==` includes the cosmetic
-///      `blendPhase` field, so two borders that differ only in their
+///      gradient angle, so two borders that differ only in their
 ///      animated phase reported "not equivalent" and forced the layout
 ///      cache to re-measure them on every tick.
 ///   2. ``DrawPayload.isEquivalentForMeasurement`` had no `.canvas`
@@ -39,7 +39,7 @@ import Testing
 ///
 /// These tests pin both fixes:
 ///
-///   * `borderBlendPhase` mutations alone do not invalidate the
+///   * `borderForegroundStyle` mutations alone do not invalidate the
 ///     measurement cache.
 ///   * Identical `Canvas` payloads are measurement-equivalent.
 ///   * A view that pairs an animated border with a `Canvas` further
@@ -50,33 +50,29 @@ import Testing
 struct AnimationRepeatForeverGrowthTests {
   // MARK: - Equivalence-predicate unit pins
 
-  @Test("LayoutBehavior.border equivalence ignores blendPhase")
+  @Test("LayoutBehavior.border equivalence ignores the gradient angle")
   func borderLayoutBehaviorEquivalenceIgnoresPhase() {
     let phaseA = LayoutBehavior.border(
       .rounded,
       placement: .outset,
-      foreground: nil,
-      background: nil,
-      blend: BorderBlend([.red, .blue, .red]),
-      blendPhase: 0.31,
+      foreground: .angularGradient(
+        AngularGradient(colors: [.red, .blue, .red], angle: .degrees(0.31 * 360))),
       sides: .all
     )
     let phaseB = LayoutBehavior.border(
       .rounded,
       placement: .outset,
-      foreground: nil,
-      background: nil,
-      blend: BorderBlend([.red, .blue, .red]),
-      blendPhase: 0.42,
+      foreground: .angularGradient(
+        AngularGradient(colors: [.red, .blue, .red], angle: .degrees(0.42 * 360))),
       sides: .all
     )
     #expect(
       phaseA != phaseB,
-      "two borders with distinct blendPhase values must differ under ==, or there is no animation phase to interpolate at all"
+      "Distinct gradient angles must compare unequal for the animation to update."
     )
     #expect(
       phaseA.isEquivalentForMeasurement(to: phaseB),
-      "blendPhase is a draw-time-only field, so layout-measurement equivalence must ignore it"
+      "A changing gradient angle must preserve layout measurements."
     )
 
     // Sanity check: the carve-out must NOT swallow border changes that
@@ -84,10 +80,8 @@ struct AnimationRepeatForeverGrowthTests {
     let differentSet = LayoutBehavior.border(
       .double,
       placement: .outset,
-      foreground: nil,
-      background: nil,
-      blend: BorderBlend([.red, .blue, .red]),
-      blendPhase: 0.31,
+      foreground: .angularGradient(
+        AngularGradient(colors: [.red, .blue, .red], angle: .degrees(0.31 * 360))),
       sides: .all
     )
     #expect(
@@ -97,10 +91,8 @@ struct AnimationRepeatForeverGrowthTests {
     let differentSides = LayoutBehavior.border(
       .rounded,
       placement: .outset,
-      foreground: nil,
-      background: nil,
-      blend: BorderBlend([.red, .blue, .red]),
-      blendPhase: 0.31,
+      foreground: .angularGradient(
+        AngularGradient(colors: [.red, .blue, .red], angle: .degrees(0.31 * 360))),
       sides: .top
     )
     #expect(
@@ -138,7 +130,7 @@ struct AnimationRepeatForeverGrowthTests {
           .repeatForever(autoreverses: false)
         controller.register(animation)
 
-        let blend = BorderBlend([.red, .yellow, .green, .cyan, .blue, .magenta, .red])
+        let colors: [Color] = [.red, .yellow, .green, .cyan, .blue, .magenta, .red]
         let rootIdentity = Identity(components: [.named("ChasingLightCanvasRepro")])
 
         @MainActor
@@ -147,11 +139,7 @@ struct AnimationRepeatForeverGrowthTests {
             Text("chasing light")
               .padding(1)
               .frame(width: 30, height: 3)
-              .blendBorder(
-                blend: blend,
-                set: .rounded,
-                phase: phase
-              )
+              .border(.conicGradient(colors: colors, angle: .degrees(phase * 360)), style: .rounded)
             // The Canvas leaf is what surfaced bug #2 in the gallery: every
             // animation tick invalidated its measurement cache via the
             // missing `.canvas` case in DrawPayload.isEquivalentForMeasurement,
@@ -652,10 +640,10 @@ private struct OnAppearRepeatForeverProbe: View {
     Text("probe")
       .padding(1)
       .frame(width: 20, height: 3)
-      .blendBorder(
-        blend: BorderBlend([.red, .yellow, .green, .cyan, .blue, .magenta, .red]),
-        set: .rounded,
-        phase: phase
+      .border(
+        .conicGradient(
+          colors: [.red, .yellow, .green, .cyan, .blue, .magenta, .red],
+          angle: .degrees(phase * 360)), style: .rounded
       )
       .onAppear {
         withAnimation(
@@ -708,10 +696,10 @@ private struct NestedChildOwnedRepeatForeverCard: View {
     Text("nested probe")
       .padding(1)
       .frame(width: 20, height: 3)
-      .blendBorder(
-        blend: BorderBlend([.red, .yellow, .green, .cyan, .blue, .magenta, .red]),
-        set: .rounded,
-        phase: phase
+      .border(
+        .conicGradient(
+          colors: [.red, .yellow, .green, .cyan, .blue, .magenta, .red],
+          angle: .degrees(phase * 360)), style: .rounded
       )
       .onAppear {
         withAnimation(

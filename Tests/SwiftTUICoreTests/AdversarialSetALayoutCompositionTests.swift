@@ -211,8 +211,8 @@ struct AdversarialSetALayoutCompositionTests {
   @Test func setA198OutsetBorderReservesOnlyEnabledEdges() {
     let bordered = wrap(
       .border(
-        .single, placement: .outset, foreground: nil, background: nil,
-        blend: nil, blendPhase: 0, sides: [.top, .trailing]), [leaf(1, 5, 2)])
+        .single, placement: .outset, foreground: .semantic(.foreground), sides: [.top, .trailing]),
+      [leaf(1, 5, 2)])
     let placed = place(bordered, origin: .init(x: 4, y: -7))
     #expect(placed.bounds.size == .init(width: 6, height: 3))
     #expect(

@@ -373,14 +373,12 @@ private struct ButtonStyleChromeBorder: View {
     case (.roundedRectangle, _), (.automatic, .increased):
       RoundedRectangle(cornerRadius: 1).strokeBorder(
         chrome.borderStyle,
-        style: strokeStyle,
-        background: chrome.borderBackgroundStyle
+        style: strokeStyle
       )
     default:
       Rectangle().strokeBorder(
         chrome.borderStyle,
-        style: strokeStyle,
-        background: chrome.borderBackgroundStyle
+        style: strokeStyle
       )
     }
   }

@@ -223,8 +223,9 @@ the owning module remains unchanged.
   diagnostics support has process-wide state, such as `DebugLogRouter` and
   `MemoryMetricRegistry`. The target does not use
   Foundation. `DebugLogRouter` calls the C library directly; on Darwin it
-  writes through the `SwiftTUIPlatformIO` syscall facade. The other dependency
-  is `SwiftTUIVendorFigletEmbeddedFonts` for the figlet payload value.
+  writes through the `SwiftTUIPlatformIO` syscall facade. The payload names
+  a `TextFigureFont`. Only the render engine maps that selection to an
+  embedded FIGlet font.
   It builds without the graph, render, view, or runtime targets.
 - **`SwiftTUIGraph`** — the reconciliation engine (the AttributeGraph analog).
   Debug builds also maintain `Resolve/BodyChangeTracker.swift`: bounded,

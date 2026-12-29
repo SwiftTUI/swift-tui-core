@@ -365,8 +365,7 @@ private struct RoundedBorderTextEditorStyleBody: View {
       isEnabled: configuration.isEnabled, isFocused: false)
     let focusChrome = textInputChrome(
       styleEnvironment: configuration.styleEnvironment,
-      isEnabled: configuration.isEnabled,
-      isFocused: showsFocus)
+      isEnabled: configuration.isEnabled)
     configuration.editorContent
       .padding(.init(horizontal: 1, vertical: 1))
       .background {

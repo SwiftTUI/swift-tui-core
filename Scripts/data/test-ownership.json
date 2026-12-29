@@ -186,14 +186,6 @@
       "category": "core-rendering",
       "reason": "Type-erased identity and equality used by the graph and renderer."
     },
-    "Tests/SwiftTUICoreTests/BorderBlendTests.swift": {
-      "category": "core-rendering",
-      "reason": "Core phase products, extraction, layout, rasterization or commit contracts; Graph is a supported dependency."
-    },
-    "Tests/SwiftTUICoreTests/BorderEdgeStyleTests.swift": {
-      "category": "core-rendering",
-      "reason": "Core phase products, extraction, layout, rasterization or commit contracts; Graph is a supported dependency."
-    },
     "Tests/SwiftTUICoreTests/BorderSetTests.swift": {
       "category": "core-rendering",
       "reason": "Core phase products, extraction, layout, rasterization or commit contracts; Graph is a supported dependency."

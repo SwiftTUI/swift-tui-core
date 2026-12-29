@@ -52,14 +52,14 @@ struct ShapeForegroundStyleOverloadTests {
     #expect(implicit.rasterSurface == explicit.rasterSurface)
   }
 
-  @Test("Rectangle().strokeBorder() matches Rectangle().strokeBorder(.separator)")
-  func strokeBorderDefaultsToSeparator() {
+  @Test("Rectangle().strokeBorder() matches Rectangle().strokeBorder(.foreground)")
+  func strokeBorderDefaultsToForeground() {
     let implicit = DefaultRenderer().render(
       Rectangle().strokeBorder().frame(width: 12, height: 5),
       context: .init(identity: testIdentity("StrokeBorderImplicit"))
     )
     let explicit = DefaultRenderer().render(
-      Rectangle().strokeBorder(.separator).frame(width: 12, height: 5),
+      Rectangle().strokeBorder(.foreground).frame(width: 12, height: 5),
       context: .init(identity: testIdentity("StrokeBorderExplicit"))
     )
     #expect(implicit.rasterSurface == explicit.rasterSurface)

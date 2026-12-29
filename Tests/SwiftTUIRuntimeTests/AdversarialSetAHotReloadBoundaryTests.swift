@@ -152,7 +152,7 @@ struct AdversarialSetAHotReloadBoundaryTests {
     let replay = replay(
       entries: [entry(parent, 10, 1), entry(child, 10, 2)],
       owners: [schema(parent, [10]), schema(wrapped, [10])])
-    let oldFocus = Identity(components: sourceRoot.components + child.components + ["Button"])
+    let oldFocus = sourceRoot.appending(child).child(.named("Button"))
     #expect(
       replay.rebasedIdentity(oldFocus, from: sourceRoot)
         == absolute(wrapped.child(.named("Button"))))
@@ -201,7 +201,7 @@ struct AdversarialSetAHotReloadBoundaryTests {
     let next = Identity(components: ["Generation-third"])
     let replacement = ViewGraph()
     try replacement.installHotReloadReplay(recaptured, at: next, owners: [])
-    let absolute = Identity(components: next.components + owner.components)
+    let absolute = next.appending(owner)
     replacement.validateDormantHotReloadSchema(
       for: absolute, slots: schema(owner, [10]).slots, ambiguous: false)
     let value: Int? = replacement.restoredHotReloadValue(for: absolute, slot: slot(10))
@@ -370,7 +370,7 @@ struct AdversarialSetAHotReloadBoundaryTests {
   private var sourceRoot: Identity { .init(components: ["Generation-old"]) }
   private var destinationRoot: Identity { .init(components: ["Generation-new"]) }
   private func absolute(_ owner: Identity) -> Identity {
-    .init(components: destinationRoot.components + owner.components)
+    destinationRoot.appending(owner)
   }
   private func slot(_ ordinal: Int, path: [Int] = []) -> StateSlotIdentifier {
     .init(ordinal: ordinal, path: .init(fieldIndices: path))

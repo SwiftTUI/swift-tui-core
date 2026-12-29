@@ -153,12 +153,12 @@ struct StrokeMergeRenderTests {
       ])
   }
 
-  @Test("the deprecated per-side border still draws, for the deprecation window")
-  @available(*, deprecated)
-  func deprecatedEdgeStyledBorder() {
+  @Test("Stacked pairs of sides meet in the color applied last")
+  func edgePairsJoinAtCorners() {
     let cells = cells(
       Text(" ").frame(width: 5, height: 3)
-        .border(BorderEdgeStyle(topBottom: Color.red, leftRight: Color.blue)),
+        .border(Color.red, sides: [.top, .bottom])
+        .border(Color.blue, sides: [.leading, .trailing]),
       width: 5, height: 3)
     #expect(
       cells.map { row in String(row.map(\.character)) } == [
@@ -168,6 +168,7 @@ struct StrokeMergeRenderTests {
       ])
     #expect(hue(cells[0][2]) == .red)
     #expect(hue(cells[1][0]) == .blue)
+    #expect(hue(cells[0][0]) == .blue)
   }
 
   private enum Hue: Equatable {

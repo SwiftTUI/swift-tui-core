@@ -2,16 +2,10 @@
 
 /// Errors thrown while selecting or launching a WebHost scene.
 public enum WebHostRunnerError: Error, Equatable, Sendable, CustomStringConvertible {
-  @available(
-    *, deprecated, message: "WebHost now retains all app scenes; this error is no longer thrown."
-  )
-  case multipleScenesUnsupported(count: Int)
   case sceneNotFound(WindowIdentifier, available: [WindowIdentifier])
 
   public var description: String {
     switch self {
-    case .multipleScenesUnsupported(let count):
-      return "Legacy single-scene WebHost could not launch \(count) scenes."
     case .sceneNotFound(let identifier, let available):
       let availableList = available.map(\.rawValue).joined(separator: ", ")
       if availableList.isEmpty {

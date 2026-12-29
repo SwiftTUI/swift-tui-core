@@ -253,30 +253,6 @@ package enum AnimationPropertyValueApplication {
       drawMetadata.borderShapeStyle = style
       node.drawMetadata = drawMetadata
 
-    case .borderBlendPhase:
-      guard let phase = value.unwrap(as: Double.self) else { return }
-      if case .border(
-        let set,
-        let placement,
-        let foreground,
-        let background,
-        let blend,
-        _,
-        let sides
-      ) = node.layoutBehavior {
-        node.setLayoutBehaviorPreservingDerivedState(
-          .border(
-            set,
-            placement: placement,
-            foreground: foreground,
-            background: background,
-            blend: blend,
-            blendPhase: phase,
-            sides: sides
-          )
-        )
-      }
-
     case .padding:
       guard let insets = value.unwrap(as: EdgeInsets.self) else { return }
       if case .padding = node.layoutBehavior {
@@ -336,7 +312,7 @@ package enum AnimationPropertyValueApplication {
     case .shapeStrokeStyle:
       guard let style = unwrapShapeStyle(value) else { return }
       guard case .shape(var shapePayload) = node.drawPayload,
-        case .stroke(_, let strokeStyle, let strokeBorder, let backgroundStyle) =
+        case .stroke(_, let strokeStyle, let strokeBorder) =
           shapePayload.operation
       else {
         return
@@ -344,32 +320,20 @@ package enum AnimationPropertyValueApplication {
       shapePayload.operation = .stroke(
         style: style,
         strokeStyle: strokeStyle,
-        strokeBorder: strokeBorder,
-        backgroundStyle: backgroundStyle
+        strokeBorder: strokeBorder
       )
       node.drawPayload = .shape(shapePayload)
 
     case .borderForegroundStyle:
       guard let style = unwrapShapeStyle(value) else { return }
-      if case .border(
-        let set,
-        let placement,
-        _,
-        let background,
-        let blend,
-        let blendPhase,
-        let sides
-      ) = node.layoutBehavior {
+      if case .border(let set, let placement, _, let sides) = node.layoutBehavior {
         // The paint is not read when a border is measured, so an angle that
         // changes every tick does not invalidate layout.
         node.setLayoutBehaviorPreservingDerivedState(
           .border(
             set,
             placement: placement,
-            foreground: BorderEdgeStyle(style),
-            background: background,
-            blend: blend,
-            blendPhase: blendPhase,
+            foreground: style,
             sides: sides
           )
         )

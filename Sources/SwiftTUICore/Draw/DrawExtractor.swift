@@ -24,7 +24,6 @@ private struct BorderMask {
   var bounds: CellRect
   var geometry: ShapeGeometry
   var insetAmount: Int
-  var strokeWidth: Int
 }
 
 /// Placed-to-draw projection for one node.
@@ -311,12 +310,7 @@ extension DrawExtractor {
     guard let backgroundStyle = projection.drawMetadata.backgroundStyle else { return }
     let drawsRule = projection.drawsRule
     let defaultFillMode: ShapeFillMode =
-      if let borderStrokeStyle = projection.drawMetadata.borderStrokeStyle,
-        projection.drawMetadata.borderShapeStyle != nil,
-        !drawsRule
-      {
-        .interior(strokeWidth: borderStrokeStyle.legacyLineWidth)
-      } else if projection.drawMetadata.borderShapeStyle != nil, !drawsRule {
+      if projection.drawMetadata.borderShapeStyle != nil, !drawsRule {
         .interior(strokeWidth: 1)
       } else {
         .full
@@ -379,8 +373,7 @@ extension DrawExtractor {
         // Control chrome that names a border paint but no stroke keeps its
         // rounded corners. The public default stroke is square.
         strokeStyle: projection.drawMetadata.borderStrokeStyle ?? .rounded,
-        strokeBorder: true,
-        backgroundStyle: nil
+        strokeBorder: true
       )
     )
   }
@@ -548,7 +541,7 @@ extension DrawExtractor {
           by: effectiveOpacity),
         mode: mode
       )
-    case .stroke(let style, let strokeStyle, let strokeBorder, let backgroundStyle):
+    case .stroke(let style, let strokeStyle, let strokeBorder):
       return .stroke(
         bounds: projection.bounds,
         geometry: payload.geometry,
@@ -557,15 +550,11 @@ extension DrawExtractor {
           style
             ?? projection.drawMetadata.borderShapeStyle
             ?? projection.drawMetadata.foregroundStyle
-            ?? .semantic(strokeBorder ? .separator : .foreground),
+            ?? .semantic(.foreground),
           by: effectiveOpacity
         ),
         strokeStyle: strokeStyle,
-        strokeBorder: strokeBorder,
-        backgroundStyle: fadedBorderBackground(
-          backgroundStyle,
-          effectiveOpacity: effectiveOpacity
-        )
+        strokeBorder: strokeBorder
       )
     }
   }
@@ -582,19 +571,8 @@ extension DrawExtractor {
     effectiveOpacity: Double
   ) -> (node: DrawNode, placement: BorderPlacement)? {
     guard
-      case .border(
-        let set,
-        let placement,
-        let foreground,
-        let background,
-        let blend,
-        let blendPhase,
-        let sides
-      ) = projection.layoutBehavior
+      case .border(let set, let placement, let foreground, let sides) = projection.layoutBehavior
     else { return nil }
-    let paint = fadedBorderPaint(
-      foreground: foreground, blend: blend, projection: projection,
-      effectiveOpacity: effectiveOpacity)
     // The layout behavior owns the glyph palette, because the palette decides
     // how many cells the border reserves. The draw metadata owns the rest.
     var stroke = projection.drawMetadata.layoutBorderStroke ?? StrokeStyle(borderSet: set)
@@ -602,10 +580,7 @@ extension DrawExtractor {
     let borderCommand: DrawCommand = .border(
       bounds: projection.bounds,
       stroke: stroke,
-      foreground: paint.foreground,
-      background: fadedBorderBackground(background, effectiveOpacity: effectiveOpacity),
-      blend: paint.blend,
-      blendPhase: blendPhase,
+      foreground: faded(foreground, by: effectiveOpacity),
       sides: sides
     )
     if let pass = projection.drawMetadata.layoutBorderEffect {
@@ -626,38 +601,6 @@ extension DrawExtractor {
       commands.append(borderCommand)
     }
     return nil
-  }
-
-  /// A layout border's foreground and blend at the node's opacity.
-  ///
-  /// Default-styled (nil) foreground sides fall back to the theme
-  /// foreground at raster time; when fading, substitute that exact color
-  /// so the faded border matches the unfaded default hue. A nil
-  /// background side means "no background paint" and stays nil.
-  private func fadedBorderPaint(
-    foreground: BorderEdgeStyle?,
-    blend: BorderBlend?,
-    projection: DrawPhaseProjection,
-    effectiveOpacity: Double
-  ) -> (foreground: BorderEdgeStyle?, blend: BorderBlend?) {
-    guard effectiveOpacity != 1 else {
-      return (foreground, blend)
-    }
-    let themeForeground = AnyShapeStyle.color(
-      projection.environmentSnapshot.style.theme.foreground)
-    var edge = foreground ?? .init()
-    edge.top = (edge.top ?? themeForeground).opacity(effectiveOpacity)
-    edge.right = (edge.right ?? themeForeground).opacity(effectiveOpacity)
-    edge.bottom = (edge.bottom ?? themeForeground).opacity(effectiveOpacity)
-    edge.left = (edge.left ?? themeForeground).opacity(effectiveOpacity)
-    let fadedBlend = blend.map { blend in
-      var faded = blend
-      faded.stops = faded.stops.map { stop in
-        .init(color: stop.color.opacity(effectiveOpacity), location: stop.location)
-      }
-      return faded
-    }
-    return (edge, fadedBlend)
   }
 
   /// The node's children, clipped to a hosted collection's body and to a
@@ -777,14 +720,13 @@ extension DrawExtractor {
     // layout reuse input; placement reuse is keyed by the canonical placed
     // tree and refreshed resolved metadata before draw extraction reads it.
     if case .shape(let payload) = placed.drawPayload,
-      case .stroke(_, let strokeStyle, let strokeBorder, _) = payload.operation,
-      strokeBorder
+      case .stroke(_, let stroke, true) = payload.operation,
+      stroke.borderSet != .none
     {
       return BorderMask(
         bounds: placed.bounds,
         geometry: payload.geometry,
-        insetAmount: payload.insetAmount,
-        strokeWidth: max(1, strokeStyle.legacyLineWidth)
+        insetAmount: payload.insetAmount
       )
     }
 
@@ -795,8 +737,7 @@ extension DrawExtractor {
     return BorderMask(
       bounds: placed.bounds,
       geometry: .rectangle,
-      insetAmount: 0,
-      strokeWidth: max(1, placed.drawMetadata.borderStrokeStyle?.legacyLineWidth ?? 1)
+      insetAmount: 0
     )
   }
 
@@ -920,7 +861,7 @@ extension DrawExtractor {
         reservedWidth(insetAmount, strokeWidth)
       }
     let borderReservedWidth =
-      reservedWidth(inheritedBorderMask.insetAmount, inheritedBorderMask.strokeWidth)
+      reservedWidth(inheritedBorderMask.insetAmount, 1)
     let finalReservedWidth = max(existingReservedWidth, borderReservedWidth)
     let finalInsetAmount = max(insetAmount, inheritedBorderMask.insetAmount)
     let additionalInset = max(0, finalReservedWidth - finalInsetAmount)
@@ -970,21 +911,5 @@ private func fadedRichTextPayload(
     run.style.opacity = run.style.opacity * effectiveOpacity
     return run
   }
-  return faded
-}
-
-/// Fades the non-nil sides of a border background. A nil side means "no
-/// background paint" and must stay nil.
-func fadedBorderBackground(
-  _ style: BorderBackgroundStyle?,
-  effectiveOpacity: Double
-) -> BorderBackgroundStyle? {
-  guard effectiveOpacity != 1, var faded = style else {
-    return style
-  }
-  faded.top = faded.top?.opacity(effectiveOpacity)
-  faded.right = faded.right?.opacity(effectiveOpacity)
-  faded.bottom = faded.bottom?.opacity(effectiveOpacity)
-  faded.left = faded.left?.opacity(effectiveOpacity)
   return faded
 }

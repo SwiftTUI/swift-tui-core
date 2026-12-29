@@ -6,7 +6,6 @@ extension Rasterizer {
     style: AnyShapeStyle,
     strokeStyle: StrokeStyle,
     strokeBorder: Bool,
-    backgroundStyle: BorderBackgroundStyle?,
     environment: StyleEnvironmentSnapshot,
     cells: inout [[RasterCell]],
     clip: CellRect?,
@@ -16,7 +15,7 @@ extension Rasterizer {
     paintEffects: [DrawEffect] = [],
     lineArms: LineArmsTable? = nil
   ) {
-    guard bounds.size.width > 0, bounds.size.height > 0 else {
+    guard bounds.size.width > 0, bounds.size.height > 0, strokeStyle.borderSet != .none else {
       return
     }
 
@@ -53,7 +52,6 @@ extension Rasterizer {
         environment: environment,
         cells: &cells,
         clip: clip,
-        backgroundStyle: backgroundStyle,
         blendMode: blendMode,
         dirtyRows: dirtyRows,
         paintLayerRecorder: paintLayerRecorder,
@@ -74,48 +72,39 @@ extension Rasterizer {
       startsAtTrailingEdge = false
     }
     let pen = StrokePen(borderSet: strokeStyle.borderSet, roundsCorners: roundsCorners)
-    let lineWidth = max(1, strokeStyle.legacyLineWidth)
-    for inset in 0..<lineWidth {
-      let insetRect = insetBounds(shapeBounds, by: inset)
-      guard insetRect.size.width > 0, insetRect.size.height > 0 else {
-        continue
-      }
-      let track = RectangleStrokeTrack(
-        width: insetRect.size.width,
-        height: insetRect.size.height,
-        aspectRatio: environment.cellPixelMetrics.aspectRatio
+    let track = RectangleStrokeTrack(
+      width: shapeBounds.size.width,
+      height: shapeBounds.size.height,
+      aspectRatio: environment.cellPixelMetrics.aspectRatio
+    )
+    track.forEachInk(
+      pen: pen,
+      // SwiftUI starts a rounded rectangle's path at the middle of its
+      // trailing edge, and a rectangle's at its top-leading corner.
+      mask: startsAtTrailingEdge
+        ? StrokeMask(strokeStyle, origin: track.trailingEdgeMidpoint)
+        : StrokeMask(strokeStyle, trimOrigin: track.leadingCornerVertex),
+      // Per-row cull (D70).
+      rows: dirtyRows.map { dirtyRows in { dirtyRows.contains(shapeBounds.origin.y + $0) } },
+      within: strokeWindow(for: shapeBounds, cells: cells, clip: clip)
+    ) { ink in
+      let cell = ink.cell
+      writeStrokeGlyph(
+        mergedGlyph(
+          ink, atX: shapeBounds.origin.x + cell.x, y: shapeBounds.origin.y + cell.y,
+          cells: cells, clip: clip, dirtyRows: dirtyRows, lineArms: lineArms),
+        foregroundColorMode: foregroundColorMode,
+        environment: environment,
+        bounds: shapeBounds,
+        x: shapeBounds.origin.x + cell.x,
+        y: shapeBounds.origin.y + cell.y,
+        cells: &cells,
+        clip: clip,
+        blendMode: blendMode,
+        dirtyRows: dirtyRows,
+        paintLayerRecorder: paintLayerRecorder,
+        paintEffects: paintEffects
       )
-      track.forEachInk(
-        pen: pen,
-        // SwiftUI starts a rounded rectangle's path at the middle of its
-        // trailing edge, and a rectangle's at its top-leading corner.
-        mask: startsAtTrailingEdge
-          ? StrokeMask(strokeStyle, origin: track.trailingEdgeMidpoint)
-          : StrokeMask(strokeStyle, trimOrigin: track.leadingCornerVertex),
-        // Per-row cull (D70).
-        rows: dirtyRows.map { dirtyRows in { dirtyRows.contains(insetRect.origin.y + $0) } },
-        within: strokeWindow(for: insetRect, cells: cells, clip: clip)
-      ) { ink in
-        let cell = ink.cell
-        let side = track.paintSide(for: cell, sides: .all)
-        writeStrokeGlyph(
-          mergedGlyph(
-            ink, atX: insetRect.origin.x + cell.x, y: insetRect.origin.y + cell.y,
-            cells: cells, clip: clip, dirtyRows: dirtyRows, lineArms: lineArms),
-          foregroundColorMode: foregroundColorMode,
-          backgroundStyle: backgroundStyle?.backgroundStyle(for: side),
-          environment: environment,
-          bounds: shapeBounds,
-          x: insetRect.origin.x + cell.x,
-          y: insetRect.origin.y + cell.y,
-          cells: &cells,
-          clip: clip,
-          blendMode: blendMode,
-          dirtyRows: dirtyRows,
-          paintLayerRecorder: paintLayerRecorder,
-          paintEffects: paintEffects
-        )
-      }
     }
   }
 
@@ -133,7 +122,7 @@ extension Rasterizer {
     paintEffects: [DrawEffect] = [],
     lineArms: LineArmsTable? = nil
   ) {
-    guard bounds.size.width > 0, bounds.size.height > 0 else {
+    guard bounds.size.width > 0, bounds.size.height > 0, strokeStyle.borderSet != .none else {
       return
     }
 
@@ -181,7 +170,6 @@ extension Rasterizer {
           ink, atX: line.origin.x + cell.x, y: line.origin.y + cell.y,
           cells: cells, clip: clip, dirtyRows: dirtyRows, lineArms: lineArms),
         foregroundColorMode: foregroundColorMode,
-        backgroundStyle: nil,
         environment: environment,
         bounds: bounds,
         x: line.origin.x + cell.x,
@@ -224,8 +212,8 @@ extension Rasterizer {
 
   internal func writeStrokeGlyph(
     _ character: Character,
+    width: Int = 1,
     foregroundColorMode: ResolvedShapeColorMode,
-    backgroundStyle: AnyShapeStyle?,
     environment: StyleEnvironmentSnapshot,
     bounds: CellRect,
     x: Int,
@@ -242,20 +230,14 @@ extension Rasterizer {
         from: foregroundColorMode, bounds: bounds, sampleX: x, sampleY: y),
       foregroundColor.alpha > 0
     else { return }
+    // Composite only the foreground. Reading a neighboring cell here would
+    // let adjacent rows bleed into the ring and make paint order observable.
     let resolvedStyle = accessibilityGraphicStyle(
-      ResolvedTextStyle(
-        foregroundColor: foregroundColor,
-        backgroundColor: resolvedStrokeBackgroundColor(
-          explicitBackgroundStyle: backgroundStyle,
-          environment: environment,
-          bounds: bounds,
-          x: x,
-          y: y
-        )
-      ), environment: environment,
+      ResolvedTextStyle(foregroundColor: foregroundColor), environment: environment,
       currentBackground: currentCellBackground(cells: cells, x: x, y: y))
     write(
       character,
+      width: width,
       style: resolvedStyle.isDefault ? nil : resolvedStyle,
       atX: x,
       y: y,
@@ -265,43 +247,6 @@ extension Rasterizer {
       dirtyRows: dirtyRows,
       paintLayerRecorder: paintLayerRecorder,
       paintEffects: paintEffects
-    )
-  }
-
-  /// The background a stroke glyph carries, or `nil` to keep whatever the
-  /// cell already holds.
-  ///
-  /// A stroke never reads another cell. With no explicit per-side background
-  /// the glyph has no background of its own and `write` composites it over
-  /// the cell's current style (`ResolvedTextStyle.composited(over:)` keeps
-  /// the underlay's background), so a ring drawn over its own fill shows that
-  /// fill and a ring on bare surface stays bare. The built-in control chrome
-  /// insets its fill by the stroke width for exactly this reason: the ring
-  /// cells are left holding the surface the control sits on.
-  ///
-  /// The painter used to infer the background from the neighbouring cell
-  /// *outside* the ring. That let a highlighted row above a control, or a
-  /// later-painted control below it, bleed into the ring — and because the
-  /// read crossed rows it was a paint-order dependency the incremental raster
-  /// had to replay (SwiftTUI/swift-tui#5). Keeping the underlay needs no read
-  /// at all, and composes correctly under a blend mode, which feeding the
-  /// cell's own colour back in as an overlay would not.
-  internal func resolvedStrokeBackgroundColor(
-    explicitBackgroundStyle: AnyShapeStyle?,
-    environment: StyleEnvironmentSnapshot,
-    bounds: CellRect,
-    x: Int,
-    y: Int
-  ) -> Color? {
-    guard let explicitBackgroundStyle else {
-      return nil
-    }
-    return resolveColor(
-      from: explicitBackgroundStyle,
-      environment: environment,
-      bounds: bounds,
-      sampleX: x,
-      sampleY: y
     )
   }
 }

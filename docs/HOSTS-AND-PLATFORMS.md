@@ -75,6 +75,32 @@ Use `.environment(\.shapeFillGlyphs, .braille)` for dotted fills. Shape
 clips, interior masks and tiles follow the selected fill. Curved strokes
 retain braille in either mode.
 
+## Shape rendering divergence register
+
+**Strokes are one cell wide by design.** A terminal can draw a hairline
+with a single box-drawing character. A band one cell thick would instead
+occupy the entire cell, so a numeric line width would conflate two
+different operations. For a thick band, fill a shape and overlay a second
+fill inset with `inset(by:)`. A stroke paints its foreground over the
+background already in each cell. Controls use `ShapeFillMode.interior` to
+leave the outer ring on the surrounding surface. A menu that needs its own
+surface beneath the ring fills the entire frame before applying a stroke.
+
+**The analytic rounded rectangle uses a single corner cell.** A positive
+`cornerRadius` rounds the corner where the palette supplies an arc. Its
+magnitude does not change the analytic fill or stroke. A square corner is
+the default for `Rectangle` and for a view border. Use a custom path for a
+larger curve.
+
+**Border placement belongs to the view.** A border is inset by default.
+Use `.border(style: .double, placement: .outset)` to reserve cells around
+the view. Supply a custom palette with `StrokeStyle(borderSet:)`, one
+character per edge and corner, and alternating lengths with `dash:`. Stack
+`.border(_:sides:)` modifiers for different side colors. The last applied
+border supplies the color at a shared corner. For a rotating gradient use
+`.conicGradient(colors:angle:)`. The angle starts at three o’clock and
+increases clockwise. One turn is 360 degrees.
+
 ## Native scene lifetime
 
 [NativeSceneHost](../Sources/SwiftTUIRuntime/Scenes/NativeSceneHost.swift)

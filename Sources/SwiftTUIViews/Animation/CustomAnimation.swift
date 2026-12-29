@@ -8,8 +8,6 @@ public protocol AnimationStateKey {
 
 /// Keyed storage for custom animation state.
 public struct AnimationState: Sendable {
-  private var storage: [String: any AnySendableValue] = [:]
-
   private var keyedValues: [ObjectIdentifier: any AnySendableValue] = [:]
 
   public init() {}
@@ -23,18 +21,6 @@ public struct AnimationState: Sendable {
       return box.value
     }
     set { keyedValues[ObjectIdentifier(key)] = TypedValue(value: newValue) }
-  }
-
-  @available(*, deprecated, message: "Use an AnimationStateKey metatype.")
-  public subscript<T: Sendable>(key: String, as type: T.Type = T.self) -> T? {
-    get { (storage[key] as? TypedValue<T>)?.value }
-    set {
-      if let newValue {
-        storage[key] = TypedValue(value: newValue)
-      } else {
-        storage.removeValue(forKey: key)
-      }
-    }
   }
 }
 

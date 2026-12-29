@@ -197,11 +197,6 @@ extension Rasterizer {
     )
   }
 
-  /// Thin single-character adapter over ``BorderSet`` used by the
-  /// shape-stroke path and rule painter, which deal in single `Character`
-  /// values rather than the multi-rune edge strings that power the
-  /// layout-aware border path. Derived glyphs fall back to a space if the
-  /// underlying edge is empty (``BorderSet/none`` style).
   internal func write(
     _ character: Character,
     width: Int = 1,

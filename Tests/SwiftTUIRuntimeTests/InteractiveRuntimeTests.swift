@@ -1,6 +1,5 @@
 import Foundation
 @_spi(Testing) import SwiftTUITestSupport
-import SwiftTUIVendorFigletEmbeddedFonts
 import Testing
 
 @_spi(Testing) @testable import SwiftTUICore
@@ -7072,11 +7071,11 @@ private struct TabHostedInternalStateGalleryFixture: View {
 
 private struct GalleryLikeScrollFixture: View {
   @State private var fontNumber = 2
-  @State private var font: EmbeddedFigletFont = .small
+  @State private var font: TextFigureFont = .small
   @State private var taskRuns = 0
 
   private var fontCount: Int {
-    EmbeddedFigletFont.allCases.count
+    TextFigureFont.allCases.count
   }
 
   var body: some View {
@@ -7092,7 +7091,7 @@ private struct GalleryLikeScrollFixture: View {
             .task(id: fontNumber) {
               taskRuns += 1
               if fontNumber >= 0 && fontNumber < fontCount {
-                font = EmbeddedFigletFont.allCases[fontNumber]
+                font = TextFigureFont.allCases[fontNumber]
               } else {
                 fontNumber = 0
               }
@@ -7141,10 +7140,10 @@ private struct GalleryLikeScrollFixture: View {
 
 private struct RootAliasGalleryLikeScrollFixture: View {
   @State private var fontNumber = 2
-  @State private var font: EmbeddedFigletFont = .small
+  @State private var font: TextFigureFont = .small
 
   private var fontCount: Int {
-    EmbeddedFigletFont.allCases.count
+    TextFigureFont.allCases.count
   }
 
   var body: some View {
@@ -7158,7 +7157,7 @@ private struct RootAliasGalleryLikeScrollFixture: View {
             }
             .task(id: fontNumber) {
               if fontNumber >= 0 && fontNumber < fontCount {
-                font = EmbeddedFigletFont.allCases[fontNumber]
+                font = TextFigureFont.allCases[fontNumber]
               } else {
                 fontNumber = 0
               }
@@ -7213,10 +7212,10 @@ private struct LayoutHostedGalleryLikeScrollFixture: View {
 
 private struct LayoutHostedGalleryLikeScrollContent: View {
   @State private var fontNumber = 2
-  @State private var font: EmbeddedFigletFont = .small
+  @State private var font: TextFigureFont = .small
 
   private var fontCount: Int {
-    EmbeddedFigletFont.allCases.count
+    TextFigureFont.allCases.count
   }
 
   var body: some View {
@@ -7230,7 +7229,7 @@ private struct LayoutHostedGalleryLikeScrollContent: View {
             }
             .task(id: fontNumber) {
               if fontNumber >= 0 && fontNumber < fontCount {
-                font = EmbeddedFigletFont.allCases[fontNumber]
+                font = TextFigureFont.allCases[fontNumber]
               } else {
                 fontNumber = 0
               }

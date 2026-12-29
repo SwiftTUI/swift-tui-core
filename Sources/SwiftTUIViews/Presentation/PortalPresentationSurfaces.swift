@@ -259,11 +259,10 @@ private struct BorderedPortalSurface<Content: View>: View {
     content
       .background { Rectangle().fill(backgroundStyle ?? AnyShapeStyle(.terminalSurfaceBackground)) }
       .overlay {
-        Rectangle().strokeBorder(
+        // A stroke keeps the full surface fill beneath the ring.
+        Rectangle().stroke(
           borderStyle ?? AnyShapeStyle(.terminalBorder(.accent)),
-          style: borderStroke,
-          background: BorderBackgroundStyle(
-            backgroundStyle ?? AnyShapeStyle(.terminalSurfaceBackground)))
+          style: borderStroke)
       }
       .frame(
         minWidth: .finite(minimumWidth),

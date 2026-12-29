@@ -1216,18 +1216,14 @@ struct AsyncFrameTailRenderingTests {
     let rootIdentity = testIdentity("AsyncSendableLayoutReuseRoot")
     let recorder = AsyncFrameTailSendableLayoutRecorder()
     let renderer = DefaultRenderer()
-    let blend = BorderBlend([.red, .yellow, .green, .cyan, .blue, .magenta, .red])
+    let colors: [Color] = [.red, .yellow, .green, .cyan, .blue, .magenta, .red]
 
     @MainActor
     func root(phase: Double) -> some View {
       AsyncFrameTailSendableLayout(recorder: recorder) {
         Text("tick")
           .padding(1)
-          .blendBorder(
-            blend: blend,
-            set: .rounded,
-            phase: phase
-          )
+          .border(.conicGradient(colors: colors, angle: .degrees(phase * 360)), style: .rounded)
       }
     }
 

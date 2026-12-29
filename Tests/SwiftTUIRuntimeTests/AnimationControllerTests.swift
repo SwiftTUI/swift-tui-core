@@ -4195,25 +4195,21 @@ struct Phase3ParityTests {
   }
 
   @Test(
-    "Phase 3 parity: border blend phase animation interpolates the double slot as before"
+    "The border paint interpolates a full turn through the half-turn angle"
   )
-  func phase3BorderBlendPhaseParity() throws {
+  func borderGradientFullTurn() throws {
     let controller = AnimationController()
     let animation = Animation.linear(duration: .milliseconds(200))
     controller.register(animation)
 
     let leafIdentity = Identity(components: [.named("parity-leaf")])
-    let blend = BorderBlend([.red, .blue])
     let frame1 = ResolvedNode(
       identity: leafIdentity,
       kind: .view(.init("Leaf")),
       layoutBehavior: .border(
         BorderSet.single,
         placement: .outset,
-        foreground: nil,
-        background: nil,
-        blend: blend,
-        blendPhase: 0.0,
+        foreground: .angularGradient(AngularGradient(colors: [.red, .blue], angle: .degrees(0))),
         sides: .all
       )
     )
@@ -4226,10 +4222,7 @@ struct Phase3ParityTests {
       layoutBehavior: .border(
         BorderSet.single,
         placement: .outset,
-        foreground: nil,
-        background: nil,
-        blend: blend,
-        blendPhase: 1.0,
+        foreground: .angularGradient(AngularGradient(colors: [.red, .blue], angle: .degrees(360))),
         sides: .all
       )
     )
@@ -4241,11 +4234,11 @@ struct Phase3ParityTests {
     _ = controller.applyInterpolations(to: &frame2, at: halfway)
 
     guard
-      case .border(_, _, _, _, _, let interpolatedPhase, _) = frame2.layoutBehavior
+      case .border(_, _, .angularGradient(let gradient), _) = frame2.layoutBehavior
     else {
       Issue.record("apply must preserve the border layoutBehavior")
       return
     }
-    #expect(abs(interpolatedPhase - 0.5) < 0.05)
+    #expect(abs(gradient.startAngle.degrees - 180) < 0.05)
   }
 }

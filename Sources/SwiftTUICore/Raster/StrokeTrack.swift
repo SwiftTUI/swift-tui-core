@@ -498,10 +498,8 @@ package struct RectangleStrokeTrack: Equatable, Sendable {
 }
 
 extension RectangleStrokeTrack {
-  /// The edge whose paint a cell takes.
-  ///
-  /// A corner takes the paint of its horizontal edge when that edge is drawn,
-  /// so a border with a highlighted top edge has highlighted top corners.
+  /// The edge that positions the glyph. A corner runs along its horizontal edge
+  /// when selected, so a wide leading or trailing edge does not shift the corner.
   package func paintSide(for cell: Cell, sides: Edge.Set) -> BorderSide {
     guard isRing else {
       return isHorizontalLine ? .top : .left
@@ -652,18 +650,7 @@ package enum LineAlphabet: Equatable, Sendable {
 package enum StrokePen: Equatable, Sendable {
   case line(horizontal: LineWeight, vertical: LineWeight, roundsCorners: Bool)
   case plainLine(horizontal: Character, vertical: Character, junction: Character)
-  case edge(EdgeGlyphs)
-
-  package struct EdgeGlyphs: Equatable, Sendable {
-    package var top: Character
-    package var bottom: Character
-    package var left: Character
-    package var right: Character
-    package var topLeading: Character
-    package var topTrailing: Character
-    package var bottomLeading: Character
-    package var bottomTrailing: Character
-  }
+  case edge(BorderSet)
 
   /// - Parameter roundsCorners: Whether the geometry or the join asks for
   ///   rounded corners. A `BorderSet` whose corner glyph is an arc asks too.
@@ -675,8 +662,8 @@ package enum StrokePen: Equatable, Sendable {
       self = .line(horizontal: weight, vertical: weight, roundsCorners: roundsCorners)
       return
     }
-    if let horizontal = borderSet.top.first.flatMap(LineArms.init(glyph:)),
-      let vertical = borderSet.left.first.flatMap(LineArms.init(glyph:)),
+    if let horizontal = LineArms(glyph: borderSet.top),
+      let vertical = LineArms(glyph: borderSet.left),
       horizontal.east != .none, horizontal.east == horizontal.west,
       horizontal.north == .none, horizontal.south == .none,
       vertical.north != .none, vertical.north == vertical.south,
@@ -687,37 +674,26 @@ package enum StrokePen: Equatable, Sendable {
       self = .line(
         horizontal: horizontal.east,
         vertical: vertical.north,
-        roundsCorners: roundsCorners || borderSet.topLeading.first == "╭"
+        roundsCorners: roundsCorners || borderSet.topLeading == "╭"
       )
       return
     }
     // One glyph for each axis and one for every corner, as `-`, `|` and `+`.
-    if let horizontal = borderSet.top.first, let vertical = borderSet.left.first,
-      let junction = borderSet.topLeading.first,
-      !horizontal.isWhitespace, !vertical.isWhitespace,
-      borderSet.bottom.first == horizontal, borderSet.right.first == vertical,
-      borderSet.topTrailing.first == junction, borderSet.bottomLeading.first == junction,
-      borderSet.bottomTrailing.first == junction
+    let horizontal = borderSet.top
+    let vertical = borderSet.left
+    let junction = borderSet.topLeading
+    if !horizontal.isWhitespace, !vertical.isWhitespace,
+      borderSet.topDisplayWidth > 0, borderSet.leftDisplayWidth > 0,
+      borderSet.bottom == horizontal, borderSet.right == vertical,
+      borderSet.topTrailing == junction, borderSet.bottomLeading == junction,
+      borderSet.bottomTrailing == junction
     {
       self = .plainLine(horizontal: horizontal, vertical: vertical, junction: junction)
       return
     }
-    self = .edge(
-      EdgeGlyphs(
-        top: borderSet.top.first ?? " ",
-        bottom: borderSet.bottom.first ?? " ",
-        left: borderSet.left.first ?? " ",
-        right: borderSet.right.first ?? " ",
-        topLeading: borderSet.topLeading.first ?? " ",
-        topTrailing: borderSet.topTrailing.first ?? " ",
-        bottomLeading: borderSet.bottomLeading.first ?? " ",
-        bottomTrailing: borderSet.bottomTrailing.first ?? " "
-      ))
+    self = .edge(borderSet)
   }
 
-  /// Classification preserves authored edges and corners. Legacy multi-glyph
-  /// edge strings carry their rhythm in StrokeMask, while their first glyph
-  /// still supplies the line weight and must retain half-cell dash endpoints.
   /// A custom edge or corner outside that alphabet uses the edge pen.
   private static func cornersMatch(
     _ set: BorderSet, horizontal: LineWeight, vertical: LineWeight
@@ -725,16 +701,16 @@ package enum StrokePen: Equatable, Sendable {
     let rounded = set.topLeading == "╭"
     return set.topLeading
       == LineArms(east: horizontal, south: vertical)
-      .glyph(roundedCorner: rounded).map(String.init)
+      .glyph(roundedCorner: rounded)
       && set.topTrailing
         == LineArms(south: vertical, west: horizontal)
-        .glyph(roundedCorner: rounded).map(String.init)
+        .glyph(roundedCorner: rounded)
       && set.bottomLeading
         == LineArms(north: vertical, east: horizontal)
-        .glyph(roundedCorner: rounded).map(String.init)
+        .glyph(roundedCorner: rounded)
       && set.bottomTrailing
         == LineArms(north: vertical, west: horizontal)
-        .glyph(roundedCorner: rounded).map(String.init)
+        .glyph(roundedCorner: rounded)
   }
 
   /// Whether the pen can draw half a cell. Unicode has half-lines for the
@@ -818,12 +794,13 @@ package enum StrokePen: Equatable, Sendable {
             south: resolved.south ? .light : .none, west: resolved.west ? .light : .none),
           roundedCorner: false, fallbackWeight: .light)
     case .edge(let glyphs):
-      return glyphs.glyph(for: cell, resolved: resolved)
+      let glyph = glyphs.glyph(for: cell, resolved: resolved)
+      return cellWidth(of: glyph) > 0 ? glyph : nil
     }
   }
 }
 
-extension StrokePen.EdgeGlyphs {
+extension BorderSet {
   fileprivate func glyph(
     for cell: RectangleStrokeTrack.Cell,
     resolved: RectangleStrokeTrack.ResolvedCell

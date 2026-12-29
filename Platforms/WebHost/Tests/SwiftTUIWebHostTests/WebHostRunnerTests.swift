@@ -198,13 +198,11 @@ struct WebHostRunnerTests {
       )
       Issue.record("Expected missing-scene launch to fail.")
     } catch let error as WebHostRunnerError {
-      #expect(
-        error
-          == .sceneNotFound(
-            WindowIdentifier("missing"),
-            available: [WindowIdentifier("primary"), WindowIdentifier("secondary")]
-          )
-      )
+      switch error {
+      case .sceneNotFound(let requested, let available):
+        #expect(requested == WindowIdentifier("missing"))
+        #expect(available == [WindowIdentifier("primary"), WindowIdentifier("secondary")])
+      }
       #expect(error.description.contains("Available scenes: primary, secondary"))
     } catch {
       Issue.record("Expected WebHostRunnerError.sceneNotFound, got \(error).")

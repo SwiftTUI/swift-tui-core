@@ -171,13 +171,18 @@ package struct HotReloadReplay: Equatable, Sendable {
 
   /// A conservative single-wrapper edit: never erase entity or indexed sibling identity.
   package static func differsByOneWrapper(_ lhs: Identity, _ rhs: Identity) -> Bool {
-    let shorter = lhs.components.count < rhs.components.count ? lhs.components : rhs.components
-    let longer = lhs.components.count < rhs.components.count ? rhs.components : lhs.components
+    let (shorter, longer) =
+      lhs.typedComponents.count < rhs.typedComponents.count
+      ? (lhs.typedComponents, rhs.typedComponents) : (rhs.typedComponents, lhs.typedComponents)
     guard longer.count == shorter.count + 1 else { return false }
     for index in longer.indices {
-      let component = longer[index]
-      guard !component.contains("["), !component.contains("]") else { continue }
-      if Array(longer[..<index]) + Array(longer[(index + 1)...]) == shorter { return true }
+      let spelling = longer[index].rawValue
+      guard !spelling.contains("["), !spelling.contains("]") else { continue }
+      if longer[..<index].elementsEqual(shorter[..<index]),
+        longer[(index + 1)...].elementsEqual(shorter[index...])
+      {
+        return true
+      }
     }
     return false
   }
@@ -237,21 +242,20 @@ package struct HotReloadReplay: Equatable, Sendable {
   }
 
   package static func relative(_ identity: Identity, to root: Identity) -> Identity? {
-    guard identity.components.starts(with: root.components) else { return nil }
-    return Identity(components: Array(identity.components.dropFirst(root.components.count)))
+    guard root.isAncestor(of: identity) else { return nil }
+    return Identity(
+      components: Array(identity.typedComponents.dropFirst(root.typedComponents.count)))
   }
 
   package func rebasedIdentity(_ identity: Identity, from sourceRoot: Identity) -> Identity? {
     guard let relative = Self.relative(identity, to: sourceRoot) else { return nil }
-    let source = ownerMatches.keys.filter { relative.components.starts(with: $0.components) }
-      .max { $0.components.count < $1.components.count }
-    let rebased: [String]
-    if let source, let target = ownerMatches[source] {
-      rebased = target.components + relative.components.dropFirst(source.components.count)
-    } else {
-      rebased = relative.components
+    let source = ownerMatches.keys.lazy.filter { $0.isAncestor(of: relative) }
+      .max { $0.typedComponents.count < $1.typedComponents.count }
+    guard let source, let target = ownerMatches[source] else {
+      return destinationRoot.appending(relative)
     }
-    return Identity(components: destinationRoot.components + rebased)
+    let suffix = relative.typedComponents.dropFirst(source.typedComponents.count)
+    return Identity(components: destinationRoot.typedComponents + target.typedComponents + suffix)
   }
 }
 
@@ -355,11 +359,9 @@ extension ViewGraph {
     typeAliases: [String: String] = [:]
   ) throws {
     guard hotReloadReplay == nil,
-      !snapshot.sourceRoot.components.starts(with: destinationRoot.components),
-      !destinationRoot.components.starts(with: snapshot.sourceRoot.components),
-      !nodesByNodeID.values.contains(where: {
-        $0.identity.components.starts(with: destinationRoot.components)
-      })
+      !destinationRoot.isAncestor(of: snapshot.sourceRoot),
+      !snapshot.sourceRoot.isAncestor(of: destinationRoot),
+      !nodesByNodeID.values.contains(where: { destinationRoot.isAncestor(of: $0.identity) })
     else { throw HotReloadInstallationError.destinationIsNotFresh }
     hotReloadReplay = HotReloadReplay(
       snapshot: snapshot, destinationRoot: destinationRoot, owners: owners, typeAliases: typeAliases

@@ -57,8 +57,7 @@ public enum ShapeOperation: Equatable, Sendable {
   case stroke(
     style: AnyShapeStyle?,
     strokeStyle: StrokeStyle,
-    strokeBorder: Bool,
-    backgroundStyle: BorderBackgroundStyle? = nil
+    strokeBorder: Bool
   )
 }
 

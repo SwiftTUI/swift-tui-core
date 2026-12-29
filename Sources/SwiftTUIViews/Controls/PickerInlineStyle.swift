@@ -59,8 +59,7 @@ package struct InlinePickerStyleBody: View {
       .overlay {
         RoundedRectangle(cornerRadius: 1).strokeBorder(
           containerChrome.borderStyle,
-          style: configuration.isFocused && configuration.showsFocusEffect ? .heavy : .init(),
-          background: containerChrome.borderBackgroundStyle
+          style: configuration.isFocused && configuration.showsFocusEffect ? .heavy : .init()
         )
       }
     }

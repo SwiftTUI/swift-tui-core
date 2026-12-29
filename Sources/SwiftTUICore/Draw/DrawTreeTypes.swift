@@ -79,29 +79,17 @@ public indirect enum DrawCommand: Equatable, Sendable {
     insetAmount: Int,
     style: AnyShapeStyle,
     strokeStyle: StrokeStyle,
-    strokeBorder: Bool,
-    backgroundStyle: BorderBackgroundStyle? = nil
+    strokeBorder: Bool
   )
   case rule(bounds: CellRect, style: AnyShapeStyle, strokeStyle: StrokeStyle, stackAxis: Axis?)
   /// A layout-reserved border drawn by the rasterizer into the cells
   /// that `LayoutBehavior.border(...)`
   /// reserved during layout. The outer `bounds` is the full wrapper frame.
   /// It includes the reserved border rows and columns.
-  /// The rasterizer applies the display width for each border side as an inset.
-  /// This calculation gives the interior region that the border surrounds.
-  ///
-  /// When `blend` is non-nil the rasterizer ignores the per-side
-  /// `foreground` and instead samples a color for every perimeter cell
-  /// from `BorderBlend.samplePerimeter(width:height:phase:)`, walking
-  /// the cells clockwise.  `blendPhase` rotates the gradient start
-  /// point around the perimeter for chasing-light animation.
   case border(
     bounds: CellRect,
     stroke: StrokeStyle,
-    foreground: BorderEdgeStyle?,
-    background: BorderBackgroundStyle?,
-    blend: BorderBlend?,
-    blendPhase: Double,
+    foreground: AnyShapeStyle,
     sides: Edge.Set
   )
   /// The draw payload and cell bounds for a `Canvas` view.
@@ -200,8 +188,7 @@ extension DrawCommand {
       let lhsInsetAmount,
       let lhsStyle,
       let lhsStrokeStyle,
-      let lhsStrokeBorder,
-      let lhsBackgroundStyle
+      let lhsStrokeBorder
     ):
       guard
         case .stroke(
@@ -210,8 +197,7 @@ extension DrawCommand {
           let rhsInsetAmount,
           let rhsStyle,
           let rhsStrokeStyle,
-          let rhsStrokeBorder,
-          let rhsBackgroundStyle
+          let rhsStrokeBorder
         ) = rhs
       else { return false }
       return lhsBounds == rhsBounds
@@ -220,7 +206,6 @@ extension DrawCommand {
         && lhsStyle == rhsStyle
         && lhsStrokeStyle == rhsStrokeStyle
         && lhsStrokeBorder == rhsStrokeBorder
-        && lhsBackgroundStyle == rhsBackgroundStyle
     case .rule(let lhsBounds, let lhsStyle, let lhsStrokeStyle, let lhsStackAxis):
       guard case .rule(let rhsBounds, let rhsStyle, let rhsStrokeStyle, let rhsStackAxis) = rhs
       else { return false }
@@ -232,9 +217,6 @@ extension DrawCommand {
       let lhsBounds,
       let lhsSet,
       let lhsForeground,
-      let lhsBackground,
-      let lhsBlend,
-      let lhsBlendPhase,
       let lhsSides
     ):
       guard
@@ -242,18 +224,12 @@ extension DrawCommand {
           let rhsBounds,
           let rhsSet,
           let rhsForeground,
-          let rhsBackground,
-          let rhsBlend,
-          let rhsBlendPhase,
           let rhsSides
         ) = rhs
       else { return false }
       return lhsBounds == rhsBounds
         && lhsSet == rhsSet
         && lhsForeground == rhsForeground
-        && lhsBackground == rhsBackground
-        && lhsBlend == rhsBlend
-        && lhsBlendPhase == rhsBlendPhase
         && lhsSides == rhsSides
     case .canvas(let lhsBounds, let lhsPayload, let lhsForegroundStyle):
       guard case .canvas(let rhsBounds, let rhsPayload, let rhsForegroundStyle) = rhs

@@ -3,6 +3,26 @@ import SwiftTUIVendorFiglet
 import SwiftTUIVendorFigletEmbeddedFonts
 import Synchronization
 
+extension TextFigureFont {
+  fileprivate var embeddedFont: EmbeddedFigletFont {
+    switch self {
+    case .font208: .font208
+    case .font3D: .font3D
+    case .ansiShadow: .ansiShadow
+    case .bloodyx: .bloodyx
+    case .calvinSm: .calvinSm
+    case .cnerip: .cnerip
+    case .doom: .doom
+    case .future: .future
+    case .pagga: .pagga
+    case .slant: .slant
+    case .smBlock: .smBlock
+    case .small: .small
+    case .standard: .standard
+    }
+  }
+}
+
 package struct TextFigureLayoutMetrics: Equatable, Sendable {
   var minimumWidth: Int
   var idealSize: CellSize
@@ -212,7 +232,7 @@ package enum TextFigureSupport {
     }
 
     let resolvedFont = try FigletFont(
-      named: font.rawValue,
+      named: font.embeddedFont.rawValue,
       fontLibrary: EmbeddedFigletFont.library
     )
     fontCache.withLock {

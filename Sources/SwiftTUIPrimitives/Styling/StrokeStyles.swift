@@ -24,31 +24,7 @@
 /// A stroke does not change layout allocation. A view's `border` takes a
 /// ``BorderPlacement``, and `.outset` there reserves cells around the content.
 public struct StrokeStyle: Equatable, Sendable {
-  /// The number of concentric rings a rectangle stroke draws. It backs the
-  /// deprecated ``lineWidth`` and goes with it.
-  package var legacyLineWidth: Int
   public var borderSet: BorderSet
-  /// It backs the deprecated ``placement``, which nothing reads, and goes with
-  /// it.
-  package var legacyPlacement: BorderPlacement
-
-  @available(
-    *, deprecated,
-    message: "A stroke is one cell wide. For a thick border, fill a shape and inset it."
-  )
-  public var lineWidth: Int {
-    get { legacyLineWidth }
-    set { legacyLineWidth = max(1, newValue) }
-  }
-
-  @available(
-    *, deprecated,
-    message: "A stroke's placement has no effect. Pass placement: to the border modifier."
-  )
-  public var placement: BorderPlacement {
-    get { legacyPlacement }
-    set { legacyPlacement = newValue }
-  }
 
   /// How the stroke turns a corner.
   ///
@@ -87,9 +63,6 @@ public struct StrokeStyle: Equatable, Sendable {
   /// thing as a dash: a test on position along the outline.
   package var trim: StrokeTrim?
 
-  @available(*, deprecated, renamed: "BorderPlacement")
-  public typealias Placement = BorderPlacement
-
   public enum LineJoin: Equatable, Sendable {
     /// Square corners (`┌┐└┘`).
     case miter
@@ -103,59 +76,7 @@ public struct StrokeStyle: Equatable, Sendable {
     dash: [Double] = [],
     dashPhase: Double = 0
   ) {
-    self.init(
-      legacyLineWidth: 1, borderSet: borderSet, legacyPlacement: .inset,
-      lineJoin: lineJoin, dash: dash, dashPhase: dashPhase)
-  }
-
-  @available(
-    *, deprecated,
-    message: "A stroke is one cell wide. For a thick border, fill a shape and inset it."
-  )
-  public init(
-    lineWidth: Int,
-    borderSet: BorderSet = .single,
-    placement: BorderPlacement = .inset,
-    lineJoin: LineJoin = .miter,
-    dash: [Double] = [],
-    dashPhase: Double = 0
-  ) {
-    self.init(
-      legacyLineWidth: lineWidth, borderSet: borderSet, legacyPlacement: placement,
-      lineJoin: lineJoin, dash: dash, dashPhase: dashPhase)
-  }
-
-  @available(
-    *, deprecated,
-    message: "A stroke's placement has no effect. Pass placement: to the border modifier."
-  )
-  public init(
-    borderSet: BorderSet = .single,
-    placement: BorderPlacement,
-    lineJoin: LineJoin = .miter,
-    dash: [Double] = [],
-    dashPhase: Double = 0
-  ) {
-    self.init(
-      legacyLineWidth: 1, borderSet: borderSet, legacyPlacement: placement,
-      lineJoin: lineJoin, dash: dash, dashPhase: dashPhase)
-  }
-
-  /// Every field, including the two behind the deprecated `lineWidth` and
-  /// `placement`. The deprecated initializers forward here, and so do the
-  /// framework's own tests, because the repository gate builds with warnings
-  /// as errors.
-  package init(
-    legacyLineWidth: Int,
-    borderSet: BorderSet = .single,
-    legacyPlacement: BorderPlacement = .inset,
-    lineJoin: LineJoin = .miter,
-    dash: [Double] = [],
-    dashPhase: Double = 0
-  ) {
-    self.legacyLineWidth = max(1, legacyLineWidth)
     self.borderSet = borderSet
-    self.legacyPlacement = legacyPlacement
     self.lineJoin = lineJoin
     self.dash = dash
     self.dashPhase = dashPhase
@@ -180,20 +101,15 @@ extension StrokeStyle {
   }
 
   /// Curves and custom paths use sampled dots, so a dashed palette still
-  /// needs a geometric pattern there. Custom multi-glyph edges retain their
-  /// original implicit rhythm.
+  /// needs a geometric pattern there.
   package var effectiveDash: [Double] {
-    dash.isEmpty && borderSet.impliesDash ? [1, 1] : dash
+    dash.isEmpty && borderSet.hasDashGlyphs ? [1, 1] : dash
   }
 }
 
 extension BorderSet {
   package var hasDashGlyphs: Bool {
     self == .dashed || self == .dashedHeavy
-  }
-
-  package var impliesDash: Bool {
-    hasDashGlyphs || top.count > 1 || bottom.count > 1 || left.count > 1 || right.count > 1
   }
 }
 
@@ -250,93 +166,9 @@ package struct StrokeTrim: Equatable, Sendable {
   }
 }
 
-/// Per-edge background styling used behind stroked borders.
-///
-/// The `stroke` and `strokeBorder` modifiers that take a `background:` are
-/// deprecated. A stroke keeps the background of the cells it draws on, so put a
-/// fill or a `background` under the stroke.
-public struct BorderBackgroundStyle: Equatable, Sendable {
-  public var top: AnyShapeStyle?
-  public var right: AnyShapeStyle?
-  public var bottom: AnyShapeStyle?
-  public var left: AnyShapeStyle?
-
-  public init(
-    top: AnyShapeStyle? = nil,
-    right: AnyShapeStyle? = nil,
-    bottom: AnyShapeStyle? = nil,
-    left: AnyShapeStyle? = nil
-  ) {
-    self.top = top
-    self.right = right
-    self.bottom = bottom
-    self.left = left
-  }
-
-  public init<S: ShapeStyle>(
-    _ style: S
-  ) {
-    let resolved = AnyShapeStyle(style)
-    top = resolved
-    right = resolved
-    bottom = resolved
-    left = resolved
-  }
-
-  public init<TB: ShapeStyle, LR: ShapeStyle>(
-    topBottom: TB,
-    leftRight: LR
-  ) {
-    top = AnyShapeStyle(topBottom)
-    right = AnyShapeStyle(leftRight)
-    bottom = AnyShapeStyle(topBottom)
-    left = AnyShapeStyle(leftRight)
-  }
-
-  public init<T: ShapeStyle, LR: ShapeStyle, B: ShapeStyle>(
-    top: T,
-    leftRight: LR,
-    bottom: B
-  ) {
-    self.top = AnyShapeStyle(top)
-    right = AnyShapeStyle(leftRight)
-    self.bottom = AnyShapeStyle(bottom)
-    left = AnyShapeStyle(leftRight)
-  }
-
-  public init<T: ShapeStyle, R: ShapeStyle, B: ShapeStyle, L: ShapeStyle>(
-    top: T,
-    right: R,
-    bottom: B,
-    left: L
-  ) {
-    self.top = AnyShapeStyle(top)
-    self.right = AnyShapeStyle(right)
-    self.bottom = AnyShapeStyle(bottom)
-    self.left = AnyShapeStyle(left)
-  }
-}
-
 package enum BorderSide: Sendable {
   case top
   case right
   case bottom
   case left
-}
-
-extension BorderBackgroundStyle {
-  package func backgroundStyle(
-    for side: BorderSide
-  ) -> AnyShapeStyle? {
-    switch side {
-    case .top:
-      return top
-    case .right:
-      return right
-    case .bottom:
-      return bottom
-    case .left:
-      return left
-    }
-  }
 }

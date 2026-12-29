@@ -38,9 +38,9 @@ struct PaletteStyleHost: PrimitiveView, IterativeResolvableView {
       dismiss()
     }
     let intake = HandlerDescriptorIntake(context: context)
+    let commandRoot = context.identity.child(.named("PaletteCommand"))
     let values = commands.map { command in
-      let routeIdentity = Identity(
-        components: context.identity.components + ["PaletteCommand"] + command.identity.components)
+      let routeIdentity = commandRoot.appending(command.identity)
       let activate: @MainActor @Sendable () -> Void = {
         guard command.isEnabled,
           owner == nil || owner.flatMap(LiveViewGraphRegistry.node(for:)) != nil,

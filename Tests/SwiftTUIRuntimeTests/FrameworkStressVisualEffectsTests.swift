@@ -415,7 +415,7 @@ extension FrameworkStressVisualEffectsTests {
 
     func strokeBorderValue(in node: ResolvedNode) -> Bool? {
       if case .shape(let payload) = node.drawPayload,
-        case .stroke(_, _, let strokeBorder, _) = payload.operation
+        case .stroke(_, _, let strokeBorder) = payload.operation
       {
         return strokeBorder
       }
@@ -488,35 +488,26 @@ extension FrameworkStressVisualEffectsTests {
   }
 }
 
-// MARK: - Attempt 009: shape-stroke placement churn
+// MARK: - Attempt 009: border placement churn
 
 extension FrameworkStressVisualEffectsTests {
-  @Test("stress visual effects 009 shape stroke follows inset and outset placement")
-  func visualEffects009ShapeStrokeFollowsInsetAndOutsetPlacement() {
-    // Hypothesis: retained shape payloads can preserve BorderPlacement independently from
-    // their current border glyph set, shifting a live stroke by one cell after placement churn.
+  @Test("stress visual effects 009 a border follows inset and outset placement")
+  func visualEffects009BorderFollowsInsetAndOutsetPlacement() {
     struct Root: View {
       let generation: Int
 
       var body: some View {
-        RoundedRectangle(cornerRadius: 3)
-          .stroke(
-            Color.yellow,
-            style: StrokeStyle(
-              legacyLineWidth: 1,
-              borderSet: .single,
-              legacyPlacement: generation.isMultiple(of: 2) ? .outset : .inset
-            )
-          )
+        Text("placement")
           .frame(width: 20, height: 8)
+          .border(
+            Color.yellow, style: .rounded,
+            placement: generation.isMultiple(of: 2) ? .outset : .inset)
       }
     }
 
     func placement(in node: ResolvedNode) -> BorderPlacement? {
-      if case .shape(let payload) = node.drawPayload,
-        case .stroke(_, let style, _, _) = payload.operation
-      {
-        return style.legacyPlacement
+      if case .border(_, let placement, _, _) = node.layoutBehavior {
+        return placement
       }
       for child in node.children {
         if let value = placement(in: child) {
@@ -553,8 +544,7 @@ extension FrameworkStressVisualEffectsTests {
 extension FrameworkStressVisualEffectsTests {
   @Test("stress visual effects 010 shape stroke carries its current background style")
   func visualEffects010ShapeStrokeCarriesCurrentBackgroundStyle() {
-    // Hypothesis: the optional BorderBackgroundStyle can lag behind the foreground stroke payload,
-    // pairing current outline glyphs with a background color captured by an earlier generation.
+    // Every render must composite the stroke over the current surface fill.
     struct Root: View {
       let generation: Int
 
@@ -569,7 +559,8 @@ extension FrameworkStressVisualEffectsTests {
 
       var body: some View {
         Capsule()
-          .stroke(Color.white, style: .double, background: BorderBackgroundStyle(background))
+          .stroke(Color.white, style: .double)
+          .background(background)
           .frame(width: 24, height: 9)
       }
     }
@@ -1201,24 +1192,23 @@ extension FrameworkStressVisualEffectsTests {
   }
 }
 
-// MARK: - Attempt 021: border-blend stop and phase churn
+// MARK: - Attempt 021: border gradient stop and angle churn
 
 extension FrameworkStressVisualEffectsTests {
-  @Test("stress visual effects 021 border blend follows current stops and phase")
-  func visualEffects021BorderBlendFollowsCurrentStopsAndPhase() {
-    // Hypothesis: retained border layout behavior can update blendPhase while preserving the first
-    // BorderBlend stop topology, producing plausible motion along the wrong color loop.
+  @Test("stress visual effects 021 border gradient follows current stops and angle")
+  func visualEffects021BorderGradientFollowsCurrentStopsAndAngle() {
+    // The angle and the gradient stops change independently between frames.
     struct Root: View {
       let generation: Int
 
-      var blend: BorderBlend {
+      var gradient: Gradient {
         switch generation % 3 {
         case 0:
-          BorderBlend([.red, .blue, .red])
+          Gradient(colors: [.red, .blue, .red])
         case 1:
-          BorderBlend([.yellow, .green, .magenta, .yellow])
+          Gradient(colors: [.yellow, .green, .magenta, .yellow])
         default:
-          BorderBlend(stops: [
+          Gradient(stops: [
             .init(color: .white, location: 0),
             .init(color: .cyan, location: 0.2),
             .init(color: .blue, location: 0.85),
@@ -1230,11 +1220,9 @@ extension FrameworkStressVisualEffectsTests {
       var body: some View {
         Text("retained border blend")
           .frame(width: 28, height: 7)
-          .blendBorder(
-            blend: blend,
-            set: .single,
-            phase: Double(generation % 11) / 11
-          )
+          .border(
+            AngularGradient(
+              gradient: gradient, angle: .degrees(Double(generation % 11) * 360 / 11)))
       }
     }
 
@@ -1266,27 +1254,18 @@ extension FrameworkStressVisualEffectsTests {
     struct Root: View {
       let generation: Int
 
-      var style: BorderEdgeStyle {
-        switch generation % 4 {
-        case 0:
-          BorderEdgeStyle(
-            top: Color.red, right: Color.green, bottom: Color.blue, left: Color.yellow)
-        case 1:
-          BorderEdgeStyle(
-            top: Color.yellow, right: Color.red, bottom: Color.green, left: Color.blue)
-        case 2:
-          BorderEdgeStyle(
-            top: Color.blue, right: Color.yellow, bottom: Color.red, left: Color.green)
-        default:
-          BorderEdgeStyle(
-            top: Color.green, right: Color.blue, bottom: Color.yellow, left: Color.red)
-        }
+      func color(_ index: Int) -> Color {
+        let colors: [Color] = [.red, .green, .blue, .yellow]
+        return colors[(index + 4 - generation % 4) % 4]
       }
 
       var body: some View {
         Text("edge rotation")
           .frame(width: 24, height: 7)
-          .edgeStyledBorder(style, set: .double)
+          .border(color(0), style: .double, sides: .top)
+          .border(color(1), style: .double, sides: .trailing)
+          .border(color(2), style: .double, sides: .bottom)
+          .border(color(3), style: .double, sides: .leading)
       }
     }
 

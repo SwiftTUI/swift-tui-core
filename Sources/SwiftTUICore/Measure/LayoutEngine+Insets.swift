@@ -140,9 +140,8 @@ extension LayoutEngine {
     return borderEdgeCells(set: set, sides: sides)
   }
 
-  /// The cells each drawn border edge occupies. Vertical edges are as wide
-  /// as their widest glyph; horizontal edge glyph widths are columns, but
-  /// each horizontal edge paints exactly one row.
+  /// Each vertical edge reserves the width of its glyph. Each horizontal
+  /// edge occupies one row regardless of the glyph width.
   package func borderEdgeCells(set: BorderSet, sides: Edge.Set) -> EdgeInsets {
     EdgeInsets(
       top: sides.contains(.top) && set.topDisplayWidth > 0 ? 1 : 0,

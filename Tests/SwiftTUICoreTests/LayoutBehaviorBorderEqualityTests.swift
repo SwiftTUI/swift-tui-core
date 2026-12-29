@@ -10,20 +10,12 @@ struct LayoutBehaviorBorderEqualityTests {
     let a = LayoutBehavior.border(
       .single,
       placement: .outset,
-      foreground: BorderEdgeStyle(Color.red),
-      background: nil,
-      blend: nil,
-      blendPhase: 0.5,
-      sides: .all
+      foreground: AnyShapeStyle(Color.red), sides: .all
     )
     let b = LayoutBehavior.border(
       .single,
       placement: .outset,
-      foreground: BorderEdgeStyle(Color.red),
-      background: nil,
-      blend: nil,
-      blendPhase: 0.5,
-      sides: .all
+      foreground: AnyShapeStyle(Color.red), sides: .all
     )
     #expect(a == b)
   }
@@ -33,45 +25,30 @@ struct LayoutBehaviorBorderEqualityTests {
     let a = LayoutBehavior.border(
       .single,
       placement: .outset,
-      foreground: nil,
-      background: nil,
-      blend: nil,
-      blendPhase: 0,
-      sides: .all
+      foreground: .semantic(.foreground), sides: .all
     )
     let b = LayoutBehavior.border(
       .rounded,
       placement: .outset,
-      foreground: nil,
-      background: nil,
-      blend: nil,
-      blendPhase: 0,
-      sides: .all
+      foreground: .semantic(.foreground), sides: .all
     )
     #expect(a != b)
   }
 
-  @Test("LayoutBehavior.border differs when phase differs")
-  func layoutBehaviorBorderDifferentPhase() {
-    let a = LayoutBehavior.border(
-      .single,
-      placement: .outset,
-      foreground: nil,
-      background: nil,
-      blend: nil,
-      blendPhase: 0,
-      sides: .all
-    )
-    let b = LayoutBehavior.border(
-      .single,
-      placement: .outset,
-      foreground: nil,
-      background: nil,
-      blend: nil,
-      blendPhase: 0.5,
-      sides: .all
-    )
+  @Test("A rotating border gradient changes paint while preserving layout")
+  func layoutBehaviorBorderDifferentAngle() {
+    func border(_ degrees: Double) -> LayoutBehavior {
+      .border(
+        .single, placement: .outset,
+        foreground: .angularGradient(
+          AngularGradient(colors: [.red, .blue], angle: .degrees(degrees))),
+        sides: .all)
+    }
+    let a = border(0)
+    let b = border(180)
     #expect(a != b)
+    #expect(a.isEquivalentForMeasurement(to: b))
+    #expect(a.isEquivalentForPlacement(to: b))
   }
 
   @Test("LayoutBehavior.border differs when sides differ")
@@ -79,43 +56,27 @@ struct LayoutBehaviorBorderEqualityTests {
     let a = LayoutBehavior.border(
       .single,
       placement: .outset,
-      foreground: nil,
-      background: nil,
-      blend: nil,
-      blendPhase: 0,
-      sides: .all
+      foreground: .semantic(.foreground), sides: .all
     )
     let b = LayoutBehavior.border(
       .single,
       placement: .outset,
-      foreground: nil,
-      background: nil,
-      blend: nil,
-      blendPhase: 0,
-      sides: .horizontal
+      foreground: .semantic(.foreground), sides: .horizontal
     )
     #expect(a != b)
   }
 
-  @Test("LayoutBehavior.border differs when foreground differs (nil vs non-nil)")
+  @Test("LayoutBehavior.border differs when foreground differs")
   func layoutBehaviorBorderDifferentForeground() {
     let a = LayoutBehavior.border(
       .single,
       placement: .outset,
-      foreground: nil,
-      background: nil,
-      blend: nil,
-      blendPhase: 0,
-      sides: .all
+      foreground: .semantic(.foreground), sides: .all
     )
     let b = LayoutBehavior.border(
       .single,
       placement: .outset,
-      foreground: BorderEdgeStyle(Color.red),
-      background: nil,
-      blend: nil,
-      blendPhase: 0,
-      sides: .all
+      foreground: AnyShapeStyle(Color.red), sides: .all
     )
     #expect(a != b)
   }
@@ -127,20 +88,12 @@ struct LayoutBehaviorBorderEqualityTests {
     let outset = LayoutBehavior.border(
       .single,
       placement: .outset,
-      foreground: nil,
-      background: nil,
-      blend: nil,
-      blendPhase: 0,
-      sides: .all
+      foreground: .semantic(.foreground), sides: .all
     )
     let inset = LayoutBehavior.border(
       .single,
       placement: .inset,
-      foreground: nil,
-      background: nil,
-      blend: nil,
-      blendPhase: 0,
-      sides: .all
+      foreground: .semantic(.foreground), sides: .all
     )
     #expect(outset != inset)
   }
@@ -150,20 +103,12 @@ struct LayoutBehaviorBorderEqualityTests {
     let outset = LayoutBehavior.border(
       .single,
       placement: .outset,
-      foreground: nil,
-      background: nil,
-      blend: nil,
-      blendPhase: 0,
-      sides: .all
+      foreground: .semantic(.foreground), sides: .all
     )
     let inset = LayoutBehavior.border(
       .single,
       placement: .inset,
-      foreground: nil,
-      background: nil,
-      blend: nil,
-      blendPhase: 0,
-      sides: .all
+      foreground: .semantic(.foreground), sides: .all
     )
     #expect(!outset.isEquivalentForMeasurement(to: inset))
   }
@@ -173,20 +118,12 @@ struct LayoutBehaviorBorderEqualityTests {
     let outset = LayoutBehavior.border(
       .single,
       placement: .outset,
-      foreground: nil,
-      background: nil,
-      blend: nil,
-      blendPhase: 0,
-      sides: .all
+      foreground: .semantic(.foreground), sides: .all
     )
     let inset = LayoutBehavior.border(
       .single,
       placement: .inset,
-      foreground: nil,
-      background: nil,
-      blend: nil,
-      blendPhase: 0,
-      sides: .all
+      foreground: .semantic(.foreground), sides: .all
     )
     #expect(!outset.isEquivalentForPlacement(to: inset))
   }

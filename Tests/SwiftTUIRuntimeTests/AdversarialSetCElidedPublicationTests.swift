@@ -136,11 +136,10 @@ private struct SetCElisionRoot: View {
     Text("chasing")
       .padding(1)
       .frame(width: 10, height: 3)
-      .blendBorder(
-        blend: BorderBlend([.red, .yellow, .green, .cyan, .blue, .red]),
-        set: .single,
-        phase: phase
-      )
+      .border(
+        .conicGradient(
+          colors: [.red, .yellow, .green, .cyan, .blue, .red], angle: .degrees(phase * 360)),
+        style: .single)
   }
 
   private func capture() {

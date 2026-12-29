@@ -3,8 +3,8 @@ import Testing
 @testable import SwiftTUICore
 @testable import SwiftTUIGraph
 
-// A stroke glyph never reads another cell. With no explicit per-side
-// background it carries no background of its own, and `write` composites it
+// A stroke glyph never reads another cell. It carries no background of
+// its own, and `write` composites it
 // over whatever the cell already holds — so a ring keeps the fill or surface
 // beneath it and nothing from a neighbouring row leaks in.
 //
@@ -51,35 +51,6 @@ struct RasterizerStrokeBackgroundTests {
     // The bands themselves are untouched.
     #expect(surface.cells[0][5].style?.backgroundColor == Color.red)
     #expect(surface.cells[4][5].style?.backgroundColor == Color.green)
-  }
-
-  @Test("an explicit per-side background still styles the ring")
-  func explicitBackgroundStylesTheRing() {
-    let rasterizer = Rasterizer()
-    let size = CellSize(width: 10, height: 5)
-    let root = strokeBackgroundRoot(
-      size: size,
-      children: [
-        strokeBackgroundFill(id: "under", bounds: strokeBackgroundRect(0, 1, 8, 3), color: .blue),
-        strokeBackgroundStroke(
-          id: "ring",
-          bounds: strokeBackgroundRect(0, 1, 8, 3),
-          backgroundStyle: BorderBackgroundStyle(
-            top: Color.yellow,
-            right: Color.red,
-            bottom: Color.green,
-            left: Color.magenta
-          )
-        ),
-      ]
-    )
-    let surface = rasterizer.rasterize(root, minimumSize: size)
-
-    #expect(surface.cells[1][3].style?.backgroundColor == Color.yellow)
-    #expect(surface.cells[2][7].style?.backgroundColor == Color.red)
-    #expect(surface.cells[3][3].style?.backgroundColor == Color.green)
-    #expect(surface.cells[2][0].style?.backgroundColor == Color.magenta)
-    #expect(surface.cells[2][3].style?.backgroundColor == Color.blue)
   }
 
   @Test("an incremental raster with a ring above a later-painted fill matches a fresh raster")
@@ -166,8 +137,7 @@ private func strokeBackgroundFill(id: String, bounds: CellRect, color: Color) ->
 
 private func strokeBackgroundStroke(
   id: String,
-  bounds: CellRect,
-  backgroundStyle: BorderBackgroundStyle? = nil
+  bounds: CellRect
 ) -> DrawNode {
   DrawNode(
     identity: testIdentity("StrokeBackground", id),
@@ -179,8 +149,7 @@ private func strokeBackgroundStroke(
         insetAmount: 0,
         style: AnyShapeStyle(Color.white),
         strokeStyle: .rounded,
-        strokeBorder: true,
-        backgroundStyle: backgroundStyle
+        strokeBorder: true
       )
     ]
   )

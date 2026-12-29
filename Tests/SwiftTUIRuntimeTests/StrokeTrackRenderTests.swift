@@ -31,6 +31,25 @@ struct StrokeTrackRenderTests {
         == ["▗▄▄▄▖", "▐   ▌", "▝▀▀▀▘"])
   }
 
+  @Test("An absent stroke leaves the content intact and reserves no cells")
+  func absentStroke() {
+    let content = Text("abc")
+    #expect(lines(content.border(style: .none, placement: .outset), width: 3, height: 1) == ["abc"])
+    #expect(
+      lines(content.overlay { Rectangle().stroke(style: .none) }, width: 3, height: 1)
+        == ["abc"])
+  }
+
+  @Test("An absent strokeBorder leaves the full background visible")
+  func absentStrokePreservesBackground() {
+    let content = Text("abc").background(Color.green)
+    let context = ResolveContext(identity: testIdentity("AbsentStroke"))
+    let plain = DefaultRenderer().render(content, context: context)
+    let bordered = DefaultRenderer().render(
+      content.overlay { Rectangle().strokeBorder(style: .none) }, context: context)
+    #expect(plain.rasterSurface == bordered.rasterSurface)
+  }
+
   @Test("a dashed rectangle stroke mirrors the mask on each side")
   func dashedStroke() {
     let style = StrokeStyle(borderSet: .single, dash: [2, 1])
@@ -94,6 +113,9 @@ struct StrokeTrackRenderTests {
     #expect(
       lines(RoundedRectangle(cornerRadius: 3).stroke(style: .single), width: 5, height: 3)
         == ["╭───╮", "│   │", "╰───╯"])
+    #expect(
+      lines(RoundedRectangle(cornerRadius: 1).stroke(), width: 9, height: 5)
+        == lines(RoundedRectangle(cornerRadius: 4).stroke(), width: 9, height: 5))
     // Unicode has no heavy arc.
     #expect(
       lines(RoundedRectangle(cornerRadius: 3).stroke(style: .heavy), width: 5, height: 3)
@@ -280,17 +302,16 @@ struct StrokeTrackRenderTests {
     #expect(lines(RoundedRectangle(cornerRadius: 1).stroke(), width: 5, height: 3) == rounded)
   }
 
-  @Test("the deprecated set: spelling still draws, for the deprecation window")
-  @available(*, deprecated)
-  func deprecatedSetSpelling() {
-    // The examples repository builds against both the last tag and framework
-    // main, so `set:` has to outlive the release that adds `style:`.
+  @Test("A custom stroke and a preset preserve the authored palette")
+  func customPaletteAndPreset() {
     #expect(
-      lines(EmptyView().frame(width: 5, height: 3).border(set: .double), width: 5, height: 3)
+      lines(
+        EmptyView().frame(width: 5, height: 3).border(style: StrokeStyle(borderSet: .double)),
+        width: 5, height: 3)
         == ["╔═══╗", "║   ║", "╚═══╝"])
     #expect(
       lines(
-        EmptyView().frame(width: 5, height: 3).border(Color.red, set: .rounded),
+        EmptyView().frame(width: 5, height: 3).border(Color.red, style: .rounded),
         width: 5, height: 3) == ["╭───╮", "│   │", "╰───╯"])
   }
 

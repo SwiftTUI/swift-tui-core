@@ -12,8 +12,7 @@ struct LayoutEngineTests {
       let wrappers: [LayoutBehavior] = [
         .padding(.init(top: 8, leading: 8, bottom: 8, trailing: 8)),
         .border(
-          .single, placement: .outset, foreground: nil, background: nil,
-          blend: nil, blendPhase: 0, sides: .all),
+          .single, placement: .outset, foreground: .semantic(.foreground), sides: .all),
         .offset(x: 2, y: 2),
         .frame(width: nil, height: nil, alignment: .center),
         .decoration(primaryIndex: 0, alignment: .center),
@@ -2617,19 +2616,13 @@ struct LayoutEngineTests {
     let initialLayoutBehavior = LayoutBehavior.border(
       .rounded,
       placement: .outset,
-      foreground: nil,
-      background: nil,
-      blend: BorderBlend([.red, .blue]),
-      blendPhase: 0.1,
+      foreground: .angularGradient(AngularGradient(colors: [.red, .blue], angle: .radians(0.1))),
       sides: .all
     )
     let updatedLayoutBehavior = LayoutBehavior.border(
       .rounded,
       placement: .outset,
-      foreground: nil,
-      background: nil,
-      blend: BorderBlend([.red, .blue]),
-      blendPhase: 0.8,
+      foreground: .angularGradient(AngularGradient(colors: [.red, .blue], angle: .radians(0.8))),
       sides: .all
     )
 

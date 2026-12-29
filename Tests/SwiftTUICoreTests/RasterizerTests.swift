@@ -382,11 +382,7 @@ struct RasterizerTests {
         .border(
           bounds: bounds,
           stroke: .single,
-          foreground: .init(.red),
-          background: nil,
-          blend: nil,
-          blendPhase: 0,
-          sides: .all
+          foreground: .init(.red), sides: .all
         )
       ],
       children: [

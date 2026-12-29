@@ -284,7 +284,7 @@ extension LayoutEngine {
       }
       return SaturatingConversion.adding(
         content, axis == .horizontal ? insets.horizontal : insets.vertical)
-    case .border(let set, let placement, _, _, _, _, let sides):
+    case .border(let set, let placement, _, let sides):
       let insets = borderLayoutInsets(
         set: set,
         placement: placement,

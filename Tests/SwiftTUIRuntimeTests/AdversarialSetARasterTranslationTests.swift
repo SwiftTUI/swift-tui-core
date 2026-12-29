@@ -52,8 +52,7 @@ struct AdversarialSetARasterTranslationTests {
     let bounds = rect(0, 0, 6, 4)
     func side(_ sides: Edge.Set) -> DrawCommand {
       .border(
-        bounds: bounds, stroke: .single, foreground: nil, background: nil,
-        blend: nil, blendPhase: 0, sides: sides)
+        bounds: bounds, stroke: .single, foreground: .semantic(.foreground), sides: sides)
     }
     let forward = raster(
       root(bounds, commands: [side(.top), side(.trailing), side(.bottom), side(.leading)]),

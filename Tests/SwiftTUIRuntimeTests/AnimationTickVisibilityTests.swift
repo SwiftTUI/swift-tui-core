@@ -7,7 +7,7 @@ import Testing
 
 /// Property pins for ``AnimationTickResult.redrawIdentities``.
 ///
-/// Background: a `.blendBorder(blend:)` whose phase is driven by
+/// Background: a conic border whose phase is driven by
 /// `withAnimation(.linear.repeatForever)` schedules a 30 FPS tick.
 /// `redrawIdentities` describes which view identities the tick
 /// touched, which downstream consumers (the incremental presentation
@@ -38,13 +38,13 @@ struct AnimationTickVisibilityTests {
       .repeatForever(autoreverses: false)
     controller.register(animation)
 
-    let blend = BorderBlend([.red, .yellow, .green, .cyan, .blue, .red])
+    let colors: [Color] = [.red, .yellow, .green, .cyan, .blue, .red]
     let rootIdentity = testIdentity("ScrollClipAnim", "root")
 
     // The phase is wrapped in a closure so we can render two frames
     // with different phase values and a withAnimation intent on the
     // second — the standard "seed, then animate" pattern used by
-    // `borderBlendPhaseAnimationEnqueuesActiveRequest`.
+    // `borderGradientAnimationEnqueuesActiveRequest`.
     func body(phase: Double) -> some View {
       ScrollView {
         VStack(alignment: .leading, spacing: 0) {
@@ -57,11 +57,7 @@ struct AnimationTickVisibilityTests {
           Text("chasing")
             .padding(1)
             .frame(width: 10, height: 3)
-            .blendBorder(
-              blend: blend,
-              set: .single,
-              phase: phase
-            )
+            .border(.conicGradient(colors: colors, angle: .degrees(phase * 360)), style: .single)
         }
       }
       .frame(width: 20, height: 2)
@@ -135,7 +131,7 @@ struct AnimationTickVisibilityTests {
       .repeatForever(autoreverses: false)
     controller.register(animation)
 
-    let blend = BorderBlend([.red, .yellow, .green, .cyan, .blue, .red])
+    let colors: [Color] = [.red, .yellow, .green, .cyan, .blue, .red]
     let rootIdentity = testIdentity("ScrollVisibleAnim", "root")
 
     func body(phase: Double) -> some View {
@@ -144,11 +140,7 @@ struct AnimationTickVisibilityTests {
           Text("chasing")
             .padding(1)
             .frame(width: 10, height: 3)
-            .blendBorder(
-              blend: blend,
-              set: .single,
-              phase: phase
-            )
+            .border(.conicGradient(colors: colors, angle: .degrees(phase * 360)), style: .single)
         }
       }
       .frame(width: 20, height: 20)

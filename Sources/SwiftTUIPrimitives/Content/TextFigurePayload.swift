@@ -1,5 +1,3 @@
-@_exported import SwiftTUIVendorFigletEmbeddedFonts
-
 /// An embedded font for banner text.
 ///
 /// All 13 fonts support spaces and the ASCII letters A–Z and a–z. All except
@@ -16,7 +14,21 @@
 /// If the chosen font lacks a character, the whole figure uses `standard`.
 /// If that font also lacks a character, the whole figure displays as plain
 /// text. Both fallbacks keep explicit line breaks.
-public typealias TextFigureFont = EmbeddedFigletFont
+public enum TextFigureFont: String, CaseIterable, Sendable {
+  case font208 = "208"
+  case font3D = "3d"
+  case ansiShadow = "ansi-shadow"
+  case bloodyx
+  case calvinSm = "calvin-sm"
+  case cnerip
+  case doom
+  case future
+  case pagga
+  case slant
+  case smBlock = "sm-block"
+  case small
+  case standard
+}
 
 public struct TextFigureColorMode: Equatable, Sendable {
   package enum Storage: Equatable, Sendable {

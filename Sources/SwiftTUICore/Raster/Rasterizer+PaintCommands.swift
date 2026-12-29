@@ -686,7 +686,6 @@ extension Rasterizer {
     environment: StyleEnvironmentSnapshot,
     cells: inout [[RasterCell]],
     clip: CellRect?,
-    backgroundStyle: BorderBackgroundStyle? = nil,
     blendMode: BlendMode? = nil,
     dirtyRows: Set<Int>? = nil,
     paintLayerRecorder: RasterPaintLayerRecorder? = nil,
@@ -714,12 +713,6 @@ extension Rasterizer {
         strokeBorder: strokeBorder, strokeStyle: strokeStyle, environment: environment) : nil
     let originX = visible.origin.x
     let originY = visible.origin.y
-    let backgroundMode: ResolvedShapeColorMode? =
-      backgroundStyle
-      .flatMap { $0.backgroundStyle(for: .top) }
-      .map { style in
-        resolvedColorMode(from: style, environment: environment, bounds: shapeBounds)
-      }
 
     for cellY in 0..<visible.size.height {
       if let dirtyRows, !dirtyRows.contains(originY + cellY) { continue }
@@ -744,12 +737,7 @@ extension Rasterizer {
         )
         guard let foregroundColor, foregroundColor.alpha > 0 else { continue }
         var resolved = accessibilityGraphicStyle(
-          ResolvedTextStyle(
-            foregroundColor: foregroundColor,
-            backgroundColor: backgroundMode.flatMap {
-              resolveColor(from: $0, bounds: shapeBounds, sampleX: targetX, sampleY: targetY)
-            }
-          ), environment: environment,
+          ResolvedTextStyle(foregroundColor: foregroundColor), environment: environment,
           currentBackground: currentCellBackground(cells: cells, x: targetX, y: targetY))
         if useBraille { resolved.terminalFallback = .brailleShape }
         write(

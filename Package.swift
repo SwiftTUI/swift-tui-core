@@ -102,7 +102,6 @@ let swiftTUIRuntimeDependencies: [Target.Dependency] = [
   "SwiftTUICore",
   "SwiftTUIViews",
   "SwiftTUIPlatformIO",
-  "SwiftTUIVendorFigletEmbeddedFonts",
   "SwiftTUIVendorGIF",
   "SwiftTUIVendorJPEG",
   "SwiftTUIVendorPNG",
@@ -115,6 +114,8 @@ let swiftTUITestDependencies: [Target.Dependency] = [
   "SwiftTUIViews",
   "SwiftTUITestSupport",
   "SwiftTUIAnimatedImage",
+  "SwiftTUIVendorFiglet",
+  "SwiftTUIVendorFigletEmbeddedFonts",
   "SwiftTUIVendorJPEG",
   "SwiftTUIVendorPNG",
 ]
@@ -155,8 +156,7 @@ let package = Package(
     .target(
       name: "SwiftTUIPrimitives",
       dependencies: [
-        "SwiftTUIPlatformIO",
-        "SwiftTUIVendorFigletEmbeddedFonts",
+        "SwiftTUIPlatformIO"
       ],
       swiftSettings: swiftSettings()
     ),
@@ -181,8 +181,7 @@ let package = Package(
     .target(
       name: "SwiftTUIViews",
       dependencies: [
-        "SwiftTUICore",
-        "SwiftTUIVendorFigletEmbeddedFonts",
+        "SwiftTUICore"
       ],
       swiftSettings: swiftSettings()
     ),

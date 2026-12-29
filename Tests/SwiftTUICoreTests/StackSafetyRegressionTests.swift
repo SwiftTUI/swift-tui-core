@@ -845,11 +845,7 @@ private func wrapperBehavior(for index: Int) -> LayoutBehavior {
     return .border(
       .single,
       placement: .inset,
-      foreground: nil,
-      background: nil,
-      blend: nil,
-      blendPhase: 0,
-      sides: .all
+      foreground: .semantic(.foreground), sides: .all
     )
   case 3:
     return .frame(width: nil, height: nil, alignment: .center)

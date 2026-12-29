@@ -296,8 +296,7 @@ public struct TextFieldStyleConfiguration: Sendable {
 
 package func textInputChrome(
   styleEnvironment: StyleEnvironmentSnapshot,
-  isEnabled: Bool,
-  isFocused: Bool
+  isEnabled: Bool
 ) -> ControlChrome {
   let contentChrome = styleEnvironment.controlChrome(
     isEnabled: isEnabled,
@@ -307,17 +306,12 @@ package func textInputChrome(
     return contentChrome
   }
 
-  let focusChrome = styleEnvironment.controlChrome(
-    isEnabled: true,
-    isFocused: isFocused
-  )
   return ControlChrome(
     foregroundStyle: contentChrome.foregroundStyle,
     contentBackgroundStyle: contentChrome.contentBackgroundStyle,
     // An empty field needs its outline to identify the input area. Decorative
     // terminal-border blends are too faint for that role in the default theme.
     borderForegroundStyle: contentChrome.foregroundStyle,
-    borderBackgroundStyle: focusChrome.borderBackgroundStyle,
     opacity: contentChrome.opacity
   )
 }
@@ -575,8 +569,7 @@ package struct RoundedBorderTextFieldStyleBody: View {
       .overlay {
         RoundedRectangle(cornerRadius: 1).strokeBorder(
           configuration.chrome.borderStyle,
-          style: configuration.isFocused && configuration.showsFocusEffect ? .heavy : .init(),
-          background: configuration.chrome.borderBackgroundStyle
+          style: configuration.isFocused && configuration.showsFocusEffect ? .heavy : .init()
         )
       }
 

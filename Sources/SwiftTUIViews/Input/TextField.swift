@@ -63,8 +63,7 @@ extension TextField {
     let cursorFollowsFocus = context.environmentValues.cursorFollowsFocus
     let chrome = textInputChrome(
       styleEnvironment: styleEnvironment,
-      isEnabled: isEnabled,
-      isFocused: isFocused && showsFocusEffect
+      isEnabled: isEnabled
     )
     let editor = registerTextInputBinding(
       text, value: $textInputValue, session: editingSession, traits: .singleLine,

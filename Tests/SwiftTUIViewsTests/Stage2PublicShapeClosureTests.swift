@@ -49,13 +49,7 @@ struct Stage2PublicShapeClosureTests {
   func borderPlacementsCompile() {
     _ = Text("inset").border()
     _ = Text("outset").border(placement: .outset)
-    _ = Text("styled").edgeStyledBorder(
-      BorderEdgeStyle(Color.red),
-      placement: .outset
-    )
-    _ = Text("blend").blendBorder(
-      blend: BorderBlend([Color.red, Color.blue]),
-      placement: .outset
-    )
+    _ = Text("styled").border(Color.red, style: .double, placement: .outset)
+    _ = Text("gradient").border(.conicGradient(colors: [.red, .blue]), placement: .outset)
   }
 }

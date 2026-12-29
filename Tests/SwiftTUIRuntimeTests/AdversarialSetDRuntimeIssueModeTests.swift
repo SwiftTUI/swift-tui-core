@@ -53,7 +53,9 @@ private struct SetDOffscreenAnimation: View {
       VStack(alignment: .leading, spacing: 0) {
         Text("filler").frame(height: 6)
         Text("paint").padding(1).frame(width: 10, height: 3)
-          .blendBorder(blend: BorderBlend([.red, .blue, .red]), set: .single, phase: phase)
+          .border(
+            .conicGradient(colors: [.red, .blue, .red], angle: .degrees(phase * 360)),
+            style: .single)
       }
     }
     .frame(width: 20, height: 1)

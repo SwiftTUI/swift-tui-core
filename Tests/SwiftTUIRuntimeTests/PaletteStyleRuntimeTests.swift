@@ -7,6 +7,33 @@ import Testing
 
 @MainActor
 struct PaletteStyleRuntimeTests {
+  @Test("a palette route keeps the typed command path and activates the original contribution")
+  func typedCommandRoute() throws {
+    let probe = PaletteJourneyProbe()
+    let site = Identity(components: [.indexed("entry:Row", index: 3)])
+      .explicitID("item/%#2[1]", occurrence: 2)
+    let command = ActivePaletteCommand(
+      identity: site, name: "Apply style", description: nil, isEnabled: true,
+      action: { probe.activations += 1 })
+    let size = CellSize(width: 64, height: 24)
+    let harness = try StressRuntimeHarness(
+      rootIdentity: testIdentity("PaletteRoute"), size: size
+    ) {
+      PaletteStyleHost(
+        style: .automatic, title: "Commands", commands: [command], terminalSize: size,
+        prominence: .standard, styleEnvironment: .init(), isPresented: { true }, dismiss: {})
+    }
+    defer { harness.shutdown() }
+    let routes = harness.runLoop.livePointerHandlerRegistry.snapshot().keys
+    let route = try #require(
+      routes.first { $0.identity.typedComponents.contains(.named("PaletteCommand")) })
+    #expect(route.identity.path.hasSuffix("/PaletteCommand/" + site.path))
+    #expect(route.identity.typedComponents.dropLast().last?.index(ofKind: "entry:Row") == 3)
+    #expect(route.identity.entityOccurrenceComponents == site.entityOccurrenceComponents)
+    _ = try harness.clickText("Apply style")
+    #expect(probe.activations == 1)
+  }
+
   @Test("A command discovered by geometry tracks its current action after a resize")
   func layoutDiscoveredActivation() throws {
     let probe = PaletteJourneyProbe()
@@ -309,8 +336,8 @@ private struct PaletteJourneyStyle: PaletteStyle {
   var omitRoutes = false
   var duplicateRoutes = false
   func makeBody(configuration: PaletteStyleConfiguration) -> some View {
-    let _ = probe.configuration = configuration
-    let _ = probe.owner = ViewNodeContext.current
+    probe.configuration = configuration
+    probe.owner = ViewNodeContext.current
     return VStack(alignment: .leading, spacing: 0) {
       Text(configuration.title)
       ForEach(configuration.commands) { command in

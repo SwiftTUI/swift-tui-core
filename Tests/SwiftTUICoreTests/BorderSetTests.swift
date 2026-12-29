@@ -50,14 +50,12 @@ func edgeWidthSingleLine() {
   #expect(set.rightDisplayWidth == 1)
 }
 
-@Test("Edge widths handle multi-rune cycling edges")
-func edgeWidthMultiRune() {
-  let set = BorderSet(
-    top: "─·", bottom: "─·", left: "│·", right: "│·",
-    topLeading: "┌", topTrailing: "┐",
-    bottomLeading: "└", bottomTrailing: "┘"
-  )
-  // widest rune in "─·" is 1 cell wide; cycling doesn't change vertical contribution
+@Test("A multi-scalar grapheme is one border glyph")
+func edgeWidthSingleGrapheme() {
+  var set = BorderSet.single
+  let glyph: Character = "e\u{301}"
+  set.top = glyph
+  #expect(set.top == glyph)
   #expect(set.topDisplayWidth == 1)
 }
 
@@ -88,11 +86,11 @@ func edgeWidthsRoutePerEdge() {
   #expect(set.rightDisplayWidth == 2)
 }
 
-@Test("Empty edge contributes zero")
+@Test("A zero-width edge contributes zero")
 func edgeWidthEmpty() {
   let set = BorderSet(
-    top: "", bottom: "─", left: "│", right: "│",
-    topLeading: "", topTrailing: "",
+    top: "\u{200B}", bottom: "─", left: "│", right: "│",
+    topLeading: "\u{200B}", topTrailing: "\u{200B}",
     bottomLeading: "└", bottomTrailing: "┘"
   )
   #expect(set.topDisplayWidth == 0)
@@ -160,7 +158,7 @@ func builtinHidden() {
   #expect(s.top == " ")
 }
 
-@Test("Every built-in has a non-empty top glyph except .none")
+@Test("Every built-in has a visible-width top glyph except .none")
 func builtinTopGlyphsNonEmpty() {
   let allBuiltins: [(name: String, set: BorderSet, expectEmpty: Bool)] = [
     ("single", BorderSet.single, false),
@@ -180,10 +178,6 @@ func builtinTopGlyphsNonEmpty() {
     ("markdown", BorderSet.markdown, false),
   ]
   for (name, set, expectEmpty) in allBuiltins {
-    if expectEmpty {
-      #expect(set.top.isEmpty, "\(name) should have an empty top")
-    } else {
-      #expect(!set.top.isEmpty, "\(name) should have a non-empty top")
-    }
+    #expect((set.topDisplayWidth == 0) == expectEmpty, "Unexpected top width for \(name)")
   }
 }

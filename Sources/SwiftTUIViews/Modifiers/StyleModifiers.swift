@@ -1198,33 +1198,6 @@ extension View {
     }
   }
 
-  /// Draws a border around this view with a glyph palette.
-  ///
-  /// Use `border(_:style:placement:sides:)`. A `StrokeStyle` carries the palette
-  /// together with the corner join and the dash, and has a preset for every
-  /// palette, so `set: .double` becomes `style: .double`.
-  @available(
-    *, deprecated,
-    message:
-      "Pass a StrokeStyle: border(_:style:placement:sides:). set: .double becomes style: .double."
-  )
-  public func border<S: ShapeStyle>(
-    _ style: S = SemanticShapeStyle.foreground,
-    set: BorderSet,
-    placement: BorderPlacement = .inset,
-    sides: Edge.Set = .all
-  ) -> some View {
-    borderModified(
-      set: set,
-      placement: placement,
-      foreground: BorderEdgeStyle(AnyShapeStyle(style)),
-      background: nil,
-      blend: nil,
-      blendPhase: 0,
-      sides: sides
-    )
-  }
-
   /// Draws a border around this view.
   ///
   /// The default is a single line with square corners, as in SwiftUI. It is
@@ -1247,24 +1220,28 @@ extension View {
   /// The cells of an unpainted dash segment are left as they were. Put a
   /// `background` under the border to paint them.
   ///
-  /// `placement` is a layout decision and belongs to the border, so the stroke
-  /// style's own `placement` is not read.
+  /// To paint sides separately, stack inset borders. The last border
+  /// supplies the color where two sides meet. To reserve space, pad once
+  /// before applying the borders.
+  ///
+  /// ```swift
+  /// content.padding(1)
+  ///   .border(.red, sides: .top)
+  ///   .border(.blue, sides: .leading)
+  /// ```
+  ///
+  /// To rotate colors around the border, animate the angle in
+  /// `.border(.conicGradient(colors: [.red, .blue, .red], angle: .degrees(turn)))`.
   public func border<S: ShapeStyle>(
     _ style: S = SemanticShapeStyle.foreground,
     style strokeStyle: StrokeStyle = .init(),
     placement: BorderPlacement = .inset,
     sides: Edge.Set = .all
   ) -> some View {
-    borderModified(
-      set: strokeStyle.borderSet,
-      placement: placement,
-      foreground: BorderEdgeStyle(AnyShapeStyle(style)),
-      background: nil,
-      blend: nil,
-      blendPhase: 0,
-      sides: sides,
-      stroke: strokeStyle
-    )
+    modifier(
+      BorderModifier(
+        placement: placement, foreground: AnyShapeStyle(style),
+        sides: sides, stroke: strokeStyle))
   }
 
   /// Applies a shader to this stroke at its normal paint position. Its source
@@ -1275,133 +1252,11 @@ extension View {
     placement: BorderPlacement = .inset, sides: Edge.Set = .all,
     effect shader: CellLayerShader, maxSampleOffset: CellSampleOffset, isEnabled: Bool = true
   ) -> some View {
-    borderModified(
-      set: strokeStyle.borderSet, placement: placement,
-      foreground: BorderEdgeStyle(AnyShapeStyle(style)), background: nil, blend: nil,
-      blendPhase: 0, sides: sides, stroke: strokeStyle,
-      effect: isEnabled ? .init(shader, offset: maxSampleOffset) : nil)
-  }
-
-  /// Draws a border around this view using a per-side foreground style.
-  ///
-  /// Stack single-side borders. Line strokes that share a cell join, so the
-  /// sides meet in a corner, which takes the color of the border applied last:
-  ///
-  /// ```swift
-  /// content
-  ///   .border(.red, sides: .top)
-  ///   .border(.blue, sides: .leading)   // the corner draws ┌ in blue
-  /// ```
-  ///
-  /// For a border that reserves cells, pad once and stack inset borders:
-  /// `.padding(1).border(...).border(...)`.
-  @available(
-    *, deprecated,
-    message: "Stack a border(_:sides:) for each color. They join at the corners."
-  )
-  public func border(
-    _ style: BorderEdgeStyle,
-    set: BorderSet = .single,
-    placement: BorderPlacement = .inset,
-    sides: Edge.Set = .all
-  ) -> some View {
-    edgeStyledBorder(style, set: set, placement: placement, sides: sides)
-  }
-
-  /// The per-side border behind the deprecated
-  /// `border(_:set:placement:sides:)` that takes a `BorderEdgeStyle`. The
-  /// framework's own tests call this, which is not deprecated, because the
-  /// repository gate builds with warnings as errors.
-  package func edgeStyledBorder(
-    _ style: BorderEdgeStyle,
-    set: BorderSet = .single,
-    placement: BorderPlacement = .inset,
-    sides: Edge.Set = .all
-  ) -> some View {
-    borderModified(
-      set: set,
-      placement: placement,
-      foreground: style,
-      background: nil,
-      blend: nil,
-      blendPhase: 0,
-      sides: sides
-    )
-  }
-
-  /// Draws a border whose foreground color is sampled continuously
-  /// around the perimeter from a `BorderBlend`.
-  ///
-  /// Use an `AngularGradient` as the border's paint. It sweeps by angle, as
-  /// SwiftUI's does, works on shape strokes and fills as well, and animates
-  /// through its `angle`:
-  ///
-  /// ```swift
-  /// content.border(.conicGradient(colors: [.red, .blue, .red], angle: .degrees(turn)))
-  /// ```
-  ///
-  /// A blend starts at the top-leading corner and an angular gradient at three
-  /// o'clock. Both run clockwise.
-  @available(
-    *, deprecated,
-    message: "Pass an AngularGradient as the border's paint, such as .conicGradient(colors:angle:)."
-  )
-  public func border(
-    blend: BorderBlend,
-    set: BorderSet = .single,
-    placement: BorderPlacement = .inset,
-    sides: Edge.Set = .all,
-    phase: Double = 0
-  ) -> some View {
-    blendBorder(blend: blend, set: set, placement: placement, sides: sides, phase: phase)
-  }
-
-  /// The perimeter-blend border behind the deprecated
-  /// `border(blend:set:placement:sides:phase:)`.
-  ///
-  /// The framework's animation and frame-elision tests use a blend border as
-  /// something whose paint animates. They call this, which is not deprecated,
-  /// because the repository gate builds with warnings as errors.
-  package func blendBorder(
-    blend: BorderBlend,
-    set: BorderSet = .single,
-    placement: BorderPlacement = .inset,
-    sides: Edge.Set = .all,
-    phase: Double = 0
-  ) -> some View {
-    borderModified(
-      set: set,
-      placement: placement,
-      foreground: nil,
-      background: nil,
-      blend: blend,
-      blendPhase: phase,
-      sides: sides
-    )
-  }
-
-  private func borderModified(
-    set: BorderSet,
-    placement: BorderPlacement,
-    foreground: BorderEdgeStyle?,
-    background: BorderBackgroundStyle?,
-    blend: BorderBlend?,
-    blendPhase: Double,
-    sides: Edge.Set,
-    stroke: StrokeStyle? = nil, effect: CellEffectPass? = nil
-  ) -> some View {
     modifier(
       BorderModifier(
-        set: set,
-        placement: placement,
-        foreground: foreground,
-        background: background,
-        blend: blend,
-        blendPhase: blendPhase,
-        sides: sides,
-        stroke: stroke, effect: effect
-      )
-    )
+        placement: placement, foreground: AnyShapeStyle(style),
+        sides: sides, stroke: strokeStyle,
+        effect: isEnabled ? .init(shader, offset: maxSampleOffset) : nil))
   }
 
   /// Underlines every descendant text run, matching SwiftUI's ambient

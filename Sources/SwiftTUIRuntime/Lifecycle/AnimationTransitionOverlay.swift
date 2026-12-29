@@ -259,9 +259,7 @@ enum AnimationTransitionOverlay {
       // above this unstamped node.  That is tolerated because overlay trees
       // feed the frame tail only and never re-enter graph applies; do not
       // route an overlay-derived tree back into `ViewNode.apply`.
-      let wrapperIdentity = Identity(
-        components: node.identity.components + ["__transitionOffset"]
-      )
+      let wrapperIdentity = node.identity.child(.named("__transitionOffset"))
       var wrapped = ResolvedNode(
         identity: wrapperIdentity,
         structuralEdgeRole: .transientRemovalOverlay,

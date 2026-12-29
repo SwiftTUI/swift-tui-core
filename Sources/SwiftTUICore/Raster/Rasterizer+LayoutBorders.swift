@@ -1,24 +1,16 @@
 extension Rasterizer {
-  /// Paints a layout-reserved border into the cells that
-  /// ``LayoutBehavior/border(_:foreground:background:blend:blendPhase:sides:)``
-  /// reserved during the layout pass.
+  /// Paints the selected sides of a view's border over the existing surface.
   ///
   /// For `.outset` placement the frame grew by the border's width and the
   /// glyphs are written into those reserved outer cells without touching the
   /// child's interior. For `.inset` placement no cells were reserved and the
   /// glyphs overdraw the view's outermost rows and columns.
   ///
-  /// The border is a rectangle track, walked by the same
-  /// ``RectangleStrokeTrack/forEachGlyph(pen:sides:dash:dashOrigin:rows:_:)``
-  /// that draws a rectangle stroke and a rule. This function resolves the paint
-  /// for each cell and writes it.
+  /// A border, a rectangle stroke and a rule share one track and ink writer.
   internal func drawLayoutBorder(
     in outer: CellRect,
     stroke: StrokeStyle,
-    foreground: BorderEdgeStyle?,
-    background: BorderBackgroundStyle?,
-    blend: BorderBlend?,
-    blendPhase: Double,
+    foreground: AnyShapeStyle,
     sides: Edge.Set,
     environment: StyleEnvironmentSnapshot,
     cells: inout [[RasterCell]],
@@ -34,7 +26,7 @@ extension Rasterizer {
     }
 
     // A set with no glyphs reserves no cells and draws nothing. These widths
-    // match the insets reserved by `LayoutEngine.borderLayoutInsets(set:sides:)`.
+    // match the insets reserved by `LayoutEngine.borderEdgeCells(set:sides:)`.
     let set = stroke.borderSet
     let drawsTop = sides.contains(.top) && set.topDisplayWidth > 0
     let drawsBottom = sides.contains(.bottom) && set.bottomDisplayWidth > 0
@@ -49,50 +41,9 @@ extension Rasterizer {
     if drawsLeft { drawnSides.insert(.leading) }
     if drawsRight { drawnSides.insert(.trailing) }
 
-    // Perimeter-sampled colors override per-side foregrounds when a
-    // ``BorderBlend`` is attached. They are sampled once for the whole rect and
-    // looked up by clockwise perimeter index per cell.
-    let perimeterColors: [Color]? = blend.flatMap { blend in
-      let samples = blend.samplePerimeter(
-        width: outer.size.width,
-        height: outer.size.height,
-        phase: blendPhase
-      )
-      return samples.isEmpty ? nil : samples
-    }
-
-    // Each distinct side style is prepared once, so gradient geometry is shared
-    // by every cell on that side. A nil foreground falls back to the theme
-    // foreground. A nil background means no background paint.
-    func modes(
-      _ style: (BorderSide) -> AnyShapeStyle?
-    ) -> (
-      top: ResolvedShapeColorMode?, right: ResolvedShapeColorMode?,
-      bottom: ResolvedShapeColorMode?, left: ResolvedShapeColorMode?
-    ) {
-      (
-        resolvedBorderSideColorMode(style(.top), environment: environment, bounds: outer),
-        resolvedBorderSideColorMode(style(.right), environment: environment, bounds: outer),
-        resolvedBorderSideColorMode(style(.bottom), environment: environment, bounds: outer),
-        resolvedBorderSideColorMode(style(.left), environment: environment, bounds: outer)
-      )
-    }
-    let foregroundModes = modes { foreground?.foregroundStyle(for: $0) }
-    let backgroundModes = modes { background?.backgroundStyle(for: $0) }
-    func mode(
-      _ modes: (
-        top: ResolvedShapeColorMode?, right: ResolvedShapeColorMode?,
-        bottom: ResolvedShapeColorMode?, left: ResolvedShapeColorMode?
-      ),
-      for side: BorderSide
-    ) -> ResolvedShapeColorMode? {
-      switch side {
-      case .top: modes.top
-      case .right: modes.right
-      case .bottom: modes.bottom
-      case .left: modes.left
-      }
-    }
+    let foregroundMode = resolvedColorMode(
+      from: foreground, environment: environment, bounds: outer)
+    if case .constant(nil) = foregroundMode { return }
 
     func paintGlyph(_ glyph: Character, side: BorderSide, localX: Int, localY: Int) {
       var x = outer.origin.x + localX
@@ -106,24 +57,13 @@ extension Rasterizer {
       {
         return
       }
-      let cellForeground =
-        perimeterColor(
-          atLocalX: localX,
-          localY: localY,
-          width: outer.size.width,
-          height: outer.size.height,
-          perimeter: perimeterColors
-        )
-        ?? resolvedBorderSideColor(mode(foregroundModes, for: side), bounds: outer, x: x, y: y)
-        ?? environment.theme.foreground
-      writeBorderGlyph(
+      writeStrokeGlyph(
         glyph,
         width: glyphWidth,
-        foreground: cellForeground,
-        background: resolvedBorderSideColor(
-          mode(backgroundModes, for: side), bounds: outer, x: x, y: y),
+        foregroundColorMode: foregroundMode,
         environment: environment,
-        atX: x,
+        bounds: outer,
+        x: x,
         y: y,
         cells: &cells,
         clip: clip,
@@ -140,11 +80,11 @@ extension Rasterizer {
     if outer.size.height == 1, !drawsTop, !drawsBottom {
       let mask = StrokeMask(stroke)
       if mask.isOn(at: 0, trackLength: Double(outer.size.width)) {
-        if drawsLeft, let glyph = set.left.first {
-          paintGlyph(glyph, side: .left, localX: 0, localY: 0)
+        if drawsLeft {
+          paintGlyph(set.left, side: .left, localX: 0, localY: 0)
         }
-        if drawsRight, let glyph = set.right.first {
-          paintGlyph(glyph, side: .right, localX: outer.size.width - 1, localY: 0)
+        if drawsRight {
+          paintGlyph(set.right, side: .right, localX: outer.size.width - 1, localY: 0)
         }
       }
       return
@@ -152,11 +92,11 @@ extension Rasterizer {
     if outer.size.width == 1, !drawsLeft, !drawsRight {
       let mask = StrokeMask(stroke)
       if mask.isOn(at: 0, trackLength: Double(outer.size.height)) {
-        if drawsTop, let glyph = set.top.first {
-          paintGlyph(glyph, side: .top, localX: 0, localY: 0)
+        if drawsTop {
+          paintGlyph(set.top, side: .top, localX: 0, localY: 0)
         }
-        if drawsBottom, let glyph = set.bottom.first {
-          paintGlyph(glyph, side: .bottom, localX: 0, localY: outer.size.height - 1)
+        if drawsBottom {
+          paintGlyph(set.bottom, side: .bottom, localX: 0, localY: outer.size.height - 1)
         }
       }
       return
@@ -181,125 +121,6 @@ extension Rasterizer {
       paintGlyph(
         glyph, side: track.paintSide(for: cell, sides: drawnSides),
         localX: cell.x, localY: cell.y)
-
     }
-  }
-
-  internal func perimeterColor(
-    atLocalX localX: Int,
-    localY: Int,
-    width: Int,
-    height: Int,
-    perimeter: [Color]?
-  ) -> Color? {
-    guard let perimeter, !perimeter.isEmpty else {
-      return nil
-    }
-    guard
-      let index = perimeterIndex(
-        localX: localX,
-        localY: localY,
-        width: width,
-        height: height
-      )
-    else {
-      return nil
-    }
-    let total = perimeter.count
-    let normalized = ((index % total) + total) % total
-    return perimeter[normalized]
-  }
-
-  internal func perimeterIndex(
-    localX: Int,
-    localY: Int,
-    width: Int,
-    height: Int
-  ) -> Int? {
-    guard width > 0, height > 0 else { return nil }
-    guard localX >= 0, localX < width, localY >= 0, localY < height else { return nil }
-    if width == 1 && height == 1 {
-      return 0
-    }
-    if localY == 0 {
-      return localX
-    }
-    if localX == width - 1 {
-      return width + (localY - 1)
-    }
-    if localY == height - 1 {
-      return 2 * width + height - 3 - localX
-    }
-    if localX == 0 {
-      return 2 * width + 2 * height - 4 - localY
-    }
-    return nil
-  }
-
-  internal func resolvedBorderSideColorMode(
-    _ style: AnyShapeStyle?,
-    environment: StyleEnvironmentSnapshot,
-    bounds: CellRect
-  ) -> ResolvedShapeColorMode? {
-    guard let style else {
-      return nil
-    }
-    return resolvedColorMode(
-      from: style,
-      environment: environment,
-      bounds: bounds
-    )
-  }
-
-  internal func resolvedBorderSideColor(
-    _ mode: ResolvedShapeColorMode?,
-    bounds: CellRect,
-    x: Int,
-    y: Int
-  ) -> Color? {
-    mode.flatMap {
-      resolveColor(
-        from: $0,
-        bounds: bounds,
-        sampleX: x,
-        sampleY: y
-      )
-    }
-  }
-
-  internal func writeBorderGlyph(
-    _ character: Character,
-    width: Int,
-    foreground: Color?,
-    background: Color?,
-    environment: StyleEnvironmentSnapshot,
-    atX x: Int,
-    y: Int,
-    cells: inout [[RasterCell]],
-    clip: CellRect?,
-    blendMode: BlendMode? = nil,
-    dirtyRows: Set<Int>? = nil,
-    paintLayerRecorder: RasterPaintLayerRecorder? = nil,
-    paintEffects: [DrawEffect] = []
-  ) {
-    var resolved = ResolvedTextStyle()
-    resolved.foregroundColor = foreground
-    resolved.backgroundColor = background
-    resolved = accessibilityGraphicStyle(
-      resolved, environment: environment,
-      currentBackground: currentCellBackground(cells: cells, x: x, y: y))
-    write(
-      character,
-      width: max(1, width),
-      style: resolved.isDefault ? nil : resolved,
-      atX: x,
-      y: y,
-      cells: &cells,
-      clip: clip,
-      blendMode: blendMode,
-      dirtyRows: dirtyRows,
-      paintLayerRecorder: paintLayerRecorder,
-      paintEffects: paintEffects
-    )
   }
 }

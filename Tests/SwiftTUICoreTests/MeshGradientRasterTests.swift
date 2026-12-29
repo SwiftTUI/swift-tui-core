@@ -166,11 +166,7 @@ func meshGradientBorderRaster() throws {
         .border(
           bounds: bounds,
           stroke: .single,
-          foreground: BorderEdgeStyle(rasterTestMesh()),
-          background: nil,
-          blend: nil,
-          blendPhase: 0,
-          sides: .all
+          foreground: AnyShapeStyle(rasterTestMesh()), sides: .all
         )
       ]
     )

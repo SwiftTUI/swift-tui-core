@@ -52,23 +52,12 @@ package enum LayoutBehavior: Sendable {
   /// placements the border contributes no layout space — glyphs will be
   /// painted into the view's outermost cells by the rasterizer.
   ///
-  /// The styling payload (`foreground`, `background`, `blend`,
-  /// `blendPhase`) passes through the layout pass untouched and is
-  /// consumed later by the rasterizer.
-  ///
-  /// Marked `indirect` so the aggregate payload (BorderSet +
-  /// BorderEdgeStyle + BorderBackgroundStyle + BorderBlend + sides)
-  /// stays behind a single pointer inside the enum discriminant;
-  /// unboxed, this case would balloon ``LayoutBehavior`` past 1.6 kB
-  /// and overflow the stack during deep recursive tree traversals
-  /// (see the 1024-deep ResolvedNode regression tests).
+  /// The foreground is used only for painting. Keep the payload indirect
+  /// so a border does not inflate every node in a deep layout tree.
   indirect case border(
     BorderSet,
     placement: BorderPlacement,
-    foreground: BorderEdgeStyle?,
-    background: BorderBackgroundStyle?,
-    blend: BorderBlend?,
-    blendPhase: Double,
+    foreground: AnyShapeStyle,
     sides: Edge.Set
   )
   case frame(width: Int?, height: Int?, alignment: Alignment)
@@ -149,21 +138,16 @@ extension LayoutBehavior: Equatable {
         && lhsSpacing == rhsSpacing
         && lhsSafeArea == rhsSafeArea
     case .border(
-      let lhsSet, let lhsPlacement, let lhsFg, let lhsBg,
-      let lhsBlend, let lhsPhase, let lhsSides
+      let lhsSet, let lhsPlacement, let lhsFg, let lhsSides
     ):
       guard
         case .border(
-          let rhsSet, let rhsPlacement, let rhsFg, let rhsBg,
-          let rhsBlend, let rhsPhase, let rhsSides
+          let rhsSet, let rhsPlacement, let rhsFg, let rhsSides
         ) = rhs
       else { return false }
       return lhsSet == rhsSet
         && lhsPlacement == rhsPlacement
         && lhsFg == rhsFg
-        && lhsBg == rhsBg
-        && lhsBlend == rhsBlend
-        && lhsPhase == rhsPhase
         && lhsSides == rhsSides
     case .frame(let lhsWidth, let lhsHeight, let lhsAlignment):
       guard case .frame(let rhsWidth, let rhsHeight, let rhsAlignment) = rhs else { return false }
@@ -222,22 +206,9 @@ extension LayoutBehavior {
     // while `.outset` returns non-zero insets, so two borders with
     // identical set and sides but different placement produce different
     // measured sizes and must not be treated as equivalent.
-    // The other payload fields (foreground color, background color,
-    // blend, blendPhase) are draw-time concerns: the rasterizer reads
-    // them when painting glyphs, but they never change a node's measured
-    // size or its child proposal.
-    //
-    // Treating two borders that differ only in those cosmetic fields as
-    // measurement-equivalent lets the layout cache reuse measurements
-    // across animation ticks that interpolate ``blendPhase``: each
-    // tick mutates the phase on the resolved tree, and without this
-    // carve-out the cache (and layout reuse, which routes
-    // through this same predicate via
-    // ``ResolvedNode.isEquivalentForPlacement``) would invalidate on
-    // every frame.  That cascades up the ancestor chain because each
-    // ancestor's ``isEquivalentForMeasurement`` walks its children.
-    if case .border(let lhsSet, let lhsPlacement, _, _, _, _, let lhsSides) = self,
-      case .border(let rhsSet, let rhsPlacement, _, _, _, _, let rhsSides) = other
+    // Paint changes, including an animated gradient angle, can reuse layout.
+    if case .border(let lhsSet, let lhsPlacement, _, let lhsSides) = self,
+      case .border(let rhsSet, let rhsPlacement, _, let rhsSides) = other
     {
       return lhsSet == rhsSet && lhsPlacement == rhsPlacement && lhsSides == rhsSides
     }
@@ -260,8 +231,8 @@ extension LayoutBehavior {
       return true
     }
 
-    if case .border(let lhsSet, let lhsPlacement, _, _, _, _, let lhsSides) = self,
-      case .border(let rhsSet, let rhsPlacement, _, _, _, _, let rhsSides) = other
+    if case .border(let lhsSet, let lhsPlacement, _, let lhsSides) = self,
+      case .border(let rhsSet, let rhsPlacement, _, let rhsSides) = other
     {
       return lhsSet == rhsSet && lhsPlacement == rhsPlacement && lhsSides == rhsSides
     }

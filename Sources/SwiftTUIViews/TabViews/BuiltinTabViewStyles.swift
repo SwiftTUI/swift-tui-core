@@ -587,13 +587,8 @@ private struct LiteralTabsOverflowMenuView: View {
       if let overflow = configuration.resolvedStyle.overflowMenu,
         let borderStyle = overflow.borderStyle
       {
-        if let backgroundStyle = overflow.backgroundStyle {
-          RoundedRectangle(cornerRadius: overflow.cornerRadius)
-            .strokeBorder(borderStyle, background: BorderBackgroundStyle(backgroundStyle))
-        } else {
-          RoundedRectangle(cornerRadius: overflow.cornerRadius)
-            .strokeBorder(borderStyle)
-        }
+        // The menu's surface fills the ring as well as the content.
+        RoundedRectangle(cornerRadius: overflow.cornerRadius).stroke(borderStyle)
       }
     }
     .fixedSize(horizontal: true, vertical: true)

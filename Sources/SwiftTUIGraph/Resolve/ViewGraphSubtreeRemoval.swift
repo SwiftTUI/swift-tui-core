@@ -664,7 +664,7 @@ extension ViewGraph {
 
     // Component-wise preorder keeps every descendant contiguous behind its
     // ancestor, so the previous retained root is the only possible ancestor.
-    let sortedRoots = Set(walk.signatureCacheEvictionRoots).sorted(by: identityPathLessThan)
+    let sortedRoots = Set(walk.signatureCacheEvictionRoots).sorted { $0.componentsPrecede($1) }
     var minimalRoots: [Identity] = []
     minimalRoots.reserveCapacity(sortedRoots.count)
     for root in sortedRoots {
@@ -685,15 +685,6 @@ extension ViewGraph {
           || root.isAncestor(of: entry.node.identity)
       }
     }
-  }
-
-  private func identityPathLessThan(_ lhs: Identity, _ rhs: Identity) -> Bool {
-    for (lhsComponent, rhsComponent) in zip(lhs.components, rhs.components) {
-      if lhsComponent != rhsComponent {
-        return lhsComponent < rhsComponent
-      }
-    }
-    return lhs.components.count < rhs.components.count
   }
 
   private func removeResolvedSubtree(

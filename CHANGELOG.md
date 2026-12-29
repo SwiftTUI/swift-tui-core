@@ -2,10 +2,39 @@
 
 ## [Unreleased]
 
-`BorderSet` now takes only four edges and four corners. Remove the unused
-`middleLeading`, `middleTrailing`, `middle`, `middleTop` and `middleBottom`
-arguments from custom borders. Stroke intersections and table junctions
-render as before.
+### Migrating alpha clients
+
+- Replace `.border(set: .double)` with `.border(style: .double)`. Pass
+  `placement:` to the view's border. Use `BorderPlacement` in declarations.
+  For a custom palette, pass `StrokeStyle(borderSet: palette)`. Each of the
+  four edges and four corners of `BorderSet` now takes one `Character`.
+  Remove `middleLeading`, `middleTrailing`, `middle`, `middleTop` and
+  `middleBottom`. Use the stroke's `dash:` pattern for alternating ink and gaps.
+- Replace `BorderEdgeStyle` with stacked borders restricted by `sides:`.
+  Replace `BorderBlend` with a conic gradient and convert turns to degrees
+  with `.degrees(360 * phase)`. The angle starts at three o'clock.
+- Strokes are one cell wide. Remove `lineWidth:`. For a thick band, layer
+  two fills with the inner shape inset. A stroke preserves the cell's
+  background. Replace `BorderBackgroundStyle` and the stroke's `background:`
+  argument by painting a fill first. Bare `strokeBorder()` uses the foreground.
+  Custom chrome should also omit `ControlChrome.borderBackgroundStyle`.
+  If you match `DrawCommand` or `ShapeOperation`, drop the background
+  payload from strokes and the background, blend and phase from borders.
+- Use `TextFigureFont` or `TextFigure.Font` in place of `EmbeddedFigletFont`.
+  The case names, raw strings and picker order are unchanged. The vendor
+  font library is now internal to rendering.
+- Append a literal identity component with `.child(.named("row"))`. For
+  serialized components use `.child(IdentityComponent(rawValue: value))`.
+- Replace string subscripts on `AnimationState` with `state[MyKey.self]`.
+  Each `AnimationStateKey` fixes the value type and its default. For a slot
+  that can be cleared, declare an optional default such as
+  `static let defaultValue: Int? = nil` and assign `nil` to reset it.
+- Remove `.multipleScenesUnsupported` from switches over `WebHostRunnerError`.
+  WebHost retains all scenes and reports a missing selection with
+  `.sceneNotFound`.
+
+Native raster scenes now apply host accessibility preferences, including
+Reduce Motion, through the same path as WebSocket and WASI scenes.
 
 ## [1.0.0-alpha.8] - 2026-12-24
 

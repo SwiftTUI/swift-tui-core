@@ -25,6 +25,23 @@ struct TransitionBodyRemovalEngineTests {
 
   // MARK: - Ownership and sample routing
 
+  @Test("an offset wrapper preserves the departing view's typed path")
+  func offsetWrapperIdentity() throws {
+    let identity = Identity(components: [.indexed("entry:Slide", index: 4)])
+      .explicitID("item/%#7[3]", occurrence: 2)
+    let view = ResolvedNode(
+      identity: identity, kind: .view(.init("Item")),
+      layoutBehavior: .frame(width: 8, height: 1, alignment: .center))
+    let snapshot = AnimationTransitionOverlay.resolvedRemovalSnapshot(
+      from: view, applying: .init(offsetX: 1))
+    #expect(snapshot.identity == identity.child(.named("__transitionOffset")))
+    #expect(snapshot.identity.typedComponents.first?.index(ofKind: "entry:Slide") == 4)
+    #expect(snapshot.identity.entityOccurrenceComponents == identity.entityOccurrenceComponents)
+    #expect(snapshot.structuralEdgeRole == .transientRemovalOverlay)
+    let child = try #require(snapshot.children.first)
+    #expect(child.identity == identity)
+  }
+
   @Test("a removal owns the animations of its body and takes their samples")
   func removalOwnsTheBodysAnimations() throws {
     let scene = RemovalScene(named: "ownership", transition: AnyTransition(EngineDim()))

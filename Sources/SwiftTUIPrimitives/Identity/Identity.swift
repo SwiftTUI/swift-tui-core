@@ -279,15 +279,16 @@ public struct Identity: Hashable, Comparable, Sendable, Codable, CustomStringCon
     return Self(components: Array(typedComponents.dropLast()))
   }
 
-  @available(*, deprecated, message: "Use child(_:) with an IdentityComponent.")
-  public func child(_ component: String) -> Self {
-    child(IdentityComponent(rawValue: component))
-  }
-
   public func child(_ component: IdentityComponent) -> Self {
     Self(
       components: typedComponents + [component],
       trustedPathHash: foldedPathHash(precomputedHash, appending: component.rawValue))
+  }
+
+  /// Attach a relative path without projecting or reinterpreting its components.
+  package func appending(_ relative: Self) -> Self {
+    guard !relative.typedComponents.isEmpty else { return self }
+    return Self(components: typedComponents + relative.typedComponents)
   }
 
   public var lastComponent: IdentityComponent? { typedComponents.last }
@@ -321,6 +322,13 @@ public struct Identity: Hashable, Comparable, Sendable, Codable, CustomStringCon
     other.isAncestor(of: self)
   }
 
+  /// Component order keeps each subtree contiguous even when display paths collide.
+  package func componentsPrecede(_ other: Self) -> Bool {
+    typedComponents.lexicographicallyPrecedes(other.typedComponents) {
+      $0.rawValue < $1.rawValue
+    }
+  }
+
   public static func < (lhs: Self, rhs: Self) -> Bool {
     // Keep established display-path ordering for focus/publication precedence.
     // Slashes inside authored components can produce equal display paths for
@@ -328,7 +336,7 @@ public struct Identity: Hashable, Comparable, Sendable, Codable, CustomStringCon
     let left = lhs.path
     let right = rhs.path
     return left == right
-      ? lhs.components.lexicographicallyPrecedes(rhs.components)
+      ? lhs.componentsPrecede(rhs)
       : left < right
   }
 

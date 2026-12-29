@@ -172,8 +172,7 @@ extension DrawExtractor {
           insetAmount: container.insetAmount,
           style: fadedShape(payload.borderStyle ?? .semantic(.separator)),
           strokeStyle: container.strokeStyle,
-          strokeBorder: container.strokeBorder,
-          backgroundStyle: nil
+          strokeBorder: container.strokeBorder
         ),
       ]
     }

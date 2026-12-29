@@ -45,7 +45,6 @@ package enum AnimatableSlot: Hashable, Sendable {
   case tableHeaderForeground
   case tableHeaderBackground
   case borderShapeStyle
-  case borderBlendPhase
   case borderForegroundStyle
   case strokeDashPhase
   case shapeTrim

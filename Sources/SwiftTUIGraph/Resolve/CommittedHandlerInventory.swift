@@ -25,9 +25,7 @@ package struct CommittedHandlerInventory: Equatable, Sendable {
   }
 
   private static func canonicalized(_ identities: [Identity]) -> [Identity] {
-    Set(identities).sorted { lhs, rhs in
-      lhs.components.lexicographicallyPrecedes(rhs.components)
-    }
+    Set(identities).sorted { $0.componentsPrecede($1) }
   }
 }
 

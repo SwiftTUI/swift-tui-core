@@ -1,7 +1,7 @@
 /// A glyph palette for drawing rectangular borders around content.
 ///
-/// Each edge can cycle through several glyphs. The four corners each
-/// supply one glyph. The renderer derives junctions where strokes meet.
+/// Each edge and corner supplies one character. Use a stroke's dash pattern
+/// for alternating ink and gaps. The renderer derives junctions where strokes meet.
 /// Tables use their own ``TableBorderGlyphs`` for grid intersections.
 ///
 /// Use ``StrokeStyle`` to select a border set, corner joins and dash pattern.
@@ -11,20 +11,20 @@
 /// want half-block chrome pass ``outerHalfBlock``. There is *no* implicit
 /// transformation between `BorderSet`s: what you ask for is what you get drawn.
 public struct BorderSet: Equatable, Sendable {
-  public var top: String
-  public var bottom: String
-  public var left: String
-  public var right: String
+  public var top: Character
+  public var bottom: Character
+  public var left: Character
+  public var right: Character
 
-  public var topLeading: String
-  public var topTrailing: String
-  public var bottomLeading: String
-  public var bottomTrailing: String
+  public var topLeading: Character
+  public var topTrailing: Character
+  public var bottomLeading: Character
+  public var bottomTrailing: Character
 
   public init(
-    top: String, bottom: String, left: String, right: String,
-    topLeading: String, topTrailing: String,
-    bottomLeading: String, bottomTrailing: String
+    top: Character, bottom: Character, left: Character, right: Character,
+    topLeading: Character, topTrailing: Character,
+    bottomLeading: Character, bottomTrailing: Character
   ) {
     self.top = top
     self.bottom = bottom
@@ -38,15 +38,10 @@ public struct BorderSet: Equatable, Sendable {
 }
 
 extension BorderSet {
-  public var topDisplayWidth: Int { Self.maxCellWidth(of: top) }
-  public var bottomDisplayWidth: Int { Self.maxCellWidth(of: bottom) }
-  public var leftDisplayWidth: Int { Self.maxCellWidth(of: left) }
-  public var rightDisplayWidth: Int { Self.maxCellWidth(of: right) }
-
-  private static func maxCellWidth(of edge: String) -> Int {
-    guard !edge.isEmpty else { return 0 }
-    return edge.reduce(0) { max($0, cellWidth(of: $1)) }
-  }
+  public var topDisplayWidth: Int { cellWidth(of: top) }
+  public var bottomDisplayWidth: Int { cellWidth(of: bottom) }
+  public var leftDisplayWidth: Int { cellWidth(of: left) }
+  public var rightDisplayWidth: Int { cellWidth(of: right) }
 }
 
 extension BorderSet {
@@ -75,15 +70,13 @@ extension BorderSet {
     topLeading: "█", topTrailing: "█",
     bottomLeading: "█", bottomTrailing: "█")
 
-  /// A decorative half-block border drawn on the view's own frame edges.
-  /// It overlays content rather than reserving extra layout space.
+  /// Half-block glyphs along the outer edges of the border cells.
   public static let outerHalfBlock = BorderSet(
     top: "▀", bottom: "▄", left: "▌", right: "▐",
     topLeading: "▛", topTrailing: "▜",
     bottomLeading: "▙", bottomTrailing: "▟")
 
-  /// An inset half-block border that draws into the view's outermost rows and
-  /// columns. It trims a cell off content on every side rather than expanding.
+  /// Half-block glyphs along the inner edges of the border cells.
   public static let innerHalfBlock = BorderSet(
     top: "▄", bottom: "▀", left: "▐", right: "▌",
     topLeading: "▗", topTrailing: "▖",
@@ -114,10 +107,11 @@ extension BorderSet {
 
   /// A border with zero frame contribution and no glyphs. The "no border"
   /// value, **not** to be confused with `Optional<BorderSet>.none`.
+  /// Each slot holds a zero-width space, so each edge measures zero cells.
   public static let none = BorderSet(
-    top: "", bottom: "", left: "", right: "",
-    topLeading: "", topTrailing: "",
-    bottomLeading: "", bottomTrailing: "")
+    top: "\u{200B}", bottom: "\u{200B}", left: "\u{200B}", right: "\u{200B}",
+    topLeading: "\u{200B}", topTrailing: "\u{200B}",
+    bottomLeading: "\u{200B}", bottomTrailing: "\u{200B}")
 
   /// Light dashed edges with solid square corners.
   public static let dashed = BorderSet(

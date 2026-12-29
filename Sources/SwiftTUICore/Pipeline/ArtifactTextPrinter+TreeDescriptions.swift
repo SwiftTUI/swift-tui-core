@@ -70,7 +70,7 @@ extension ArtifactTextPrinter {
     case .safeAreaInset(let edge, let alignment, let spacing, let safeArea):
       return
         "safeAreaInset(\(edge),\(alignment.rawValue),spacing:\(spacing),safeArea:\(safeArea.top),\(safeArea.leading),\(safeArea.bottom),\(safeArea.trailing))"
-    case .border(_, _, _, _, _, _, let sides):
+    case .border(_, _, _, let sides):
       var names: [String] = []
       if sides.contains(.top) { names.append("top") }
       if sides.contains(.leading) { names.append("leading") }
@@ -254,14 +254,13 @@ extension ArtifactTextPrinter {
       return
         "fill[\(describe(bounds)) \(describe(geometry, insetAmount: insetAmount)) mode=\(describe(mode)) style=\(describe(style))]"
     case .stroke(
-      let bounds, let geometry, let insetAmount, let style, let strokeStyle, let strokeBorder,
-      let backgroundStyle):
+      let bounds, let geometry, let insetAmount, let style, let strokeStyle, let strokeBorder):
       return
-        "stroke[\(describe(bounds)) \(describe(geometry, insetAmount: insetAmount)) \(describe(strokeStyle)) border=\(strokeBorder) style=\(describe(style)) bg=\(backgroundStyle.map(describe) ?? "nil")]"
+        "stroke[\(describe(bounds)) \(describe(geometry, insetAmount: insetAmount)) \(describe(strokeStyle)) border=\(strokeBorder) style=\(describe(style))]"
     case .rule(let bounds, let style, let strokeStyle, let stackAxis):
       return
         "rule[\(describe(bounds)) \(describe(strokeStyle)) style=\(describe(style)) stackAxis=\(stackAxis?.rawValue ?? "nil")]"
-    case .border(let bounds, _, _, _, _, _, let sides):
+    case .border(let bounds, _, _, let sides):
       var sideNames: [String] = []
       if sides.contains(.top) { sideNames.append("top") }
       if sides.contains(.leading) { sideNames.append("leading") }

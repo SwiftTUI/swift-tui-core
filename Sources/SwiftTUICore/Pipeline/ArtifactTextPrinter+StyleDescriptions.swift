@@ -197,9 +197,9 @@ extension ArtifactTextPrinter {
     switch operation {
     case .fill(let style, let mode):
       return "fill(\(style.map(describe) ?? "foreground"),mode=\(describe(mode)))"
-    case .stroke(let style, let strokeStyle, let strokeBorder, let backgroundStyle):
+    case .stroke(let style, let strokeStyle, let strokeBorder):
       return
-        "stroke(\(style.map(describe) ?? "foreground"),\(describe(strokeStyle)),border=\(strokeBorder),bg=\(backgroundStyle.map(describe) ?? "nil"))"
+        "stroke(\(style.map(describe) ?? "foreground"),\(describe(strokeStyle)),border=\(strokeBorder))"
     }
   }
 
@@ -212,18 +212,9 @@ extension ArtifactTextPrinter {
     }
   }
 
-  func describe(_ style: BorderBackgroundStyle) -> String {
-    [
-      "top=\(style.top.map(describe) ?? "nil")",
-      "right=\(style.right.map(describe) ?? "nil")",
-      "bottom=\(style.bottom.map(describe) ?? "nil")",
-      "left=\(style.left.map(describe) ?? "nil")",
-    ].joined(separator: ",")
-  }
-
   func describe(_ strokeStyle: StrokeStyle) -> String {
     var description =
-      "width:\(strokeStyle.legacyLineWidth),set:\(describeBorderSetName(strokeStyle.borderSet))"
+      "set:\(describeBorderSetName(strokeStyle.borderSet))"
     // Only a non-default join or dash is described, so a solid stroke reads as
     // it always did.
     if strokeStyle.lineJoin == .round {

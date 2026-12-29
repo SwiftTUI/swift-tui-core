@@ -218,7 +218,7 @@ extension LayoutEngine {
           height: max(baseSize.height, insetSize.height)
         )
       }
-    case .border(let set, let placement, _, _, _, _, let sides):
+    case .border(let set, let placement, _, let sides):
       let insets = borderLayoutInsets(
         set: set, placement: placement, sides: sides)
       let contentSize = childMeasurements.first?.measuredSize ?? .zero

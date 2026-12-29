@@ -228,11 +228,7 @@ private enum LayoutBehaviorCase: CaseCatalogue {
       .border(
         .single,
         placement: .outset,
-        foreground: BorderEdgeStyle(Color.red),
-        background: nil,
-        blend: nil,
-        blendPhase: 0.5,
-        sides: .all
+        foreground: AnyShapeStyle(Color.red), sides: .all
       )
     case .frame:
       .frame(width: 3, height: 2, alignment: .center)
@@ -343,11 +339,7 @@ private enum DrawCommandCase: CaseCatalogue {
       .border(
         bounds: bounds,
         stroke: .single,
-        foreground: .init(.red),
-        background: nil,
-        blend: nil,
-        blendPhase: 0.5,
-        sides: .all
+        foreground: .init(.red), sides: .all
       )
     case .canvas:
       .canvas(

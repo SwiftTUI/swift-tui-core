@@ -68,7 +68,10 @@ package struct PortalEntryID: Hashable, Sendable, CustomStringConvertible,
 
   package static func imperative(_ id: String) -> Self {
     Self(
-      sourceIdentity: Identity(components: ["__ImperativePresentation", id]), token: .imperative(id)
+      sourceIdentity: Identity(components: [
+        .named("__ImperativePresentation"), .init(rawValue: id),
+      ]),
+      token: .imperative(id)
     )
   }
 

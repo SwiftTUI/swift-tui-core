@@ -182,16 +182,10 @@ public struct SafeAreaInsetModifier<Inset: View>: IterativePrimitiveViewModifier
 /// The layout engine reserves frame space for the border glyphs.
 /// The rasterizer paints the glyphs into the reserved cells.
 public struct BorderModifier: IterativePrimitiveViewModifier, Sendable, Equatable {
-  package var set: BorderSet
   package var placement: BorderPlacement
-  package var foreground: BorderEdgeStyle?
-  package var background: BorderBackgroundStyle?
-  package var blend: BorderBlend?
-  package var blendPhase: Double
+  package var foreground: AnyShapeStyle
   package var sides: Edge.Set
-  /// The join, the dash and the dash phase. `nil` draws a solid border with
-  /// the palette's own corners.
-  package var stroke: StrokeStyle? = nil
+  package var stroke: StrokeStyle
   package var effect: CellEffectPass? = nil
 
   @inline(never)
@@ -214,12 +208,9 @@ public struct BorderModifier: IterativePrimitiveViewModifier, Sendable, Equatabl
           environmentSnapshot: context.environment,
           transactionSnapshot: context.transaction,
           layoutBehavior: .border(
-            set,
+            stroke.borderSet,
             placement: placement,
             foreground: foreground,
-            background: background,
-            blend: blend,
-            blendPhase: blendPhase,
             sides: sides
           ),
           drawMetadata: drawMetadata
