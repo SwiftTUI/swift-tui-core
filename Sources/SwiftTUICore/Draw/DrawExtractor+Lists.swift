@@ -209,8 +209,8 @@ extension DrawExtractor {
       contentViewportRect: content.placementMetadata.parentScrollViewportRect
     ) {
       commands.append(
-        contentsOf: verticalScrollIndicatorCommands(
-          metrics: metrics,
+        contentsOf: thumbCommands(
+          metrics: metrics, track: appearance?.trackColor,
           offset: offsetY,
           glyph: appearance?.verticalGlyph
             ?? String(ChromeGlyphs.standard(for: .standard).verticalScrollThumb),
@@ -228,8 +228,8 @@ extension DrawExtractor {
       contentViewportRect: content.placementMetadata.parentScrollViewportRect
     ) {
       commands.append(
-        contentsOf: horizontalScrollIndicatorCommands(
-          metrics: metrics,
+        contentsOf: thumbCommands(
+          metrics: metrics, track: appearance?.trackColor,
           offset: offsetX,
           glyph: appearance?.horizontalGlyph
             ?? String(ChromeGlyphs.standard(for: .standard).horizontalScrollThumb),
@@ -260,48 +260,39 @@ extension DrawExtractor {
     return .init(foregroundStyle: foregroundStyle, opacity: effectiveOpacity)
   }
 
-  private func verticalScrollIndicatorCommands(
-    metrics: ScrollIndicatorMetrics,
-    offset: Int,
-    glyph: String,
-    style: TextStyle
+  private func thumbCommands(
+    metrics: ScrollIndicatorMetrics, track: Color?, offset: Int, glyph: String, style: TextStyle
   ) -> [DrawCommand] {
     let bounds = metrics.rect
-
-    guard bounds.size.width > 0, bounds.size.height > 0 else {
-      return []
+    guard bounds.size.width > 0, bounds.size.height > 0,
+      let thumb = metrics.thumb(for: offset, fractional: track != nil)
+    else { return [] }
+    var commands: [DrawCommand] = []
+    if let track {
+      commands.append(
+        .fill(
+          bounds: bounds, geometry: .rectangle, insetAmount: 0,
+          style: .color(track).opacity(style.opacity), mode: .full))
     }
-
-    guard let thumbRange = metrics.thumbRange(for: offset) else {
-      return []
+    for position in thumb.cells {
+      var paint = style
+      var mark = glyph
+      if let track {
+        let fill = thumb.fill(at: position, axis: metrics.axis)
+        mark = String(fill.glyph)
+        if fill.reverse {
+          paint.backgroundStyle = style.foregroundStyle
+          paint.foregroundStyle = .color(track)
+        } else {
+          paint.backgroundStyle = .color(track)
+        }
+      }
+      commands += singleCellIndicatorCommand(
+        x: metrics.axis == .horizontal ? position : bounds.origin.x,
+        y: metrics.axis == .vertical ? position : bounds.origin.y,
+        glyph: mark, style: paint)
     }
-
-    let x = bounds.maxX - 1
-    return thumbRange.flatMap { y in
-      singleCellIndicatorCommand(x: x, y: y, glyph: glyph, style: style)
-    }
-  }
-
-  private func horizontalScrollIndicatorCommands(
-    metrics: ScrollIndicatorMetrics,
-    offset: Int,
-    glyph: String,
-    style: TextStyle
-  ) -> [DrawCommand] {
-    let bounds = metrics.rect
-    let trackWidth = bounds.size.width
-    guard trackWidth > 0, bounds.size.height > 0 else {
-      return []
-    }
-
-    guard let thumbRange = metrics.thumbRange(for: offset) else {
-      return []
-    }
-
-    let y = bounds.maxY - 1
-    return thumbRange.flatMap { x in
-      singleCellIndicatorCommand(x: x, y: y, glyph: glyph, style: style)
-    }
+    return commands
   }
 
   private func singleCellIndicatorCommand(

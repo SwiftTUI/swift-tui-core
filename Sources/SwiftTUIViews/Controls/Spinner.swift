@@ -22,7 +22,8 @@ public struct Spinner: View {
   }
 
   let stage: Stage
-  @State var iteration: UInt = 0
+  @State var iteration: UInt64 = 0
+  @Environment(\.indicatorSession) private var session
 
   // A Unicode snapshot may also be sent to an ASCII-only terminal after layout.
   private static let asciiFrames = ChromeGlyphs.standard(for: .ascii).spinnerFrames.compactMap(
@@ -34,7 +35,8 @@ public struct Spinner: View {
     // descendant, and the reported-issue record must live on one node.
     let owner = ViewNodeContext.current
     return EnvironmentReader(\.spinnerStyle) { spinnerStyle in
-      EnvironmentReader(\.renderingReduceMotion) { accessibilityReduceMotion in
+      EnvironmentReader(\.motionLevel) { level in
+        let accessibilityReduceMotion = level != .full
         EnvironmentReader(\.styleEnvironmentSnapshot) { styleEnvironment in
           spinnerBody(
             resolvedStyle: resolvedStyle(
@@ -43,7 +45,9 @@ public struct Spinner: View {
               styleEnvironment: styleEnvironment,
               owner: owner
             ),
-            accessibilityReduceMotion: accessibilityReduceMotion
+            accessibilityReduceMotion: accessibilityReduceMotion,
+            reducedMark: styleEnvironment.motionLevel == .reduced
+              ? (styleEnvironment.glyphTier < .standard ? "*" : "●") : nil
           )
         }
       }
@@ -175,9 +179,13 @@ public struct Spinner: View {
   @ViewBuilder
   private func spinnerBody(
     resolvedStyle: ResolvedSpinnerStyle,
-    accessibilityReduceMotion: Bool
+    accessibilityReduceMotion: Bool, reducedMark: String?
   ) -> some View {
-    if accessibilityReduceMotion {
+    if let reducedMark, stage == .active {
+      Text(resolvedStyle.reducedMotionFrame ?? reducedMark)
+        .asciiFallback("*")
+        .modifier(SpinnerForegroundModifier(foregroundStyle: resolvedStyle.foregroundStyle))
+    } else if accessibilityReduceMotion {
       spinnerText(resolvedStyle: resolvedStyle, accessibilityReduceMotion: true)
     } else {
       spinnerText(resolvedStyle: resolvedStyle, accessibilityReduceMotion: false)
@@ -190,9 +198,8 @@ public struct Spinner: View {
         ) {
           switch stage {
           case .active:
-            await IndicatorTaskClock.run(every: resolvedStyle.interval) {
-              // The Unicode and ASCII cycles can have different lengths.
-              iteration &+= 1
+            await IndicatorTaskClock.run(every: resolvedStyle.interval, session: session) { phase in
+              iteration = phase
             }
           case .finished, .inactive:
             break
@@ -209,9 +216,13 @@ public struct Spinner: View {
     Group {
       switch stage {
       case .active:
-        let tick = accessibilityReduceMotion ? 0 : iteration
-        let index = Int(tick % UInt(max(1, resolvedStyle.activeFrames.count)))
-        let marker = Self.asciiFrames[Int(tick % UInt(Self.asciiFrames.count))]
+        let tick: UInt64 =
+          accessibilityReduceMotion
+          ? 0
+          : IndicatorTaskClock.phase(
+            every: resolvedStyle.interval, session: session, fallback: iteration)
+        let index = Int(tick % UInt64(max(1, resolvedStyle.activeFrames.count)))
+        let marker = Self.asciiFrames[Int(tick % UInt64(Self.asciiFrames.count))]
         Text(resolvedStyle.activeFrames[safe: index] ?? resolvedStyle.inactiveFrame)
           .asciiFallback(resolvedStyle.usesBuiltinActiveFrames ? marker : nil)
       case .finished:

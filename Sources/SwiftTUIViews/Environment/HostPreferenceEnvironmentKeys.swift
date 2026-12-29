@@ -72,10 +72,14 @@ extension EnvironmentValues {
     set { self[StableOutputKey.self] = newValue }
   }
 
-  /// The combined policy built-in animated views use.
-  package var renderingReduceMotion: Bool {
-    accessibilityReduceMotion || stableOutput
+  /// The motion available for rendering. Stable output takes precedence
+  /// over Reduce Motion. Start repeating effects only at ``MotionLevel/full``.
+  public var motionLevel: MotionLevel {
+    MotionLevel(stableOutput: stableOutput, reduceMotion: accessibilityReduceMotion)
   }
+
+  /// Whether to suppress ambient motion, transitions and animated scrolling.
+  package var renderingReduceMotion: Bool { motionLevel != .full }
 
   package var cursorFollowsFocus: Bool {
     get { self[CursorFollowsFocusKey.self] }

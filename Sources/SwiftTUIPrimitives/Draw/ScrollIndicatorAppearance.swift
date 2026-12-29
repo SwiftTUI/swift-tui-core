@@ -8,6 +8,7 @@ package struct ScrollIndicatorAppearance: Equatable, Sendable {
   package var verticalStyle: AnyShapeStyle
   package var horizontalStyle: AnyShapeStyle
   package var reservesSpace: Bool
+  package var trackColor: Color?
 
   package init(
     contentInsets: EdgeInsets = .zero,
@@ -15,7 +16,8 @@ package struct ScrollIndicatorAppearance: Equatable, Sendable {
     horizontalGlyph: String = String(ChromeGlyphs.standard(for: .standard).horizontalScrollThumb),
     verticalStyle: AnyShapeStyle = .semantic(.muted),
     horizontalStyle: AnyShapeStyle = .semantic(.muted),
-    reservesSpace: Bool = true
+    reservesSpace: Bool = true,
+    trackColor: Color? = nil
   ) {
     self.contentInsets = contentInsets
     self.verticalGlyph = verticalGlyph
@@ -23,6 +25,7 @@ package struct ScrollIndicatorAppearance: Equatable, Sendable {
     self.verticalStyle = verticalStyle
     self.horizontalStyle = horizontalStyle
     self.reservesSpace = reservesSpace
+    self.trackColor = trackColor?.alpha == 1 ? trackColor : nil
   }
 
   /// Bounds shared by indicator drawing and hit regions, before track reservation.

@@ -83,14 +83,16 @@ package func metricTrackString(
 ) -> (filled: String, empty: String) {
   let segmentCount = max(1, barWidth)
   let normalized = fraction.isNaN ? 0 : min(max(fraction, 0), 1)
-  let filledCount =
-    normalized >= 1
-    ? segmentCount
-    : min(segmentCount, max(0, Int((normalized * Double(segmentCount)).rounded())))
-  let emptyCount = max(0, segmentCount - filledCount)
+  let mark = environment.metricCell(\.progressFill)
+  // An authored mark defines a whole cell. Keep it consistent across the bar.
+  let tier: GlyphTier = mark == "█" ? environment.glyphTier : .ascii
+  let cells = SubcellFill(length: normalized * Double(segmentCount), tier: tier)
+  let filled =
+    tier == .ascii ? String(repeating: mark, count: cells.count) : String(cells.map(\.glyph))
   return (
-    filled: String(repeating: environment.metricCell(\.progressFill), count: filledCount),
-    empty: String(repeating: environment.metricCell(\.metricTrack), count: emptyCount)
+    filled: filled,
+    empty: String(
+      repeating: environment.metricCell(\.metricTrack), count: segmentCount - cells.count)
   )
 }
 

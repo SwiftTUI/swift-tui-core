@@ -43,6 +43,10 @@ struct AcceptedTextEditorStyle: TextEditorStyle {
   func makeBody(configuration: TextEditorStyleConfiguration) -> some View { Text("test") }
 }
 
+struct AcceptedGaugeStyle: GaugeStyle {
+  func makeBody(configuration: GaugeStyleConfiguration) -> some View { Text("test") }
+}
+
 struct AcceptedProgressViewStyle: ProgressViewStyle {
   func makeBody(configuration: ProgressViewStyleConfiguration) -> some View { Text("test") }
 }

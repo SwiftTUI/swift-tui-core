@@ -1668,8 +1668,8 @@ package final class AnimationController: Sendable {
       {
         return "\(path): animatableSnapshot"
       }
-      if lhs.environmentSnapshot.style.renderingReduceMotion
-        != rhs.environmentSnapshot.style.renderingReduceMotion
+      if lhs.environmentSnapshot.style.motionLevel
+        != rhs.environmentSnapshot.style.motionLevel
       {
         return "\(path): reduceMotion"
       }
@@ -3952,7 +3952,8 @@ package final class AnimationController: Sendable {
       node.transactionSnapshot.scopeRole == .restoresOuter ? (outer ?? parent) : parent
     var effective = Self.effectiveTransaction(
       of: node.transactionSnapshot, frameSegment: frameSegment, inherited: inherited)
-    let reducesMotion = node.environmentSnapshot.style.renderingReduceMotion
+    let reducesMotion = node.environmentSnapshot.style.motionLevel.suppresses(
+      effective.animationRequest)
     if reducesMotion {
       effective.animationRequest = .disabled
     }
@@ -4774,7 +4775,7 @@ package final class AnimationController: Sendable {
           if intent.request != .inherit { transaction.animationRequest = intent.request }
           transaction.animationBatchID = intent.batchID ?? transaction.animationBatchID
         }
-        if node.environmentSnapshot.style.renderingReduceMotion {
+        if node.environmentSnapshot.style.motionLevel.suppresses(transaction.animationRequest) {
           transaction.animationRequest = .disabled
           if let entry = activeAnimations.removeValue(forKey: key) {
             releaseBatch(entry.batchID, logicalAlreadyReleased: entry.isLogicallyReleased)

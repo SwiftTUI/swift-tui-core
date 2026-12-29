@@ -21,11 +21,11 @@ struct SpinnerTests {
     )
   }
 
-  @Test("the automatic style preserves the braille loop at 64 ms")
+  @Test("the automatic style preserves the braille loop at 80 ms")
   func automaticPreservesBrailleLoopCadence() {
     let resolved = resolvedStyle(of: .automatic)
     #expect(resolved.activeFrames == ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"])
-    #expect(resolved.interval == .milliseconds(64))
+    #expect(resolved.interval == .milliseconds(80))
     #expect(resolved.foregroundStyle == nil)
   }
 

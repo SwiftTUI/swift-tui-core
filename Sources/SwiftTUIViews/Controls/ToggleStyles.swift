@@ -16,8 +16,8 @@ public import SwiftTUICore
 /// Apply a style with `toggleStyle(_:)`. The value is stored in the environment
 /// for the subtree, so the nearest modifier wins. The built-ins are
 /// ``AnyToggleStyle/automatic`` (radio glyphs), ``AnyToggleStyle/checkbox``
-/// (checkbox glyphs), and ``AnyToggleStyle/button`` (a highlighted row); each is
-/// a fixed treatment rather than an alias of another built-in.
+/// (checkbox glyphs), ``SwitchToggleStyle`` (a sliding switch) and
+/// ``AnyToggleStyle/button`` (a highlighted row).
 ///
 /// A conforming type must be a value type (a struct or an enum) and `Sendable`;
 /// a class conformance does not compile.
@@ -27,7 +27,7 @@ public import SwiftTUICore
 /// its own node. Two controls with the same style do not share that state.
 ///
 /// ```swift
-/// struct SwitchToggleStyle: ToggleStyle, Equatable {
+/// struct SquareKnobToggleStyle: ToggleStyle, Equatable {
 ///   func makeBody(configuration: ToggleStyleConfiguration) -> some View {
 ///     HStack(spacing: 1) {
 ///       Text(configuration.isOn ? "[  ■]" : "[■  ]")
@@ -211,6 +211,8 @@ public struct AnyToggleStyle: Sendable, CustomStringConvertible, CustomDebugStri
   public static var checkbox: Self {
     Self(CheckboxToggleStyle())
   }
+  /// A sliding switch. The knob moves toward the trailing edge when on.
+  public static var `switch`: Self { Self(SwitchToggleStyle()) }
   /// A padded label highlighted while on, focused, or pressed. Differentiate
   /// Without Color adds a marker for the current toggle state.
   public static var button: Self {
@@ -298,6 +300,38 @@ extension ToggleStyle where Self == CheckboxToggleStyle {
 }
 
 extension CheckboxToggleStyle: ReuseTransparentStyle {}
+
+/// A switch with a hollow knob when off and a filled knob when on.
+///
+/// `Toggle("Sound", isOn: $sound).toggleStyle(.switch)` draws `○━━` or `━━●`.
+/// The switch mirrors under a right-to-left layout direction. Basic and ASCII
+/// tiers use the equal-width labels `[off]` and `[on ]` in either direction.
+public struct SwitchToggleStyle: ToggleStyle {
+  public init() {}
+  public var snapshotLabel: String { "AnyToggleStyle.switch" }
+
+  @MainActor
+  public func makeBody(configuration: ToggleStyleConfiguration) -> some View {
+    EnvironmentReader(\.layoutDirection) { direction in
+      let environment = configuration.styleEnvironment
+      let marks = environment.chromeGlyphs
+      let mirror = direction == .rightToLeft && environment.glyphTier >= .standard
+      GlyphToggleStyleBody(
+        configuration: configuration,
+        glyphs: .init(
+          off: mirror ? String(marks.switchOff.reversed()) : marks.switchOff,
+          on: mirror ? String(marks.switchOn.reversed()) : marks.switchOn,
+          mixed: marks.switchMixed))
+    }
+  }
+}
+
+extension ToggleStyle where Self == SwitchToggleStyle {
+  /// A sliding switch, as in `.toggleStyle(.switch)`.
+  public static var `switch`: SwitchToggleStyle { .init() }
+}
+
+extension SwitchToggleStyle: ReuseTransparentStyle {}
 
 /// The `button` treatment for ``Toggle`` places the label on a highlighted row.
 ///

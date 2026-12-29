@@ -402,9 +402,12 @@ public struct StyleEnvironmentSnapshot: Equatable, Sendable {
   /// The host's recommended repertoire for this control, before layout.
   public var glyphTier: GlyphTier = .standard
   package var shapeFillGlyphs: ShapeFillGlyphs = .quadrants
-  package var renderingReduceMotion: Bool {
-    stableOutput || accessibilityPreferences.reduceMotion == true
+  /// The same effective motion policy a view reads from its environment.
+  public var motionLevel: MotionLevel {
+    MotionLevel(
+      stableOutput: stableOutput, reduceMotion: accessibilityPreferences.reduceMotion == true)
   }
+  package var renderingReduceMotion: Bool { motionLevel != .full }
 
   /// Effective contrast, with an explicit preference taking precedence over appearance.
   public var colorSchemeContrast: ColorSchemeContrast {

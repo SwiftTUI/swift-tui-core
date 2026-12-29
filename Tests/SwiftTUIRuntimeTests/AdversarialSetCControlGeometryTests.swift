@@ -111,7 +111,7 @@ struct AdversarialSetCControlGeometryTests {
     _ = try h.pressKey(.init(.tab))
     _ = try h.pressKey(.init(.end))
     try #require(box.offsetValue.y > 0, "End must move: \(h.frame)")
-    let thumbRows = SetCControlGeometry.rows(containing: "▐", in: h.frame)
+    let thumbRows = SetCControlGeometry.rows(containing: "█", in: h.frame)
     #expect(
       thumbRows.contains(5), "thumb rows \(thumbRows) must reach the last track row:\n\(h.frame)")
   }
@@ -132,7 +132,7 @@ struct AdversarialSetCControlGeometryTests {
     _ = try h.pressKey(.init(.tab))
     _ = try h.pressKey(.init(.end))
     try #require(box.offsetValue.x > 0, "End must move: \(h.frame)")
-    let columns = SetCControlGeometry.columns(containing: "▂", in: h.frame)
+    let columns = SetCControlGeometry.columns(containing: "█", in: h.frame)
     #expect(columns.contains(19) || columns.contains(18), "thumb columns \(columns):\n\(h.frame)")
   }
 

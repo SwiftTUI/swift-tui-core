@@ -23,6 +23,12 @@ public struct ChromeGlyphs: Equatable, Sendable {
     public var radioOn = "◉"
     /// Mixed radio state.
     public var radioMixed = "◐"
+    /// Switch track with the knob at the leading edge when off.
+    public var switchOff = "○━━"
+    /// Switch track with the knob at the trailing edge when on.
+    public var switchOn = "━━●"
+    /// Indeterminate switch.
+    public var switchMixed = "━◐━"
     /// Unchecked checkbox.
     public var checkboxOff = "☐"
     /// Checked checkbox.
@@ -218,6 +224,9 @@ public struct ChromeGlyphs: Equatable, Sendable {
     symbols.radioOff = "( )"
     symbols.radioOn = "(*)"
     symbols.radioMixed = "(-)"
+    symbols.switchOff = "[off]"
+    symbols.switchOn = "[on ]"
+    symbols.switchMixed = "[-  ]"
     symbols.checkboxOff = "[ ]"
     symbols.checkboxOn = "[x]"
     symbols.checkboxMixed = "[-]"

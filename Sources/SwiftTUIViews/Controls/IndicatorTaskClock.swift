@@ -1,7 +1,10 @@
+import SwiftTUICore
+
 /// A virtual driver installs the first deadline before it acknowledges the
 /// indicator. The view task remains suspended until its owner cancels it.
 @MainActor
 package protocol IndicatorTickDriver: Sendable {
+  var now: MonotonicInstant { get }
   func run(every interval: Duration, tick: @escaping @MainActor () -> Void) async
 }
 
@@ -9,24 +12,51 @@ package protocol IndicatorTickDriver: Sendable {
 package enum IndicatorTaskClock {
   @TaskLocal package static var driver: (any IndicatorTickDriver)?
 
-  /// Only indeterminate progress and active spinners use this clock. A normal
-  /// session sleeps between ticks. A harness runs the same tick synchronously
-  /// at each virtual deadline, inside the original task's state owner scope.
+  /// Quotient and remainder in integer time units keep coincident deadlines exact.
+  package static func sample(elapsed: Duration, interval: Duration) -> (
+    phase: UInt64, delay: Duration
+  ) {
+    let time = max(0, elapsed.attosecondCount)
+    let step = max(1, interval.attosecondCount)
+    return (UInt64(truncatingIfNeeded: time / step), Duration(attosecondCount: step - time % step))
+  }
+
   @MainActor
-  static func run(every interval: Duration, tick: @escaping @MainActor () -> Void) async {
+  static func phase(every interval: Duration, session: IndicatorSession?, fallback: UInt64)
+    -> UInt64
+  {
+    if let driver { return sample(elapsed: driver.now.offset, interval: interval).phase }
+    return session?.currentPhase[interval] ?? fallback
+  }
+
+  /// Harnesses supply a virtual frame clock or individual controlled sleeps.
+  /// In a live scene, aligned deadlines publish one phase to every subscriber.
+  @MainActor
+  static func run(
+    every interval: Duration, session: IndicatorSession?,
+    tick: @escaping @MainActor (UInt64) -> Void
+  ) async {
+    let dispatch = HandlerDescriptorIntake.DeferredDispatch.authored()
     if let driver {
-      let dispatch = HandlerDescriptorIntake.DeferredDispatch.authored()
       await driver.run(every: interval) {
-        dispatch(tick)
+        let phase = sample(elapsed: driver.now.offset, interval: interval).phase
+        dispatch { tick(phase) }
       }
       return
     }
-    while !Task.isCancelled {
-      // recovery-ok: cancellation is checked even if the sleeper returned normally.
-      try? await sleep(interval)
-      guard !Task.isCancelled else { return }
-      tick()
+    if let sleep {
+      var elapsed = Duration.zero
+      while !Task.isCancelled {
+        // recovery-ok: cancellation is checked even if the sleeper returned normally.
+        try? await sleep(interval)
+        guard !Task.isCancelled else { return }
+        elapsed = SaturatingConversion.adding(elapsed, interval)
+        tick(sample(elapsed: elapsed, interval: interval).phase)
+      }
+      return
     }
+    let clock = session ?? IndicatorSession()
+    await clock.run(every: interval) { phase in dispatch { tick(phase) } }
   }
 
   /// The cadence dependency as a nominal type. A task-local whose value type
@@ -45,13 +75,65 @@ package enum IndicatorTaskClock {
     }
   }
 
-  @TaskLocal package static var sleep = Sleep { duration in
-    try await Task.sleep(for: duration)
-  }
+  @TaskLocal package static var sleep: Sleep?
 
   /// Binds `sleep` around the synchronous `operation`, so a task started
   /// inside it inherits the binding. Tests bind through here.
   package static func withSleep(_ sleep: Sleep, perform operation: () throws -> Void) rethrows {
     try $sleep.withValue(sleep, operation: operation)
+  }
+}
+
+/// One timeline per run loop. Broadcasting before the actor yields ensures
+/// selective evaluation cannot present siblings on opposite sides of a tick.
+@MainActor
+package final class IndicatorSession: Equatable {
+  private let origin = MonotonicInstant.now()
+  private var subscribers: [Duration: [ObjectIdentifier: @MainActor (UInt64) -> Void]] = [:]
+  private(set) var currentPhase: [Duration: UInt64] = [:]
+
+  package init() {}
+
+  nonisolated package static func == (lhs: IndicatorSession, rhs: IndicatorSession) -> Bool {
+    lhs === rhs
+  }
+
+  private final class Registration {}
+
+  func run(every interval: Duration, tick: @escaping @MainActor (UInt64) -> Void) async {
+    let registration = Registration()
+    let id = ObjectIdentifier(registration)
+    subscribers[interval, default: [:]][id] = tick
+    defer {
+      withExtendedLifetime(registration) {
+        subscribers[interval]?[id] = nil
+        if subscribers[interval]?.isEmpty == true {
+          subscribers[interval] = nil
+          currentPhase[interval] = nil
+        }
+      }
+    }
+    while !Task.isCancelled {
+      let now = IndicatorTaskClock.sample(elapsed: origin.duration(to: .now()), interval: interval)
+      if currentPhase[interval] != now.phase {
+        currentPhase[interval] = now.phase
+        if let listeners = subscribers[interval] {
+          for callback in listeners.values { callback(now.phase) }
+        }
+      }
+      // recovery-ok: the next loop condition handles cancellation.
+      try? await Task.sleep(for: now.delay)
+    }
+  }
+}
+
+private enum IndicatorSessionKey: EnvironmentKey, ReaderAttributedEnvironmentKey {
+  static let defaultValue: IndicatorSession? = nil
+}
+
+extension EnvironmentValues {
+  package var indicatorSession: IndicatorSession? {
+    get { self[IndicatorSessionKey.self] }
+    set { self[IndicatorSessionKey.self] = newValue }
   }
 }

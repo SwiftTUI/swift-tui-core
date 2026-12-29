@@ -8,6 +8,29 @@ import Testing
 @MainActor
 @Suite("Picker style parity")
 struct PickerStyleParityTests {
+  @Test("Switch state and direction are visible without color", arguments: GlyphTier.allCases)
+  func switchMarks(_ tier: GlyphTier) {
+    for direction in [LayoutDirection.leftToRight, .rightToLeft] {
+      let mirror = direction == .rightToLeft
+      let on = tier < .standard ? "[on ]" : mirror ? "●━━" : "━━●"
+      let off = tier < .standard ? "[off]" : mirror ? "━━○" : "○━━"
+      let surface = DefaultRenderer().render(
+        VStack(alignment: .leading, spacing: 0) {
+          Toggle("Sound", isOn: .constant(true))
+          Toggle("Haptics", isOn: .constant(false))
+        }
+        .toggleStyle(.switch)
+        .environment(\.layoutDirection, direction)
+        .environment(\.glyphTier, tier),
+        context: .init(identity: testIdentity("SwitchMarks"), applyEnvironmentValues: true),
+        proposal: .init(width: 24, height: 2)
+      ).rasterSurface
+      let text = surface.lines.joined(separator: "\n")
+      #expect(text.contains(on + " Sound"), "\(text)")
+      #expect(text.contains(off + " Haptics"), "\(text)")
+    }
+  }
+
   @Test("Radio marks match Toggle and occupy their measured width", arguments: GlyphTier.allCases)
   func radioMarks(_ tier: GlyphTier) {
     var environment = EnvironmentValues()

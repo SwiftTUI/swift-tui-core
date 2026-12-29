@@ -14,7 +14,8 @@ public import SwiftTUICore
 /// stable output. A progress view takes no focus and has no routes, so a
 /// style composes only appearance.
 ///
-/// Three built-ins ship. ``LinearProgressViewStyle`` draws a header and a
+/// The linear styles include ``ThinProgressViewStyle`` and ``GradientProgressViewStyle``.
+/// ``LinearProgressViewStyle`` draws a header and a
 /// horizontal track, ``AutomaticProgressViewStyle`` is a fixed alias of it,
 /// and ``CircularProgressViewStyle`` draws a ring for determinate progress and
 /// composes a ``Spinner`` for indeterminate progress. Apply one with
@@ -180,7 +181,7 @@ public struct ProgressViewStyleConfiguration: Sendable {
   /// `12`; the primitive raises a smaller authored value to `1`. A style may
   /// draw any width, and nothing requires it to draw a track at all.
   public var barWidth: Int
-  /// A counter the primitive advances on its own cadence, one step per 120 ms,
+  /// The number of 120 ms intervals since this scene’s monotonic clock started,
   /// while indeterminate progress animates.
   ///
   /// It is `0` for determinate progress and whenever the animation is
@@ -267,6 +268,11 @@ public struct AnyProgressViewStyle: Sendable, CustomStringConvertible, CustomDeb
     Self(CircularProgressViewStyle())
   }
 
+  /// A light line with a heavy completed portion.
+  public static var thin: Self { Self(ThinProgressViewStyle()) }
+  /// A bar painted twice per cell.
+  public static var gradient: Self { Self(GradientProgressViewStyle()) }
+
   @MainActor
   package func resolveBody(
     configuration: ProgressViewStyleConfiguration, in context: ResolveContext
@@ -319,7 +325,7 @@ extension AutomaticProgressViewStyle: ReuseTransparentStyle {}
 /// the current-value label to the trailing edge with a spacer, and is omitted
 /// when the declaration has neither. Determinate progress draws its fill and
 /// track from the environment's chrome glyphs. The standard tier uses `█` in
-/// the tint paint and `─` in the separator paint. Indeterminate progress moves a band
+/// the tint paint, an eighth-block end and `─` in the separator paint. Indeterminate progress moves a band
 /// of about a third of the width along the track, stepping with
 /// ``ProgressViewStyleConfiguration/indeterminatePhase``. Under reduced motion
 /// or stable output the track stays visible. Indeterminate progress shows
@@ -347,6 +353,52 @@ extension ProgressViewStyle where Self == LinearProgressViewStyle {
 }
 
 extension LinearProgressViewStyle: ReuseTransparentStyle {}
+
+/// A linear track that advances by half a cell, as in `━━━━━━━╸────`.
+///
+/// ```swift
+/// ProgressView(value: 0.625).progressViewStyle(.thin)
+/// ```
+public struct ThinProgressViewStyle: ProgressViewStyle, ReuseTransparentStyle {
+  public init() {}
+  public var snapshotLabel: String { "AnyProgressViewStyle.thin" }
+  @MainActor
+  public func makeBody(configuration: ProgressViewStyleConfiguration) -> some View {
+    LinearProgressViewStyleBody(configuration: configuration, treatment: .thin)
+  }
+}
+
+extension ProgressViewStyle where Self == ThinProgressViewStyle {
+  /// A half-cell line track.
+  public static var thin: Self { .init() }
+}
+
+/// A two-sample linear bar, as in `▌▌▌▌▌▌──────` at half capacity.
+///
+/// Each `▌` carries two adjacent colors, from the tint to the success color
+/// by default. At 16 colors or less, or in ASCII, the bar uses a flat fill.
+///
+/// ```swift
+/// ProgressView(value: 0.5).progressViewStyle(.gradient)
+/// ```
+public struct GradientProgressViewStyle: ProgressViewStyle, Equatable {
+  public var start: Color?
+  public var end: Color?
+  public init(start: Color? = nil, end: Color? = nil) {
+    self.start = start
+    self.end = end
+  }
+  public var snapshotLabel: String { "AnyProgressViewStyle.gradient" }
+  @MainActor
+  public func makeBody(configuration: ProgressViewStyleConfiguration) -> some View {
+    LinearProgressViewStyleBody(configuration: configuration, treatment: .gradient(self))
+  }
+}
+
+extension ProgressViewStyle where Self == GradientProgressViewStyle {
+  /// A bar that samples its colors twice per cell.
+  public static var gradient: Self { .init() }
+}
 
 /// The `circular` treatment for ``ProgressView``: a ring glyph under the same
 /// header, or a composed spinner.
@@ -421,7 +473,12 @@ private struct ProgressStyleHeader: View {
 }
 
 private struct LinearProgressViewStyleBody: View {
+  enum Treatment: Sendable {
+    case standard, thin
+    case gradient(GradientProgressViewStyle)
+  }
   let configuration: ProgressViewStyleConfiguration
+  var treatment = Treatment.standard
 
   var body: some View {
     let width = max(1, configuration.barWidth)
@@ -430,29 +487,123 @@ private struct LinearProgressViewStyleBody: View {
       ProgressStyleHeader(configuration: configuration)
       if let fraction = configuration.fractionCompleted {
         let normalized = fraction.isFinite ? min(max(fraction, 0), 1) : 0
-        let track = metricTrackString(
-          fraction: normalized, barWidth: width, environment: environment)
-        HStack(alignment: .center, spacing: 0) {
-          Text(track.filled).foregroundStyle(.tint)
-          Text(track.empty).foregroundStyle(.separator)
+        switch treatment {
+        case .thin where environment.glyphTier != .ascii:
+          let length = (normalized * Double(width) * 2).rounded() / 2
+          let full = length >= Double(width) ? width : Int(length)
+          let half = length > Double(full)
+          HStack(spacing: 0) {
+            Text(String(repeating: "━", count: full) + (half ? "╸" : "")).foregroundStyle(.tint)
+            Text(String(repeating: "─", count: width - full - (half ? 1 : 0)))
+              .foregroundStyle(.separator)
+          }
+        case .gradient(let style) where environment.glyphTier != .ascii:
+          EnvironmentReader(\.colorLevel) { level in
+            if level > .ansi16 {
+              let cells = SubcellFill(length: normalized * Double(width))
+              Canvas(
+                ProgressGradient(
+                  width: width, cells: cells, track: environment.chromeGlyphs.metricTrack,
+                  separator: environment.theme.separator,
+                  start: style.start ?? environment.theme.tint,
+                  end: style.end ?? environment.theme.success)
+              )
+              .frame(width: width, height: 1)
+              .accessibilityHidden()
+            } else {
+              flatBar(fraction: normalized, width: width)
+            }
+          }
+        default:
+          flatBar(fraction: normalized, width: width)
         }
       } else if configuration.accessibilityReduceMotion {
         Text(String(repeating: environment.metricCell(\.metricTrack), count: width))
           .foregroundStyle(.separator)
       } else {
-        let band = max(1, width / 3 + (width % 3 == 0 ? 0 : 1))
-        let travel = max(1, width - band + 1)
-        let offset = Int(configuration.indeterminatePhase % UInt64(travel))
-        HStack(alignment: .center, spacing: 0) {
-          Text(String(repeating: environment.metricCell(\.metricTrack), count: offset))
-            .foregroundStyle(.separator)
-          Text(String(repeating: environment.metricCell(\.progressFill), count: band))
-            .foregroundStyle(.tint)
-          Text(
-            String(repeating: environment.metricCell(\.metricTrack), count: width - offset - band)
-          ).foregroundStyle(.separator)
+        EnvironmentReader(\.colorLevel) { level in
+          Canvas(
+            ProgressPulse(
+              width: width, phase: configuration.indeterminatePhase, level: level,
+              fill: environment.chromeGlyphs.progressFill,
+              track: environment.chromeGlyphs.metricTrack,
+              tint: environment.theme.tint, separator: environment.theme.separator)
+          )
+          .frame(width: width, height: 1)
+          .accessibilityHidden()
         }
       }
+    }
+  }
+
+  private func flatBar(fraction: Double, width: Int) -> some View {
+    let track = metricTrackString(
+      fraction: fraction, barWidth: width, environment: configuration.styleEnvironment)
+    return HStack(alignment: .center, spacing: 0) {
+      Text(track.filled).foregroundStyle(.tint)
+      Text(track.empty).foregroundStyle(.separator)
+    }
+  }
+}
+
+private struct ProgressGradient: CanvasDrawing {
+  var width: Int
+  var cells: SubcellFill
+  var track: Character
+  var separator: Color
+  var start: Color
+  var end: Color
+
+  func draw(into context: inout CanvasContext) {
+    func sample(_ x: Double) -> Color {
+      start.interpolated(to: end, progress: x / Double(width), method: .perceptual)
+    }
+    for x in 0..<min(width, context.size.width) {
+      let point = CellPoint(x: x, y: 0)
+      guard x < cells.count else {
+        context.setCell(at: point, character: track, foreground: separator)
+        continue
+      }
+      let cell = cells[x]
+      let full = cell.eighths == 8
+      context.setCell(
+        at: point, character: full ? "▌" : cell.glyph,
+        foreground: sample(Double(x) + 0.25),
+        background: full ? sample(Double(x) + 0.75) : nil)
+    }
+  }
+}
+
+private struct ProgressPulse: CanvasDrawing {
+  let width: Int
+  let phase: UInt64
+  let level: HostColorLevel
+  let fill: Character
+  let track: Character
+  let tint: Color
+  let separator: Color
+
+  func draw(into context: inout CanvasContext) {
+    let band = width / 3 + (width % 3 == 0 ? 0 : 1)
+    let travel = UInt64(width - band)
+    let position = phase % max(1, 2 * travel)
+    let start = Int(position > travel ? 2 * travel - position : position)
+    for x in 0..<min(width, context.size.width) {
+      let point = CellPoint(x: x, y: 0)
+      let index = x - start
+      guard (0..<band).contains(index) else {
+        context.setCell(at: point, character: track, foreground: separator)
+        continue
+      }
+      let edge = min(index, band - index - 1)
+      let strength = Double(edge + 1) / Double(band / 2 + band % 2)
+      let color =
+        level == .trueColor
+        ? separator.interpolated(to: tint, progress: strength, method: .perceptual) : tint
+      let glyph: Character =
+        level == .ansi256 && fill == "█" && strength < 1
+        ? (strength <= 0.33 ? "░" : strength <= 0.66 ? "▒" : "▓") : fill
+      context.setCell(at: point, character: glyph, foreground: color)
     }
   }
 }

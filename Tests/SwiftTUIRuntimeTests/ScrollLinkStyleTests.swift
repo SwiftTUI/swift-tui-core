@@ -279,9 +279,8 @@ struct ScrollLinkStyleTests {
         VStack(spacing: 0) { ForEach(0..<24) { _ in Text(String(repeating: "X", count: 30)) } }
       }, context: .init(identity: testIdentity("AutomaticTrack")),
       proposal: .init(width: 12, height: 8))
-    let text = snapshot.rasterSurface.lines.joined()
-    #expect(text.contains("▐"))
-    #expect(text.contains("▂"))
+    #expect(snapshot.rasterSurface.cells[0].last?.character == "█")
+    #expect(snapshot.rasterSurface.cells.last?.first?.character == "█")
     #expect(snapshot.rasterSurface.lines.last?.contains("X") == false)
     #expect(snapshot.rasterSurface.cells.allSatisfy { $0.last?.character != "X" })
   }
