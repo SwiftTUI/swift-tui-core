@@ -544,7 +544,7 @@
           }
         case .paste(let paste):
           return "\u{001E}paste:\(paste.content)\n"
-        case .mouse, .drop, .accessibility:
+        case .mouse, .drop, .accessibility, .terminalFocusChanged, .terminalThemeChanged:
           return "\u{001E}unsupported-observation\n"
         }
       }

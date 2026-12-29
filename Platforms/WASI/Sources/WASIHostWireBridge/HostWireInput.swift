@@ -319,7 +319,7 @@ private func coalescedHostWireInputEvents(
 
   for event in events {
     switch event {
-    case .key, .paste, .drop, .accessibility:
+    case .key, .paste, .drop, .accessibility, .terminalFocusChanged, .terminalThemeChanged:
       flushPendingMouseEvent()
       coalesced.append(event)
     case .mouse(let mouseEvent):
