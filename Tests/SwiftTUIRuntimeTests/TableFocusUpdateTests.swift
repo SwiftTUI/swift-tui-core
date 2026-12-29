@@ -299,7 +299,7 @@ private struct FreshTallTable: View {
           }
         }
       }
-    }.tableHeaders(.hidden).scrollIndicators(.hidden)
+    }.tableStyle(.grid).tableHeaders(.hidden).scrollIndicators(.hidden)
   }
 
   private func cell(_ row: Int) -> some View {
@@ -331,7 +331,7 @@ private struct EagerMeasuredWindowTable: View {
         .listRowSeparator(separators ? .visible : .hidden)
         .tag(row)
       }
-    }.tableHeaders(headers ? .visible : .hidden)
+    }.tableStyle(.grid).tableHeaders(headers ? .visible : .hidden)
   }
 }
 
@@ -347,7 +347,7 @@ private struct UpdatingTable: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
       table
-        .tableHeaders(.hidden)
+        .tableStyle(.grid).tableHeaders(.hidden)
         .scrollIndicators(.hidden)
         .frame(height: isSmall ? 8 : 10)
       Text("selected=\(selected ?? -1)")
@@ -431,7 +431,7 @@ private struct UpdatingTableCell: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
-      table.tableHeaders(.hidden).scrollIndicators(.hidden).frame(height: 8)
+      table.tableStyle(.grid).tableHeaders(.hidden).scrollIndicators(.hidden).frame(height: 8)
       Text("root version=\(version)")
       Text("disabled=\(isDisabled)")
     }

@@ -1,3 +1,5 @@
+@_spi(Testing) import SwiftTUIPrimitives
+
 package enum ScrollIndicatorAxis: Equatable, Sendable {
   case horizontal
   case vertical
@@ -285,5 +287,71 @@ package func resolvedScrollIndicatorMetrics(
       viewportLength: viewportWidth,
       contentLength: contentBounds.size.width
     )
+  }
+}
+
+/// The same placed geometry supplies both the border gap and its pointer route.
+struct CollectionBorderIndicator {
+  let metrics: ScrollIndicatorMetrics
+  let offset: Int
+  let glyph: Character
+  let frame: CellRect
+
+  var run: BorderRun? {
+    guard let thumb = metrics.thumbRange(for: offset) else { return nil }
+    return .init(
+      edge: .trailing,
+      range: (thumb.lowerBound - frame.origin.y)..<(thumb.upperBound - frame.origin.y))
+  }
+}
+
+package struct CollectionBorderIndicatorStyle: Equatable, Sendable {
+  let glyph: Character
+
+  package init(glyph: Character) { self.glyph = glyph }
+}
+
+extension PlacedNode {
+  var collectionBorderIndicator: CollectionBorderIndicator? {
+    guard
+      let style: CollectionBorderIndicatorStyle = layoutMetadata.layoutValue(
+        for: ObjectIdentifier(CollectionBorderIndicatorStyle.self))
+    else { return nil }
+    let frame: CellRect
+    let navigation: CollectionScrollLayout
+    let first: Int
+    switch drawPayload {
+    case .table(let table):
+      guard let layout = hostedTableVisibleLayout, let scroll = layout.scrollMetadata?.navigation
+      else { return nil }
+      navigation = scroll
+      let width = borderedTableLineWidth(widths: layout.widths, glyphs: table.style.borderGlyphs)
+      guard width <= layout.contentBounds.size.width else { return nil }
+      frame = .init(
+        origin: layout.contentBounds.origin,
+        size: .init(
+          width: width, height: min(layout.contentBounds.size.height, layout.totalContentHeight)))
+      first = CollectionVisibleLayout.tableChromeLineCounts(for: table).top
+    case .list:
+      guard let scroll = hostedListVisibleLayout?.scrollMetadata?.navigation else { return nil }
+      navigation = scroll
+      frame = bounds
+      first = 1
+    default:
+      return nil
+    }
+    let total = navigation.geometry.displayLineCount
+    let visible = navigation.visibleLines.count
+    let length = frame.size.height - first - 1
+    guard frame.size.width > 1, length > 0, visible > 0, total > visible else { return nil }
+    let track = CellRect(
+      origin: .init(x: frame.maxX - 1, y: frame.origin.y + first),
+      size: .init(width: 1, height: length))
+    let metrics = ScrollIndicatorMetrics(
+      axis: .vertical, rect: track, maxOffset: total - visible, viewportLength: visible,
+      contentLength: total)
+    return CollectionBorderIndicator(
+      metrics: metrics, offset: navigation.visibleLines.lowerBound,
+      glyph: style.glyph, frame: frame)
   }
 }

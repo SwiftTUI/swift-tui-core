@@ -27,7 +27,7 @@
 /// and selection binding update immediately. While a single row owns focus,
 /// changing just the bound value leaves the highlight at the cursor. Focus
 /// departure removes the fill. Disabling focus effects hides the highlight,
-/// and Reduce Motion applies the target paint immediately.
+/// and Reduce Motion limits animated selection feedback to 100 ms.
 public struct List<SelectionValue: Hashable & Sendable, Content: View>: PrimitiveView,
   IterativeResolvableView
 {
@@ -231,6 +231,11 @@ extension List {
       activeRowIndex: activeRowIndex,
       showsRowFocus: showsRowFocus, inputs: inputs, in: context)
     payload.scrollAnchor = scrollCurrency?.storedAnchor
+    let borderIndicator =
+      context.environmentValues.scrollViewStyle.requestsBorder
+      && payload.showsIndicators && payload.style.container != nil
+      && (payload.style.chromeScope == .wholeList || payload.sectionItems == nil)
+    if borderIndicator { payload.showsIndicators = false }
     var metadata = containerMetadata(
       for: resolvedContent, rowCount: rows.count, interactionBand: interactionBand)
     review?.install(in: &metadata)
@@ -246,6 +251,7 @@ extension List {
       indexedChildSource: itemSource(of: resolvedContent, in: context)
     )
     node.drawMetadata.clipsToBounds = true
+    if borderIndicator { scrollCurrency?.installBorderIndicator(on: &node, in: context) }
     node.mergeRuntimeIssues(resolvedContent.runtimeIssues)
     return node.retainingHostedRowDecoration(
       selectedForeground: showsRowFocus || payload.sampledHighlight != nil

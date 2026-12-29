@@ -489,10 +489,11 @@ extension CollectionStyleCharacterizationTests {
     for index in initial.indices {
       #expect(settled[index].foregroundColor == initial[1 - index].foregroundColor)
       #expect(settled[index].backgroundColor == initial[1 - index].backgroundColor)
+      #expect(first[index] == initial[index])
       if reduced {
-        #expect(first[index] == settled[index] && middle[index] == settled[index])
+        // Reduced selection feedback finishes within 100 ms.
+        #expect(middle[index] == settled[index])
       } else {
-        #expect(first[index] == initial[index])
         let foreground = try #require(middle[index].foregroundColor)
         let background = try #require(middle[index].backgroundColor)
         #expect(foreground != .black && foreground != .blue)

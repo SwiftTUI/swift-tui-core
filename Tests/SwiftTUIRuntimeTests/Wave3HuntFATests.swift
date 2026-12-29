@@ -1201,7 +1201,7 @@ struct W3FATableHost: View {
           Text(row.id)
           Text(row.detail)
         }
-        .frame(height: height)
+        .tableStyle(.grid).frame(height: height)
       }.scrollIndicators(.hidden)
     case .twoAxis:
       ScrollView([.vertical, .horizontal]) { table.frame(width: 24, height: height) }
@@ -1226,7 +1226,7 @@ struct W3FATableHost: View {
   private var table: some View {
     Table(rows, selection: selection, columns: [TableColumn("Name")]) { row in
       Text(row.id)
-    }
+    }.tableStyle(.grid)
   }
 }
 
@@ -1242,7 +1242,7 @@ struct W3FATabTableFixture: View {
           Table(rows, selection: selection, columns: [TableColumn("Name")]) { row in
             Text(row.id)
           }
-          .frame(height: 2 * rows.count + 3)
+          .tableStyle(.grid).frame(height: 2 * rows.count + 3)
         }.scrollIndicators(.hidden)
       }
       Tab("B", value: "B") {

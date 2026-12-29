@@ -80,14 +80,14 @@ struct Wave2HuntFAScrollTableTests {
         } else {
           Text(row)
         }
-      }, name: "w2fa003-data", width: 20, height: 16)
+      }.tableStyle(.grid), name: "w2fa003-data", width: 20, height: 16)
     let authored = W2FA.lines(
       Table(columns: [TableColumn("Name")]) {
         TableRow { Text("a1") }
         TableRow { Text("b1").listRowSeparator(.hidden, edges: .bottom) }
         TableRow { Text("c1") }
         TableRow { Text("d1").listRowSeparator(.hidden, edges: .top) }
-      }, name: "w2fa003-static", width: 20, height: 16)
+      }.tableStyle(.grid), name: "w2fa003-static", width: 20, height: 16)
     let rows = W2FA.lineIndices(of: ["a1", "b1", "c1", "d1"], in: data)
     #expect(rows.count == 4, "\(data)")
     #expect(zip(rows.dropFirst(), rows).map { $0 - $1 } == [2, 1, 1], "\(data)")

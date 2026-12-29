@@ -303,28 +303,31 @@ public struct ScrollView<Content: View>: PrimitiveView, IterativeResolvableView 
             actions: [.focus, .custom, .accessibilityFocus, .accessibilityBlur],
             customActions: ScrollAccessibilityCommand.names(for: axes))
         }
-        return [
-          ResolvedNode(
-            identity: context.identity,
-            kind: .view(.scrollView),
-            children: [child],
-            environmentSnapshot: context.environment,
-            transactionSnapshot: context.transaction,
-            layoutBehavior: AnyLayout(
-              ScrollViewLayout(
-                scrollIdentity: context.identity,
-                axes: axes,
-                position: displayed,
-                indicatorAxes: indicatorAxes,
-                contentInsets: resolvedStyle.contentInsets,
-                reservesIndicatorSpace: resolvedStyle.reservesIndicatorSpace,
-                fitsContent: isEditorViewport
-              )
-            ).resolvedBehavior,
-            drawMetadata: drawMetadata,
-            semanticMetadata: semantics
-          )
-        ]
+        let layout = ScrollViewLayout(
+          scrollIdentity: context.identity,
+          axes: axes,
+          position: displayed,
+          indicatorAxes: indicatorAxes,
+          contentInsets: resolvedStyle.contentInsets,
+          reservesIndicatorSpace: resolvedStyle.reservesIndicatorSpace,
+          fitsContent: isEditorViewport)
+        var node = ResolvedNode(
+          identity: context.identity,
+          kind: .view(.scrollView),
+          children: [child],
+          environmentSnapshot: context.environment,
+          transactionSnapshot: context.transaction,
+          layoutBehavior: AnyLayout(layout).resolvedBehavior,
+          drawMetadata: drawMetadata,
+          semanticMetadata: semantics)
+        if style.requestsBorder && indicatorAxes.contains(.vertical) {
+          // An adjacent border can replace the layout's optional indicator
+          // inset with its fixed stroke width. Without one this stays automatic.
+          node.layoutMetadata = node.layoutMetadata.settingLayoutValue(
+            layout, for: ObjectIdentifier(ScrollViewLayout.self),
+            debugName: "scrollIndicator", debugValue: "inBorder")
+        }
+        return [node]
       }
     }
   }

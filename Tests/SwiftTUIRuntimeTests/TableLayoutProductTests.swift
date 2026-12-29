@@ -233,12 +233,12 @@ struct TableLayoutProductTests {
     let artifacts = DefaultRenderer().render(
       Table(0..<6, id: \.self, columns: [.init("Value", width: 10)]) { row in
         Text("row \(row)")
-      },
+      }.tableStyle(.grid),
       context: .init(identity: testIdentity("OneCellTableRows"), applyEnvironmentValues: false),
       proposal: .init(width: .finite(24), height: .finite(20))
     )
 
-    // A table body alternates row and separator lines, so consecutive rows sit
+    // A grid table body alternates row and separator lines, so consecutive rows sit
     // two cells apart — exactly as before the product was carried.
     let lines = artifacts.rasterSurface.lines
     let surface = lines.joined(separator: "\n")

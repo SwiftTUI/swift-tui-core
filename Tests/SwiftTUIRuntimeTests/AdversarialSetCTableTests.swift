@@ -460,7 +460,7 @@ private struct SetCTableHost: View {
   /// The table in a frame that holds all its rows, so that the scroll view
   /// scrolls them.
   private var tallTable: some View {
-    table.frame(height: hidesSeparators ? rows.count + 4 : 2 * rows.count + 3)
+    table.tableStyle(.grid).frame(height: hidesSeparators ? rows.count + 4 : 2 * rows.count + 3)
   }
 
   private var table: some View {
@@ -480,7 +480,7 @@ private enum SetCTable {
     -> [String]
   {
     DefaultRenderer().render(
-      view, context: .init(identity: testIdentity("SetCTable", name)),
+      view.tableStyle(.grid), context: .init(identity: testIdentity("SetCTable", name)),
       proposal: .init(width: width, height: height)
     ).rasterSurface.lines
   }

@@ -30,7 +30,7 @@ struct HostedCollectionHintWindowingTests {
                   .frame(height: 402)
               } else {
                 Table(rows, selection: box.binding, columns: [TableColumn("Name")]) { Text($0.id) }
-                  .tableHeaders(.hidden)
+                  .tableStyle(.grid).tableHeaders(.hidden)
                   .frame(height: 801)
               }
             }
@@ -60,7 +60,7 @@ struct HostedCollectionHintWindowingTests {
             VStack(spacing: 0) {
               LazyVStack { ForEach(0..<10, id: \.self) { Text("header \($0)") } }
               Table(rows, selection: box.binding, columns: [TableColumn("Name")]) { Text($0.id) }
-                .tableHeaders(.hidden)
+                .tableStyle(.grid).tableHeaders(.hidden)
                 .frame(height: 401)
             }
           }.scrollIndicators(.hidden).frame(height: 22)
@@ -455,7 +455,7 @@ private struct HostedTargetTable: View {
         }
         ScrollView {
           Table(rows, columns: [TableColumn("Name")]) { Text($0.id) }.tableHeaders(.hidden)
-            .frame(height: 2 * rows.count + 1)
+            .tableStyle(.grid).frame(height: 2 * rows.count + 1)
         }.scrollIndicators(.hidden).frame(height: 10)
       }
     }

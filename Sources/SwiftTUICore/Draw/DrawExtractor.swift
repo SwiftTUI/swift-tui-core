@@ -224,6 +224,13 @@ extension DrawExtractor {
       to: &commands, projection: projection, children: children,
       effectiveOpacity: effectiveOpacity)
     appendBorderStroke(to: &commands, projection: projection, effectiveOpacity: effectiveOpacity)
+    if let indicator = placed.collectionBorderIndicator, let run = indicator.run {
+      commands = commands.map { $0.withholding(run: run, in: indicator.frame) }
+      postCommands += thumbCommands(
+        metrics: indicator.metrics, track: nil, offset: indicator.offset,
+        glyph: String(indicator.glyph),
+        style: .init(foregroundStyle: .semantic(.muted), opacity: effectiveOpacity))
+    }
 
     // Inset-placement border commands must paint AFTER the child's own
     // content, because their edge glyphs overdraw the outermost rows and
@@ -592,11 +599,37 @@ extension DrawExtractor {
           edge: label.alignment.vertical == .bottom ? .bottom : .top,
           range: start..<max(start, end), style: label.style))
     }
+    var paintedSides = sides
+    var paintPlacement = placement
+    if let child = children.first,
+      let appearance = child.drawMetadata.scrollIndicatorAppearance, appearance.sharesBorder
+    {
+      paintedSides.insert(.trailing)
+      paintPlacement = .inset
+      if let axes = child.drawMetadata.scrollIndicatorAxes,
+        let metrics = resolvedScrollIndicatorMetrics(
+          viewportRect: appearance.insetBounds(child.bounds), contentBounds: child.contentBounds,
+          axes: axes, axis: .vertical, reservesSpace: appearance.reservesSpace,
+          contentViewportRect: child.scrollViewportRect),
+        let content = child.children.first
+      {
+        let offset = SaturatingConversion.subtracting(
+          metrics.rect.origin.y, content.bounds.origin.y)
+        if let thumb = metrics.thumb(for: max(0, offset), fractional: appearance.trackColor != nil)
+        {
+          let start = SaturatingConversion.subtracting(
+            thumb.cells.lowerBound, projection.bounds.origin.y)
+          let end = SaturatingConversion.subtracting(
+            thumb.cells.upperBound, projection.bounds.origin.y)
+          stroke.borderRuns.append(.init(edge: .trailing, range: start..<end))
+        }
+      }
+    }
     let borderCommand: DrawCommand = .border(
       bounds: projection.bounds,
       stroke: stroke,
       foreground: faded(foreground, by: effectiveOpacity),
-      sides: sides
+      sides: paintedSides
     )
     if let pass = projection.drawMetadata.layoutBorderEffect {
       var metadata = DrawMetadata()
@@ -607,10 +640,10 @@ extension DrawExtractor {
           environmentSnapshot: projection.environmentSnapshot, bounds: projection.bounds,
           metadata: metadata,
           drawEffects: .init([.cellLayer(pass)]), commands: [borderCommand],
-          isTransient: projection.isTransient), placement
+          isTransient: projection.isTransient), paintPlacement
       )
     }
-    if placement == .inset {
+    if paintPlacement == .inset {
       postCommands.append(borderCommand)
     } else {
       commands.append(borderCommand)
@@ -927,4 +960,24 @@ private func fadedRichTextPayload(
     return run
   }
   return faded
+}
+
+extension DrawCommand {
+  /// Keep the whole frame and its dash phase, withholding only the thumb.
+  fileprivate func withholding(run: BorderRun, in frame: CellRect) -> DrawCommand {
+    switch self {
+    case .border(let bounds, var stroke, let foreground, let sides) where bounds == frame:
+      stroke.borderRuns.append(run)
+      return .border(bounds: bounds, stroke: stroke, foreground: foreground, sides: sides)
+    case .stroke(let bounds, let geometry, let inset, let paint, var stroke, let border)
+    where bounds == frame:
+      stroke.borderRuns.append(run)
+      return .stroke(
+        bounds: bounds, geometry: geometry, insetAmount: inset, style: paint,
+        strokeStyle: stroke, strokeBorder: border)
+    case .clip(let bounds, let child):
+      return .clip(bounds: bounds, child: child.withholding(run: run, in: frame))
+    default: return self
+    }
+  }
 }

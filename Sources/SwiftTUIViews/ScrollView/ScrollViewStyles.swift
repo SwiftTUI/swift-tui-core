@@ -274,6 +274,11 @@ public struct AnyScrollViewStyle: Sendable, CustomStringConvertible, CustomDebug
   /// over the content's last column or row.
   public static var minimal: Self { Self(MinimalScrollViewStyle()) }
 
+  /// Shares a trailing border with the vertical scroll thumb when available.
+  public static var inBorder: Self { Self(InBorderScrollViewStyle()) }
+
+  package var requestsBorder: Bool { box is ConcreteStyleBox<InBorderScrollViewStyle> }
+
   @MainActor
   package func resolveStyle(for configuration: ScrollViewStyleConfiguration)
     -> ResolvedScrollViewStyle
@@ -376,3 +381,28 @@ extension ScrollViewStyle where Self == MinimalScrollViewStyle {
 }
 extension AutomaticScrollViewStyle: ReuseTransparentStyle {}
 extension MinimalScrollViewStyle: ReuseTransparentStyle {}
+
+/// A vertical thumb that uses the trailing stroke of a bordered ScrollView,
+/// List or Table. A scroll view without a border retains the automatic track.
+public struct InBorderScrollViewStyle: ScrollViewStyle, Equatable {
+  /// Creates a style that shares the trailing border.
+  public init() {}
+
+  /// A stable diagnostic name for the style.
+  public var snapshotLabel: String { "ScrollViewStyle.inBorder" }
+
+  /// Adopts the automatic paints. The enclosing border shares the track at placement.
+  @MainActor
+  public func resolveStyle(for configuration: ScrollViewStyleConfiguration)
+    -> ResolvedScrollViewStyle
+  {
+    var style = AutomaticScrollViewStyle().resolveStyle(for: configuration)
+    style.snapshotLabel = snapshotLabel
+    return style
+  }
+}
+
+extension ScrollViewStyle where Self == InBorderScrollViewStyle {
+  /// Draws the thumb in the trailing stroke when available.
+  public static var inBorder: Self { .init() }
+}

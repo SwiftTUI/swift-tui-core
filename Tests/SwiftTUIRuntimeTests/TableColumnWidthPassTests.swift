@@ -67,7 +67,7 @@ struct TableColumnWidthPassTests {
           viewportSize: .init(width: 48, height: 8)))
       defer { pass.popMeasureViewportHint() }
       let measured = LayoutEngine().measure(
-        node, proposal: .init(width: 48, height: 83), passContext: pass)
+        node, proposal: .init(width: 48, height: 44), passContext: pass)
       let widths = try #require(
         measured.containerAllocationSnapshot?.hostedCollection?.tableColumnWidths)
       for row in measured.childMeasurements {
@@ -76,13 +76,13 @@ struct TableColumnWidthPassTests {
       return widths
     }
     let narrow = try measure(snapshot, offset: 0)
-    let wide = try measure(snapshot, offset: 42)
+    let wide = try measure(snapshot, offset: 22)
     #expect(wide == [16, 1])
     #expect(wide[0] > narrow[0])
     #expect(try measure(snapshot, offset: 0) == wide)
     // Discovery on the worker must survive a later main-actor frame and a new snapshot.
     #expect(try measure(live, offset: 0) == wide)
-    #expect(try measure(indexedChildSourceWorkerSnapshot(of: live), offset: 42) == wide)
+    #expect(try measure(indexedChildSourceWorkerSnapshot(of: live), offset: 22) == wide)
     // A changed column schema starts a new high-water cache.
     #expect(
       source.retainedTableColumnWidths(columns: [.init(title: "Changed")], discovered: [2]) == [2])
