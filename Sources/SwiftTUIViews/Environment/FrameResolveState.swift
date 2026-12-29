@@ -129,6 +129,7 @@ package struct RuntimeRootEnvironmentSignature: Equatable, Sendable {
   package var terminalAppearance: TerminalAppearance
   package var glyphTier: GlyphTier
   package var colorLevel: HostColorLevel
+  package var controlActiveState: ControlActiveState
   package var theme: Theme?
   package var cellPixelMetrics: CellPixelMetrics
   package var pointerInputCapabilities: PointerInputCapabilities
@@ -140,6 +141,7 @@ package struct RuntimeRootEnvironmentSignature: Equatable, Sendable {
     terminalAppearance = environmentValues.terminalAppearance
     glyphTier = environmentValues.glyphTier
     colorLevel = environmentValues.colorLevel
+    controlActiveState = environmentValues.controlActiveState
     theme = environmentValues.theme
     cellPixelMetrics = environmentValues.cellPixelMetrics
     pointerInputCapabilities = environmentValues.pointerInputCapabilities

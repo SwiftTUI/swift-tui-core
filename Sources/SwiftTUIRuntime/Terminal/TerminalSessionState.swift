@@ -56,6 +56,7 @@ import SwiftTUICore
     var kittyKeyboardPushed = false
     var kittyKeyboardFlags: Int?
     var profile: TerminalCapabilityProfile?
+    var windowIsFocused = true
     var modeResets = ""
     var outputAlreadyReset = false
 
@@ -153,6 +154,7 @@ import SwiftTUICore
       kittyKeyboardPushed = false
       kittyKeyboardFlags = nil
       profile = nil
+      windowIsFocused = true
       modeResets = ""
       outputAlreadyReset = false
     }

@@ -568,6 +568,18 @@ extension TerminalInputParser {
       // new envelope or key instead of leaking the parameter bytes.
       return drop(index, .malformedSequence)
     }
+    if index == parameterEnd, !collectsSessionReplies {
+      if parameters.isEmpty, final == 0x49 || final == 0x4F {
+        bufferedBytes.removeFirst(index + 1)
+        return .event(.terminalFocusChanged(final == 0x49))
+      }
+      if final == 0x6E,
+        parameters.elementsEqual("?997;1".utf8) || parameters.elementsEqual("?997;2".utf8)
+      {
+        bufferedBytes.removeFirst(index + 1)
+        return .event(.terminalThemeChanged)
+      }
+    }
     // An intermediate byte makes a command or a reply, and so does a private
     // marker (`<`, `=`, `>` or `?`). A key has neither.
     guard index == parameterEnd, !(0x3C...0x3F).contains(parameters.first ?? 0) else {

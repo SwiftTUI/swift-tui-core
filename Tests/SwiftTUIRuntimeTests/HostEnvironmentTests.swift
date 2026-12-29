@@ -357,3 +357,59 @@ private struct FixedTerminalController: TerminalControlling {
 private final class ClosedKeyboard: InputReading {
   func events() -> AsyncStream<KeyPress> { AsyncStream { $0.finish() } }
 }
+
+extension HostEnvironmentTests {
+  @Test("Focus and theme notices refresh the wrapped host and the committed environment")
+  func desktopNotifications() throws {
+    let session = "\u{1B}[?1004;2$y\u{1B}[?2031;2$y\u{1B}[?62;4c"
+    let controller = ProtocolMockTerminalController(readResponses: [
+      Array(session.utf8), Array("\u{1B}]10;rgb:00/00/00\u{7}".utf8),
+      Array("\u{1B}]11;rgb:ff/ff/ff\u{7}".utf8),
+    ])
+    let device = POSIXTerminalHost(
+      inputFileDescriptor: 0, outputFileDescriptor: 1, fallbackSize: .init(width: 80, height: 24),
+      controller: controller, environment: ["TERM": "xterm-256color", "LANG": "en_US.UTF-8"],
+      keyboardReporting: .classic)
+    device.capabilityProbe.hasProbedAppearance = true
+    let host = SharedSceneHost(
+      terminal: TerminalReaderHost(terminal: device, enabled: false), terminalIsAttached: true)
+    try host.enterSession()
+    defer { try? host.exitSession() }
+    let root = Identity(components: ["WindowAppearance"])
+    var readings: [HostEnvironmentReading] = []
+    let loop = SwiftTUIRuntime.RunLoop(
+      rootIdentity: root, host: host, terminalInputReader: InputReader(),
+      sceneStateStore: SceneStateStore(initialState: 0, invalidationIdentities: [root]),
+      focusTracker: FocusTracker(invalidationIdentities: [root]),
+      viewBuilder: .init { _ in HostEnvironmentProbe { readings.append($0) } })
+    defer { loop.endManuallyDrivenSession() }
+    var frames = 0
+    loop.scheduler.requestInvalidation(of: [root])
+    try loop.renderPendingFramesSync(acquiredFrames: &frames)
+    let initial = try #require(readings.last)
+    var parser = TerminalInputParser()
+    func replay(_ bytes: String) throws -> HostEnvironmentReading {
+      let events = bytes.utf8.flatMap { parser.feed([$0]) }
+      try #require(events.count == 1)
+      for event in events { loop.handle(.input(event, origin: .terminal)) }
+      try loop.renderPendingFramesSync(acquiredFrames: &frames)
+      return try #require(readings.last)
+    }
+    let inactive = try replay("\u{1B}[O")
+    let ordinary = initial.appearance.synthesizedTheme()
+    #expect(inactive.theme?.tint == ordinary.tint.mixed(with: ordinary.background, amount: 0.45))
+    #expect(
+      inactive.theme?.selection == ordinary.selection.mixed(with: ordinary.background, amount: 0.45)
+    )
+    let active = try replay("\u{1B}[I")
+    #expect(active.theme == initial.theme)
+    let changed = try replay("\u{1B}[?997;2n")
+    #expect(changed.appearance.backgroundColor == .white)
+    #expect(changed.appearance != initial.appearance)
+    #expect(controller.writes.contains("\u{1B}]11;?\u{7}"))
+    try host.exitSession()
+    let cleanup = try #require(controller.writes.last)
+    #expect(cleanup.contains("\u{1B}[?2031l"))
+    #expect(cleanup.contains("\u{1B}[?1004l"))
+  }
+}

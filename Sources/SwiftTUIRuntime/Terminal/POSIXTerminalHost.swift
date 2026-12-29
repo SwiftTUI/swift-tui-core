@@ -807,14 +807,33 @@ public enum TerminalHostError: Error, Equatable, Sendable, CustomStringConvertib
       return outputWriter
     }
 
-    private func writeSynchronously(
-      _ output: String
-    ) throws {
-      try controller.write(output, to: outputFileDescriptor)
-    }
-
     private func invalidateOutputState() {
       outputSession.invalidateRetainedState()
+    }
+
+    var windowIsFocused: Bool { sessionState.windowIsFocused }
+
+    /// Only the device that negotiated these notifications may act on them.
+    /// Read colours through the existing suspended reader, preserving any
+    /// keystrokes interleaved with the OSC replies.
+    func acceptTerminalNotice(_ event: InputEvent) -> Bool {
+      guard hasInteractiveSession, !readerMode else { return false }
+      switch event {
+      case .terminalFocusChanged(let focused) where capabilityProfile.reportsWindowFocus:
+        guard focused != sessionState.windowIsFocused else { return false }
+        sessionState.windowIsFocused = focused
+        return true
+      case .terminalThemeChanged where capabilityProfile.reportsThemeChanges:
+        let previous = appearance
+        capabilityProbe.hasProbedAppearance = false
+        refreshAppearanceIfNeeded()
+        if appearance != previous {
+          invalidateOutputState()
+          return true
+        }
+        return false
+      default: return false
+      }
     }
 
     private func refreshAppearanceIfNeeded() {
@@ -846,7 +865,7 @@ public enum TerminalHostError: Error, Equatable, Sendable, CustomStringConvertib
     private func performAppearanceQueryOnUncontendedDescriptor(
       _ query: TerminalAppearanceQuery
     ) throws -> Color? {
-      try writeSynchronously(query.request)
+      try writeControl(query.request)
       var buffer: [UInt8] = []
       let timeoutMilliseconds = 40
 

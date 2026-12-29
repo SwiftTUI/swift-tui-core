@@ -318,7 +318,7 @@ package final class WebSocketInputReader: ScopedInputReading, Sendable {
     case .key(let key):
       if case .character(let value) = key.key { return base + String(value).utf8.count }
       return base
-    case .mouse: return base
+    case .mouse, .terminalFocusChanged, .terminalThemeChanged: return base
     case .paste(let paste): return base + paste.content.utf8.count
     case .drop(let paths, _):
       return base

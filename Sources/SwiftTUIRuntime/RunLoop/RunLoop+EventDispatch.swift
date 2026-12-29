@@ -118,6 +118,16 @@ extension RunLoop {
 
   private func dispatchInput(_ inputEvent: InputEvent) -> RunLoopExitReason? {
     switch inputEvent {
+    case .terminalFocusChanged, .terminalThemeChanged:
+      #if !canImport(WASILibc)
+        if InputDispatchContext.origin != .browser,
+          let terminal = host.attachedTerminal as? POSIXTerminalHost,
+          terminal.acceptTerminalNotice(inputEvent)
+        {
+          scheduler.requestInput()
+        }
+      #endif
+      return nil
     case .key(let keyPress):
       scheduler.requestInput()
       return handleKeyPress(keyPress)

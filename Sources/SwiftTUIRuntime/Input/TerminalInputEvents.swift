@@ -109,6 +109,10 @@ public struct PasteEvent: Equatable, Sendable {
 
 /// A normalized terminal input event.
 public enum InputEvent: Equatable, Sendable {
+  /// The terminal window gained or lost focus (DEC mode 1004).
+  case terminalFocusChanged(Bool)
+  /// The terminal's light/dark theme changed (DEC mode 2031).
+  case terminalThemeChanged
   case key(KeyPress)
   case mouse(MouseEvent)
   case paste(PasteEvent)

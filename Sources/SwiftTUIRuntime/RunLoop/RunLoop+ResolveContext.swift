@@ -22,6 +22,15 @@ extension RunLoop {
       ? .ascii : runtimeConfiguration.glyphs.forcedTier ?? hostConfiguration.glyphTier
     effectiveEnvironmentValues.colorLevel = hostConfiguration.colorLevel
     effectiveEnvironmentValues.theme = hostConfiguration.theme
+    #if !canImport(WASILibc)
+      if let terminal = host.attachedTerminal as? POSIXTerminalHost, !terminal.windowIsFocused {
+        effectiveEnvironmentValues.controlActiveState = .inactive
+        var theme = hostConfiguration.theme ?? hostConfiguration.appearance.synthesizedTheme()
+        theme.tint = theme.tint.mixed(with: theme.background, amount: 0.45)
+        theme.selection = theme.selection.mixed(with: theme.background, amount: 0.45)
+        effectiveEnvironmentValues.theme = theme
+      }
+    #endif
     effectiveEnvironmentValues.terminalSize = hostConfiguration.size
     if let cellPixelSize = hostConfiguration.cellPixelSize {
       effectiveEnvironmentValues.cellPixelMetrics = CellPixelMetrics(

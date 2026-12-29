@@ -24,7 +24,7 @@ func coalescedInputEvents(
     case .key:
       flushPendingMouseEvent()
       coalesced.append(event)
-    case .paste, .drop, .accessibility:
+    case .paste, .drop, .accessibility, .terminalFocusChanged, .terminalThemeChanged:
       flushPendingMouseEvent()
       coalesced.append(event)
     case .mouse(let mouseEvent):
