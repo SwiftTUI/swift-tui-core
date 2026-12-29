@@ -737,7 +737,7 @@ extension FrameworkStressComponentCompositionTests {
         generation: generation, environmentValues: environment
       )
       #expect(frames.retained.rasterSurface == frames.fresh.rasterSurface)
-      let expected = ["H", "A", "T"][generation % 3]
+      let expected = ["H", "●", "T"][generation % 3]
       #expect(componentCompositionText(frames.retained).contains(expected))
     }
   }
@@ -764,7 +764,7 @@ extension FrameworkStressComponentCompositionTests {
     let identity = testIdentity("ComponentComposition022")
     for generation in 0..<18 {
       var environment = EnvironmentValues()
-      environment.accessibilityPreferences.reduceMotion = true
+      environment.stableOutput = true
       let frames = componentCompositionFrames(
         Root(generation: generation), renderer: renderer, identity: identity,
         generation: generation, environmentValues: environment

@@ -52,6 +52,7 @@ public struct ImagePayload: Equatable, Sendable {
   /// Effective opacity accumulated by draw extraction. Authored image values
   /// start at `1`; ancestor and local opacity modifiers multiply into this
   /// value before the raster attachment boundary clamps it.
+  package var isPlaceholder = false
   package var opacity: Double
 
   public init(

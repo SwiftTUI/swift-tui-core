@@ -51,6 +51,52 @@ package struct SegmentedPickerStyleBody: View {
   }
 }
 
+struct CompactSegmentedPickerBody: View {
+  let configuration: PickerStyleConfiguration
+
+  var body: some View {
+    let environment = configuration.styleEnvironment
+    let focused = configuration.isFocused && configuration.showsFocusEffect
+    let glyphs = environment.chromeGlyphs
+    let brackets = environment.glyphTier == .ascii || environment.differentiatesWithoutColor
+    let leading = brackets ? glyphs.segmentLeading : "▐"
+    let trailing = brackets ? glyphs.segmentTrailing : "▌"
+    HStack(alignment: .center, spacing: 1) {
+      controlFocusRail(
+        glyphs: glyphs, isVisible: focused, style: .semantic(.tint),
+        reservesSpaceWhenHidden: true)
+      configuration.label.lineLimit(1)
+      HStack(spacing: 0) {
+        ForEach(0..<configuration.options.count) { index in
+          let option = configuration.options[index]
+          let chrome = environment.controlChrome(
+            isEnabled: option.isEnabled, isFocused: focused && option.isSelected,
+            isSelected: option.isSelected)
+          option.route {
+            HStack(spacing: 0) {
+              cap(leading, selected: option.isSelected)
+              Text(option.label).lineLimit(1)
+                .underline(focused && option.isSelected)
+                .foregroundStyle(
+                  option.isSelected ? chrome.contentBackgroundStyle : chrome.foregroundStyle
+                )
+                .background { if option.isSelected { Rectangle().fill(.tint) } }
+                .controlStateCue(environment, isEnabled: option.isEnabled)
+              cap(trailing, selected: option.isSelected)
+            }
+            .drawMetadata(.init(opacity: chrome.opacity))
+          }
+        }
+      }
+    }
+  }
+
+  private func cap(_ glyph: String, selected: Bool) -> some View {
+    let width = layoutText(for: glyph, width: nil).size.width
+    return Text(selected ? glyph : String(repeating: " ", count: width)).foregroundStyle(.tint)
+  }
+}
+
 package struct RadioGroupPickerStyleBody: View {
   let configuration: PickerStyleConfiguration
 

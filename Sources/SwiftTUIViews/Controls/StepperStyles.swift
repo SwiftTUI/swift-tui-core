@@ -441,37 +441,72 @@ private struct StepperStyleRow: View {
       isPressed: configuration.isPressed, styleEnvironment: configuration.styleEnvironment,
       reservesRail: !compact
     ) {
-      configuration.label.foregroundStyle(chrome.foregroundStyle)
-      HStack(alignment: .center, spacing: 1) {
-        configuration.decrement {
-          Text(
-            compact
-              ? (markLimits && !configuration.canDecrement
-                ? glyphs.stepperLimit : glyphs.stepperMinus)
-              : configuration.canDecrement
-                ? glyphs.stepperDecrement : glyphs.stepperDecrementDisabled
-          )
-          .foregroundStyle(configuration.canDecrement ? accent : AnyShapeStyle(.placeholder))
-          .frame(width: actionTarget.width, height: actionTarget.height)
+      StepperFlowLayout {
+        configuration.label.foregroundStyle(chrome.foregroundStyle)
+        StepperFlowLayout {
+          configuration.decrement {
+            Text(
+              compact
+                ? (markLimits && !configuration.canDecrement
+                  ? glyphs.stepperLimit : glyphs.stepperMinus)
+                : configuration.canDecrement
+                  ? glyphs.stepperDecrement : glyphs.stepperDecrementDisabled
+            )
+            .foregroundStyle(configuration.canDecrement ? accent : AnyShapeStyle(.placeholder))
+            .frame(width: actionTarget.width, height: actionTarget.height)
+          }
+          configuration.valueLabel.foregroundStyle(
+            active ? contentChrome.foregroundStyle : chrome.foregroundStyle)
+          configuration.increment {
+            Text(
+              compact
+                ? (markLimits && !configuration.canIncrement
+                  ? glyphs.stepperLimit : glyphs.stepperPlus)
+                : configuration.canIncrement
+                  ? glyphs.stepperIncrement : glyphs.stepperIncrementDisabled
+            )
+            .foregroundStyle(configuration.canIncrement ? accent : AnyShapeStyle(.placeholder))
+            .frame(width: actionTarget.width, height: actionTarget.height)
+          }
         }
-        configuration.valueLabel.foregroundStyle(
-          active ? contentChrome.foregroundStyle : chrome.foregroundStyle)
-        configuration.increment {
-          Text(
-            compact
-              ? (markLimits && !configuration.canIncrement
-                ? glyphs.stepperLimit : glyphs.stepperPlus)
-              : configuration.canIncrement
-                ? glyphs.stepperIncrement : glyphs.stepperIncrementDisabled
-          )
-          .foregroundStyle(configuration.canIncrement ? accent : AnyShapeStyle(.placeholder))
-          .frame(width: actionTarget.width, height: actionTarget.height)
+        .opacity(contentChrome.opacity)
+        .background {
+          if active { Rectangle().fill(contentChrome.backgroundStyle) }
         }
       }
-      .opacity(contentChrome.opacity)
-      .background {
-        if active { Rectangle().fill(contentChrome.backgroundStyle) }
-      }
+    }
+  }
+}
+
+/// Wrap the arrow group below the label when the two no longer fit.
+/// A very narrow browser surface can need a separate row per pointer target.
+/// Use one set of subviews so each button always has exactly one live route.
+private struct StepperFlowLayout: Layout {
+  private let row = HStackLayout(alignment: .center, spacing: 1)
+  private let column = VStackLayout(alignment: .leading, spacing: 0)
+
+  private func wraps(_ proposal: ProposedViewSize, _ subviews: LayoutSubviews) -> Bool {
+    guard case .finite(let width) = proposal.width else { return false }
+    var cache: Void = ()
+    return row.sizeThatFits(proposal: .unspecified, subviews: subviews, cache: &cache).width > width
+  }
+
+  func sizeThatFits(proposal: ProposedViewSize, subviews: LayoutSubviews, cache: inout Void)
+    -> LayoutSize
+  {
+    if wraps(proposal, subviews) {
+      return column.sizeThatFits(proposal: proposal, subviews: subviews, cache: &cache)
+    }
+    return row.sizeThatFits(proposal: proposal, subviews: subviews, cache: &cache)
+  }
+
+  func placeSubviews(
+    in bounds: LayoutRect, proposal: ProposedViewSize, subviews: LayoutSubviews, cache: inout Void
+  ) {
+    if wraps(.init(width: bounds.size.width, height: nil), subviews) {
+      column.placeSubviews(in: bounds, proposal: proposal, subviews: subviews, cache: &cache)
+    } else {
+      row.placeSubviews(in: bounds, proposal: proposal, subviews: subviews, cache: &cache)
     }
   }
 }

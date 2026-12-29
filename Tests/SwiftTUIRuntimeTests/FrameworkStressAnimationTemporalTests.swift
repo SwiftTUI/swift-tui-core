@@ -382,9 +382,9 @@ private func animationTemporalDescendant(in node: ResolvedNode, text: String) ->
 // MARK: - Attempt 008: reduce-motion animation intent recovery
 
 extension FrameworkStressAnimationTemporalTests {
-  @Test("stress animation temporal 008 reduce motion disables and restores value animation")
+  @Test("stress animation temporal 008 reduce motion shortens and restores value animation")
   func animationTemporal008ReduceMotionDisablesAndRestoresValueAnimation() throws {
-    // Hypothesis: the reduced-motion disabled transaction can become the
+    // Hypothesis: the reduced-motion feedback curve can become the
     // retained baseline and survive after accessibility policy is restored.
     let renderer = DefaultRenderer()
     let animation = Animation.linear(duration: .seconds(4))
@@ -405,7 +405,9 @@ extension FrameworkStressAnimationTemporalTests {
     let reducedPayload = try #require(
       animationTemporalDescendant(in: reduced.resolvedTree, text: "animation temporal 008")
     )
-    #expect(reducedPayload.transactionSnapshot.animationRequest == .disabled)
+    #expect(
+      reducedPayload.transactionSnapshot.animationRequest
+        == .animate(Animation.linear(duration: .milliseconds(100)).animationBox))
 
     let restored = renderer.render(
       animationTemporal008View(value: 2, reducedMotion: false, animation: animation),

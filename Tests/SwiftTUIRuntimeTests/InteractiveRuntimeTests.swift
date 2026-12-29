@@ -1977,7 +1977,9 @@ struct InteractiveRuntimeTests {
       viewBuilder: { view }
     )
 
-    #expect(box.scrollPosition.y == 3)
+    // The press grabbed the top, so moving two cells moves the thumb by
+    // two of its 2.5 available cells, i.e. four of the five content rows.
+    #expect(box.scrollPosition.y == 4)
   }
 
   @MainActor

@@ -8,6 +8,31 @@ import Testing
 @MainActor
 @Suite
 struct ImageSurfaceTests {
+  @Test(
+    "redaction preserves text widths, filters image attachments and supports opt-outs",
+    arguments: [GlyphTier.standard, .ascii])
+  func placeholderContent(tier: GlyphTier) throws {
+    let png = try makePNGBytes(
+      width: 2, height: 2,
+      pixels: Array(repeating: rgbaPixel(red: 255, green: 0, blue: 0), count: 4))
+    let result = DefaultRenderer().render(
+      VStack(alignment: .leading, spacing: 0) {
+        Text("Status").unredacted()
+        Text("A界 e\u{301}")
+        Image(data: png).resizable().frame(width: 4, height: 2)
+      }.redacted(reason: .placeholder).environment(\.glyphTier, tier),
+      context: .init(identity: testIdentity("Redacted"), applyEnvironmentValues: true))
+    try #require(result.rasterSurface.lines.count >= 2)
+    #expect(result.rasterSurface.lines[0].hasPrefix("Status"))
+    #expect(result.rasterSurface.lines[1].hasPrefix(tier == .ascii ? "### #" : "░░░ ░"))
+    #expect(result.rasterSurface.cells.count == 4)
+    #expect(result.rasterSurface.imageAttachments.isEmpty)
+    let nodes = result.semanticSnapshot.accessibilityNodes
+    #expect(nodes.contains { $0.label == "Loading" })
+    #expect(nodes.contains { $0.label == "Loading image" && $0.role == .image })
+    #expect(!nodes.contains { $0.label?.contains("A界") == true })
+  }
+
   @Test("an explicitly labeled image stays one image-role node through host projection")
   func explicitlyLabeledImageKeepsImageRoleThroughHostProjection() throws {
     let pngBytes = try makePNGBytes(

@@ -42,6 +42,38 @@ struct TextFieldStyleStateTests {
     ).rasterSurface.lines.joined(separator: "\n")
   }
 
+  @Test("underlined text fields decorate the entire editor without changing the caret")
+  func underlinedField() throws {
+    func render(
+      _ style: AnyTextFieldStyle, value: String, focus: Bool = false,
+      tier: GlyphTier = .standard, disabled: Bool = false
+    ) -> RasterSurface {
+      var environment = EnvironmentValues()
+      environment.focusedIdentity = focus ? fieldIdentity : nil
+      environment.glyphTier = tier
+      return DefaultRenderer().render(
+        TextField("Find", text: .constant(value)).id(fieldIdentity)
+          .textFieldStyle(style).disabled(disabled),
+        context: .init(
+          identity: testIdentity("FieldStyle"), environmentValues: environment,
+          applyEnvironmentValues: true), proposal: .init(width: 12, height: 2)
+      ).rasterSurface
+    }
+    for focus in [false, true] {
+      let field = render(.underlined, value: "Ada", focus: focus)
+      let row = try #require(field.cells.first)
+      #expect(row.count == 12)
+      #expect(row.allSatisfy { $0.style?.underlineStyle != nil })
+      #expect((row.last?.style?.underlineStyle?.pattern == .double) == focus)
+      #expect(field.lines.first?.contains("Ada") == true)
+      if focus { #expect(field.lines.first?.contains("_") == true) }
+    }
+    #expect(render(.underlined, value: "", disabled: true).lines.first?.contains("Find") == true)
+    let rule = AnyTextFieldStyle(UnderlinedTextFieldStyle(drawsRule: true))
+    #expect(render(rule, value: "A").lines.last == "▁▁▁▁▁▁▁▁▁▁▁▁")
+    #expect(render(rule, value: "A", tier: .ascii).lines.last == "____________")
+  }
+
   @Test("a disabled text field reports isEnabled false to its style")
   func textFieldStyleReportsDisabled() {
     let surface = render(
