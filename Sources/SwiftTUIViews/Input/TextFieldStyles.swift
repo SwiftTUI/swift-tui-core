@@ -19,7 +19,7 @@ public import SwiftTUICore
 ///
 /// Apply a style with `textFieldStyle(_:)`. The value is stored in the
 /// environment for the subtree, so the nearest modifier wins. The built-ins are
-/// ``AnyTextFieldStyle/automatic``, ``AnyTextFieldStyle/plain``, and
+/// ``AnyTextFieldStyle/automatic``, ``AnyTextFieldStyle/plain``, ``AnyTextFieldStyle/underlined``, and
 /// ``AnyTextFieldStyle/roundedBorder``; `.automatic` is a fixed alias of
 /// `.roundedBorder`.
 ///
@@ -361,6 +361,9 @@ public struct AnyTextFieldStyle: Sendable, CustomStringConvertible, CustomDebugS
     Self(PlainTextFieldStyle())
   }
 
+  /// A one-row editor with a full-width underline. Focus doubles the line.
+  public static var underlined: Self { Self(UnderlinedTextFieldStyle()) }
+
   /// A rounded, inset border around the padded field content, stroked heavy
   /// while the focus effect is active, reserving three cells of height plus one
   /// more when the label is shown.
@@ -447,6 +450,74 @@ public struct PlainTextFieldStyle: Sendable, TextFieldStyle {
     configuration: TextFieldStyleConfiguration
   ) -> some View {
     PlainTextFieldStyleBody(configuration: configuration)
+  }
+}
+
+/// Draws a line under the protected editing slot, including its trailing space.
+///
+/// ```swift
+/// TextField("Find", text: $query).textFieldStyle(.underlined)
+/// TextField("Find", text: $query).textFieldStyle(UnderlinedTextFieldStyle(drawsRule: true))
+/// ```
+///
+/// The default uses a text underline and a double underline on focus. For
+/// terminals with unreliable underline support, `drawsRule` reserves a second
+/// row of low blocks or ASCII underscores. A visible label stays beside the field.
+public struct UnderlinedTextFieldStyle: TextFieldStyle, Equatable {
+  public var drawsRule: Bool
+
+  public init(drawsRule: Bool = false) { self.drawsRule = drawsRule }
+
+  @MainActor
+  public func makeBody(configuration: TextFieldStyleConfiguration) -> some View {
+    let focused =
+      configuration.isFocused && configuration.showsFocusEffect && configuration.isEnabled
+    let environment = configuration.styleEnvironment
+    let tone = focused ? environment.theme.tint : environment.theme.separator
+    let ink =
+      configuration.isShowingPrompt
+      ? configuration.placeholderStyle : configuration.chrome.foregroundStyle
+    HStack(alignment: .top, spacing: 1) {
+      if configuration.showsLabel {
+        configuration.label.foregroundStyle(configuration.chrome.foregroundStyle)
+      }
+      VStack(alignment: .leading, spacing: 0) {
+        HStack(spacing: 0) {
+          configuration.fieldContent.foregroundStyle(ink)
+          Spacer(minLength: 0)
+        }
+        .layerEffect(
+          CellLayerShader(FieldUnderline(tone: tone, focused: focused)),
+          maxSampleOffset: .cells(x: 0, y: 0), isEnabled: !drawsRule)
+        if drawsRule {
+          GeometryReader { geometry in
+            Text(
+              verbatim: String(
+                repeating: environment.glyphTier == .ascii ? "_" : "▁",
+                count: max(0, geometry.size.width))
+            ).foregroundStyle(tone).bold(focused)
+          }.frame(height: 1)
+        }
+      }
+    }
+    .drawMetadata(.init(opacity: configuration.chrome.opacity))
+  }
+}
+
+private struct FieldUnderline: CellLayerKernel {
+  let tone: Color
+  let focused: Bool
+
+  func shade(at point: CellPoint, in source: CellLayer, context: CellEffectContext) -> CellSample {
+    let sample = source.sample(at: point)
+    var glyph: CellGlyph
+    switch sample {
+    case .glyph(let ink): glyph = ink
+    case .empty: glyph = CellGlyph(" ")
+    case .continuation: return sample
+    }
+    glyph.underline = focused ? .init(pattern: .double, color: tone) : .init(color: tone)
+    return .glyph(glyph)
   }
 }
 
