@@ -84,3 +84,44 @@ hatchForward   hatchBackward   crosshatch   diamond   horizontalLines   vertical
 
 The default outline and both decorative guide styles use the ASCII
 connectors on an ASCII host.
+
+## Rows and navigation
+
+Use `Chip("Preview", tone: .accent)` for a short filled label. A chip uses
+the theme's badge paint with half-block ends. It keeps visible brackets on an
+ASCII host or at 16 colours and below. `Text("Inbox").badge(3)` adds a trailing
+row count. The same modifier on a `Tab` preserves the tab declaration. Zero
+hides a count, and nil or an empty string hides a text badge.
+
+Use `.listSelectionIndicator(.bar)` for the shared focus rail. The other
+choices are `.chevron`, `.smallChevron`, `.triangle` and `.ascii`. A
+`TranscriptRow("Ready", kind: .result, streaming: true)` adds a result elbow
+and cursor. Use `.continuation` for a hanging rail in a list or scrolling log.
+
+`Breadcrumb(["Home", "Builds", "Today"])` keeps the end of the path visible.
+Use `.inset` between filled segments. Choose `.powerline` only when the user's
+font has the Powerline arrow at U+E0B0. The default chevron requires no patched
+font. `PageIndicator(count: 5, selection: $page)` accepts the same zero-based
+binding as a paged tab view. It scrolls a window of dots in a narrow row
+and exposes the full page number and count to assistive technology.
+
+## Bars
+
+```swift
+let copy = KeyPress(.character("c"), modifiers: .ctrl)
+KeyHintBar([KeyHint(copy, "Copy", priority: 2), KeyHint(.init(.escape), "Close")])
+  .onKeyPress(copy.key, modifiers: copy.modifiers) { _ in
+    copySelection()
+    return .handled
+  }
+StatusBar { Text("Build") } middle: { Text("Compiling") } trailing: { Text("73%") }
+MenuBar([.init("View", commands: [
+  .init("Grid", isChecked: showsGrid) { showsGrid.toggle() }
+])])
+```
+
+Higher-priority hints stay visible first. Equal priorities keep the earlier
+hint. The middle of a status bar yields first, then the leading slot. The
+trailing slot keeps its width longest. Use left and right to focus a menu,
+Return to open it and Escape to dismiss it. A command's optional chord shows
+the app's binding at the right of its row. Register the binding in the app.

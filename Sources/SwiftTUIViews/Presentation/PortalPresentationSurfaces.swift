@@ -6,12 +6,22 @@ import SwiftTUICore
 /// surface; the host does not interpret a presentation kind or body mode.
 package struct HostedPromptPresentation: View {
   package var item: PromptPresentationItem
+  @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+  @Environment(\.glyphTier) private var tier
+
+  private var backdrop: AnyShapeStyle {
+    if reduceTransparency {
+      let pattern: TileStyle.Pattern = tier == .ascii ? .init(glyph: ".") : .lightShade
+      return AnyShapeStyle(TileStyle(pattern, foreground: .muted, background: .background))
+    }
+    return AnyShapeStyle(.background.opacity(item.surface.backdropOpacity))
+  }
 
   package var body: some View {
     ZStack(alignment: .topLeading) {
       if item.surface.backdropOpacity > 0 {
         Rectangle()
-          .fill(.background.opacity(item.surface.backdropOpacity))
+          .fill(backdrop)
           .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
           .presentationBackdropTransition(item.surface.transition)
       }
@@ -109,6 +119,7 @@ struct PromptActionPortalSurface: View {
       minimumWidth: resolvedStyle.minimumWidth,
       maximumWidth: resolvedStyle.maximumWidth
     )
+    .shadow(resolvedStyle.shadow)
     .semanticMetadata(item.semanticMetadata)
   }
 }
@@ -160,6 +171,7 @@ struct StandardContentPortalSurface: View {
       minimumWidth: resolvedStyle.minimumWidth,
       maximumWidth: resolvedStyle.maximumWidth
     )
+    .shadow(resolvedStyle.shadow)
     .semanticMetadata(item.semanticMetadata)
   }
 }
@@ -289,6 +301,7 @@ struct AnchoredContentPortalSurface<Content: View>: View {
           style: resolvedStyle.borderStroke
         )
       }
+      .shadow(resolvedStyle.shadow)
       .semanticMetadata(semanticMetadata)
   }
 

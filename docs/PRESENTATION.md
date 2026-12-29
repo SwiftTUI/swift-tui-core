@@ -202,3 +202,36 @@ Specialized styles govern their own helpers. A general presentation uses its
 explicit placement and paint and adds no helper chrome. Apply an ordinary
 background to the child for custom drawing. A custom backdrop view, draggable
 detents and automatic collision avoidance are outside this API.
+
+## Built-in modal weight and depth
+
+Alerts, confirmation dialogs and standard sheets draw a double rule and dim
+the underlying view by 35 percent toward the terminal background. The
+background text stays in place. Reduce Transparency substitutes a light shade
+tile (a period on ASCII hosts). Set `backdropOpacity` to zero to leave the
+underlying view unchanged, or choose `borderStroke = .single` in a custom
+style to restore the lighter rule.
+
+Ordinary panels use light or rounded rules. Heavy accented rules identify
+focus. A dropdown sheet reaches the edge of the terminal and uses its existing
+bottom divider in place of a closed frame. A popover uses rounded corners.
+A menu uses an inner half block to keep the floating edge distinct from the
+trigger while preserving the compact insets. Neither anchored surface dims
+the rest of the window. The general-purpose presentation modifier keeps its
+independent backdrop policy.
+
+The optional `shadow` field of a resolved sheet, prompt, menu or popover style
+uses the same values as the view modifier. A standard sheet draws its shadow
+outside the panel. The full-width dropdown has no side margin.
+
+```swift
+Text("Review").padding(1).background(Color.blue).shadow(.dimmed)
+Text("Menu").shadow(.halfBlock)
+Text("Options").shadow(.shade(.light))
+```
+
+The dimmed shadow tints underlying cells two columns to the right and one row
+down. It preserves their text. The block edge and shade variations draw
+glyphs, so the shade remains distinct at 16 colours. On ASCII hosts the
+block edge disappears and the shade uses a period. Shadows leave measurement
+and pointer targets unchanged and stop at the viewport edge.

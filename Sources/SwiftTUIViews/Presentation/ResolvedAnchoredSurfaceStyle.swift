@@ -46,6 +46,9 @@ public struct ResolvedAnchoredSurfaceStyle: Sendable, Equatable {
   /// accent border.
   public var borderStyle: AnyShapeStyle?
 
+  /// An optional shadow outside the panel. This does not reserve space.
+  public var shadow: CellShadow? = nil
+
   /// Constructs anchored chrome, defaulting every field to the menu baseline.
   ///
   /// A popover style should transform
