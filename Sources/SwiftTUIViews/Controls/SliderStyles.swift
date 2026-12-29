@@ -437,7 +437,6 @@ private struct LinearSliderStyleBody: View {
         configuration.valueLabel.foregroundStyle(
           active ? contentChrome.foregroundStyle : chrome.foregroundStyle)
       }
-      .opacity(contentChrome.opacity)
       .background {
         if active { Rectangle().fill(contentChrome.backgroundStyle) }
       }

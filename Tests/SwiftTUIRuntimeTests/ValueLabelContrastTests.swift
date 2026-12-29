@@ -7,6 +7,46 @@ import Testing
 @MainActor
 struct ValueLabelContrastTests {
   @Test(
+    "disabled controls retain legible labels, values and selected segments",
+    arguments: [false, true])
+  func disabledControls(light: Bool) throws {
+    let appearance: TerminalAppearance =
+      light
+      ? .init(foregroundColor: .black, backgroundColor: .white, tintColor: .blue)
+      : .fallback
+    var environment = EnvironmentValues()
+    environment.terminalAppearance = appearance
+    func verify<V: View>(_ control: V, checking glyphs: String) throws {
+      let surface = DefaultRenderer().render(
+        control.disabled(true),
+        context: .init(identity: testIdentity("Disabled"), environmentValues: environment),
+        proposal: .init(width: 32, height: 5)
+      ).rasterSurface
+      for glyph in glyphs {
+        let cell = try #require(surface.cells.joined().first { $0.character == glyph })
+        let ink = cell.style?.foregroundColor ?? appearance.foregroundColor
+        let paper = cell.style?.backgroundColor ?? appearance.backgroundColor
+        #expect(ink.contrastRatio(to: paper) >= 4.5, "\(glyph) in \(V.self)")
+        #expect(ink.hexString() != appearance.foregroundColor.hexString())
+      }
+    }
+    try verify(Button("Save") {}, checking: "S")
+    try verify(Toggle("Sound", isOn: .constant(true)), checking: "S")
+    try verify(TextField("Name", text: .constant("Ada")), checking: "A")
+    try verify(
+      Link("Help", destination: "https://example.org").linkStyle(.underlined), checking: "H")
+    try verify(Stepper("Count", value: .constant(4), in: 0...4), checking: "C4")
+    try verify(Slider("Gain", value: .constant(1.0), in: 0...1), checking: "G1")
+    for style in [AnyPickerStyle.inline, .segmented, .compactSegmented, .radioGroup, .menu] {
+      try verify(
+        Picker("Mode", selection: .constant(1)) {
+          Text("Day").tag(0)
+          Text("Night").tag(1)
+        }.pickerStyle(style), checking: "MN")
+    }
+  }
+
+  @Test(
     "enabled value-control labels retain text contrast in light and dark appearances",
     arguments: [false, true], [false, true])
   func labels(light: Bool, focused: Bool) throws {

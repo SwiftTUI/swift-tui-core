@@ -88,8 +88,8 @@ public struct ResolvedLinkStyle: Sendable, Equatable {
   /// `nil` inherits; an explicit value multiplies the containing text's opacity.
   ///
   /// The value must be finite and between zero and one. An out-of-range opacity
-  /// falls back to the automatic opacity for the same control state, preserving
-  /// disabled dimming, and the render is reported as a partially invalid resolved style
+  /// falls back to the automatic opacity for the same control state. The
+  /// render is reported as a partially invalid resolved style
   /// (`style.invalidResolution`).
   public var opacity: Double?
 
@@ -197,17 +197,15 @@ public struct AnyLinkStyle: Sendable, CustomStringConvertible, CustomDebugString
   /// The wrapped style's `snapshotLabel`.
   public var debugDescription: String { description }
   /// The default link treatment: the theme's link color with a solid underline,
-  /// a row background while focused or pressed, and the placeholder color at
-  /// 0.6 opacity when disabled. For an enabled link it renders exactly like
+  /// a row background while focused or pressed, and the placeholder color
+  /// when disabled. For an enabled link it renders exactly like
   /// ``AnyLinkStyle/underlined``.
   public static var automatic: Self { Self(AutomaticLinkStyle()) }
-  /// The theme's link color with a solid underline. It differs from
-  /// ``AnyLinkStyle/automatic`` only when the link is disabled, where it keeps
-  /// the link color under the same dimming instead of falling back to the
-  /// placeholder color.
+  /// A link with a solid underline that becomes dotted when disabled.
+  /// The disabled treatment also uses the theme's placeholder color.
   public static var underlined: Self { Self(UnderlinedLinkStyle()) }
   /// Inherits the containing text's foreground and hides the underline, keeping
-  /// the focus and press background and the disabled dimming.
+  /// the focus and press background and using placeholder ink when disabled.
   public static var plain: Self { Self(PlainLinkStyle()) }
 
   @MainActor
@@ -227,7 +225,7 @@ extension AnyLinkStyle: TypedReuseEqualityProviding {
 ///
 /// An enabled link is drawn in the theme's link color with a solid underline,
 /// and takes the accent row background while it is focused or pressed. A
-/// disabled link falls back to the theme's placeholder color at 0.6 opacity.
+/// disabled link uses the theme's placeholder color at full opacity.
 /// For an enabled link this is
 /// indistinguishable from ``UnderlinedLinkStyle``.
 public struct AutomaticLinkStyle: LinkStyle {
@@ -236,8 +234,7 @@ public struct AutomaticLinkStyle: LinkStyle {
   /// The label reported in snapshots and diagnostics.
   public var snapshotLabel: String { "LinkStyle.automatic" }
   /// Resolves the theme link chrome into a resolved style: link foreground, solid
-  /// underline, a background only while focused or pressed, and the chrome's
-  /// dimming opacity.
+  /// underline and a background only while focused or pressed.
   ///
   /// - Parameter configuration: The link's render state for this pass.
   /// - Returns: The theme-derived link appearance.
@@ -264,20 +261,16 @@ public struct AutomaticLinkStyle: LinkStyle {
   }
 }
 
-/// Uses semantic link color and a solid underline.
+/// Uses a solid underline when enabled and a dotted underline when disabled.
 ///
-/// It takes the result of ``AutomaticLinkStyle`` and forces the foreground to
-/// the theme's link color. For an enabled link that is the color automatic
-/// already resolved, so the two are indistinguishable; the difference shows on a
-/// disabled link, which keeps the link color under the dimming opacity instead
-/// of turning to the placeholder color.
+/// Both link treatments use placeholder ink at full opacity when disabled.
+/// Terminals without dotted underlines can fall back to a solid underline.
 public struct UnderlinedLinkStyle: LinkStyle {
   /// Creates the style.
   public init() {}
   /// The label reported in snapshots and diagnostics.
   public var snapshotLabel: String { "LinkStyle.underlined" }
-  /// Resolves the automatic style and replaces its foreground with the
-  /// theme's link color, keeping the underline, background, and opacity.
+  /// Resolves the automatic style and adjusts the disabled underline.
   ///
   /// - Parameter configuration: The link's render state for this pass.
   /// - Returns: The link-colored, underlined appearance.
@@ -286,21 +279,20 @@ public struct UnderlinedLinkStyle: LinkStyle {
     -> ResolvedLinkStyle
   {
     var resolvedStyle = AutomaticLinkStyle().resolveStyle(for: configuration)
-    resolvedStyle.foregroundStyle = .semantic(.link)
+    if !configuration.isEnabled { resolvedStyle.underline = .visible(.init(pattern: .dot)) }
     return resolvedStyle
   }
 }
 
-/// Inherits the containing text's foreground and removes its underline. The
-/// focus and press background and the disabled dimming still apply, so a
-/// disabled plain link dims exactly like a disabled automatic one.
+/// Inherits the containing text's foreground and removes its underline.
+/// Focus and press retain the automatic background. A disabled link uses
+/// placeholder ink so it remains distinguishable from enabled text.
 public struct PlainLinkStyle: LinkStyle {
   /// Creates the style.
   public init() {}
   /// The label reported in snapshots and diagnostics.
   public var snapshotLabel: String { "LinkStyle.plain" }
-  /// Returns a resolved style with no foreground of its own and a hidden
-  /// underline, carrying over the automatic background and opacity.
+  /// Hides the underline and inherits the foreground while enabled.
   ///
   /// - Parameter configuration: The link's render state for this pass.
   /// - Returns: The inheriting, underline-free appearance.
@@ -310,6 +302,7 @@ public struct PlainLinkStyle: LinkStyle {
   {
     let automatic = AutomaticLinkStyle().resolveStyle(for: configuration)
     return .init(
+      foregroundStyle: configuration.isEnabled ? nil : automatic.foregroundStyle,
       backgroundStyle: automatic.backgroundStyle, emphasis: automatic.emphasis, underline: .hidden,
       opacity: automatic.opacity)
   }

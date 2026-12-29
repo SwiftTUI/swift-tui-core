@@ -42,11 +42,10 @@ package struct MenuPickerStyleBody: View {
       Spacer()
     }
     .foregroundStyle(triggerChrome.foregroundStyle)
-    .drawMetadata(.init(opacity: triggerChrome.opacity))
 
     VStack(alignment: .leading, spacing: 0) {
       configuration.label
-        .foregroundStyle(.terminalBorder(.accent))
+        .foregroundStyle(configuration.headingStyle)
       configuration.trigger { triggerRow }
 
       if configuration.isActiveNavigation {

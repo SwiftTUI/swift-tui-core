@@ -42,7 +42,7 @@ package struct InlinePickerStyleBody: View {
 
     VStack(alignment: .leading, spacing: 0) {
       configuration.label
-        .foregroundStyle(.terminalBorder(.accent))
+        .foregroundStyle(configuration.headingStyle)
       VStack(alignment: .leading, spacing: 0) {
         ForEach(0..<rows.count) { index in
           inlineRowView(

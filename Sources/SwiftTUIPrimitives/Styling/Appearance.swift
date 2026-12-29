@@ -58,8 +58,8 @@ public struct ControlChrome: Equatable, Sendable {
   public var borderForegroundStyle: AnyShapeStyle
   /// The opacity to render the control at, from 0 to 1.
   ///
-  /// `1` in every state except disabled, where the built-in resolvers return
-  /// `0.6`.
+  /// Built-in controls use full opacity. The theme's placeholder ink already
+  /// accounts for the background, so fading it again would lose contrast.
   public var opacity: Double
 
   /// Creates a control chrome value.
@@ -409,12 +409,10 @@ public struct TerminalAppearance: Equatable, Sendable, Codable {
     )
     let muted = backgroundColor.mixed(with: foregroundColor, amount: mutedMixAmount)
       .accessibilityContrasting(with: backgroundColor, target: 4.5)
-    let placeholder = contrastSafe(
-      backgroundColor.mixed(with: foregroundColor, amount: placeholderMixAmount),
-      against: backgroundColor,
-      minimumContrast: 4.5,
-      fallback: foregroundColor
-    )
+    // Keep the muted shade when possible. Falling all the way back to the
+    // foreground made disabled controls indistinguishable on dark terminals.
+    let placeholder = backgroundColor.mixed(with: foregroundColor, amount: placeholderMixAmount)
+      .accessibilityContrasting(with: backgroundColor, target: 4.5)
     let safeTint = contrastSafe(
       tintColor,
       against: backgroundColor,
@@ -623,8 +621,7 @@ extension StyleEnvironmentSnapshot {
       return .init(
         foregroundStyle: themeStyle(for: .placeholder),
         contentBackgroundStyle: neutralSurface,
-        borderForegroundStyle: neutralBorder,
-        opacity: 0.6
+        borderForegroundStyle: neutralBorder
       )
     }
 
@@ -689,8 +686,7 @@ extension StyleEnvironmentSnapshot {
       return .init(
         foregroundStyle: themeStyle(for: .placeholder),
         contentBackgroundStyle: idleBackground,
-        borderForegroundStyle: idleBorder,
-        opacity: 0.6
+        borderForegroundStyle: idleBorder
       )
     }
 
