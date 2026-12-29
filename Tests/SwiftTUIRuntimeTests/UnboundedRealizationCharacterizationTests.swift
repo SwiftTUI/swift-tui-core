@@ -207,56 +207,80 @@ struct UnboundedRealizationCharacterizationTests {
 
   // MARK: - Table
 
-  // A `Table` in a `VStack` behaves like a `List`.
+  // The siblings leave eight lines for the table. The automatic style draws
+  // three rows and the grid draws two. Both evaluate one extra row to find
+  // the end of the window.
   @Test(
     "a Table in a VStack fills the space left and realizes its window",
-    arguments: CollectionSpelling.allCases)
-  func tableInAStackRealizesItsWindow(spelling: CollectionSpelling) throws {
-    let shape = try observeRealization("unbounded-table-stack-\(spelling)") { log in
+    arguments: CollectionSpelling.allCases, [false, true])
+  func tableInAStackRealizesItsWindow(spelling: CollectionSpelling, grid: Bool) throws {
+    func stack(_ log: RealizationLog) -> some View {
       VStack(alignment: .leading, spacing: 0) {
         Text("head")
-        table(spelling, log)
+        table(spelling, log).tableStyle(grid ? .grid : .automatic)
         Text("foot")
       }
     }
+    let shape = try observeRealization("unbounded-table-stack-\(spelling)") { stack($0) }
     #expect(
       shape
         == RealizationShape(
-          realization: .indexed, rows: 300, evaluated: 3, appears: 2, issues: []))
+          realization: .indexed, rows: 300, evaluated: grid ? 3 : 4, appears: grid ? 2 : 3,
+          issues: []))
+
+    let harness = try SetDLiveHarness("TableInStack", size: .init(width: 30, height: 10)) {
+      stack(RealizationLog())
+    }
+    defer { harness.shutdown() }
+    #expect(harness.lines.first?.contains("head") == true, "\(harness.frame)")
+    #expect(harness.tokens(prefix: "r") == (grid ? ["r000", "r001"] : ["r000", "r001", "r002"]))
+    #expect(harness.lines.last?.contains("foot") == true, "\(harness.frame)")
   }
 
   @Test(
     "a Table with no proposed height takes no space and shows no row",
-    arguments: CollectionSpelling.allCases)
-  func tableWithNoProposedHeightIsEmpty(spelling: CollectionSpelling) throws {
+    arguments: CollectionSpelling.allCases, [false, true])
+  func tableWithNoProposedHeightIsEmpty(spelling: CollectionSpelling, grid: Bool) throws {
+    let style: AnyTableStyle = grid ? .grid : .automatic
     let empty = RealizationShape(
       realization: .indexed, rows: 300, evaluated: 0, appears: 0, issues: [])
     let fixed = try observeRealization("unbounded-table-fixed-\(spelling)") { log in
-      table(spelling, log).fixedSize()
+      table(spelling, log).tableStyle(style).fixedSize()
     }
     #expect(fixed == empty)
+    let vertical = try observeRealization("unbounded-table-fixed-vertical-\(spelling)") { log in
+      table(spelling, log).tableStyle(style).fixedSize(horizontal: false, vertical: true)
+    }
+    #expect(vertical == empty)
+
+    // ScrollView measures once at its own size. Only that window is evaluated
+    // and no row mounts when the final proposal leaves the height unbounded.
     let scrolled = try observeRealization("unbounded-table-scroll-\(spelling)") { log in
-      ScrollView { table(spelling, log) }
+      ScrollView { table(spelling, log).tableStyle(style) }
     }
     #expect(
       scrolled
         == RealizationShape(
-          realization: .indexed, rows: 300, evaluated: 4, appears: 0, issues: []))
+          realization: .indexed, rows: 300, evaluated: grid ? 4 : 6, appears: 0, issues: []))
   }
 
   // MARK: - Sharing the space of a stack
 
-  @Test("two collections in a stack share its space")
-  func collectionsShareAStack() throws {
+  @Test(
+    "two collections in a stack share its space",
+    arguments: CollectionSpelling.allCases, [false, true])
+  func collectionsShareAStack(spelling: CollectionSpelling, grid: Bool) throws {
     let artifacts = DefaultRenderer().render(
       VStack(spacing: 0) {
         List(items) { item in Text(item.label) }
         Text("between")
-        Table(items, columns: columns) { item in Text(item.label) }
+        table(spelling, RealizationLog()).tableStyle(grid ? .grid : .automatic)
       },
       context: .init(identity: testIdentity("SharedStack")),
       proposal: .init(width: 30, height: 21))
-    let sizes = placedCollections(in: artifacts.placedTree).map(\.bounds.size)
+    let bounds = placedCollections(in: artifacts.placedTree).map(\.bounds)
+    #expect(bounds.map(\.origin.y) == [0, 11])
+    let sizes = bounds.map(\.size)
     #expect(sizes == [.init(width: 30, height: 10), .init(width: 30, height: 10)])
   }
 }
