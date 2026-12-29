@@ -8,11 +8,17 @@ public struct RedactionReasons: OptionSet, Sendable, Hashable {
   public static let placeholder = Self(rawValue: 1)
 }
 
-private enum RedactionKey: EnvironmentKey, ReaderAttributedEnvironmentKey {
+// Text and Image stamp this ambient attribute without adding a read to the
+// author's dependency set. A change must therefore deny snapshot reuse.
+private enum RedactionKey: EnvironmentKey, UnattributedEnvironmentKey {
   static let defaultValue: RedactionReasons = []
 }
 
 extension EnvironmentValues {
+  var drawsRedactionPlaceholder: Bool {
+    self[untracked: RedactionKey.self].contains(.placeholder)
+  }
+
   /// The reasons inherited by descendant text, images and custom views.
   public var redactionReasons: RedactionReasons {
     get { self[RedactionKey.self] }

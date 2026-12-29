@@ -92,7 +92,7 @@ public struct Image: PrimitiveView, ResolvableView {
       ),
       in: context
     )
-    if context.environmentValues.redactionReasons.contains(.placeholder),
+    if context.environmentValues.drawsRedactionPlaceholder,
       case .image(var image) = node.drawPayload
     {
       image.isPlaceholder = true
