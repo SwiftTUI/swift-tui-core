@@ -64,7 +64,7 @@ let rules = TableBorderGlyphs(
 `outline` replaces the outer edges and corners. Use `columns` for the
 vertical dividers and split the old middle rule into `headerRule` and
 `rowRule`. The renderer joins intersecting strokes, so remove explicit
-junctions such as `topJoin` and `middleJoin`. An optional `headerFrame`
+junctions on the top, middle and bottom edges. An optional `headerFrame`
 overrides the top edge and the verticals above the header rule.
 
 `TableBorderGlyphs()` uses a square frame and omits body rules.
