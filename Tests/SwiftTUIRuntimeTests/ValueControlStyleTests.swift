@@ -8,6 +8,29 @@ import Testing
 @MainActor
 struct ValueControlStyleTests {
   @Test(
+    "a narrow browser stepper keeps its label, value and both pointer targets",
+    arguments: [7, 8, 9, 10, 12, 16], [1, 2])
+  func narrowStepper(width: Int, value: Int) throws {
+    let identity = testIdentity("NarrowStepper")
+    var environment = EnvironmentValues()
+    environment.pointerInputCapabilities = .init(
+      precision: .subCell(
+        source: .webPixels, metrics: .init(width: 33, height: 54, source: .reported)))
+    environment.focusedIdentity = identity
+    let frame = DefaultRenderer().render(
+      Stepper("Count", value: .constant(value), in: 1...3),
+      context: .init(identity: identity, environmentValues: environment),
+      proposal: .init(width: width, height: 8))
+    let lines = frame.rasterSurface.lines
+    let text = lines.joined()
+    #expect(text.contains("Count"), "\(lines)")
+    #expect(text.contains(String(value)), "\(lines)")
+    #expect(text.contains("▸"), "\(lines)")
+    #expect(text.contains(value == 1 ? "◃" : "◂"), "\(lines)")
+    #expect(frame.rasterSurface.cells.allSatisfy { $0.count <= width })
+  }
+
+  @Test(
     "browser stepper halves have independent 24 CSS pixel hit targets",
     arguments: [false, true],
     [
