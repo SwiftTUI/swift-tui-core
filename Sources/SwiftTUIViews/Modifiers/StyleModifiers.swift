@@ -160,8 +160,8 @@ extension View {
   /// The style is stored in the environment, so it reaches every toggle
   /// below this modifier, and the nearest modifier wins.
   ///
-  /// Built-ins: ``AnyToggleStyle/automatic``, ``AnyToggleStyle/checkbox``, and
-  /// ``AnyToggleStyle/button``.
+  /// Built-ins include ``AnyToggleStyle/automatic``, ``AnyToggleStyle/checkbox``,
+  /// ``SwitchToggleStyle`` and ``AnyToggleStyle/button``.
   ///
   /// The style composes the label and the on/off indicator. The `isOn`
   /// binding reaches the style through the configuration and cannot be
