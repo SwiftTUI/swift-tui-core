@@ -14,7 +14,7 @@ public enum CanvasPixelGridMode: Equatable, Sendable {
     case .fullCell:
       return max(0, logicalHeight)
     case .verticalHalfBlock:
-      return max(0, (logicalHeight + 1) / 2)
+      return logicalHeight > 0 ? 1 + (logicalHeight - 1) / 2 : 0
     }
   }
 }
@@ -49,6 +49,15 @@ public struct CanvasPixelGridDrawing: CanvasDrawing, Equatable {
     self.mode = mode
   }
 
+  /// Limit the view and the drawing to the available rows. Keep the declared
+  /// width as the row stride even when the final row is incomplete.
+  package var bufferedSize: CellSize {
+    guard width > 0, height > 0, !pixels.isEmpty else { return .zero }
+    return CellSize(
+      width: min(width, pixels.count),
+      height: min(height, 1 + (pixels.count - 1) / width))
+  }
+
   public func draw(into context: inout CanvasContext) {
     switch mode {
     case .fullCell:
@@ -63,8 +72,9 @@ public struct CanvasPixelGridDrawing: CanvasDrawing, Equatable {
       return
     }
 
-    for y in 0..<height {
-      for x in 0..<width {
+    let buffered = bufferedSize
+    for y in 0..<min(context.size.height, buffered.height) {
+      for x in 0..<min(context.size.width, buffered.width) {
         guard let color = pixel(x: x, y: y) else {
           continue
         }
@@ -78,11 +88,12 @@ public struct CanvasPixelGridDrawing: CanvasDrawing, Equatable {
       return
     }
 
-    let cellHeight = mode.cellHeight(for: height)
+    let buffered = bufferedSize
+    let cellHeight = min(context.size.height, mode.cellHeight(for: buffered.height))
     for cellY in 0..<cellHeight {
       let topY = cellY * 2
       let bottomY = topY + 1
-      for x in 0..<width {
+      for x in 0..<min(context.size.width, buffered.width) {
         let top = pixel(x: x, y: topY)
         let bottom = pixel(x: x, y: bottomY)
 
@@ -120,10 +131,8 @@ public struct CanvasPixelGridDrawing: CanvasDrawing, Equatable {
     guard x >= 0, x < width, y >= 0, y < height else {
       return nil
     }
-    let index = y * width + x
-    guard pixels.indices.contains(index) else {
-      return nil
-    }
-    return pixels[index]
+    // The declaration can be larger than the backing buffer, even after init.
+    guard x < pixels.count, y <= (pixels.count - 1 - x) / width else { return nil }
+    return pixels[y * width + x]
   }
 }
