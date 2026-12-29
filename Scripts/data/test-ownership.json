@@ -4709,6 +4709,26 @@
     "Platforms/CLI/Tests/SwiftTUITerminalHostTests/CompanionPolicyTests.swift": {
       "category": "target-contract",
       "reason": "Exercises the terminal host without parsing application command lines."
+    },
+    "Tests/SwiftTUIRuntimeTests/GlyphComponentTests.swift": {
+      "category": "runtime-integration",
+      "reason": "Composed row, menu focus, key navigation and shadow rendering."
+    },
+    "Tests/SwiftTUIRuntimeTests/GlyphModalTests.swift": {
+      "category": "runtime-integration",
+      "reason": "Modal opacity, reduced transparency, contrast and frame weight in both appearances."
+    },
+    "Tests/SwiftTUIRuntimeTests/GlyphPresetTests.swift": {
+      "category": "runtime-integration",
+      "reason": "Border and pattern fallback through the composed renderer."
+    },
+    "Tests/SwiftTUIRuntimeTests/OverlineTests.swift": {
+      "category": "runtime-integration",
+      "reason": "Overline transport through style, renderer, terminal and host wire."
+    },
+    "Tests/SwiftTUIViewsTests/GlyphReferenceTests.swift": {
+      "category": "view-authoring",
+      "reason": "Compare the four host glyph tables, border sets, spinner presets and fill ladders to the public reference."
     }
   }
 }

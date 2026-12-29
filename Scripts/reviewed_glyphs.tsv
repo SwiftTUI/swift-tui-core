@@ -1,0 +1,425 @@
+# Unicode 18.0.0. Review new literal scalars against https://www.unicode.org/Public/18.0.0/ucd/
+# EastAsianWidth.txt and emoji/emoji-data.txt give the three properties. Use basic, standard,
+# legacy, opt-in (explicit choice) or content (data outside automatic chrome).
+# Code point	EAW	Emoji	Emoji_Presentation	Tier	Reason
+U+0085	N	no	no	content	Seeded test data exercises composition and width.
+U+00AD	A	no	no	content	Seeded test data exercises composition and width.
+U+00B7	A	no	no	standard	Single-cell control symbol or key hint. Portable hosts use the basic or ASCII table.
+U+00D7	A	no	no	standard	Single-cell control symbol or key hint. Portable hosts use the basic or ASCII table.
+U+00E9	A	no	no	content	Seeded test data exercises composition and width.
+U+00F7	A	no	no	opt-in	Authored animation preset only. Default motion uses the host glyph table.
+U+02BC	N	no	no	content	Case-folding mapping. Does not select a display glyph.
+U+02BE	N	no	no	content	Case-folding mapping. Does not select a display glyph.
+U+0300	A	no	no	content	Case-folding mapping. Does not select a display glyph.
+U+0301	A	no	no	content	Case-folding mapping. Does not select a display glyph.
+U+0307	A	no	no	content	Case-folding mapping. Does not select a display glyph.
+U+0308	A	no	no	content	Case-folding mapping. Does not select a display glyph.
+U+030A	A	no	no	content	Case-folding mapping. Does not select a display glyph.
+U+030C	A	no	no	content	Case-folding mapping. Does not select a display glyph.
+U+0313	A	no	no	content	Case-folding mapping. Does not select a display glyph.
+U+0331	A	no	no	content	Case-folding mapping. Does not select a display glyph.
+U+0342	A	no	no	content	Case-folding mapping. Does not select a display glyph.
+U+03AC	N	no	no	content	Case-folding mapping. Does not select a display glyph.
+U+03AE	N	no	no	content	Case-folding mapping. Does not select a display glyph.
+U+03B1	A	no	no	content	Case-folding mapping. Does not select a display glyph.
+U+03B7	A	no	no	content	Case-folding mapping. Does not select a display glyph.
+U+03B9	A	no	no	content	Case-folding mapping. Does not select a display glyph.
+U+03C1	A	no	no	content	Case-folding mapping. Does not select a display glyph.
+U+03C5	A	no	no	content	Case-folding mapping. Does not select a display glyph.
+U+03C9	A	no	no	content	Case-folding mapping. Does not select a display glyph.
+U+03CE	N	no	no	content	Case-folding mapping. Does not select a display glyph.
+U+0565	N	no	no	content	Case-folding mapping. Does not select a display glyph.
+U+056B	N	no	no	content	Case-folding mapping. Does not select a display glyph.
+U+056D	N	no	no	content	Case-folding mapping. Does not select a display glyph.
+U+0574	N	no	no	content	Case-folding mapping. Does not select a display glyph.
+U+0576	N	no	no	content	Case-folding mapping. Does not select a display glyph.
+U+057E	N	no	no	content	Case-folding mapping. Does not select a display glyph.
+U+0582	N	no	no	content	Case-folding mapping. Does not select a display glyph.
+U+1100	W	no	no	content	Seeded test data exercises composition and width.
+U+1161	N	no	no	content	Seeded test data exercises composition and width.
+U+11A8	N	no	no	content	Seeded test data exercises composition and width.
+U+1510	N	no	no	opt-in	Authored animation preset only. Default motion uses the host glyph table.
+U+1511	N	no	no	opt-in	Authored animation preset only. Default motion uses the host glyph table.
+U+1681	N	no	no	opt-in	Authored animation preset only. Default motion uses the host glyph table.
+U+1682	N	no	no	opt-in	Authored animation preset only. Default motion uses the host glyph table.
+U+1683	N	no	no	opt-in	Authored animation preset only. Default motion uses the host glyph table.
+U+1684	N	no	no	opt-in	Authored animation preset only. Default motion uses the host glyph table.
+U+1685	N	no	no	opt-in	Authored animation preset only. Default motion uses the host glyph table.
+U+1686	N	no	no	opt-in	Authored animation preset only. Default motion uses the host glyph table.
+U+1687	N	no	no	opt-in	Authored animation preset only. Default motion uses the host glyph table.
+U+1688	N	no	no	opt-in	Authored animation preset only. Default motion uses the host glyph table.
+U+1689	N	no	no	opt-in	Authored animation preset only. Default motion uses the host glyph table.
+U+168A	N	no	no	opt-in	Authored animation preset only. Default motion uses the host glyph table.
+U+1694	N	no	no	opt-in	Authored animation preset only. Default motion uses the host glyph table.
+U+199F	N	no	no	opt-in	Authored animation preset only. Default motion uses the host glyph table.
+U+1BC7	N	no	no	opt-in	Authored animation preset only. Default motion uses the host glyph table.
+U+1F00	N	no	no	content	Case-folding mapping. Does not select a display glyph.
+U+1F01	N	no	no	content	Case-folding mapping. Does not select a display glyph.
+U+1F02	N	no	no	content	Case-folding mapping. Does not select a display glyph.
+U+1F03	N	no	no	content	Case-folding mapping. Does not select a display glyph.
+U+1F04	N	no	no	content	Case-folding mapping. Does not select a display glyph.
+U+1F05	N	no	no	content	Case-folding mapping. Does not select a display glyph.
+U+1F06	N	no	no	content	Case-folding mapping. Does not select a display glyph.
+U+1F07	N	no	no	content	Case-folding mapping. Does not select a display glyph.
+U+1F20	N	no	no	content	Case-folding mapping. Does not select a display glyph.
+U+1F21	N	no	no	content	Case-folding mapping. Does not select a display glyph.
+U+1F22	N	no	no	content	Case-folding mapping. Does not select a display glyph.
+U+1F23	N	no	no	content	Case-folding mapping. Does not select a display glyph.
+U+1F24	N	no	no	content	Case-folding mapping. Does not select a display glyph.
+U+1F25	N	no	no	content	Case-folding mapping. Does not select a display glyph.
+U+1F26	N	no	no	content	Case-folding mapping. Does not select a display glyph.
+U+1F27	N	no	no	content	Case-folding mapping. Does not select a display glyph.
+U+1F60	N	no	no	content	Case-folding mapping. Does not select a display glyph.
+U+1F61	N	no	no	content	Case-folding mapping. Does not select a display glyph.
+U+1F62	N	no	no	content	Case-folding mapping. Does not select a display glyph.
+U+1F63	N	no	no	content	Case-folding mapping. Does not select a display glyph.
+U+1F64	N	no	no	content	Case-folding mapping. Does not select a display glyph.
+U+1F65	N	no	no	content	Case-folding mapping. Does not select a display glyph.
+U+1F66	N	no	no	content	Case-folding mapping. Does not select a display glyph.
+U+1F67	N	no	no	content	Case-folding mapping. Does not select a display glyph.
+U+1F70	N	no	no	content	Case-folding mapping. Does not select a display glyph.
+U+1F74	N	no	no	content	Case-folding mapping. Does not select a display glyph.
+U+1F7C	N	no	no	content	Case-folding mapping. Does not select a display glyph.
+U+200B	N	no	no	content	Seeded test data exercises composition and width.
+U+200D	N	no	no	content	Width probe payload measures host handling of emoji clusters.
+U+200E	N	no	no	content	Seeded test data exercises composition and width.
+U+200F	N	no	no	content	Seeded test data exercises composition and width.
+U+2013	A	no	no	content	Text input, formatting or layout data outside the automatic control palette.
+U+2014	A	no	no	content	Text input, formatting or layout data outside the automatic control palette.
+U+2018	A	no	no	content	Text input, formatting or layout data outside the automatic control palette.
+U+2019	A	no	no	content	Text input, formatting or layout data outside the automatic control palette.
+U+201C	A	no	no	content	Text input, formatting or layout data outside the automatic control palette.
+U+201D	A	no	no	content	Text input, formatting or layout data outside the automatic control palette.
+U+2022	A	no	no	standard	Single-cell control symbol or key hint. Portable hosts use the basic or ASCII table.
+U+2026	A	no	no	standard	Single-cell control symbol or key hint. Portable hosts use the basic or ASCII table.
+U+2028	N	no	no	content	Seeded test data exercises composition and width.
+U+2029	N	no	no	content	Seeded test data exercises composition and width.
+U+203A	N	no	no	standard	Row indicator with a portable alternate chosen before layout.
+U+2066	N	no	no	content	Seeded test data exercises composition and width.
+U+2069	N	no	no	content	Seeded test data exercises composition and width.
+U+20DD	N	no	no	content	Seeded test data exercises composition and width.
+U+2139	N	yes	no	content	Recognize an existing cell to translate it to a portable equivalent.
+U+2190	A	no	no	opt-in	Authored animation preset only. Default motion uses the host glyph table.
+U+2191	A	no	no	standard	Single-cell control symbol or key hint. Portable hosts use the basic or ASCII table.
+U+2192	A	no	no	opt-in	Authored animation preset only. Default motion uses the host glyph table.
+U+2193	A	no	no	standard	Single-cell control symbol or key hint. Portable hosts use the basic or ASCII table.
+U+21B5	N	no	no	standard	Single-cell control symbol or key hint. Portable hosts use the basic or ASCII table.
+U+21D0	N	no	no	opt-in	Authored animation preset only. Default motion uses the host glyph table.
+U+21D1	N	no	no	opt-in	Authored animation preset only. Default motion uses the host glyph table.
+U+21D2	A	no	no	opt-in	Authored animation preset only. Default motion uses the host glyph table.
+U+21D3	N	no	no	opt-in	Authored animation preset only. Default motion uses the host glyph table.
+U+21D6	N	no	no	opt-in	Authored animation preset only. Default motion uses the host glyph table.
+U+21D7	N	no	no	opt-in	Authored animation preset only. Default motion uses the host glyph table.
+U+21D8	N	no	no	opt-in	Authored animation preset only. Default motion uses the host glyph table.
+U+21D9	N	no	no	opt-in	Authored animation preset only. Default motion uses the host glyph table.
+U+21E5	N	no	no	standard	Single-cell control symbol or key hint. Portable hosts use the basic or ASCII table.
+U+21E7	A	no	no	standard	Single-cell control symbol or key hint. Portable hosts use the basic or ASCII table.
+U+2212	N	no	no	standard	Single-cell control symbol or key hint. Portable hosts use the basic or ASCII table.
+U+2219	N	no	no	opt-in	Authored animation preset only. Default motion uses the host glyph table.
+U+2298	N	no	no	standard	Row indicator with a portable alternate chosen before layout.
+U+229F	N	no	no	standard	Single-cell control symbol or key hint. Portable hosts use the basic or ASCII table.
+U+2303	N	no	no	standard	Single-cell control symbol or key hint. Portable hosts use the basic or ASCII table.
+U+2318	N	no	no	standard	Single-cell control symbol or key hint. Portable hosts use the basic or ASCII table.
+U+2325	N	no	no	standard	Single-cell control symbol or key hint. Portable hosts use the basic or ASCII table.
+U+232B	N	no	no	standard	Single-cell control symbol or key hint. Portable hosts use the basic or ASCII table.
+U+238B	N	no	no	standard	Single-cell control symbol or key hint. Portable hosts use the basic or ASCII table.
+U+23BF	N	no	no	standard	Row indicator with a portable alternate chosen before layout.
+U+23CE	N	no	no	standard	Single-cell control symbol or key hint. Portable hosts use the basic or ASCII table.
+U+2421	N	no	no	content	Text input, formatting or layout data outside the automatic control palette.
+U+2500	A	no	no	basic	Cell drawing. Portable output uses the ASCII palette.
+U+2501	A	no	no	basic	Cell drawing. Portable output uses the ASCII palette.
+U+2502	A	no	no	basic	Cell drawing. Portable output uses the ASCII palette.
+U+2503	A	no	no	basic	Cell drawing. Portable output uses the ASCII palette.
+U+2504	A	no	no	basic	Cell drawing. Portable output uses the ASCII palette.
+U+2505	A	no	no	basic	Cell drawing. Portable output uses the ASCII palette.
+U+2506	A	no	no	basic	Cell drawing. Portable output uses the ASCII palette.
+U+2507	A	no	no	basic	Cell drawing. Portable output uses the ASCII palette.
+U+2508	A	no	no	basic	Cell drawing. Portable output uses the ASCII palette.
+U+2509	A	no	no	basic	Cell drawing. Portable output uses the ASCII palette.
+U+250A	A	no	no	basic	Cell drawing. Portable output uses the ASCII palette.
+U+250B	A	no	no	basic	Cell drawing. Portable output uses the ASCII palette.
+U+250C	A	no	no	basic	Cell drawing. Portable output uses the ASCII palette.
+U+250D	A	no	no	basic	Cell drawing. Portable output uses the ASCII palette.
+U+250E	A	no	no	basic	Cell drawing. Portable output uses the ASCII palette.
+U+250F	A	no	no	basic	Cell drawing. Portable output uses the ASCII palette.
+U+2510	A	no	no	basic	Cell drawing. Portable output uses the ASCII palette.
+U+2511	A	no	no	basic	Cell drawing. Portable output uses the ASCII palette.
+U+2512	A	no	no	basic	Cell drawing. Portable output uses the ASCII palette.
+U+2513	A	no	no	basic	Cell drawing. Portable output uses the ASCII palette.
+U+2514	A	no	no	basic	Cell drawing. Portable output uses the ASCII palette.
+U+2515	A	no	no	basic	Cell drawing. Portable output uses the ASCII palette.
+U+2516	A	no	no	basic	Cell drawing. Portable output uses the ASCII palette.
+U+2517	A	no	no	basic	Cell drawing. Portable output uses the ASCII palette.
+U+2518	A	no	no	basic	Cell drawing. Portable output uses the ASCII palette.
+U+2519	A	no	no	basic	Cell drawing. Portable output uses the ASCII palette.
+U+251A	A	no	no	basic	Cell drawing. Portable output uses the ASCII palette.
+U+251B	A	no	no	basic	Cell drawing. Portable output uses the ASCII palette.
+U+251C	A	no	no	basic	Cell drawing. Portable output uses the ASCII palette.
+U+251D	A	no	no	basic	Cell drawing. Portable output uses the ASCII palette.
+U+251E	A	no	no	basic	Cell drawing. Portable output uses the ASCII palette.
+U+251F	A	no	no	basic	Cell drawing. Portable output uses the ASCII palette.
+U+2520	A	no	no	basic	Cell drawing. Portable output uses the ASCII palette.
+U+2521	A	no	no	basic	Cell drawing. Portable output uses the ASCII palette.
+U+2522	A	no	no	basic	Cell drawing. Portable output uses the ASCII palette.
+U+2523	A	no	no	basic	Cell drawing. Portable output uses the ASCII palette.
+U+2524	A	no	no	basic	Cell drawing. Portable output uses the ASCII palette.
+U+2525	A	no	no	basic	Cell drawing. Portable output uses the ASCII palette.
+U+2526	A	no	no	basic	Cell drawing. Portable output uses the ASCII palette.
+U+2527	A	no	no	basic	Cell drawing. Portable output uses the ASCII palette.
+U+2528	A	no	no	basic	Cell drawing. Portable output uses the ASCII palette.
+U+2529	A	no	no	basic	Cell drawing. Portable output uses the ASCII palette.
+U+252A	A	no	no	basic	Cell drawing. Portable output uses the ASCII palette.
+U+252B	A	no	no	basic	Cell drawing. Portable output uses the ASCII palette.
+U+252C	A	no	no	basic	Cell drawing. Portable output uses the ASCII palette.
+U+252D	A	no	no	basic	Cell drawing. Portable output uses the ASCII palette.
+U+252E	A	no	no	basic	Cell drawing. Portable output uses the ASCII palette.
+U+252F	A	no	no	basic	Cell drawing. Portable output uses the ASCII palette.
+U+2530	A	no	no	basic	Cell drawing. Portable output uses the ASCII palette.
+U+2531	A	no	no	basic	Cell drawing. Portable output uses the ASCII palette.
+U+2532	A	no	no	basic	Cell drawing. Portable output uses the ASCII palette.
+U+2533	A	no	no	basic	Cell drawing. Portable output uses the ASCII palette.
+U+2534	A	no	no	basic	Cell drawing. Portable output uses the ASCII palette.
+U+2535	A	no	no	basic	Cell drawing. Portable output uses the ASCII palette.
+U+2536	A	no	no	basic	Cell drawing. Portable output uses the ASCII palette.
+U+2537	A	no	no	basic	Cell drawing. Portable output uses the ASCII palette.
+U+2538	A	no	no	basic	Cell drawing. Portable output uses the ASCII palette.
+U+2539	A	no	no	basic	Cell drawing. Portable output uses the ASCII palette.
+U+253A	A	no	no	basic	Cell drawing. Portable output uses the ASCII palette.
+U+253B	A	no	no	basic	Cell drawing. Portable output uses the ASCII palette.
+U+253C	A	no	no	basic	Cell drawing. Portable output uses the ASCII palette.
+U+253D	A	no	no	basic	Cell drawing. Portable output uses the ASCII palette.
+U+253E	A	no	no	basic	Cell drawing. Portable output uses the ASCII palette.
+U+253F	A	no	no	basic	Cell drawing. Portable output uses the ASCII palette.
+U+2540	A	no	no	basic	Cell drawing. Portable output uses the ASCII palette.
+U+2541	A	no	no	basic	Cell drawing. Portable output uses the ASCII palette.
+U+2542	A	no	no	basic	Cell drawing. Portable output uses the ASCII palette.
+U+2543	A	no	no	basic	Cell drawing. Portable output uses the ASCII palette.
+U+2544	A	no	no	basic	Cell drawing. Portable output uses the ASCII palette.
+U+2545	A	no	no	basic	Cell drawing. Portable output uses the ASCII palette.
+U+2546	A	no	no	basic	Cell drawing. Portable output uses the ASCII palette.
+U+2547	A	no	no	basic	Cell drawing. Portable output uses the ASCII palette.
+U+2548	A	no	no	basic	Cell drawing. Portable output uses the ASCII palette.
+U+2549	A	no	no	basic	Cell drawing. Portable output uses the ASCII palette.
+U+254A	A	no	no	basic	Cell drawing. Portable output uses the ASCII palette.
+U+254B	A	no	no	basic	Cell drawing. Portable output uses the ASCII palette.
+U+254C	N	no	no	basic	Cell drawing. Portable output uses the ASCII palette.
+U+254D	N	no	no	basic	Cell drawing. Portable output uses the ASCII palette.
+U+254E	N	no	no	basic	Cell drawing. Portable output uses the ASCII palette.
+U+254F	N	no	no	basic	Cell drawing. Portable output uses the ASCII palette.
+U+2550	A	no	no	basic	Cell drawing. Portable output uses the ASCII palette.
+U+2551	A	no	no	basic	Cell drawing. Portable output uses the ASCII palette.
+U+2552	A	no	no	basic	Cell drawing. Portable output uses the ASCII palette.
+U+2553	A	no	no	basic	Cell drawing. Portable output uses the ASCII palette.
+U+2554	A	no	no	basic	Cell drawing. Portable output uses the ASCII palette.
+U+2555	A	no	no	basic	Cell drawing. Portable output uses the ASCII palette.
+U+2556	A	no	no	basic	Cell drawing. Portable output uses the ASCII palette.
+U+2557	A	no	no	basic	Cell drawing. Portable output uses the ASCII palette.
+U+2558	A	no	no	basic	Cell drawing. Portable output uses the ASCII palette.
+U+2559	A	no	no	basic	Cell drawing. Portable output uses the ASCII palette.
+U+255A	A	no	no	basic	Cell drawing. Portable output uses the ASCII palette.
+U+255B	A	no	no	basic	Cell drawing. Portable output uses the ASCII palette.
+U+255C	A	no	no	basic	Cell drawing. Portable output uses the ASCII palette.
+U+255D	A	no	no	basic	Cell drawing. Portable output uses the ASCII palette.
+U+255E	A	no	no	basic	Cell drawing. Portable output uses the ASCII palette.
+U+255F	A	no	no	basic	Cell drawing. Portable output uses the ASCII palette.
+U+2560	A	no	no	basic	Cell drawing. Portable output uses the ASCII palette.
+U+2561	A	no	no	basic	Cell drawing. Portable output uses the ASCII palette.
+U+2562	A	no	no	basic	Cell drawing. Portable output uses the ASCII palette.
+U+2563	A	no	no	basic	Cell drawing. Portable output uses the ASCII palette.
+U+2564	A	no	no	basic	Cell drawing. Portable output uses the ASCII palette.
+U+2565	A	no	no	basic	Cell drawing. Portable output uses the ASCII palette.
+U+2566	A	no	no	basic	Cell drawing. Portable output uses the ASCII palette.
+U+2567	A	no	no	basic	Cell drawing. Portable output uses the ASCII palette.
+U+2568	A	no	no	basic	Cell drawing. Portable output uses the ASCII palette.
+U+2569	A	no	no	basic	Cell drawing. Portable output uses the ASCII palette.
+U+256A	A	no	no	basic	Cell drawing. Portable output uses the ASCII palette.
+U+256B	A	no	no	basic	Cell drawing. Portable output uses the ASCII palette.
+U+256C	A	no	no	basic	Cell drawing. Portable output uses the ASCII palette.
+U+256D	A	no	no	basic	Cell drawing. Portable output uses the ASCII palette.
+U+256E	A	no	no	basic	Cell drawing. Portable output uses the ASCII palette.
+U+256F	A	no	no	basic	Cell drawing. Portable output uses the ASCII palette.
+U+2570	A	no	no	basic	Cell drawing. Portable output uses the ASCII palette.
+U+2571	A	no	no	basic	Cell drawing. Portable output uses the ASCII palette.
+U+2572	A	no	no	basic	Cell drawing. Portable output uses the ASCII palette.
+U+2573	A	no	no	basic	Cell drawing. Portable output uses the ASCII palette.
+U+2574	N	no	no	basic	Cell drawing. Portable output uses the ASCII palette.
+U+2575	N	no	no	basic	Cell drawing. Portable output uses the ASCII palette.
+U+2576	N	no	no	basic	Cell drawing. Portable output uses the ASCII palette.
+U+2577	N	no	no	basic	Cell drawing. Portable output uses the ASCII palette.
+U+2578	N	no	no	basic	Cell drawing. Portable output uses the ASCII palette.
+U+2579	N	no	no	basic	Cell drawing. Portable output uses the ASCII palette.
+U+257A	N	no	no	basic	Cell drawing. Portable output uses the ASCII palette.
+U+257B	N	no	no	basic	Cell drawing. Portable output uses the ASCII palette.
+U+257C	N	no	no	basic	Cell drawing. Portable output uses the ASCII palette.
+U+257D	N	no	no	basic	Cell drawing. Portable output uses the ASCII palette.
+U+257E	N	no	no	basic	Cell drawing. Portable output uses the ASCII palette.
+U+257F	N	no	no	basic	Cell drawing. Portable output uses the ASCII palette.
+U+2580	A	no	no	basic	Cell drawing. Portable output uses the ASCII palette.
+U+2581	A	no	no	basic	Cell drawing. Portable output uses the ASCII palette.
+U+2582	A	no	no	basic	Cell drawing. Portable output uses the ASCII palette.
+U+2583	A	no	no	basic	Cell drawing. Portable output uses the ASCII palette.
+U+2584	A	no	no	basic	Cell drawing. Portable output uses the ASCII palette.
+U+2585	A	no	no	basic	Cell drawing. Portable output uses the ASCII palette.
+U+2586	A	no	no	basic	Cell drawing. Portable output uses the ASCII palette.
+U+2587	A	no	no	basic	Cell drawing. Portable output uses the ASCII palette.
+U+2588	A	no	no	basic	Cell drawing. Portable output uses the ASCII palette.
+U+2589	A	no	no	basic	Cell drawing. Portable output uses the ASCII palette.
+U+258A	A	no	no	basic	Cell drawing. Portable output uses the ASCII palette.
+U+258B	A	no	no	basic	Cell drawing. Portable output uses the ASCII palette.
+U+258C	A	no	no	basic	Cell drawing. Portable output uses the ASCII palette.
+U+258D	A	no	no	basic	Cell drawing. Portable output uses the ASCII palette.
+U+258E	A	no	no	basic	Cell drawing. Portable output uses the ASCII palette.
+U+258F	A	no	no	basic	Cell drawing. Portable output uses the ASCII palette.
+U+2590	N	no	no	basic	Cell drawing. Portable output uses the ASCII palette.
+U+2591	N	no	no	basic	Cell drawing. Portable output uses the ASCII palette.
+U+2592	A	no	no	basic	Cell drawing. Portable output uses the ASCII palette.
+U+2593	A	no	no	basic	Cell drawing. Portable output uses the ASCII palette.
+U+2594	A	no	no	basic	Cell drawing. Portable output uses the ASCII palette.
+U+2595	A	no	no	basic	Cell drawing. Portable output uses the ASCII palette.
+U+2596	N	no	no	basic	Cell drawing. Portable output uses the ASCII palette.
+U+2597	N	no	no	basic	Cell drawing. Portable output uses the ASCII palette.
+U+2598	N	no	no	basic	Cell drawing. Portable output uses the ASCII palette.
+U+2599	N	no	no	basic	Cell drawing. Portable output uses the ASCII palette.
+U+259A	N	no	no	basic	Cell drawing. Portable output uses the ASCII palette.
+U+259B	N	no	no	basic	Cell drawing. Portable output uses the ASCII palette.
+U+259C	N	no	no	basic	Cell drawing. Portable output uses the ASCII palette.
+U+259D	N	no	no	basic	Cell drawing. Portable output uses the ASCII palette.
+U+259E	N	no	no	basic	Cell drawing. Portable output uses the ASCII palette.
+U+259F	N	no	no	basic	Cell drawing. Portable output uses the ASCII palette.
+U+25B0	N	no	no	opt-in	Authored animation preset only. Default motion uses the host glyph table.
+U+25B1	N	no	no	opt-in	Authored animation preset only. Default motion uses the host glyph table.
+U+25B2	A	no	no	standard	Single-cell control symbol or key hint. Portable hosts use the basic or ASCII table.
+U+25B3	A	no	no	content	Recognize an existing cell to translate it to a portable equivalent.
+U+25B4	N	no	no	standard	Single-cell control symbol or key hint. Portable hosts use the basic or ASCII table.
+U+25B6	A	yes	no	content	Recognize an existing cell to translate it to a portable equivalent.
+U+25B7	A	no	no	content	Recognize an existing cell to translate it to a portable equivalent.
+U+25B8	N	no	no	standard	Single-cell control symbol or key hint. Portable hosts use the basic or ASCII table.
+U+25B9	N	no	no	standard	Single-cell control symbol or key hint. Portable hosts use the basic or ASCII table.
+U+25BC	A	no	no	standard	Single-cell control symbol or key hint. Portable hosts use the basic or ASCII table.
+U+25BD	A	no	no	content	Recognize an existing cell to translate it to a portable equivalent.
+U+25BE	N	no	no	standard	Single-cell control symbol or key hint. Portable hosts use the basic or ASCII table.
+U+25C0	A	yes	no	content	Recognize an existing cell to translate it to a portable equivalent.
+U+25C1	A	no	no	content	Recognize an existing cell to translate it to a portable equivalent.
+U+25C2	N	no	no	standard	Single-cell control symbol or key hint. Portable hosts use the basic or ASCII table.
+U+25C3	N	no	no	standard	Single-cell control symbol or key hint. Portable hosts use the basic or ASCII table.
+U+25C6	A	no	no	opt-in	Authored animation preset only. Default motion uses the host glyph table.
+U+25C7	A	no	no	opt-in	Authored animation preset only. Default motion uses the host glyph table.
+U+25C8	A	no	no	opt-in	Authored animation preset only. Default motion uses the host glyph table.
+U+25C9	N	no	no	standard	Single-cell control symbol or key hint. Portable hosts use the basic or ASCII table.
+U+25CB	A	no	no	standard	Single-cell control symbol or key hint. Portable hosts use the basic or ASCII table.
+U+25CE	A	no	no	content	Recognize an existing cell to translate it to a portable equivalent.
+U+25CF	A	no	no	standard	Single-cell control symbol or key hint. Portable hosts use the basic or ASCII table.
+U+25D0	A	no	no	standard	Single-cell control symbol or key hint. Portable hosts use the basic or ASCII table.
+U+25D1	A	no	no	standard	Single-cell control symbol or key hint. Portable hosts use the basic or ASCII table.
+U+25D2	N	no	no	opt-in	Authored animation preset only. Default motion uses the host glyph table.
+U+25D3	N	no	no	opt-in	Authored animation preset only. Default motion uses the host glyph table.
+U+25D4	N	no	no	standard	Single-cell control symbol or key hint. Portable hosts use the basic or ASCII table.
+U+25D5	N	no	no	standard	Single-cell control symbol or key hint. Portable hosts use the basic or ASCII table.
+U+25DC	N	no	no	opt-in	Authored animation preset only. Default motion uses the host glyph table.
+U+25DD	N	no	no	opt-in	Authored animation preset only. Default motion uses the host glyph table.
+U+25DE	N	no	no	opt-in	Authored animation preset only. Default motion uses the host glyph table.
+U+25DF	N	no	no	opt-in	Authored animation preset only. Default motion uses the host glyph table.
+U+25E0	N	no	no	opt-in	Authored animation preset only. Default motion uses the host glyph table.
+U+25E1	N	no	no	opt-in	Authored animation preset only. Default motion uses the host glyph table.
+U+25E2	A	no	no	standard	Single-cell control symbol or key hint. Portable hosts use the basic or ASCII table.
+U+25E4	A	no	no	standard	Single-cell control symbol or key hint. Portable hosts use the basic or ASCII table.
+U+25F4	N	no	no	opt-in	Authored animation preset only. Default motion uses the host glyph table.
+U+25F5	N	no	no	opt-in	Authored animation preset only. Default motion uses the host glyph table.
+U+25F6	N	no	no	opt-in	Authored animation preset only. Default motion uses the host glyph table.
+U+25F7	N	no	no	opt-in	Authored animation preset only. Default motion uses the host glyph table.
+U+2610	N	no	no	standard	Single-cell control symbol or key hint. Portable hosts use the basic or ASCII table.
+U+2611	N	yes	no	content	Recognize an existing cell to translate it to a portable equivalent.
+U+2612	N	no	no	standard	Single-cell control symbol or key hint. Portable hosts use the basic or ASCII table.
+U+2680	N	no	no	opt-in	Authored animation preset only. Default motion uses the host glyph table.
+U+2681	N	no	no	opt-in	Authored animation preset only. Default motion uses the host glyph table.
+U+2682	N	no	no	opt-in	Authored animation preset only. Default motion uses the host glyph table.
+U+2683	N	no	no	opt-in	Authored animation preset only. Default motion uses the host glyph table.
+U+2684	N	no	no	opt-in	Authored animation preset only. Default motion uses the host glyph table.
+U+2685	N	no	no	opt-in	Authored animation preset only. Default motion uses the host glyph table.
+U+26A0	N	yes	no	content	Recognize an existing cell to translate it to a portable equivalent.
+U+2713	N	no	no	standard	Single-cell control symbol or key hint. Portable hosts use the basic or ASCII table.
+U+2717	N	no	no	standard	Single-cell control symbol or key hint. Portable hosts use the basic or ASCII table.
+U+2764	N	yes	no	content	Width probe payload measures host handling of emoji clusters.
+U+276F	N	no	no	standard	Row indicator with a portable alternate chosen before layout.
+U+2801	N	no	no	opt-in	Authored animation preset only. Default motion uses the host glyph table.
+U+2802	N	no	no	opt-in	Authored animation preset only. Default motion uses the host glyph table.
+U+2803	N	no	no	opt-in	Authored animation preset only. Default motion uses the host glyph table.
+U+2804	N	no	no	opt-in	Authored animation preset only. Default motion uses the host glyph table.
+U+2806	N	no	no	opt-in	Authored animation preset only. Default motion uses the host glyph table.
+U+2807	N	no	no	standard	Single-cell control symbol or key hint. Portable hosts use the basic or ASCII table.
+U+2808	N	no	no	opt-in	Authored animation preset only. Default motion uses the host glyph table.
+U+2809	N	no	no	opt-in	Authored animation preset only. Default motion uses the host glyph table.
+U+280B	N	no	no	standard	Single-cell control symbol or key hint. Portable hosts use the basic or ASCII table.
+U+280F	N	no	no	standard	Single-cell control symbol or key hint. Portable hosts use the basic or ASCII table.
+U+2810	N	no	no	opt-in	Authored animation preset only. Default motion uses the host glyph table.
+U+2812	N	no	no	opt-in	Authored animation preset only. Default motion uses the host glyph table.
+U+2818	N	no	no	opt-in	Authored animation preset only. Default motion uses the host glyph table.
+U+2819	N	no	no	standard	Single-cell control symbol or key hint. Portable hosts use the basic or ASCII table.
+U+281B	N	no	no	opt-in	Authored animation preset only. Default motion uses the host glyph table.
+U+2820	N	no	no	opt-in	Authored animation preset only. Default motion uses the host glyph table.
+U+2824	N	no	no	opt-in	Authored animation preset only. Default motion uses the host glyph table.
+U+2826	N	no	no	standard	Single-cell control symbol or key hint. Portable hosts use the basic or ASCII table.
+U+2827	N	no	no	standard	Single-cell control symbol or key hint. Portable hosts use the basic or ASCII table.
+U+2830	N	no	no	opt-in	Authored animation preset only. Default motion uses the host glyph table.
+U+2834	N	no	no	standard	Single-cell control symbol or key hint. Portable hosts use the basic or ASCII table.
+U+2838	N	no	no	standard	Single-cell control symbol or key hint. Portable hosts use the basic or ASCII table.
+U+2839	N	no	no	standard	Single-cell control symbol or key hint. Portable hosts use the basic or ASCII table.
+U+283C	N	no	no	standard	Single-cell control symbol or key hint. Portable hosts use the basic or ASCII table.
+U+283F	N	no	no	opt-in	Authored animation preset only. Default motion uses the host glyph table.
+U+2840	N	no	no	opt-in	Authored animation preset only. Default motion uses the host glyph table.
+U+2844	N	no	no	opt-in	Authored animation preset only. Default motion uses the host glyph table.
+U+287F	N	no	no	opt-in	Authored animation preset only. Default motion uses the host glyph table.
+U+2880	N	no	no	opt-in	Authored animation preset only. Default motion uses the host glyph table.
+U+28A0	N	no	no	opt-in	Authored animation preset only. Default motion uses the host glyph table.
+U+28BF	N	no	no	opt-in	Authored animation preset only. Default motion uses the host glyph table.
+U+28C0	N	no	no	opt-in	Authored animation preset only. Default motion uses the host glyph table.
+U+28DF	N	no	no	opt-in	Authored animation preset only. Default motion uses the host glyph table.
+U+28E4	N	no	no	opt-in	Authored animation preset only. Default motion uses the host glyph table.
+U+28EF	N	no	no	opt-in	Authored animation preset only. Default motion uses the host glyph table.
+U+28F6	N	no	no	opt-in	Authored animation preset only. Default motion uses the host glyph table.
+U+28F7	N	no	no	opt-in	Authored animation preset only. Default motion uses the host glyph table.
+U+28FB	N	no	no	opt-in	Authored animation preset only. Default motion uses the host glyph table.
+U+28FD	N	no	no	opt-in	Authored animation preset only. Default motion uses the host glyph table.
+U+28FE	N	no	no	opt-in	Authored animation preset only. Default motion uses the host glyph table.
+U+28FF	N	no	no	opt-in	Authored animation preset only. Default motion uses the host glyph table.
+U+3002	W	no	no	content	Text input, formatting or layout data outside the automatic control palette.
+U+5BBD	W	no	no	content	Seeded test data exercises composition and width.
+U+754C	W	no	no	content	Seeded test data exercises composition and width.
+U+AC00	W	no	no	content	Seeded test data exercises composition and width.
+U+E0B0	A	no	no	opt-in	Powerline separator requires explicit selection and a patched font.
+U+FE0F	A	no	no	content	Width probe payload measures host handling of emoji clusters.
+U+FF01	F	no	no	content	Text input, formatting or layout data outside the automatic control palette.
+U+FF1F	F	no	no	content	Text input, formatting or layout data outside the automatic control palette.
+U+FF57	F	no	no	content	Seeded test data exercises composition and width.
+U+FFFD	A	no	no	content	Recognize an existing cell to translate it to a portable equivalent.
+U+1CEA0	N	no	no	legacy	Legacy mosaic or corner. Use a coarser drawing on other hosts.
+U+1CEA3	N	no	no	legacy	Legacy mosaic or corner. Use a coarser drawing on other hosts.
+U+1CEA8	N	no	no	legacy	Legacy mosaic or corner. Use a coarser drawing on other hosts.
+U+1CEAB	N	no	no	legacy	Legacy mosaic or corner. Use a coarser drawing on other hosts.
+U+1F1F8	N	yes	yes	content	Seeded test data exercises composition and width.
+U+1F1FA	N	yes	yes	content	Seeded test data exercises composition and width.
+U+1F30D	W	yes	yes	opt-in	Authored animation preset only. Default motion uses the host glyph table.
+U+1F30E	W	yes	yes	opt-in	Authored animation preset only. Default motion uses the host glyph table.
+U+1F30F	W	yes	yes	opt-in	Authored animation preset only. Default motion uses the host glyph table.
+U+1F311	W	yes	yes	opt-in	Authored animation preset only. Default motion uses the host glyph table.
+U+1F312	W	yes	yes	opt-in	Authored animation preset only. Default motion uses the host glyph table.
+U+1F313	W	yes	yes	opt-in	Authored animation preset only. Default motion uses the host glyph table.
+U+1F314	W	yes	yes	opt-in	Authored animation preset only. Default motion uses the host glyph table.
+U+1F315	W	yes	yes	opt-in	Authored animation preset only. Default motion uses the host glyph table.
+U+1F316	W	yes	yes	opt-in	Authored animation preset only. Default motion uses the host glyph table.
+U+1F317	W	yes	yes	opt-in	Authored animation preset only. Default motion uses the host glyph table.
+U+1F318	W	yes	yes	opt-in	Authored animation preset only. Default motion uses the host glyph table.
+U+1F3FD	W	yes	yes	content	Seeded test data exercises composition and width.
+U+1F3FF	W	yes	yes	content	Seeded test data exercises composition and width.
+U+1F44D	W	yes	yes	content	Seeded test data exercises composition and width.
+U+1F469	W	yes	yes	content	Width probe payload measures host handling of emoji clusters.
+U+1F4BB	W	yes	yes	content	Width probe payload measures host handling of emoji clusters.
+U+1F600	W	yes	yes	content	Seeded test data exercises composition and width.
+U+1FB7C	N	no	no	legacy	Legacy mosaic or corner. Use a coarser drawing on other hosts.
+U+1FB7D	N	no	no	legacy	Legacy mosaic or corner. Use a coarser drawing on other hosts.
+U+1FB7E	N	no	no	legacy	Legacy mosaic or corner. Use a coarser drawing on other hosts.
+U+1FB7F	N	no	no	legacy	Legacy mosaic or corner. Use a coarser drawing on other hosts.
+U+1FB82	N	no	no	legacy	Legacy mosaic or corner. Use a coarser drawing on other hosts.
+U+1FB85	N	no	no	legacy	Legacy mosaic or corner. Use a coarser drawing on other hosts.
+U+1FBE6	N	no	no	legacy	Legacy mosaic or corner. Use a coarser drawing on other hosts.
+U+1FBE7	N	no	no	legacy	Legacy mosaic or corner. Use a coarser drawing on other hosts.

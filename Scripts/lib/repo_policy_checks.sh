@@ -66,6 +66,13 @@ run_repo_policy_phase() {
   repo_root=$1
   mode=$2
 
+  # Glyph review also runs when the optional hook runner is absent.
+  run_repo_policy_check "$mode" "$repo_root" "Check reviewed glyphs" \
+    "python3 Scripts/check_glyphs.py" python3 Scripts/check_glyphs.py
+
+  run_repo_policy_check "$mode" "$repo_root" "Test glyph review" \
+    "python3 Scripts/test_check_glyphs.py" python3 Scripts/test_check_glyphs.py
+
   # The optional staged hook pass formats only the change being committed.
   # A clean index never enters prek's stash/restore path. CI does not install
   # prek: all source-policy hooks run independently below. Formatting remains
