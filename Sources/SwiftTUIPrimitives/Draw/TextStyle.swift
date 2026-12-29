@@ -112,8 +112,37 @@ public struct TextStyle: Equatable, Sendable {
   }
 }
 
+/// A single-glyph substitution for chrome whose meaning cannot be recovered
+/// from its scalar alone. A spinner and a shape may draw the same braille dot.
+/// Keep all braille masks of the same shape in a single style run.
+package enum ASCIIGlyphFallback: Equatable, Sendable {
+  case brailleShape
+  case scalar(Unicode.Scalar, UInt8)
+
+  package init?(for glyph: Character, replacement: Character) {
+    guard let source = glyph.unicodeScalars.first, !source.isASCII,
+      glyph.unicodeScalars.count == 1, let byte = replacement.asciiValue
+    else { return nil }
+    self = .scalar(source, byte)
+  }
+
+  package func replacement(for glyph: Character) -> Character? {
+    guard let scalar = glyph.unicodeScalars.first, glyph.unicodeScalars.count == 1 else {
+      return nil
+    }
+    switch self {
+    case .brailleShape:
+      return (0x2801...0x28FF).contains(scalar.value) ? "#" : nil
+    case .scalar(let source, let byte):
+      guard source == scalar, (0x20...0x7E).contains(byte) else { return nil }
+      return Character(Unicode.Scalar(byte))
+    }
+  }
+}
+
 /// Shared style fields used by text and draw metadata.
 public struct BaseStyle: Equatable, Sendable {
+  package var asciiFallback: ASCIIGlyphFallback?
   public var foregroundStyle: AnyShapeStyle?
   public var backgroundStyle: AnyShapeStyle?
   public var emphasis: TextStyle.TextEmphasis
@@ -144,6 +173,7 @@ public struct BaseStyle: Equatable, Sendable {
 
   public var isDefault: Bool {
     foregroundStyle == nil
+      && asciiFallback == nil
       && backgroundStyle == nil
       && emphasis.isEmpty
       && underlineStyle == nil
@@ -153,6 +183,7 @@ public struct BaseStyle: Equatable, Sendable {
 
   public func merging(_ other: Self) -> Self {
     var merged = self
+    merged.asciiFallback = other.asciiFallback ?? asciiFallback
     merged.foregroundStyle = other.foregroundStyle ?? foregroundStyle
     merged.backgroundStyle = other.backgroundStyle ?? backgroundStyle
     merged.emphasis.formUnion(other.emphasis)

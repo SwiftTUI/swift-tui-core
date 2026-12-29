@@ -4,6 +4,15 @@ extension Text {
   /// Alias for the low-level text line decoration style.
   public typealias LineStyle = TextLineStyle
 
+  /// One-cell chrome can supply a context-specific ASCII rendering. Keep the
+  /// original glyph for layout, the browser and Unicode terminal output.
+  func asciiFallback(_ replacement: Character?) -> Text {
+    guard let replacement, let glyph = content.first, content.count == 1,
+      let fallback = ASCIIGlyphFallback(for: glyph, replacement: replacement)
+    else { return self }
+    return mutatingDrawMetadata { $0.baseStyle.asciiFallback = fallback }
+  }
+
   /// Paints this text's glyphs with a shape style.
   ///
   /// A value-level style stamped on the ``Text`` itself, so it survives

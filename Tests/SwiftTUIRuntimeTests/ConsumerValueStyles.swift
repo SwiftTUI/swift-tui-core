@@ -110,13 +110,13 @@ struct ConsumerAutomaticStepperStyle: StepperStyle {
       configuration.label.foregroundStyle(row.foregroundStyle)
       HStack(alignment: .center, spacing: 1) {
         configuration.decrement {
-          Text(configuration.canDecrement ? "◀" : "◁")
+          Text(configuration.canDecrement ? "◂" : "◃")
             .foregroundStyle(configuration.canDecrement ? accent : AnyShapeStyle(.placeholder))
         }
         configuration.valueLabel.foregroundStyle(
           active ? control.foregroundStyle : row.foregroundStyle)
         configuration.increment {
-          Text(configuration.canIncrement ? "▶" : "▷")
+          Text(configuration.canIncrement ? "▸" : "▹")
             .foregroundStyle(configuration.canIncrement ? accent : AnyShapeStyle(.placeholder))
         }
       }

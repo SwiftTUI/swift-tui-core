@@ -145,6 +145,22 @@ struct HostWireSchemaContractTests {
     }
   }
 
+  @Test("terminal ASCII substitutions leave browser style slots unchanged")
+  func terminalFallbackStyles() {
+    var table = HostWireStyleTable(gridSize: nil)
+    var style = ResolvedTextStyle()
+    style.asciiFallback = .brailleShape
+    let unstyled = table.index(for: style)
+    #expect(unstyled == 0)
+    let original = ResolvedTextStyle(foregroundColor: .red)
+    let colored = table.index(for: original)
+    style = original
+    style.asciiFallback = .init(for: "⠋", replacement: "|")
+    let substituted = table.index(for: style)
+    #expect(substituted == colored)
+    #expect(table.count == 2)
+  }
+
   @Test("every mapped type's stored properties match its manifest mapping exactly")
   func storedPropertiesMatchManifestMappings() {
     for (typeName, instance) in Self.fixtures() {

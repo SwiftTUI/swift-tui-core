@@ -336,8 +336,8 @@ extension AnyStepperStyle: TypedReuseEqualityProviding {
 /// value, on a row that reserves a focus rail.
 ///
 /// The row keeps a leading cell for the rail and draws it in the theme's
-/// border paint while the focus effect is active. The halves print `◀` and
-/// `▶` while that direction can still move and the hollow `◁` and `▷` at a
+/// border paint while the focus effect is active. The halves print `◂` and
+/// `▸` while that direction can still move and the hollow `◃` and `▹` at a
 /// bound, where they also take the placeholder paint. While the control is
 /// focused or pressed, the controls and value take the control chrome's
 /// paints over a filled background. The label uses the row's foreground
@@ -442,14 +442,14 @@ private struct StepperStyleRow: View {
       configuration.label.foregroundStyle(chrome.foregroundStyle)
       HStack(alignment: .center, spacing: 1) {
         configuration.decrement {
-          Text(compact ? "−" : configuration.canDecrement ? "◀" : "◁")
+          Text(compact ? "−" : configuration.canDecrement ? "◂" : "◃")
             .foregroundStyle(configuration.canDecrement ? accent : AnyShapeStyle(.placeholder))
             .frame(width: actionTarget.width, height: actionTarget.height)
         }
         configuration.valueLabel.foregroundStyle(
           active ? contentChrome.foregroundStyle : chrome.foregroundStyle)
         configuration.increment {
-          Text(compact ? "+" : configuration.canIncrement ? "▶" : "▷")
+          Text(compact ? "+" : configuration.canIncrement ? "▸" : "▹")
             .foregroundStyle(configuration.canIncrement ? accent : AnyShapeStyle(.placeholder))
             .frame(width: actionTarget.width, height: actionTarget.height)
         }

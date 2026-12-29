@@ -12,6 +12,40 @@ import Testing
 @MainActor
 @Suite(.serialized)
 struct SpinnerStyleRuntimeTests {
+  private struct EditedPreset: SpinnerStyle {
+    let editActive: Bool
+    @MainActor
+    func resolveStyle(for configuration: SpinnerStyleConfiguration) -> ResolvedSpinnerStyle {
+      var result = GlyphSpinnerStyle.brailleLoopFilled.resolveStyle(for: configuration)
+      if editActive {
+        result.activeFrames = ["→"]
+      } else {
+        result.finishedFrame = "✓"
+      }
+      return result
+    }
+  }
+
+  @Test("custom spinner frames keep ordinary text substitutions in ASCII")
+  func customSpinnerASCII() {
+    let ascii = TerminalSurfaceRenderer(capabilityProfile: .previewASCII)
+    func verify(_ style: some SpinnerStyle, active: String, finished: String) {
+      for (stage, expected) in [(Spinner.Stage.active, active), (.finished, finished)] {
+        let frame = render(style: style, stage: stage, identity: testIdentity("AuthoredSpinner"))
+        let output = ascii.render(frame.rasterSurface).filter { !$0.isNewline }
+        #expect(output == expected)
+      }
+    }
+    verify(GlyphSpinnerStyle(activeFrames: ["→"], finishedFrame: "✓"), active: ">", finished: "+")
+    var modified = GlyphSpinnerStyle.brailleLoopFilled
+    modified.activeFrames = ["→"]
+    verify(modified, active: ">", finished: "#")
+    modified.finishedFrame = "✓"
+    verify(modified, active: ">", finished: "+")
+    verify(EditedPreset(editActive: true), active: ">", finished: "#")
+    verify(EditedPreset(editActive: false), active: "|", finished: "+")
+  }
+
   @Test("ogham remains visibly active with reduced motion and registers no animation task")
   func oghamReducedMotionRemainsVisible() {
     let registry = TaskRegistry()

@@ -137,11 +137,11 @@ extension FrameworkStressToastLifecycleTests {
     for generation in 1...12 {
       let frame = try harness.clickText("Replace Toast Style 003")
       if generation.isMultiple(of: 2) {
-        #expect(frame.contains("ℹ"))
+        #expect(frame.contains("i style family generation"))
         #expect(!frame.contains("✓"))
       } else {
         #expect(frame.contains("✓"))
-        #expect(!frame.contains("ℹ"))
+        #expect(!frame.contains("i style family generation"))
       }
       #expect(frame.contains("style family generation \(generation)"))
     }

@@ -60,6 +60,21 @@ struct ToastStyleValidationTests {
     artifacts.diagnostics.runtime.issues.filter { $0.typedCode == .Style.invalidResolution }
   }
 
+  @Test("toast severity has a distinct one-cell icon in Unicode and ASCII")
+  func toastIcons() {
+    let renderer = TerminalSurfaceRenderer(capabilityProfile: .previewASCII)
+    for (style, glyph, ascii) in [
+      (AnyToastStyle.info, "i", "i"), (.warning, "!", "!"),
+      (.success, "✓", "+"), (.danger, "✗", "x"),
+    ] {
+      let artifacts = render(style, identity: "ToastIcons")
+      #expect(surface(of: artifacts).contains("\(glyph) hello"))
+      let output = renderer.render(artifacts.rasterSurface)
+      #expect(output.contains("\(ascii) hello"))
+      #expect(!output.contains("?"))
+    }
+  }
+
   @Test("inverted width bounds render the info style and report one issue")
   func invertedWidthsFallBackAndReport() throws {
     let artifacts = render(
@@ -68,7 +83,7 @@ struct ToastStyleValidationTests {
     )
     let rendered = surface(of: artifacts)
     #expect(rendered.contains("hello"))
-    #expect(rendered.contains("ℹ"))
+    #expect(rendered.contains("i"))
     #expect(!rendered.contains("!"))
     let issues = styleIssues(in: artifacts)
     let issue = try #require(issues.first)
@@ -83,7 +98,7 @@ struct ToastStyleValidationTests {
     let rendered = surface(of: artifacts)
     #expect(rendered.contains("hello"))
     #expect(rendered.contains("★"))
-    #expect(!rendered.contains("ℹ"))
+    #expect(!rendered.contains("i"))
     #expect(styleIssues(in: artifacts).isEmpty)
   }
 

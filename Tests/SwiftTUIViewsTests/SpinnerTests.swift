@@ -57,50 +57,61 @@ struct SpinnerTests {
     #expect(!a.isEqualForReuse(to: c))
   }
 
+  private static let standard: [AnySpinnerStyle] = [
+    .automatic, .brailleRingFilled, .brailleBlockFill, .brailleSweep, .brailleDotOrbit,
+    .brailleLoopFilled, .quadrantOrbit, .clockFace, .triangleCompass, .brailleRamp,
+    .brailleLinePulse, .brailleDotFade, .brailleLineSweep, .brailleRing, .arcOrbit,
+    .brailleLoop, .segmentedBar,
+  ]
+
+  private static let decorative: [AnySpinnerStyle] = [
+    .circleOrbit, .barRise, .circleFill, .diamondPulse, .halfCircle, .diceRoll, .boxCornerOrbit,
+    .shadeFade, .dotChase, .globe, .moonPhase, .arrowCompass, .glyphPulse, .blockCorners,
+    .horizontalBarFill, .quadrantCorners, .verticalBarFill, .heavyArrowCompass, .lineCompass,
+    .asteriskCycle, .oghamPulse,
+  ]
+
   @Test("every built-in exposes a distinct snapshot label")
   func builtinSnapshotLabelsAreDistinct() {
-    let builtins: [AnySpinnerStyle] = [
-      .automatic, .circleOrbit, .brailleRingFilled, .brailleBlockFill, .barRise,
-      .circleFill, .brailleSweep, .diamondPulse, .brailleDotOrbit,
-      .brailleLoopFilled, .quadrantOrbit, .clockFace, .halfCircle,
-      .triangleCompass, .brailleRamp, .brailleLinePulse, .diceRoll,
-      .boxCornerOrbit, .brailleDotFade, .brailleLineSweep, .brailleRing,
-      .arcOrbit, .brailleLoop, .shadeFade, .dotChase, .globe, .moonPhase,
-      .segmentedBar, .arrowCompass, .glyphPulse, .blockCorners,
-      .horizontalBarFill, .quadrantCorners, .verticalBarFill,
-      .heavyArrowCompass, .lineCompass, .asteriskCycle, .oghamPulse,
-    ]
-    let labels = builtins.map(\.description)
+    let labels = (Self.standard + Self.decorative).map(\.description)
     #expect(labels.count == 38)
     #expect(Set(labels).count == labels.count)
     #expect(labels.allSatisfy { $0.hasPrefix("SpinnerStyle.") })
   }
 
+  @Test("the compass presets use only text symbols in one width class")
+  func compassFrames() {
+    let triangles = resolvedStyle(of: .triangleCompass).activeFrames
+    let arrows = resolvedStyle(of: .arrowCompass).activeFrames
+    #expect(triangles == ["▴", "▸", "▾", "◂"])
+    #expect(arrows == ["←", "↑", "→", "↓"])
+    for scalar in arrows.joined().unicodeScalars {
+      #expect(EastAsianWidth.classify(scalar.value) == .ambiguous)
+      #expect(!scalar.properties.isEmoji)
+    }
+  }
+
   @Test("every built-in's active frames share one terminal-cell width")
   func builtinActiveFramesShareOneWidth() {
-    let builtins: [AnySpinnerStyle] = [
-      .automatic, .circleOrbit, .brailleRingFilled, .brailleBlockFill, .barRise,
-      .circleFill, .brailleSweep, .diamondPulse, .brailleDotOrbit,
-      .brailleLoopFilled, .quadrantOrbit, .clockFace, .halfCircle,
-      .triangleCompass, .brailleRamp, .brailleLinePulse, .diceRoll,
-      .boxCornerOrbit, .brailleDotFade, .brailleLineSweep, .brailleRing,
-      .arcOrbit, .brailleLoop, .shadeFade, .dotChase, .globe, .moonPhase,
-      .segmentedBar, .arrowCompass, .glyphPulse, .blockCorners,
-      .horizontalBarFill, .quadrantCorners, .verticalBarFill,
-      .heavyArrowCompass, .lineCompass, .asteriskCycle, .oghamPulse,
-    ]
-    for builtin in builtins {
+    for builtin in Self.standard + Self.decorative {
       let frames = resolvedStyle(of: builtin).activeFrames
-      let widths = Set(
-        frames.map { frame in
-          frame.reduce(0) { $0 + cellWidth(of: $1) }
-        }
-      )
-      #expect(
-        widths.count == 1,
-        "\(builtin.description) mixes frame widths \(widths.sorted())"
-      )
-      #expect(!frames.isEmpty)
+      let widths = Set(frames.map { $0.reduce(0) { $0 + cellWidth(of: $1) } })
+      #expect(widths.count == 1, "\(builtin) mixes frame widths \(widths.sorted())")
+      #expect(!widths.contains(0), "\(builtin) has a zero-width frame")
+    }
+  }
+
+  @Test("non-decorative presets keep one width in every stage and use Neutral text glyphs")
+  func standardPresetsUseStableGlyphs() {
+    for builtin in Self.standard {
+      let style = resolvedStyle(of: builtin)
+      let frames = style.activeFrames + [style.inactiveFrame, style.finishedFrame]
+      let widths = Set(frames.map { $0.reduce(0) { $0 + cellWidth(of: $1) } })
+      #expect(widths.count == 1, "\(builtin) changes width between stages")
+      for scalar in frames.joined().unicodeScalars where scalar != " " {
+        #expect(EastAsianWidth.classify(scalar.value) == .neutral, "\(builtin) uses \(scalar)")
+        #expect(!scalar.properties.isEmoji, "\(builtin) uses emoji-capable \(scalar)")
+      }
     }
   }
 }

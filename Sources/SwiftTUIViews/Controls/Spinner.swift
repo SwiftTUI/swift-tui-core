@@ -22,7 +22,9 @@ public struct Spinner: View {
   }
 
   let stage: Stage
-  @State var iteration: Int = 0
+  @State var iteration: UInt = 0
+
+  private static let asciiFrames: [Character] = ["|", "/", "-", "\\"]
 
   public var body: some View {
     // The spinner's own node, captured here: a tick invalidation re-runs
@@ -186,7 +188,8 @@ public struct Spinner: View {
           switch stage {
           case .active:
             await IndicatorTaskClock.run(every: resolvedStyle.interval) {
-              iteration = (iteration + 1) % resolvedStyle.activeFrames.count
+              // The Unicode and ASCII cycles can have different lengths.
+              iteration &+= 1
             }
           case .finished, .inactive:
             break
@@ -203,17 +206,14 @@ public struct Spinner: View {
     Group {
       switch stage {
       case .active:
-        if accessibilityReduceMotion {
-          Text(resolvedStyle.activeFrames.first ?? resolvedStyle.inactiveFrame)
-        } else {
-          Text(
-            resolvedStyle.activeFrames[safe: iteration]
-              ?? resolvedStyle.activeFrames.first
-              ?? resolvedStyle.inactiveFrame
-          )
-        }
+        let tick = accessibilityReduceMotion ? 0 : iteration
+        let index = Int(tick % UInt(max(1, resolvedStyle.activeFrames.count)))
+        let marker = Self.asciiFrames[Int(tick % UInt(Self.asciiFrames.count))]
+        Text(resolvedStyle.activeFrames[safe: index] ?? resolvedStyle.inactiveFrame)
+          .asciiFallback(resolvedStyle.usesBuiltinActiveFrames ? marker : nil)
       case .finished:
         Text(resolvedStyle.finishedFrame)
+          .asciiFallback(resolvedStyle.usesBuiltinFinishedFrame ? "#" : nil)
       case .inactive:
         Text(resolvedStyle.inactiveFrame)
       }

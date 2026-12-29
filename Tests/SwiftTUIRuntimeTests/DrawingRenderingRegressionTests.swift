@@ -7,6 +7,38 @@ import Testing
 @MainActor
 @Suite("Drawing rendering regressions")
 struct DrawingRenderingRegressionTests {
+  private struct BrailleDrawing: CanvasDrawing, Equatable {
+    func draw(into context: inout CanvasContext) {
+      context.setSample(GridSample(x: 0, y: 0))
+      context.setSample(GridSample(x: 2, y: 1))
+      context.setCell(at: .init(x: 2, y: 0), character: "⠁")
+    }
+  }
+
+  @Test("ASCII preserves braille shape coverage without treating user braille as a spinner")
+  func asciiBraille() {
+    let ascii = TerminalSurfaceRenderer(capabilityProfile: .previewASCII)
+    let surface = DefaultRenderer().render(
+      Circle().fill(Color.blue).frame(width: 8, height: 4),
+      context: .init(identity: testIdentity("BrailleShape")),
+      proposal: .init(width: 8, height: 4)
+    ).rasterSurface
+    let coverage = surface.lines.joined().filter { !$0.isWhitespace }.count
+    #expect(coverage > 0)
+    let output = ascii.render(surface)
+    #expect(output.filter { $0 == "#" }.count == coverage)
+    #expect(!output.contains("?"))
+    #expect(ascii.render(RasterSurface(lines: ["⠋⣷"])) == "??")
+    let canvas = DefaultRenderer().render(
+      Canvas(BrailleDrawing()).frame(width: 3, height: 1),
+      context: .init(identity: testIdentity("BrailleCanvas")),
+      proposal: .init(width: 3, height: 1)
+    ).rasterSurface
+    #expect(canvas.lines == ["⠁⠂⠁"])
+    #expect(canvas.styleRuns.map(\.length) == [2, 1])
+    #expect(ascii.render(canvas) == "##?")
+  }
+
   @Test("STUI-59: line-created surfaces emit every row on the first repaint")
   func lineSurfaceExtent() {
     for requested in [CellSize.zero, .init(width: 1, height: 1), .init(width: 8, height: 4)] {

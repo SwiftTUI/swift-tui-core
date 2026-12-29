@@ -86,7 +86,8 @@ struct TerminalCellTextRenderer {
   /// blank is written, or the terminal never receives its link and a later
   /// diff never repaints the unchanged cell.
   func isTrimmableTrailingBlank(_ cell: RasterCell) -> Bool {
-    guard cell.character == " ", cell.style == nil else { return false }
+    guard cell.character == " " else { return false }
+    if let style = cell.style, !style.isASCIIFallbackOnly { return false }
     guard capabilityProfile.supportsHyperlinks, let destination = cell.hyperlink else {
       return true
     }
@@ -130,7 +131,9 @@ struct TerminalCellTextRenderer {
       return
     }
 
-    let terminalStyle = style.map(styleResolvedForTerminal)
+    let terminalStyle = style.flatMap {
+      $0.isASCIIFallbackOnly ? nil : styleResolvedForTerminal($0)
+    }
 
     if hyperlink != state.activeHyperlink {
       if state.activeHyperlink != nil, capabilityProfile.supportsHyperlinks {
@@ -227,6 +230,15 @@ struct TerminalCellTextRenderer {
     }
     let sanitizedCharacter = sanitizedTerminalCharacter(cell.character)
     if capabilityProfile.glyphLevel == .ascii {
+      if let replacement = cell.style?.asciiFallback?.replacement(for: sanitizedCharacter) {
+        result.append(replacement)
+        // Even a decorative, double-width spinner must keep the next lead
+        // cell at the same column as the Unicode frame.
+        if cell.spanWidth > 1 {
+          result += String(repeating: " ", count: cell.spanWidth - 1)
+        }
+        return
+      }
       result += degradedASCIIText(
         character: sanitizedCharacter,
         spanWidth: max(1, cell.spanWidth)
@@ -410,7 +422,7 @@ struct TerminalCellTextRenderer {
     switch character {
     case "│", "┃", "║":
       return "|"
-    case "─", "━", "═":
+    case "─", "━", "═", "−", "▱":
       return "-"
     case "▌", "▐":
       return "|"
@@ -425,22 +437,44 @@ struct TerminalCellTextRenderer {
       "├", "┤", "┬", "┴", "┼",
       "╠", "╣", "╦", "╩", "╬":
       return "+"
-    case "█":
+    case "█", "▰":
       return "#"
-    case "•":
+    case "•", "◉", "◆", "◎":
       return "*"
-    case "◀", "◁":
+    case "◀", "◁", "◂":
       return "<"
-    case "▶", "▷":
+    case "▶", "▷", "▸":
       return ">"
-    case "▼", "▽":
+    case "◃":
+      return "["
+    case "▹":
+      return "]"
+    case "▼", "▽", "▾":
       return "v"
-    case "▲", "△":
+    case "▲", "△", "▴":
       return "^"
-    case "×":
+    case "☐", "◐":
+      return "-"
+    case "⊟":
+      return "="
+    case "×", "☑", "☒", "✗":
       return "x"
-    case "●", "○":
+    case "●", "○", "◇", "◔", "◑", "◕":
       return "o"
+    case "✓":
+      return "+"
+    case "⚠":
+      return "!"
+    case "ℹ":
+      return "i"
+    case "◢", "◤":
+      return "/"
+    case "·", "∙":
+      return "."
+    case "↵":
+      return "<"
+    case "⇥":
+      return ">"
     case "←":
       return "<"
     case "→":

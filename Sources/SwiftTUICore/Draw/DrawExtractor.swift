@@ -938,16 +938,11 @@ private func textStyle(
   from metadata: DrawMetadata,
   effectiveOpacity: Double
 ) -> TextStyle {
-  TextStyle(
-    foregroundStyle: metadata.foregroundStyle,
-    backgroundStyle: metadata.backgroundStyle,
-    emphasis: metadata.emphasis,
-    underlineStyle: metadata.underlineStyle,
-    strikethroughStyle: metadata.strikethroughStyle,
-    // The cascade product. With no faded ancestor this equals the node's own
-    // `metadata.opacity`, keeping unfaded commands byte-identical.
-    opacity: effectiveOpacity
-  )
+  var style = TextStyle()
+  style.baseStyle = metadata.baseStyle
+  // The cascade product includes opacity from faded ancestors.
+  style.opacity = effectiveOpacity
+  return style
 }
 
 /// Multiplies the cascade factor into every rich-text run. Run styles carry

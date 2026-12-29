@@ -89,10 +89,12 @@ public struct TerminalCapabilityProfile: Equatable, Sendable {
 
   /// Detects a capability profile from environment variables and TTY status.
   ///
-  /// On POSIX platforms the terminal emulator sits at the far end of a pty
-  /// and can only be known through the environment it exports, so detection
-  /// reads `TERM`, `COLORTERM`, `NO_COLOR`, the locale, and the emulator
-  /// markers that refine a generic xterm `TERM` (`TERM_PROGRAM`, plus
+  /// A terminal session can refine the synchronized-output setting with a
+  /// live mode 2026 query. This method performs no terminal I/O.
+  ///
+  /// On POSIX platforms detection reads `TERM`, `COLORTERM`, `NO_COLOR`,
+  /// the locale, and emulator markers that refine a generic xterm
+  /// `TERM` (`TERM_PROGRAM`, plus
   /// `VTE_VERSION` and `WT_SESSION` for hyperlinks)
   /// (`detectPOSIXTerminal(environment:isTTY:)`). On Windows the process
   /// talks to a console host the framework configures itself, so the

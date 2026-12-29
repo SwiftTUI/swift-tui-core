@@ -163,7 +163,7 @@ final class TerminalSceneSupervisor {
       ).applying(configuration)
       let terminal = POSIXTerminalHost(
         inputFileDescriptor: pty.masterFD, outputFileDescriptor: pty.masterFD,
-        capabilityProfile: profile)
+        detectedCapabilityProfile: profile)
       let reader = InputReader(fileDescriptor: pty.masterFD)
       terminal.inputSuspensionGate = reader
       return SceneSessionResources(

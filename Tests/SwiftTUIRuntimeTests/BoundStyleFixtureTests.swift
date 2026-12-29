@@ -23,11 +23,19 @@ struct BoundStyleFixtureTests {
     #expect(
       text(AutomaticToggleStyle().makeBody(configuration: config)).contains(mixed ? "◐" : "○"))
     #expect(text(CheckboxToggleStyle().makeBody(configuration: config)).contains(mixed ? "⊟" : "☐"))
+    let ascii = TerminalSurfaceRenderer(capabilityProfile: .previewASCII)
+    func marker<S: ToggleStyle>(_ style: S) -> String {
+      ascii.render(render(style.makeBody(configuration: config)).rasterSurface)
+    }
+    #expect(marker(CheckboxToggleStyle()).contains(mixed ? "= Switch" : "- Switch"))
+    #expect(marker(AutomaticToggleStyle()).contains(mixed ? "- Switch" : "o Switch"))
     #expect(text(ButtonToggleStyle().makeBody(configuration: config)).contains("Switch"))
     #expect(writes == 0)
     config.isOn = true
     #expect(value && writes == 1)
-    #expect(text(CheckboxToggleStyle().makeBody(configuration: config)).contains(mixed ? "⊟" : "☑"))
+    #expect(text(CheckboxToggleStyle().makeBody(configuration: config)).contains(mixed ? "⊟" : "☒"))
+    #expect(marker(CheckboxToggleStyle()).contains(mixed ? "= Switch" : "x Switch"))
+    #expect(marker(AutomaticToggleStyle()).contains(mixed ? "- Switch" : "* Switch"))
   }
 
   @Test("disclosure fixture bindings write through without rebinding")

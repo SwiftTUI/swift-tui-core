@@ -33,7 +33,7 @@ struct AdversarialSetCControlGeometryTests {
     defer { h.shutdown() }
     _ = try h.clickText("Retries")
     #expect(box.count == 3)
-    let increment = try #require(h.point(forText: "▶"), "\(h.frame)")
+    let increment = try #require(h.point(forText: "▸"), "\(h.frame)")
     _ = try h.click(increment)
     #expect(box.count == 4, "\(h.frame)")
   }
@@ -46,10 +46,10 @@ struct AdversarialSetCControlGeometryTests {
       size: .init(width: 40, height: 4)
     ) { Stepper("Retries", value: box.int, in: 0...10) }
     defer { h.shutdown() }
-    let spent = try #require(h.point(forText: "▷"), "hollow increment at the bound: \(h.frame)")
+    let spent = try #require(h.point(forText: "▹"), "hollow increment at the bound: \(h.frame)")
     _ = try h.click(spent)
     #expect(box.count == 10)
-    #expect(h.frame.contains("▷"), "\(h.frame)")
+    #expect(h.frame.contains("▹"), "\(h.frame)")
   }
 
   @Test func setC156StepperInDisclosureVetoesToggleUnderContentShape() throws {

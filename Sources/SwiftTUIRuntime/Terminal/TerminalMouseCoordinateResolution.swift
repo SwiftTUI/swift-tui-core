@@ -183,7 +183,7 @@ import SwiftTUICore
       try controller.write(query.request, to: outputFileDescriptor)
       var buffer: [UInt8] = []
       var scanner = TerminalInputParser()
-      scanner.collectsKeyboardReplies = true
+      scanner.collectsSessionReplies = true
       // The consumer may start after the entire handshake. Preserve the
       // mode in which interleaved keys arrived, even on an I/O failure.
       defer {
@@ -200,7 +200,7 @@ import SwiftTUICore
       let waitsForLateReply: Bool
       switch query {
       case .decPrivateMode: waitsForLateReply = true
-      case .kittyKeyboardFlags: waitsForLateReply = false
+      case .kittyKeyboardFlags, .synchronizedOutput: waitsForLateReply = false
       }
 
       // A reply can be split at every byte. Limit elapsed time as well as
@@ -225,11 +225,11 @@ import SwiftTUICore
           if parseDECPrivateModeReport(from: buffer, mode: mode) != nil {
             return buffer
           }
-        case .kittyKeyboardFlags:
+        case .kittyKeyboardFlags, .synchronizedOutput:
           // The piggybacked device-attributes report is the terminator:
-          // it always arrives, and the flags report (when the terminal
-          // supports the protocol) is ordered before it. Waiting for the
-          // flags report alone would stall on unsupporting terminals.
+          // supported mode and keyboard reports are ordered before it.
+          // Waiting for either specific report would stall on terminals
+          // that ignore its query.
           _ = scanner.feed(bytes)
           if scanner.receivedDeviceAttributes { return buffer }
         }

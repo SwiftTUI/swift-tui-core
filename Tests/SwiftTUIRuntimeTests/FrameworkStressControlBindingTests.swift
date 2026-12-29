@@ -57,9 +57,9 @@ extension FrameworkStressControlBindingTests {
       }
     }
     defer { harness.shutdown() }
-    #expect(harness.frame.contains(below ? "◁" : "▷"))
+    #expect(harness.frame.contains(below ? "◃" : "▹"))
     switch input {
-    case 0: _ = try harness.clickText(below ? "◁" : "▷")
+    case 0: _ = try harness.clickText(below ? "◃" : "▹")
     case 1: _ = try harness.pressKey(KeyPress(below ? .arrowLeft : .arrowRight))
     case 2:
       let point = try #require(harness.point(forText: "Bounded"))
@@ -866,7 +866,7 @@ extension FrameworkStressControlBindingTests {
     defer { harness.shutdown() }
 
     _ = try harness.clickText("Retarget stepper increment 017")
-    _ = try harness.clickText("▶")
+    _ = try harness.clickText("▸")
 
     #expect(first.value == 8)
     #expect(first.writes.isEmpty)
@@ -911,7 +911,7 @@ extension FrameworkStressControlBindingTests {
     defer { harness.shutdown() }
 
     _ = try harness.clickText("Raise stepper minimum 018")
-    _ = try harness.clickText("◁")
+    _ = try harness.clickText("◃")
 
     #expect(value.value == 5 && value.writes.isEmpty)
   }
@@ -998,7 +998,7 @@ extension FrameworkStressControlBindingTests {
 
     _ = try harness.clickText("Disable and reset stepper 020")
     _ = try harness.clickText("Reenable stepper 020")
-    _ = try harness.clickText("▶")
+    _ = try harness.clickText("▸")
 
     #expect(value.value == 5)
     #expect(value.writes == [5])

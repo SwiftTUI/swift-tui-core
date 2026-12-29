@@ -187,6 +187,10 @@ package enum HostWireSchema {
         wire: .decomposed("links (per-row runs) + linkTargets (deduplicated URLs)")),
     ],
     "ResolvedTextStyle": [
+      .init(
+        "asciiFallback",
+        wire: .notSerialized(
+          "only ASCII terminals substitute glyphs. Browsers draw the original cell text.")),
       .init("foregroundColor", wire: .key("fg")),
       .init("backgroundColor", wire: .key("bg")),
       .init("foregroundPaletteIndex", wire: .derived("selected palette RGB in fg")),

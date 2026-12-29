@@ -22,6 +22,20 @@ see [Snapshot consumers and their limits](ACCESSIBILITY.md#snapshot-consumers-an
 See [Terminal input](TERMINAL-INPUT.md) for keyboard negotiation, profile
 settings, key inspection and clipboard delivery.
 
+## ASCII terminal output
+
+The terminal renderer substitutes ASCII after layout. A checkbox uses `-`,
+`x` and `=` for off, on and mixed. A selected picker row uses `>` beside
+the border. A stepper uses `<` and `>` while it can move and `[` and `]`
+at the limits. The default spinner cycles through a vertical bar, slash,
+hyphen and backslash. Each occupied braille cell of a shape becomes `#`.
+
+Spinner frames and picker markers carry a substitution tied to the original
+scalar. Drawn shapes share one substitution across nonempty braille masks
+(U+2801 through U+28FF), so a change of mask does not split a style run.
+Authored braille text receives the ordinary unknown-character placeholder.
+A wide glyph keeps both of its columns.
+
 ## Native scene lifetime
 
 [NativeSceneHost](../Sources/SwiftTUIRuntime/Scenes/NativeSceneHost.swift)

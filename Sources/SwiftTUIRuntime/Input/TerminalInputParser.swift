@@ -24,8 +24,9 @@ public struct TerminalInputParser: Sendable {
 
   /// Only a probe parser asks for reports. Other readers always consume
   /// private replies without interpreting them as input, even after a timeout.
-  var collectsKeyboardReplies = false
+  var collectsSessionReplies = false
   private(set) var keyboardFlagsReply: Int?
+  private(set) var synchronizedOutputReply: Bool?
   private(set) var receivedDeviceAttributes = false
   // The live reader never stores OSC contents. A synchronous clipboard
   // query opts into capturing its own packets, using the same framing.
@@ -567,12 +568,20 @@ extension TerminalInputParser {
     // An intermediate byte makes a command or a reply, and so does a private
     // marker (`<`, `=`, `>` or `?`). A key has neither.
     guard index == parameterEnd, !(0x3C...0x3F).contains(parameters.first ?? 0) else {
-      if clipboardProbe != nil, final == 0x79, index == parameterEnd + 1,
+      if final == 0x79, index == parameterEnd + 1,
         bufferedBytes[parameterEnd] == 0x24
       {
         clipboardProbe?.modeReport(parameters)
+        // DECRPM for synchronized output. Ignore a reply after the DA1
+        // terminator, or one embedded in a paste or control string.
+        if collectsSessionReplies, !receivedDeviceAttributes, synchronizedOutputReply == nil,
+          parameters.count == 7, parameters.starts(with: "?2026;".utf8),
+          let value = parameters.last
+        {
+          synchronizedOutputReply = DECPrivateModeState(rawValue: Int(value) - 0x30)?.canEnable
+        }
       }
-      if collectsKeyboardReplies, index == parameterEnd, parameters.first == 0x3F {
+      if collectsSessionReplies, index == parameterEnd, parameters.first == 0x3F {
         let body = parameters.dropFirst()
         if final == 0x75, keyboardFlagsReply == nil, !body.isEmpty,
           body.allSatisfy({ (0x30...0x39).contains($0) })

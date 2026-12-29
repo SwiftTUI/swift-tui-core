@@ -8,6 +8,24 @@ import Testing
 @MainActor
 @Suite("Picker style parity")
 struct PickerStyleParityTests {
+  @Test("ASCII selection stays distinct from an adjoining picker border")
+  func asciiSelection() {
+    let ascii = TerminalSurfaceRenderer(capabilityProfile: .previewASCII)
+    for style in [AnyPickerStyle.inline, .radioGroup] {
+      let surface = DefaultRenderer().render(
+        Picker("Mode", selection: .constant(1)) {
+          Text("Dark").tag(1)
+          Text("Light").tag(2)
+        }.pickerStyle(style),
+        context: .init(identity: testIdentity("PickerASCII")),
+        proposal: .init(width: 24, height: 6)
+      ).rasterSurface
+      let output = ascii.render(surface)
+      #expect(output.contains("|> "), "\(output)")
+      #expect(!output.contains("||"), "\(output)")
+    }
+  }
+
   @Test("every built-in picker fixture has inert routes", arguments: PickerTreatment.builtIns)
   func builtInFixturesAreInert(_ treatment: PickerTreatment) {
     let configuration = fixtureConfiguration()

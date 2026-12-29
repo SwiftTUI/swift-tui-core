@@ -20,6 +20,27 @@ public import SwiftTUICore
 /// conformance at all, just a ``GlyphSpinnerStyle`` with your frames; conform
 /// when the resolved style depends on the configuration.
 ///
+/// In Unicode output, `automatic` always uses Neutral braille frames. For a
+/// rotating symbol with the same width properties, choose `clockFace` or
+/// `triangleCompass`. The default ASCII frames are a vertical bar, slash,
+/// hyphen and backslash.
+///
+/// ## Decorative presets
+///
+/// Choose these explicitly after checking the target terminal and font.
+///
+/// - `globe` and `moonPhase` use emoji. `glyphPulse`, `oghamPulse` and `diceRoll`
+///   can require fallback fonts.
+/// - `circleFill`, `halfCircle`, `shadeFade`, `dotChase`, `heavyArrowCompass`
+///   and `asteriskCycle` mix width classes. Their frames can change width.
+/// - `barRise`, `diamondPulse`, `boxCornerOrbit`, `arrowCompass`, `horizontalBarFill`,
+///   `verticalBarFill` and `lineCompass` have Ambiguous width. The terminal
+///   decides whether each glyph takes one or two cells.
+/// - `circleOrbit`, `blockCorners` and `quadrantCorners` finish on an
+///   Ambiguous glyph.
+///
+/// ## Validation
+///
 /// An invalid resolved style, meaning empty active frames, a non-positive
 /// interval, or active frames of mixed cell width, reports
 /// `style.invalidResolution` and renders the automatic style instead.
@@ -129,12 +150,18 @@ public struct SpinnerStyleConfiguration: Sendable {
 /// `style.invalidResolution` runtime issue and the automatic style
 /// renders for that resolve.
 public struct ResolvedSpinnerStyle: Sendable, Equatable {
+  // Custom styles keep their authored frames and ordinary terminal substitutions.
+  var usesBuiltinActiveFrames = false
+  var usesBuiltinFinishedFrame = false
+
   /// The frames cycled while the spinner is active, one per tick, in order.
   ///
   /// Every frame must occupy the same number of terminal cells, and the list
   /// must not be empty. Under reduced motion or stable output only the first
   /// frame renders.
-  public var activeFrames: [String]
+  public var activeFrames: [String] {
+    didSet { if activeFrames != oldValue { usesBuiltinActiveFrames = false } }
+  }
   /// The frame rendered for the `inactive` stage, a single space by default.
   ///
   /// It may differ in cell width from the active frames, and it is not
@@ -145,7 +172,9 @@ public struct ResolvedSpinnerStyle: Sendable, Equatable {
   /// It may differ in cell width from the active frames, and it is not
   /// validated. Presets that end on a filled glyph set it, for example `●`
   /// for the circle fill.
-  public var finishedFrame: String
+  public var finishedFrame: String {
+    didSet { if finishedFrame != oldValue { usesBuiltinFinishedFrame = false } }
+  }
   /// The delay between active frames, 64 ms by default.
   ///
   /// It must be greater than zero. The primitive owns the clock, so the
@@ -188,12 +217,19 @@ public struct ResolvedSpinnerStyle: Sendable, Equatable {
 /// distinctive `snapshotLabel`; custom application styles use the public
 /// initializer, whose label defaults to type reflection.
 public struct GlyphSpinnerStyle: SpinnerStyle, Equatable, Sendable {
+  private var usesBuiltinActiveFrames = false
+  private var usesBuiltinFinishedFrame = false
+
   /// The frames cycled while the spinner is active, one per tick, in order.
-  public var activeFrames: [String]
+  public var activeFrames: [String] {
+    didSet { if activeFrames != oldValue { usesBuiltinActiveFrames = false } }
+  }
   /// The frame rendered for the `inactive` stage.
   public var inactiveFrame: String
   /// The frame rendered for the `finished` stage.
-  public var finishedFrame: String
+  public var finishedFrame: String {
+    didSet { if finishedFrame != oldValue { usesBuiltinFinishedFrame = false } }
+  }
   /// The delay between active frames.
   public var interval: Duration
   /// The glyph paint, or `nil` to inherit the ambient foreground style.
@@ -254,13 +290,16 @@ public struct GlyphSpinnerStyle: SpinnerStyle, Equatable, Sendable {
   public func resolveStyle(
     for configuration: SpinnerStyleConfiguration
   ) -> ResolvedSpinnerStyle {
-    ResolvedSpinnerStyle(
+    var resolved = ResolvedSpinnerStyle(
       activeFrames: activeFrames,
       inactiveFrame: inactiveFrame,
       finishedFrame: finishedFrame,
       interval: interval,
       foregroundStyle: foregroundStyle
     )
+    resolved.usesBuiltinActiveFrames = usesBuiltinActiveFrames
+    resolved.usesBuiltinFinishedFrame = usesBuiltinFinishedFrame
+    return resolved
   }
 }
 
@@ -285,6 +324,9 @@ extension ConcreteStyleBox: AnySpinnerStyleBox where S: SpinnerStyle {
 }
 
 /// A type-erased spinner style, the value the environment carries.
+///
+/// See ``SpinnerStyle`` for the decorative presets that depend on the
+/// terminal’s width rules or available fonts.
 public struct AnySpinnerStyle: Sendable, CustomStringConvertible, CustomDebugStringConvertible {
   private let box: any AnySpinnerStyleBox
 
@@ -338,13 +380,16 @@ extension GlyphSpinnerStyle {
     finished: String = " ",
     interval: Duration = .milliseconds(64)
   ) -> GlyphSpinnerStyle {
-    GlyphSpinnerStyle(
+    var style = GlyphSpinnerStyle(
       activeFrames: activeFrames,
       inactiveFrame: inactive,
       finishedFrame: finished,
       interval: interval,
       snapshotLabel: "SpinnerStyle.\(name)"
     )
+    style.usesBuiltinActiveFrames = true
+    style.usesBuiltinFinishedFrame = true
+    return style
   }
 }
 
@@ -358,6 +403,7 @@ extension SpinnerStyle where Self == GlyphSpinnerStyle {
   }
 
   /// An arc travelling around a circle, ◡ ◟ ◜ ◠ ◝ ◞, finishing on ○.
+  /// Decorative. The finishing glyph has Ambiguous width.
   public static var circleOrbit: GlyphSpinnerStyle {
     .builtin("circleOrbit", ["◡", "◟", "◜", "◠", "◝", "◞"], finished: "○")
   }
@@ -376,11 +422,13 @@ extension SpinnerStyle where Self == GlyphSpinnerStyle {
 
   /// A block bar growing in eight steps, ▁ ▂ ▃ ▄ ▅ ▆ ▇ █, finishing full.
   /// Identical to the `verticalBarFill` preset.
+  /// Decorative. The active glyphs have Ambiguous width.
   public static var barRise: GlyphSpinnerStyle {
     .builtin("barRise", ["▁", "▂", "▃", "▄", "▅", "▆", "▇", "█"], finished: "█")
   }
 
   /// A circle filling in five steps, ○ ◔ ◑ ◕ ●, finishing solid.
+  /// Decorative. Frames mix Neutral and Ambiguous widths.
   public static var circleFill: GlyphSpinnerStyle {
     .builtin("circleFill", ["○", "◔", "◑", "◕", "●"], finished: "●")
   }
@@ -392,6 +440,7 @@ extension SpinnerStyle where Self == GlyphSpinnerStyle {
   }
 
   /// A diamond pulsing hollow to solid and back, ◇ ◈ ◆ ◈, finishing on ◆.
+  /// Decorative. The active glyphs have Ambiguous width.
   public static var diamondPulse: GlyphSpinnerStyle {
     .builtin("diamondPulse", ["◇", "◈", "◆", "◈"], finished: "◆")
   }
@@ -420,13 +469,14 @@ extension SpinnerStyle where Self == GlyphSpinnerStyle {
   }
 
   /// A half-filled circle rotating, ◓ ◑ ◒ ◐, ending blank.
+  /// Decorative. Frames mix Neutral and Ambiguous widths. Use `clockFace` for Neutral frames.
   public static var halfCircle: GlyphSpinnerStyle {
     .builtin("halfCircle", ["◓", "◑", "◒", "◐"])
   }
 
-  /// A solid triangle pointing up, right, down, then left: ▲ ▶ ▼ ◀.
+  /// A small triangle pointing up, right, down, then left: ▴ ▸ ▾ ◂.
   public static var triangleCompass: GlyphSpinnerStyle {
-    .builtin("triangleCompass", ["▲", "▶", "▼", "◀"])
+    .builtin("triangleCompass", ["▴", "▸", "▾", "◂"])
   }
 
   /// A braille cell filling and emptying again, ⣀ ⣤ ⣶ ⣾ ⣿ ⣾ ⣶ ⣤, finishing
@@ -441,11 +491,13 @@ extension SpinnerStyle where Self == GlyphSpinnerStyle {
   }
 
   /// The six die faces in order, ⚀ ⚁ ⚂ ⚃ ⚄ ⚅, ending blank.
+  /// Decorative. Die faces may need a fallback font.
   public static var diceRoll: GlyphSpinnerStyle {
     .builtin("diceRoll", ["⚀", "⚁", "⚂", "⚃", "⚄", "⚅"])
   }
 
   /// A box-drawing corner rotating clockwise, ┌ ┐ ┘ └, ending blank.
+  /// Decorative. The active glyphs have Ambiguous width.
   public static var boxCornerOrbit: GlyphSpinnerStyle {
     .builtin("boxCornerOrbit", ["┌", "┐", "┘", "└"])
   }
@@ -481,80 +533,93 @@ extension SpinnerStyle where Self == GlyphSpinnerStyle {
   }
 
   /// A block fading through the shade glyphs, █ ▓ ▒ ░, finishing solid.
+  /// Decorative. Frames mix Neutral and Ambiguous widths.
   public static var shadeFade: GlyphSpinnerStyle {
     .builtin("shadeFade", ["█", "▓", "▒", "░"], finished: "█")
   }
 
   /// Three cells with one dot moving along them, `∙∙∙` `●∙∙` `∙●∙` `∙∙●`,
   /// finishing `●●●`.
+  /// Decorative. Frames mix Neutral and Ambiguous widths.
   public static var dotChase: GlyphSpinnerStyle {
     .builtin("dotChase", ["∙∙∙", "●∙∙", "∙●∙", "∙∙●"], finished: "●●●")
   }
 
   /// The three globe emoji, 🌍 🌎 🌏, two cells wide, ending blank.
+  /// Decorative. Color emoji may use a different font.
   public static var globe: GlyphSpinnerStyle {
     .builtin("globe", ["🌍", "🌎", "🌏"])
   }
 
   /// The eight moon phases, 🌑 🌒 🌓 🌔 🌕 🌖 🌗 🌘, two cells wide, finishing
   /// on the full moon.
+  /// Decorative. Color emoji may use a different font.
   public static var moonPhase: GlyphSpinnerStyle {
     .builtin("moonPhase", ["🌑", "🌒", "🌓", "🌔", "🌕", "🌖", "🌗", "🌘"], finished: "🌕")
   }
 
   /// A three-segment bar filling then emptying, ▱▱▱ to ▰▰▰ and back,
-  /// finishing full.
+  /// finishing full. The inactive stage reserves the same three cells.
   public static var segmentedBar: GlyphSpinnerStyle {
     .builtin(
-      "segmentedBar", ["▱▱▱", "▰▱▱", "▰▰▱", "▰▰▰", "▰▰▱", "▰▱▱", "▱▱▱"], finished: "▰▰▰")
+      "segmentedBar", ["▱▱▱", "▰▱▱", "▰▰▱", "▰▰▰", "▰▰▱", "▰▱▱", "▱▱▱"],
+      inactive: "   ", finished: "▰▰▰")
   }
 
-  /// A light arrow turning clockwise through the eight compass points from ←,
-  /// ending blank.
+  /// A light arrow turning clockwise through the four cardinal directions, ← ↑ → ↓.
+  /// Decorative. The active glyphs have Ambiguous width.
   public static var arrowCompass: GlyphSpinnerStyle {
-    .builtin("arrowCompass", ["←", "↖", "↑", "↗", "→", "↘", "↓", "↙"])
+    .builtin("arrowCompass", ["←", "↑", "→", "↓"])
   }
 
   /// A decorative glyph pulsing between ᔐ and ᔑ through ᯇ, finishing on ᦟ.
+  /// Decorative. These script characters can draw from multiple fallback fonts.
   public static var glyphPulse: GlyphSpinnerStyle {
     .builtin("glyphPulse", ["ᔐ", "ᯇ", "ᔑ", "ᯇ"], finished: "ᦟ")
   }
 
   /// A three-quarter block rotating, ▙ ▛ ▜ ▟, finishing on the full block █.
+  /// Decorative. The finishing glyph has Ambiguous width.
   public static var blockCorners: GlyphSpinnerStyle {
     .builtin("blockCorners", ["▙", "▛", "▜", "▟"], finished: "█")
   }
 
   /// A cell filling left to right in eighths, ▏ ▎ ▍ ▌ ▋ ▊ ▉ █, finishing full.
+  /// Decorative. The active glyphs have Ambiguous width.
   public static var horizontalBarFill: GlyphSpinnerStyle {
     .builtin("horizontalBarFill", ["▏", "▎", "▍", "▌", "▋", "▊", "▉", "█"], finished: "█")
   }
 
   /// A quadrant block hopping clockwise from the upper right, ▝ ▗ ▖ ▘,
   /// finishing on the full block █.
+  /// Decorative. The finishing glyph has Ambiguous width.
   public static var quadrantCorners: GlyphSpinnerStyle {
     .builtin("quadrantCorners", ["▝", "▗", "▖", "▘"], finished: "█")
   }
 
   /// A block bar growing in eight steps, ▁ ▂ ▃ ▄ ▅ ▆ ▇ █, finishing full.
   /// Identical to the `barRise` preset.
+  /// Decorative. The active glyphs have Ambiguous width.
   public static var verticalBarFill: GlyphSpinnerStyle {
     .builtin("verticalBarFill", ["▁", "▂", "▃", "▄", "▅", "▆", "▇", "█"], finished: "█")
   }
 
   /// A double-stroke arrow turning clockwise through the eight compass points
   /// from ⇑, ending blank.
+  /// Decorative. Frames mix Neutral and Ambiguous widths.
   public static var heavyArrowCompass: GlyphSpinnerStyle {
     .builtin("heavyArrowCompass", ["⇑", "⇗", "⇒", "⇘", "⇓", "⇙", "⇐", "⇖"])
   }
 
   /// A line rotating through │ ╱ ─ ╲, finishing on the crossing ┼.
+  /// Decorative. The active glyphs have Ambiguous width.
   public static var lineCompass: GlyphSpinnerStyle {
     .builtin("lineCompass", ["│", "╱", "─", "╲"], finished: "┼")
   }
 
   /// A four-glyph cycle of asterisk, middle dot, plus, and division sign,
   /// * · + ÷, at a slower 240 ms cadence.
+  /// Decorative. Frames mix Narrow and Ambiguous widths. The asterisk can form an emoji keycap.
   public static var asteriskCycle: GlyphSpinnerStyle {
     .builtin("asteriskCycle", ["*", "·", "+", "÷"], interval: .milliseconds(240))
   }
@@ -562,6 +627,7 @@ extension SpinnerStyle where Self == GlyphSpinnerStyle {
   /// Twenty frames climbing and descending two ogham ladders, starting at ᚁ,
   /// with a blank between ladders and at the end, finishing on ᚔ. The first
   /// frame stays visibly active when accessibility reduces motion.
+  /// Decorative. Ogham may need a fallback font.
   public static var oghamPulse: GlyphSpinnerStyle {
     .builtin(
       "oghamPulse",
@@ -578,6 +644,7 @@ extension AnySpinnerStyle {
   public static var automatic: Self { Self(.automatic) }
   /// The erased circle-orbit preset: an arc travelling around a circle,
   /// ◡ ◟ ◜ ◠ ◝ ◞, finishing on ○.
+  /// Decorative. The finishing glyph has Ambiguous width.
   public static var circleOrbit: Self { Self(.circleOrbit) }
   /// The erased filled braille ring: a gap orbiting a filled cell,
   /// ⣾ ⣷ ⣯ ⣟ ⡿ ⢿ ⣽ ⣻, finishing on ⣿.
@@ -586,13 +653,16 @@ extension AnySpinnerStyle {
   public static var brailleBlockFill: Self { Self(.brailleBlockFill) }
   /// The erased bar rise: ▁ ▂ ▃ ▄ ▅ ▆ ▇ █, finishing full. Identical to
   /// `verticalBarFill`.
+  /// Decorative. The active glyphs have Ambiguous width.
   public static var barRise: Self { Self(.barRise) }
   /// The erased circle fill: ○ ◔ ◑ ◕ ●, finishing solid.
+  /// Decorative. Frames mix Neutral and Ambiguous widths.
   public static var circleFill: Self { Self(.circleFill) }
   /// The erased braille sweep: a two-dot stroke going around the cell,
   /// ⠉ ⠘ ⠰ ⢠ ⣀ ⡄ ⠆ ⠃.
   public static var brailleSweep: Self { Self(.brailleSweep) }
   /// The erased diamond pulse: ◇ ◈ ◆ ◈, finishing on ◆.
+  /// Decorative. The active glyphs have Ambiguous width.
   public static var diamondPulse: Self { Self(.diamondPulse) }
   /// The erased braille dot orbit: one dot circling the cell,
   /// ⠁ ⠈ ⠐ ⠠ ⢀ ⡀ ⠄ ⠂.
@@ -606,8 +676,9 @@ extension AnySpinnerStyle {
   /// ◷ ◶ ◵ ◴.
   public static var clockFace: Self { Self(.clockFace) }
   /// The erased half circle: ◓ ◑ ◒ ◐.
+  /// Decorative. Frames mix Neutral and Ambiguous widths. Use `clockFace` for Neutral frames.
   public static var halfCircle: Self { Self(.halfCircle) }
-  /// The erased triangle compass: ▲ ▶ ▼ ◀.
+  /// The erased triangle compass: ▴ ▸ ▾ ◂.
   public static var triangleCompass: Self { Self(.triangleCompass) }
   /// The erased braille ramp: a cell filling and emptying,
   /// ⣀ ⣤ ⣶ ⣾ ⣿ ⣾ ⣶ ⣤, finishing full.
@@ -615,8 +686,10 @@ extension AnySpinnerStyle {
   /// The erased braille line pulse: ⠉ ⠒ ⣀ ⠒.
   public static var brailleLinePulse: Self { Self(.brailleLinePulse) }
   /// The erased dice roll: the six die faces, ⚀ ⚁ ⚂ ⚃ ⚄ ⚅.
+  /// Decorative. Die faces may need a fallback font.
   public static var diceRoll: Self { Self(.diceRoll) }
   /// The erased box-corner orbit: ┌ ┐ ┘ └.
+  /// Decorative. The active glyphs have Ambiguous width.
   public static var boxCornerOrbit: Self { Self(.boxCornerOrbit) }
   /// The erased braille dot fade: one dot down the right column and back up
   /// the left, ⠈ ⠐ ⠠ ⠄ ⠂ ⠁.
@@ -632,40 +705,54 @@ extension AnySpinnerStyle {
   /// renders.
   public static var brailleLoop: Self { Self(.brailleLoop) }
   /// The erased shade fade: █ ▓ ▒ ░, finishing solid.
+  /// Decorative. Frames mix Neutral and Ambiguous widths.
   public static var shadeFade: Self { Self(.shadeFade) }
   /// The erased dot chase: three cells with one dot moving along them,
   /// `∙∙∙` `●∙∙` `∙●∙` `∙∙●`, finishing `●●●`.
+  /// Decorative. Frames mix Neutral and Ambiguous widths.
   public static var dotChase: Self { Self(.dotChase) }
   /// The erased globe: 🌍 🌎 🌏, two cells wide.
+  /// Decorative. Color emoji may use a different font.
   public static var globe: Self { Self(.globe) }
   /// The erased moon phases: 🌑 🌒 🌓 🌔 🌕 🌖 🌗 🌘, two cells wide, finishing
   /// full.
+  /// Decorative. Color emoji may use a different font.
   public static var moonPhase: Self { Self(.moonPhase) }
   /// The erased segmented bar: ▱▱▱ filling to ▰▰▰ and emptying again,
   /// finishing full.
   public static var segmentedBar: Self { Self(.segmentedBar) }
-  /// The erased arrow compass: a light arrow turning clockwise from ←.
+  /// The erased arrow compass: a light arrow turning clockwise, ← ↑ → ↓.
+  /// Decorative. The active glyphs have Ambiguous width.
   public static var arrowCompass: Self { Self(.arrowCompass) }
   /// The erased glyph pulse: ᔐ ᯇ ᔑ ᯇ, finishing on ᦟ.
+  /// Decorative. These script characters can draw from multiple fallback fonts.
   public static var glyphPulse: Self { Self(.glyphPulse) }
   /// The erased block corners: ▙ ▛ ▜ ▟, finishing on █.
+  /// Decorative. The finishing glyph has Ambiguous width.
   public static var blockCorners: Self { Self(.blockCorners) }
   /// The erased horizontal bar fill: ▏ ▎ ▍ ▌ ▋ ▊ ▉ █, finishing full.
+  /// Decorative. The active glyphs have Ambiguous width.
   public static var horizontalBarFill: Self { Self(.horizontalBarFill) }
   /// The erased quadrant corners: a quadrant block hopping clockwise from the
   /// upper right, ▝ ▗ ▖ ▘, finishing on █.
+  /// Decorative. The finishing glyph has Ambiguous width.
   public static var quadrantCorners: Self { Self(.quadrantCorners) }
   /// The erased vertical bar fill: ▁ ▂ ▃ ▄ ▅ ▆ ▇ █, finishing full. Identical
   /// to `barRise`.
+  /// Decorative. The active glyphs have Ambiguous width.
   public static var verticalBarFill: Self { Self(.verticalBarFill) }
   /// The erased heavy arrow compass: a double-stroke arrow turning clockwise
   /// from ⇑.
+  /// Decorative. Frames mix Neutral and Ambiguous widths.
   public static var heavyArrowCompass: Self { Self(.heavyArrowCompass) }
   /// The erased line compass: │ ╱ ─ ╲, finishing on ┼.
+  /// Decorative. The active glyphs have Ambiguous width.
   public static var lineCompass: Self { Self(.lineCompass) }
   /// The erased asterisk cycle: * · + ÷ at a slower 240 ms cadence.
+  /// Decorative. Frames mix Narrow and Ambiguous widths. The asterisk can form an emoji keycap.
   public static var asteriskCycle: Self { Self(.asteriskCycle) }
   /// The erased ogham pulse: twenty frames climbing and descending the ᚁ-to-ᚅ
   /// and ᚆ-to-ᚊ ladders, finishing on ᚔ.
+  /// Decorative. Ogham may need a fallback font.
   public static var oghamPulse: Self { Self(.oghamPulse) }
 }

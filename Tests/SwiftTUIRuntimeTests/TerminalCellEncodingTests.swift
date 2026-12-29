@@ -4,12 +4,56 @@ import Testing
 
 @Suite
 struct TerminalCellEncodingTests {
+  @Test("legacy and current chrome have stable one-cell ASCII forms")
+  func chromeASCII() {
+    let renderer = TerminalSurfaceRenderer(capabilityProfile: .previewASCII)
+    let surface = RasterSurface(lines: ["◉○◐☑☒☐⊟▾▸▴◂◃▹◆◇◔◑◕✓✗⚠ℹ"])
+    #expect(renderer.render(surface) == "*o-xx-=v>^<[]*oooo+x!i")
+  }
+
+  @Test("a contextual ASCII fallback cannot escape its glyph or change a wide span")
+  func contextualFallback() throws {
+    var style = ResolvedTextStyle()
+    style.asciiFallback = .init(for: "🌍", replacement: "|")
+    let original = RasterCell(character: "🌍", spanWidth: 2, style: style)
+    var changed = original
+    changed.character = "界"
+    let row: [RasterCell] = [
+      original, .init(spanWidth: 0, continuationLeadX: 0), changed,
+      .init(spanWidth: 0, continuationLeadX: 2), .init(character: " ", style: style),
+      .init(character: "X", style: style),
+    ]
+    let renderer = TerminalSurfaceRenderer(capabilityProfile: .previewASCII)
+    let batch = try #require(renderer.renderRowBatch(row: 0, currentRow: row, spans: [0..<6]))
+    #expect(batch.renderedBatch == "| ?? X")
+    #expect(batch.cellsChanged == 6)
+  }
+
   static let profiles: [TerminalCapabilityProfile] = [
     .trueColor, .ansi256, .ansi16, .previewUnicode, .previewASCII,
     .init(
       glyphLevel: .ascii, colorLevel: .ansi16, emitsStyleEscapeSequences: true,
       supportsHyperlinks: true),
   ]
+
+  @Test(
+    "a repeated spinner glyph can advance in ASCII without adding style escapes",
+    arguments: profiles)
+  func repeatedSpinnerGlyph(profile: TerminalCapabilityProfile) {
+    func row(_ marker: Character) -> [RasterCell] {
+      var style = ResolvedTextStyle()
+      style.asciiFallback = .init(for: "⠋", replacement: marker)
+      return [.init(character: "⠋", style: style), .init(character: " ", style: style)]
+    }
+    let first = row("|")
+    let repeated = row("-")
+    let renderer = TerminalSurfaceRenderer(capabilityProfile: profile)
+    #expect(renderer.renderRow(first) == (profile.glyphLevel == .ascii ? "|" : "⠋"))
+    #expect(renderer.renderRow(repeated) == (profile.glyphLevel == .ascii ? "-" : "⠋"))
+    let damage = TerminalSurfaceDamageRenderer(
+      capabilityProfile: profile, terminalBackgroundColor: nil)
+    #expect(damage.diffSpans(previousRow: first, currentRow: repeated, width: 1) == [0..<1])
+  }
 
   @Test("link runs preserve authored URI bytes and sanitizer collisions", arguments: profiles)
   func hyperlinkTransitions(profile: TerminalCapabilityProfile) {

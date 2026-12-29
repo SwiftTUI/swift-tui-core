@@ -23,7 +23,7 @@ public struct AnyToastStyle: Sendable, CustomStringConvertible, CustomDebugStrin
     box = ConcreteStyleBox(style: style)
   }
 
-  /// The informational toast: an `ℹ` icon and a border in the theme's info
+  /// The informational toast: an `i` icon and a border in the theme's info
   /// accent (``InfoToastStyle``). It is the default `style:` argument, and also
   /// the chrome that renders when a style resolves an invalid value.
   public static var info: Self {
@@ -36,7 +36,7 @@ public struct AnyToastStyle: Sendable, CustomStringConvertible, CustomDebugStrin
     Self(SuccessToastStyle())
   }
 
-  /// The warning toast: a `⚠` icon and a border in the theme's warning
+  /// The warning toast: an `!` icon and a border in the theme's warning
   /// accent (``WarningToastStyle``).
   public static var warning: Self {
     Self(WarningToastStyle())
@@ -379,7 +379,7 @@ private func toastIconIsRenderable(_ icon: String) -> Bool {
     }
 }
 
-/// The standard informational toast style: an `ℹ` icon and a border in the
+/// The standard informational toast style: an `i` icon and a border in the
 /// theme's info accent, over the theme's surface background.
 public struct InfoToastStyle: ToastStyle {
   /// Creates the style.
@@ -390,7 +390,7 @@ public struct InfoToastStyle: ToastStyle {
     "ToastStyle.info"
   }
 
-  /// Returns the neutral toast chrome with the `ℹ` icon and the info accent
+  /// Returns the neutral toast chrome with the `i` icon and the info accent
   /// painting the icon and the border. Padding and the size bounds are the
   /// defaults of ``ResolvedToastStyle``, and the row's place in the stack
   /// is not consulted.
@@ -399,7 +399,7 @@ public struct InfoToastStyle: ToastStyle {
   ) -> ResolvedToastStyle {
     semanticResolvedToastStyle(
       tone: .info,
-      icon: "ℹ"
+      icon: "i"
     )
   }
 }
@@ -429,7 +429,7 @@ public struct SuccessToastStyle: ToastStyle {
   }
 }
 
-/// The standard warning toast style: a `⚠` icon and a border in the
+/// The standard warning toast style: an `!` icon and a border in the
 /// theme's warning accent, over the theme's surface background.
 public struct WarningToastStyle: ToastStyle {
   /// Creates the style.
@@ -440,7 +440,7 @@ public struct WarningToastStyle: ToastStyle {
     "ToastStyle.warning"
   }
 
-  /// Returns the neutral toast chrome with the `⚠` icon and the warning accent
+  /// Returns the neutral toast chrome with the `!` icon and the warning accent
   /// painting the icon and the border. Padding and the size bounds are the
   /// defaults of ``ResolvedToastStyle``, and the row's place in the stack
   /// is not consulted.
@@ -449,7 +449,7 @@ public struct WarningToastStyle: ToastStyle {
   ) -> ResolvedToastStyle {
     semanticResolvedToastStyle(
       tone: .warning,
-      icon: "⚠"
+      icon: "!"
     )
   }
 }

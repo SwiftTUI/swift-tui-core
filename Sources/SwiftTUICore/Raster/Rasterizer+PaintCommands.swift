@@ -683,6 +683,9 @@ extension Rasterizer {
           resolvedStyle, environment: environment,
           currentBackground: currentCellBackground(
             cells: cells, x: originX + cellX, y: originY + cellY))
+        if context.grid == .braille2x4 || context.grid == .octant2x4 {
+          resolvedStyle.asciiFallback = .brailleShape
+        }
         let styleToWrite: ResolvedTextStyle? =
           resolvedStyle.isDefault ? nil : resolvedStyle
         write(
@@ -876,7 +879,7 @@ extension Rasterizer {
           sampleY: targetY
         )
         guard let foregroundColor, foregroundColor.alpha > 0 else { continue }
-        let resolved = accessibilityGraphicStyle(
+        var resolved = accessibilityGraphicStyle(
           ResolvedTextStyle(
             foregroundColor: foregroundColor,
             backgroundColor: backgroundMode.flatMap {
@@ -884,6 +887,7 @@ extension Rasterizer {
             }
           ), environment: environment,
           currentBackground: currentCellBackground(cells: cells, x: targetX, y: targetY))
+        resolved.asciiFallback = .brailleShape
         write(
           cell.glyph,
           style: resolved.isDefault ? nil : resolved,

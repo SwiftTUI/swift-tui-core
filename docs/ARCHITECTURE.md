@@ -541,12 +541,20 @@ width can display a different result.
 
 Find and Replace use Unicode 18.0 default full case folding for
 case-insensitive matches. They retain the original grapheme boundaries
-when a single letter folds to multiple characters. Regenerate the bidi
-and case-folding tables with `python3 Scripts/generate_editor_unicode.py`.
-Append `--check --conformance` to verify the committed tables, run both
-Unicode bidi test suites and check every scalar against
+when a single letter folds to multiple characters.
+
+Cell measurement uses the Unicode 18.0.0
+[East Asian Width data](https://www.unicode.org/Public/18.0.0/ucd/EastAsianWidth.txt).
+Wide and Fullwidth scalars take two cells. Ambiguous scalars retain the narrow
+default. Emoji presentation, variation selectors and combining marks are
+handled at the grapheme level in `TextCellWidth.swift`.
+
+Regenerate the width, bidi and case-folding tables with
+`python3 Scripts/generate_editor_unicode.py`. Append `--check --conformance`
+to verify the committed tables, check the width class of every code point,
+run both Unicode bidi test suites and check every scalar against
 [the full case mappings](https://www.unicode.org/Public/18.0.0/ucd/CaseFolding.txt).
-For offline checks, pass `--data DIR` with the six input files by basename.
+For offline checks, pass `--data DIR` with the seven input files by basename.
 See `Vendor/Unicode/LICENSE.txt`.
 
 `Scripts/benchmark_text_input_layout.sh` measures the optimized layout on

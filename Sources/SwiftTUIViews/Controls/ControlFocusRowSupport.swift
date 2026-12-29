@@ -15,10 +15,12 @@ package func controlFocusRail(
   isVisible: Bool,
   style: AnyShapeStyle,
   inactiveStyle: AnyShapeStyle = AnyShapeStyle(.background),
+  asciiMarker: Character? = nil,
   reservesSpaceWhenHidden: Bool = false
 ) -> some View {
   if isVisible {
     Text(controlFocusRailGlyph)
+      .asciiFallback(asciiMarker)
       .foregroundStyle(style)
   } else if reservesSpaceWhenHidden {
     Text(String(repeating: " ", count: controlFocusRailGlyph.count))
@@ -49,6 +51,7 @@ package func makeControlFocusRow<Content: View>(
   isHighlighted: Bool,
   backgroundStyle: AnyShapeStyle,
   inactiveRailStyle: AnyShapeStyle = AnyShapeStyle(.background),
+  asciiMarker: Character? = nil,
   reservesRailSpaceWhenHidden: Bool = false,
   spacing: Int = 1,
   @ViewBuilder content: () -> Content
@@ -60,6 +63,7 @@ package func makeControlFocusRow<Content: View>(
           isVisible: showsRail,
           style: railStyle,
           inactiveStyle: inactiveRailStyle,
+          asciiMarker: asciiMarker,
           reservesSpaceWhenHidden: reservesRailSpaceWhenHidden
         )
       }

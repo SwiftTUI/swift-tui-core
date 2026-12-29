@@ -66,7 +66,7 @@ package struct HostWireStyleTable: Sendable {
   private static func encodeStyle(
     _ style: ResolvedTextStyle?
   ) -> String {
-    guard let style else {
+    guard let style, !style.isASCIIFallbackOnly else {
       return "null"
     }
 

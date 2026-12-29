@@ -34,11 +34,13 @@ package func cellWidth(of character: Character) -> Int {
     if scalar.value == 0xFE0F {
       containsVS16 = true
     }
-    if isWideScalar(scalar) {
-      containsWide = true
-    }
+    // Some nonspacing marks (including U+16FE4) have East Asian Width W.
+    // A combining mark contributes no columns of its own to the cluster.
     if !isZeroWidthScalar(scalar) {
       allZeroWidth = false
+      if EastAsianWidth.classify(scalar.value).isWide {
+        containsWide = true
+      }
     }
   }
 
@@ -73,21 +75,24 @@ private func isZeroWidthScalar(_ scalar: Unicode.Scalar) -> Bool {
   }
 }
 
-private func isWideScalar(_ scalar: Unicode.Scalar) -> Bool {
-  switch scalar.value {
-  case 0x1100...0x115F,
-    0x2329...0x232A,
-    0x2E80...0xA4CF,
-    0xAC00...0xD7A3,
-    0xF900...0xFAFF,
-    0xFE10...0xFE19,
-    0xFE30...0xFE6F,
-    0xFF00...0xFF60,
-    0xFFE0...0xFFE6,
-    0x1F300...0x1FAFF,
-    0x20000...0x3FFFD:
-    return true
-  default:
-    return false
+extension EastAsianWidth {
+  var isWide: Bool {
+    self == .wide || self == .fullwidth
+  }
+
+  package static func classify(_ codePoint: UInt32) -> Self {
+    // The first run starts at zero. Find the last run starting at or before this code point.
+    let table = transitions
+    var low = 0
+    var high = table.count
+    while low + 1 < high {
+      let middle = low + (high - low) / 2
+      if table[middle] >> 3 > codePoint {
+        high = middle
+      } else {
+        low = middle
+      }
+    }
+    return Self(rawValue: UInt8(table[low] & 7)) ?? .neutral
   }
 }

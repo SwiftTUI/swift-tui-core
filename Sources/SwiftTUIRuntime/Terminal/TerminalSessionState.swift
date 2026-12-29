@@ -53,6 +53,7 @@ import SwiftTUICore
     var pointerHoverEnabled = false
     var kittyKeyboardPushed = false
     var kittyKeyboardFlags: Int?
+    var synchronizedOutput: Bool?
     var outputAlreadyReset = false
 
     mutating func activate(
@@ -148,6 +149,7 @@ import SwiftTUICore
       // Hover is requested configuration, like readerMode, not active state.
       kittyKeyboardPushed = false
       kittyKeyboardFlags = nil
+      synchronizedOutput = nil
       outputAlreadyReset = false
     }
 

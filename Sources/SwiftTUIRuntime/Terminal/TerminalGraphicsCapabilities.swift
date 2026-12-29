@@ -67,11 +67,18 @@ enum TerminalGraphicsQuery {
 enum TerminalInputCapabilityQuery {
   case decPrivateMode(mode: Int)
   case kittyKeyboardFlags
+  case synchronizedOutput(includingKeyboardFlags: Bool)
 
   var request: String {
     switch self {
     case .decPrivateMode(let mode):
       return "\u{001B}[?\(mode)$p"
+    case .synchronizedOutput(let includingKeyboardFlags):
+      // One DA1 terminator and one timeout for both startup queries.
+      let terminator =
+        includingKeyboardFlags
+        ? Self.kittyKeyboardFlags.request : TerminalGraphicsQuery.primaryDeviceAttributes.request
+      return Self.decPrivateMode(mode: 2026).request + terminator
     case .kittyKeyboardFlags:
       // The flags query piggybacks a primary-device-attributes query, the
       // same trick as the kitty graphics probe: every terminal answers
@@ -218,12 +225,16 @@ func parseWindowSizeResponse(
 
 /// Query replies are private CSI envelopes. Use the input framer to avoid
 /// treating a pasted trace or an OSC payload as a positive capability.
-func parseKittyKeyboardFlagsReport(from bytes: [UInt8]) -> Int? {
+func parseSessionReports(from bytes: [UInt8]) -> TerminalInputParser? {
   guard String(validating: bytes, as: UTF8.self) != nil else { return nil }
   var scanner = TerminalInputParser()
-  scanner.collectsKeyboardReplies = true
+  scanner.collectsSessionReplies = true
   _ = scanner.feed(bytes)
-  return scanner.keyboardFlagsReply
+  return scanner
+}
+
+func parseKittyKeyboardFlagsReport(from bytes: [UInt8]) -> Int? {
+  parseSessionReports(from: bytes)?.keyboardFlagsReply
 }
 
 func parseDECPrivateModeReport(

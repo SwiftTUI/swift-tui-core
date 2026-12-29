@@ -33,15 +33,23 @@ struct ValueStyleFixtureTests {
 
   @Test("stepper fixtures expose bound state and keep both action routes inert")
   func stepperFixtures() {
-    let configuration = StepperStyleConfiguration(
+    var configuration = StepperStyleConfiguration(
       label: .init { Text("Count") }, valueLabel: .init { Text("0") },
       canDecrement: false, canIncrement: true,
       isEnabled: true, isFocused: false, showsFocusEffect: true, isPressed: false,
       styleEnvironment: .init())
     let automatic = render(AutomaticStepperStyle().makeBody(configuration: configuration))
     let compact = render(CompactStepperStyle().makeBody(configuration: configuration))
-    #expect(automatic.rasterSurface.lines.joined().contains("◁ 0 ▶"))
+    #expect(automatic.rasterSurface.lines.joined().contains("◃ 0 ▸"))
     #expect(compact.rasterSurface.lines.joined().contains("− 0 +"))
+    let ascii = TerminalSurfaceRenderer(capabilityProfile: .previewASCII)
+    #expect(ascii.render(automatic.rasterSurface).contains("[ 0 >"))
+    #expect(ascii.render(compact.rasterSurface).contains("- 0 +"))
+    configuration.canDecrement = true
+    configuration.canIncrement = false
+    let upper = render(AutomaticStepperStyle().makeBody(configuration: configuration))
+    #expect(upper.rasterSurface.lines.joined().contains("◂ 0 ▹"))
+    #expect(ascii.render(upper.rasterSurface).contains("< 0 ]"))
     #expect(automatic.semanticSnapshot.interactionRegions.isEmpty)
     #expect(compact.semanticSnapshot.interactionRegions.isEmpty)
     let repeated = render(

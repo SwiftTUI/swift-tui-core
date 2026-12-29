@@ -45,6 +45,7 @@ extension ResolvedTextStyle {
       strikethroughStyle: strikethroughStyle,
       opacity: opacity
     )
+    result.asciiFallback = asciiFallback
     // A missing channel inherits its lower token. Blending two specified channels
     // produces new RGB and severs the palette reference.
     result.foregroundPaletteIndex =
@@ -94,14 +95,11 @@ extension ResolvedTextStyle {
       blue: overlay.blue,
       profile: overlay.profile
     )
-    return .init(
-      foregroundColor: foregroundColor.map { $0.mixed(with: opaque, amount: amount) },
-      backgroundColor: backgroundColor.map { $0.mixed(with: opaque, amount: amount) } ?? overlay,
-      emphasis: emphasis,
-      underlineStyle: underlineStyle,
-      strikethroughStyle: strikethroughStyle,
-      opacity: opacity
-    )
+    var result = self
+    result.foregroundColor = foregroundColor.map { $0.mixed(with: opaque, amount: amount) }
+    result.backgroundColor =
+      backgroundColor.map { $0.mixed(with: opaque, amount: amount) } ?? overlay
+    return result
   }
 
   public init(
@@ -120,5 +118,6 @@ extension ResolvedTextStyle {
       strikethroughStyle: style.strikethroughStyle,
       opacity: style.opacity
     )
+    asciiFallback = style.baseStyle.asciiFallback
   }
 }

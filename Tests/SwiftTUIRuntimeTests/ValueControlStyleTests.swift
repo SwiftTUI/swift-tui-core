@@ -60,9 +60,9 @@ struct ValueControlStyleTests {
     let row = { (token: String) in lines.firstIndex { $0.contains(token) } }
     let label = row("Count")
     #expect(label != nil)
-    #expect(row(compact ? "\u{2212}" : "\u{25C0}") == label)
+    #expect(row(compact ? "\u{2212}" : "◂") == label)
     #expect(row("1") == label)
-    #expect(row(compact ? "+" : "\u{25B6}") == label)
+    #expect(row(compact ? "+" : "▸") == label)
   }
 
   @Test("slider no-op press, held drag, and release do not call a custom setter")
@@ -189,17 +189,17 @@ struct ValueControlStyleTests {
       Stepper("Count", value: value.binding, in: 0...2).stepperStyle(styles[index])
     }
     defer { harness.shutdown() }
-    _ = try harness.clickText(index == 3 ? "Less" : index == 1 ? "−" : "◁")
+    _ = try harness.clickText(index == 3 ? "Less" : index == 1 ? "−" : "◃")
     #expect(value.value == 0 && value.writes == 0)
-    _ = try harness.clickText(index == 3 ? "More" : index == 1 ? "+" : "▶")
+    _ = try harness.clickText(index == 3 ? "More" : index == 1 ? "+" : "▸")
     #expect(value.value == 1 && value.writes == 1)
-    _ = try harness.clickText(index == 3 ? "Less" : index == 1 ? "−" : "◀")
+    _ = try harness.clickText(index == 3 ? "Less" : index == 1 ? "−" : "◂")
     #expect(value.value == 0 && value.writes == 2)
     _ = try harness.pressKey(KeyPress(.arrowRight))
     #expect(value.value == 1 && value.writes == 3)
     _ = try harness.pressKey(KeyPress(.space))
     #expect(value.value == 2 && value.writes == 4)
-    _ = try harness.clickText(index == 3 ? "More" : index == 1 ? "+" : "▷")
+    _ = try harness.clickText(index == 3 ? "More" : index == 1 ? "+" : "▹")
     #expect(value.value == 2 && value.writes == 4)
   }
 

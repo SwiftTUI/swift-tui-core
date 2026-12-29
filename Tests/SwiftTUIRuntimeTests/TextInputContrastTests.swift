@@ -26,7 +26,7 @@ struct TextInputContrastTests {
       ).rasterSurface
       let cells = surface.cells.flatMap { $0 }
       let outlines = cells.filter { cell in
-        ["▌", "●", "○", "◉", "◀", "▶"].contains(cell.character)
+        ["▌", "●", "○", "◉", "◂", "▸"].contains(cell.character)
           || cell.character.unicodeScalars.contains { (0x2500...0x257f).contains($0.value) }
       }
       #expect(!outlines.isEmpty)

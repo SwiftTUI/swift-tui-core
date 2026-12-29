@@ -73,7 +73,17 @@ public enum TerminalHostError: Error, Equatable, Sendable, CustomStringConvertib
         width: width, height: min(size.height, maximumDimension, maximumCells / width))
     }
 
-    public let capabilityProfile: TerminalCapabilityProfile
+    /// The active terminal capabilities. An interactive session can refine
+    /// the detected synchronized-output setting until that session ends.
+    public var capabilityProfile: TerminalCapabilityProfile {
+      var result = initialCapabilityProfile
+      if let supported = sessionState.synchronizedOutput {
+        result.supportsSynchronizedOutput = supported
+      }
+      return result
+    }
+    private let initialCapabilityProfile: TerminalCapabilityProfile
+    private var probesSynchronizedOutput: Bool
     public private(set) var appearance: TerminalAppearance
     public var theme: Theme? { nil }
     public var graphicsCapabilities: TerminalGraphicsCapabilities {
@@ -215,6 +225,20 @@ public enum TerminalHostError: Error, Equatable, Sendable, CustomStringConvertib
       )
     }
 
+    /// The launcher has already applied color and glyph preferences to its
+    /// detected profile. It still needs the same live check as a default host.
+    package convenience init(
+      inputFileDescriptor: Int32 = 0,
+      outputFileDescriptor: Int32 = 1,
+      detectedCapabilityProfile: TerminalCapabilityProfile,
+      environment: [String: String]? = nil
+    ) {
+      self.init(
+        inputFileDescriptor: inputFileDescriptor, outputFileDescriptor: outputFileDescriptor,
+        capabilityProfile: detectedCapabilityProfile, environment: environment)
+      probesSynchronizedOutput = true
+    }
+
     package init(
       inputFileDescriptor: Int32,
       outputFileDescriptor: Int32,
@@ -241,7 +265,8 @@ public enum TerminalHostError: Error, Equatable, Sendable, CustomStringConvertib
       self.usesTerminalEditOperations =
         usesTerminalEditOperations ?? controller.isATTY(outputFileDescriptor)
       imageRenderer = .init(repository: sharedImageAssetRepository)
-      self.capabilityProfile =
+      self.probesSynchronizedOutput = capabilityProfile == nil
+      self.initialCapabilityProfile =
         capabilityProfile
         ?? TerminalCapabilityProfile.detect(
           environment: environment,
@@ -249,7 +274,7 @@ public enum TerminalHostError: Error, Equatable, Sendable, CustomStringConvertib
         )
       self.appearance = TerminalAppearance.detect(
         environment: environment,
-        capabilityProfile: self.capabilityProfile
+        capabilityProfile: initialCapabilityProfile
       )
     }
 
@@ -389,20 +414,29 @@ public enum TerminalHostError: Error, Equatable, Sendable, CustomStringConvertib
         )
       }
       try writeInvalidatingBaseline(TerminalEscapeSequences.enableBracketedPaste)
-      try negotiateKeyboard()
+      try negotiateSessionCapabilities()
       shouldRestoreOnFailure = false
     }
 
     /// Scope the complete exchange to this alternate screen and one
     /// suspension of the descriptor's regular reader. Each push changes the
     /// rollback plan before its write, which itself may fail partway through.
-    private func negotiateKeyboard() throws {
-      guard mayNegotiateKeyboard else { return }
+    private func negotiateSessionCapabilities() throws {
+      let checkKeyboard = mayNegotiateKeyboard
+      let checkOutput =
+        probesSynchronizedOutput && environment["TERM"]?.lowercased() != "dumb"
+        && controller.isATTY(outputFileDescriptor)
+      guard checkKeyboard || checkOutput else { return }
       try withInputSuspensionGate {
         // A fresh scanner cannot distinguish a real reply from bytes
         // inside a paste or OSC that began during an earlier query.
         guard inputSuspensionGate?.hasIncompleteEnvelope != true else { return }
-        guard readKeyboardFlags(confirmingPush: false) != nil else { return }
+        let query: TerminalInputCapabilityQuery =
+          checkOutput
+          ? .synchronizedOutput(includingKeyboardFlags: checkKeyboard) : .kittyKeyboardFlags
+        let reports = readSessionReports(query)
+        if checkOutput { sessionState.synchronizedOutput = reports?.synchronizedOutputReply }
+        guard checkKeyboard, reports?.keyboardFlagsReply != nil else { return }
         for push in [
           TerminalEscapeSequences.pushKittyKeyboardEnhancements,
           TerminalEscapeSequences.pushKittyKeyboardDisambiguation,
@@ -411,7 +445,8 @@ public enum TerminalHostError: Error, Equatable, Sendable, CustomStringConvertib
           sessionState.kittyKeyboardPushed = true
           refreshProcessExitCleanupRegistration()
           try writeInvalidatingBaseline(push)
-          let active = readKeyboardFlags(confirmingPush: true)
+          let active = readSessionReports(.kittyKeyboardFlags, confirmingPush: true)?
+            .keyboardFlagsReply
           if let active, active & 1 != 0 {
             sessionState.kittyKeyboardFlags = active
             // The next live read can race the run loop's first refresh.
@@ -434,11 +469,13 @@ public enum TerminalHostError: Error, Equatable, Sendable, CustomStringConvertib
         .updateInputCapabilities(resolvedInputCapabilities)
     }
 
-    private func readKeyboardFlags(confirmingPush: Bool) -> Int? {
+    private func readSessionReports(
+      _ query: TerminalInputCapabilityQuery, confirmingPush: Bool = false
+    ) -> TerminalInputParser? {
       do {
         let response = try performInputCapabilityQueryOnUncontendedDescriptor(
-          .kittyKeyboardFlags, confirmingKeyboardPush: confirmingPush)
-        return parseKittyKeyboardFlagsReport(from: response)
+          query, confirmingKeyboardPush: confirmingPush)
+        return parseSessionReports(from: response)
       } catch {
         // recovery-reported: terminal.queryFailed
         reportFailedTerminalQuery(error)

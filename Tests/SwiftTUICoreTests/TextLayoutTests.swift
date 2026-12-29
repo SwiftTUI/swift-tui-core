@@ -81,6 +81,31 @@ struct TextLayoutTests {
     #expect(layout.lines.map(\.text) == ["界", "界", "界"])
   }
 
+  @Test("trigrams, monograms and digrams occupy two cells and wrap the following glyph")
+  func wideSymbolsWrapAtTwoCells() {
+    for symbol in "☰☱☲☳☴☵☶☷⚊⚋⚌⚍⚎⚏" {
+      #expect(cellWidth(of: symbol) == 2)
+      let layout = layoutText(for: "\(symbol)X", width: 2)
+      #expect(layout.lines.map(\.text) == [String(symbol), "X"])
+    }
+  }
+
+  @Test("width follows Unicode ranges without swallowing neutral gaps or widening ambiguous glyphs")
+  func eastAsianWidthBoundaries() {
+    #expect(cellWidth(of: "＋") == 2)
+    #expect(cellWidth(of: "│") == 1)
+    #expect(cellWidth(of: "\u{303F}") == 1)
+    #expect(cellWidth(of: "\u{1FA00}") == 1)
+    #expect(cellWidth(of: "\u{20000}") == 2)
+  }
+
+  @Test("nonspacing marks classified as Wide contribute no cells of their own")
+  func wideCombiningMarksFollowTheirBase() {
+    #expect(cellWidth(of: "\u{16FE4}") == 0)
+    #expect(cellWidth(of: "A\u{3099}") == 1)
+    #expect(cellWidth(of: "か\u{3099}") == 2)
+  }
+
   @Test("wide word-like runs wrap by cell width when continuation markers are used")
   func wideWordLikeRunsWrapByCellWidth() {
     let lines = wrapWordLikeClustersForTesting(

@@ -42,9 +42,9 @@ struct LegacyValueControlCompositionTests {
       Text("Count").foregroundStyle(row.foregroundStyle)
       highlightedControlRow(
         HStack(alignment: .center, spacing: 1) {
-          Text("◁").foregroundStyle(.placeholder)
+          Text("◃").foregroundStyle(.placeholder)
           Text("0").foregroundStyle(focused ? control.foregroundStyle : row.foregroundStyle)
-          Text("▶").foregroundStyle(focused ? control.foregroundStyle : row.foregroundStyle)
+          Text("▸").foregroundStyle(focused ? control.foregroundStyle : row.foregroundStyle)
         }.drawMetadata(.init(opacity: control.opacity)),
         isHighlighted: focused, backgroundStyle: control.backgroundStyle)
     }.drawMetadata(.init(opacity: row.opacity))

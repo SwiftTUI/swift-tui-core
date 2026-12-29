@@ -154,6 +154,7 @@ private func radioGroupRow(
     railStyle: isFocused ? rowChrome.borderStyle : AnyShapeStyle(.separator),
     isHighlighted: isSelected && isFocused,
     backgroundStyle: rowChrome.backgroundStyle,
+    asciiMarker: ">",
     reservesRailSpaceWhenHidden: true
   ) {
     Text(isSelected ? "(*)" : "( )")

@@ -127,10 +127,22 @@ changing this option. Kitty's own shortcuts can still consume chords.
 
 ## What a session sends
 
-After entering the alternate screen SwiftTUI pauses the ordinary reader,
-sends `CSI ? u` and `CSI c`, and waits for a bounded response. Zero flags
-still indicate support. The first push is `CSI > 5 u` for disambiguation
-and alternate keys. Readback with bit 1 active is sufficient. If a valid
+After entering the alternate screen SwiftTUI pauses the ordinary reader.
+On an interactive terminal with automatic capability detection it asks about
+synchronized output (`CSI ? 2026 $ p`). If keyboard negotiation is enabled,
+it asks for the keyboard flags (`CSI ? u`) in the same write. A single
+primary device attributes query (`CSI c`) ends the exchange. Both queries
+share one timeout.
+
+Mode 2026 replies 1, 2 and 3 enable synchronized output for the session.
+Replies 0 and 4 disable it. Without a valid reply SwiftTUI keeps the
+environment-based setting. An explicit `POSIXTerminalHost` capability profile
+skips the mode query. OSC 8 hyperlink support continues to depend on terminal
+identity because the mode report conveys no hyperlink information.
+
+Even a keyboard flags reply of zero indicates support. The first push
+is `CSI > 5 u` for disambiguation and alternate keys. Readback with
+bit 1 active is sufficient. If a valid
 response lacks bit 1, SwiftTUI pops and tries `CSI > 1 u` once. A timeout
 restores the previous mode and leaves classic input available. Queries
 stay inside the current pane. Each outstanding push gets one `CSI < u`

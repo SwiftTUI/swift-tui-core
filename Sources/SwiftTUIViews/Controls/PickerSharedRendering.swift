@@ -61,6 +61,7 @@ func pickerRow(
       controlFocusRail(
         isVisible: isSelected,
         style: markerStyle,
+        asciiMarker: ">",
         reservesSpaceWhenHidden: true
       )
       Text(label)

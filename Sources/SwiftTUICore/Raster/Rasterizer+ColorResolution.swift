@@ -363,7 +363,7 @@ extension Rasterizer {
         : mapped.accessibilityDisplayColor
       return line
     }
-    return ResolvedTextStyle(
+    var resolved = ResolvedTextStyle(
       foregroundColor: foregroundColor,
       backgroundColor: backgroundColor,
       emphasis: emphasis,
@@ -373,6 +373,8 @@ extension Rasterizer {
       // emit the SGR "faint" attribute on top of the blended color.
       opacity: bakeOpacityIntoForeground ? 1.0 : opacity
     )
+    resolved.asciiFallback = style.baseStyle.asciiFallback
+    return resolved
   }
 
   internal func resolveColor(

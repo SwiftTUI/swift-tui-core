@@ -63,7 +63,7 @@ struct ControlWheelInvalidationTests {
     #expect(incremented.contains("10"), "Rendered frame: \(incremented)")
     #expect(!incremented.contains("9"))
     if kind == .automaticStepper {
-      #expect(incremented.contains("▷"))
+      #expect(incremented.contains("▹"))
     }
     #expect(harness.runLoop.focusTracker.currentFocusIdentity == initialFocus)
   }

@@ -123,129 +123,151 @@ struct AccessibilityColorPolicyTests {
   @Test(
     "increased-contrast semantic chrome works on light and dark hosts",
     arguments: [false, true], [false, true])
-  func controls(light: Bool, focused: Bool) throws {
-    try verifyControls(light: light, focused: focused, enhanced: true)
+  func controls(light: Bool, focused: Bool) {
+    verifyControls(light: light, focused: focused, enhanced: true)
   }
 
   @Test(
     "standard semantic chrome retains minimum contrast", arguments: [false, true], [false, true])
-  func standardControls(light: Bool, focused: Bool) throws {
-    try verifyControls(light: light, focused: focused, enhanced: false)
+  func standardControls(light: Bool, focused: Bool) {
+    verifyControls(light: light, focused: focused, enhanced: false)
   }
 
-  private func verifyControls(light: Bool, focused: Bool, enhanced: Bool) throws {
+  private func verifyControls(light: Bool, focused: Bool, enhanced: Bool) {
     let appearance: TerminalAppearance =
       light
       ? .init(foregroundColor: .black, backgroundColor: .white, tintColor: .blue) : .fallback
     var environment = EnvironmentValues()
     environment.terminalAppearance = appearance
     environment.accessibilityPreferences.contrast = enhanced ? .increased : .standard
+    for palette in AccessibilityPalette.allCases {
+      environment.accessibilityPreferences.accessibilityPalette = palette
+      forEachControl(environment, focused: focused) { surface, name in
+        let cells = surface.cells.flatMap { $0 }.filter { !$0.character.isWhitespace }
+        #expect(!cells.isEmpty)
+        for cell in cells {
+          let fg = cell.style?.foregroundColor ?? appearance.foregroundColor
+          let bg = cell.style?.backgroundColor ?? appearance.backgroundColor
+          let threshold =
+            cell.character.isLetter || cell.character.isNumber ? (enhanced ? 7.0 : 4.5) : 3.0
+          #expect(
+            fg.contrastRatio(to: bg) >= threshold,
+            "\(name) palette \(environment.accessibilityPreferences.accessibilityPalette?.rawValue ?? "nil") glyph \(cell.character) pair \(fg.hexString()) / \(bg.hexString())"
+          )
+        }
+      }
+    }
+  }
+
+  @Test("every built-in control style has printable ASCII chrome", arguments: [false, true])
+  func asciiControlStyles(focused: Bool) {
+    let renderer = TerminalSurfaceRenderer(capabilityProfile: .previewASCII)
+    forEachControl(.init(), focused: focused) { surface, name in
+      let output = renderer.render(surface)
+      #expect(!output.isEmpty && !output.contains("?"), "\(name) rendered \(output)")
+      let allASCII = output.allSatisfy(\.isASCII)
+      #expect(allASCII, "\(name) rendered \(output)")
+    }
+  }
+
+  // Keep the contrast and ASCII checks on the same inventory of built-in styles.
+  private func forEachControl(
+    _ input: EnvironmentValues, focused: Bool,
+    check: (RasterSurface, String) -> Void
+  ) {
+    var environment = input
     let id = testIdentity("control")
     if focused { environment.focusedIdentity = id }
-    func verify<V: View>(_ view: V) throws {
+    func verify<V: View>(_ view: V) {
       let surface = DefaultRenderer().render(
         view.id(id),
         context: .init(identity: testIdentity("root"), environmentValues: environment),
         proposal: .init(width: 32, height: 8)
       ).rasterSurface
-      let cells = surface.cells.flatMap { $0 }.filter { !$0.character.isWhitespace }
-      #expect(!cells.isEmpty)
-      for cell in cells {
-        let fg = cell.style?.foregroundColor ?? appearance.foregroundColor
-        let bg = cell.style?.backgroundColor ?? appearance.backgroundColor
-        let threshold =
-          cell.character.isLetter || cell.character.isNumber ? (enhanced ? 7.0 : 4.5) : 3.0
-        #expect(
-          fg.contrastRatio(to: bg) >= threshold,
-          "\(String(reflecting: V.self)) palette \(environment.accessibilityPreferences.accessibilityPalette?.rawValue ?? "nil") glyph \(cell.character) pair \(fg.hexString()) / \(bg.hexString())"
-        )
+      check(surface, String(reflecting: V.self))
+    }
+    for style in [AnyButtonStyle.automatic, .plain, .bordered, .borderedProminent, .link] {
+      verify(Button("Action") {}.buttonStyle(style))
+    }
+    for style in [AnyTextFieldStyle.automatic, .plain, .roundedBorder] {
+      verify(TextField("Name", text: .constant("Value")).textFieldStyle(style))
+      verify(SecureField("Password", text: .constant("dummy")).textFieldStyle(style))
+    }
+    for style in [AnyToggleStyle.automatic, .checkbox, .button] {
+      for on in [false, true] {
+        verify(Toggle("Enabled", isOn: .constant(on)).toggleStyle(style))
       }
     }
-    for palette in AccessibilityPalette.allCases {
-      environment.accessibilityPreferences.accessibilityPalette = palette
-      for style in [AnyButtonStyle.automatic, .plain, .bordered, .borderedProminent, .link] {
-        try verify(Button("Action") {}.buttonStyle(style))
+    for style in [AnySliderStyle.automatic, .linear] {
+      verify(Slider("Gain", value: .constant(0.5), in: 0...1).sliderStyle(style))
+    }
+    for style in [AnyStepperStyle.automatic, .compact] {
+      verify(Stepper("Count", value: .constant(1), in: 0...5).stepperStyle(style))
+    }
+    for style in [AnyPickerStyle.automatic, .inline, .segmented, .radioGroup, .menu] {
+      verify(
+        Picker("Choice", selection: .constant(1)) {
+          Text("First").tag(1)
+          Text("Second").tag(2)
+        }.pickerStyle(style))
+    }
+    for style in [AnyProgressViewStyle.automatic, .linear, .circular] {
+      verify(ProgressView("Progress", value: 0.5).progressViewStyle(style))
+    }
+    for style in [AnyTextEditorStyle.automatic, .plain, .roundedBorder] {
+      verify(TextEditor(text: .constant("Notes")).textEditorStyle(style))
+    }
+    for style in [AnyLinkStyle.automatic, .plain, .underlined] {
+      verify(Link("Guide", destination: "https://example.com").linkStyle(style))
+    }
+    for style in [AnyDisclosureGroupStyle.automatic, .compact] {
+      for expanded in [false, true] {
+        verify(
+          DisclosureGroup("Details", isExpanded: .constant(expanded)) { Text("Content") }
+            .disclosureGroupStyle(style))
       }
-      for style in [AnyTextFieldStyle.automatic, .plain, .roundedBorder] {
-        try verify(TextField("Name", text: .constant("Value")).textFieldStyle(style))
-        try verify(SecureField("Password", text: .constant("dummy")).textFieldStyle(style))
-      }
-      for style in [AnyToggleStyle.automatic, .checkbox, .button] {
-        for on in [false, true] {
-          try verify(Toggle("Enabled", isOn: .constant(on)).toggleStyle(style))
-        }
-      }
-      for style in [AnySliderStyle.automatic, .linear] {
-        try verify(Slider("Gain", value: .constant(0.5), in: 0...1).sliderStyle(style))
-      }
-      for style in [AnyStepperStyle.automatic, .compact] {
-        try verify(Stepper("Count", value: .constant(1), in: 0...5).stepperStyle(style))
-      }
-      for style in [AnyPickerStyle.automatic, .inline, .segmented, .radioGroup, .menu] {
-        try verify(
-          Picker("Choice", selection: .constant(1)) {
-            Text("First").tag(1)
-            Text("Second").tag(2)
-          }.pickerStyle(style))
-      }
-      for style in [AnyProgressViewStyle.automatic, .linear, .circular] {
-        try verify(ProgressView("Progress", value: 0.5).progressViewStyle(style))
-      }
-      for style in [AnyTextEditorStyle.automatic, .plain, .roundedBorder] {
-        try verify(TextEditor(text: .constant("Notes")).textEditorStyle(style))
-      }
-      for style in [AnyLinkStyle.automatic, .plain, .underlined] {
-        try verify(Link("Guide", destination: "https://example.com").linkStyle(style))
-      }
-      for style in [AnyDisclosureGroupStyle.automatic, .compact] {
-        for expanded in [false, true] {
-          try verify(
-            DisclosureGroup("Details", isExpanded: .constant(expanded)) { Text("Content") }
-              .disclosureGroupStyle(style))
-        }
-      }
-      for style in [AnyMenuStyle.automatic, .button, .borderlessButton, .inline] {
-        try verify(Menu("Options") { Button("Action") {} }.menuStyle(style))
-      }
-      for style in [AnyGroupBoxStyle.automatic, .bordered, .plain] {
-        try verify(GroupBox("Group") { Text("Content") }.groupBoxStyle(style))
-      }
-      for style in [AnyControlGroupStyle.automatic, .horizontal, .vertical, .compactMenu] {
-        try verify(
-          ControlGroup {
-            Button("First") {}
-            Button("Second") {}
-          }.controlGroupStyle(style))
-      }
-      for style in [AnyLabelStyle.automatic, .titleAndIcon, .titleOnly, .iconOnly] {
-        try verify(Label("Label") { Text("*") }.labelStyle(style))
-      }
-      for style in [AnyLabeledContentStyle.automatic, .stacked] {
-        try verify(LabeledContent("Name", value: "Ada").labeledContentStyle(style))
-      }
-      for style in [AnyListStyle.automatic, .plain, .insetGrouped] {
-        try verify(
-          List {
-            Text("First")
-            Text("Second")
-          }.listStyle(style))
-      }
-      for style in [AnyTableStyle.automatic, .inset, .bordered] {
-        try verify(
-          Table(0..<2, id: \.self, columns: [.init("Value", width: 8)]) { row in
-            Text("Row \(row)")
-          }.tableStyle(style))
-      }
-      for style in [AnyTabViewStyle.automatic, .underline, .literalTabs, .powerline] {
-        try verify(
-          TabView(selection: Binding.constant(1)) {
-            Tab("First", value: 1) { Text("Content") }
-            Tab("Second", value: 2) { Text("Other") }
-          }.tabViewStyle(style))
-      }
-      for style in Self.spinners {
-        try verify(Spinner().spinnerStyle(style))
-      }
+    }
+    for style in [AnyMenuStyle.automatic, .button, .borderlessButton, .inline] {
+      verify(Menu("Options") { Button("Action") {} }.menuStyle(style))
+    }
+    for style in [AnyGroupBoxStyle.automatic, .bordered, .plain] {
+      verify(GroupBox("Group") { Text("Content") }.groupBoxStyle(style))
+    }
+    for style in [AnyControlGroupStyle.automatic, .horizontal, .vertical, .compactMenu] {
+      verify(
+        ControlGroup {
+          Button("First") {}
+          Button("Second") {}
+        }.controlGroupStyle(style))
+    }
+    for style in [AnyLabelStyle.automatic, .titleAndIcon, .titleOnly, .iconOnly] {
+      verify(Label("Label") { Text("*") }.labelStyle(style))
+    }
+    for style in [AnyLabeledContentStyle.automatic, .stacked] {
+      verify(LabeledContent("Name", value: "Ada").labeledContentStyle(style))
+    }
+    for style in [AnyListStyle.automatic, .plain, .insetGrouped] {
+      verify(
+        List {
+          Text("First")
+          Text("Second")
+        }.listStyle(style))
+    }
+    for style in [AnyTableStyle.automatic, .inset, .bordered] {
+      verify(
+        Table(0..<2, id: \.self, columns: [.init("Value", width: 8)]) { row in
+          Text("Row \(row)")
+        }.tableStyle(style))
+    }
+    for style in [AnyTabViewStyle.automatic, .underline, .literalTabs, .powerline] {
+      verify(
+        TabView(selection: Binding.constant(1)) {
+          Tab("First", value: 1) { Text("Content") }
+          Tab("Second", value: 2) { Text("Other") }
+        }.tabViewStyle(style))
+    }
+    for style in Self.spinners {
+      verify(Spinner().spinnerStyle(style))
     }
   }
 }

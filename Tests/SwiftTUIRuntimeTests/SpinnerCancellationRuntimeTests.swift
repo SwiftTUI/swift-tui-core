@@ -7,6 +7,26 @@ import Testing
 @MainActor
 @Suite("Spinner task cancellation", .timeLimit(.minutes(1)))
 struct SpinnerCancellationRuntimeTests {
+  @Test("the four ASCII frames keep cycling across the ten-frame braille wrap")
+  func independentASCIICycle() async throws {
+    let harness = SpinnerCancellationHarness(style: .automatic)
+    let sleeper = ControlledSpinnerSleeper()
+    var entries = sleeper.entered.stream.makeAsyncIterator()
+    let task = try harness.start(sleeper: sleeper)
+    _ = await entries.next()
+    let ascii = TerminalSurfaceRenderer(capabilityProfile: .previewASCII)
+    for (unicode, marker) in zip("⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏⠋⠙", "|/-\\|/-\\|/-\\") {
+      let surface = harness.render().rasterSurface
+      #expect(surface.lines.first == String(unicode))
+      #expect(ascii.render(surface) == String(marker))
+      sleeper.release(throwsCancellation: false)
+      _ = await entries.next()
+    }
+    task.cancel()
+    sleeper.release(throwsCancellation: true)
+    await task.value
+  }
+
   @Test("a cancelled sleep cannot advance the glyph or invalidate state", arguments: [false, true])
   func cancelledSleepDoesNotAdvance(throwsCancellation: Bool) async throws {
     let harness = SpinnerCancellationHarness()
@@ -79,11 +99,16 @@ private final class SpinnerCancellationHarness {
   private let renderer = DefaultRenderer()
   private let registry = TaskRegistry()
   private let identity = testIdentity("SpinnerCancellation")
+  private let style: GlyphSpinnerStyle
   var graph: ViewGraph { renderer.viewGraph }
+
+  init(style: GlyphSpinnerStyle = .init(activeFrames: ["A", "B"])) {
+    self.style = style
+  }
 
   func start(sleeper: ControlledSpinnerSleeper) throws -> Task<Void, Never> {
     let snapshot = render()
-    #expect(snapshot.rasterSurface.lines.first == "A")
+    #expect(snapshot.rasterSurface.lines.first == style.activeFrames.first)
     #expect(invalidator.requests.isEmpty)
     let starts = snapshot.commitEffects.lifecycle.filter {
       if case .taskStart = $0.operation { return true }
@@ -116,7 +141,7 @@ private final class SpinnerCancellationHarness {
     return snapshot.rasterSurface.lines.first ?? ""
   }
 
-  private func render() -> RenderResult {
+  func render() -> RenderResult {
     var context = ResolveContext(
       identity: identity,
       invalidatedIdentities: [identity],
@@ -127,7 +152,7 @@ private final class SpinnerCancellationHarness {
     // Keeping the renderer alive retains the state owner. The old cancelled
     // loop therefore visibly advances to B instead of merely losing its write.
     return renderer.render(
-      Spinner().spinnerStyle(GlyphSpinnerStyle(activeFrames: ["A", "B"])),
+      Spinner().spinnerStyle(style),
       context: context,
       proposal: .init(width: 1, height: 1)
     )

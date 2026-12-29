@@ -208,7 +208,7 @@ public struct AnyToggleStyle: Sendable, CustomStringConvertible, CustomDebugStri
     Self(AutomaticToggleStyle())
   }
   /// The same row as ``AnyToggleStyle/automatic`` with checkbox glyphs: `☐` off,
-  /// `☑` on, `⊟` mixed.
+  /// `☒` on, `⊟` mixed.
   public static var checkbox: Self {
     Self(CheckboxToggleStyle())
   }
@@ -269,7 +269,7 @@ extension AutomaticToggleStyle: ReuseTransparentStyle {}
 
 /// The `checkbox` treatment for ``Toggle``: a checkbox glyph before the label.
 ///
-/// The row is the one ``AutomaticToggleStyle`` draws, with `☐` when off, `☑`
+/// The row is the one ``AutomaticToggleStyle`` draws, with `☐` when off, `☒`
 /// when on, and `⊟` for the reserved mixed state.
 public struct CheckboxToggleStyle: ToggleStyle {
   /// Creates the style.
@@ -352,7 +352,7 @@ private struct ToggleGlyphs {
   let mixed: String
 
   static let radio = ToggleGlyphs(off: "○", on: "◉", mixed: "◐")
-  static let checkbox = ToggleGlyphs(off: "☐", on: "☑", mixed: "⊟")
+  static let checkbox = ToggleGlyphs(off: "☐", on: "☒", mixed: "⊟")
 }
 
 /// The automatic and checkbox treatments: a state glyph before the label.

@@ -75,6 +75,7 @@ struct TerminalKittyKeyboardProtocolTests {
     Array("\u{1B}[?\(flags)u\u{1B}[?62;4c".utf8)
   }
   private static let query = "\u{1B}[?u\u{1B}[c"
+  private static let outputQuery = "\u{1B}[?2026$p"
   private static let push5 = "\u{1B}[>5u"
   private static let push1 = "\u{1B}[>1u"
   private static let pop = "\u{1B}[<u"
@@ -82,6 +83,91 @@ struct TerminalKittyKeyboardProtocolTests {
     "\u{001B}[?1u\u{001B}[?62;4c".utf8
   )
   private static let deviceAttributesOnly = Array("\u{001B}[?62;4c".utf8)
+
+  @Test("The session's mode 2026 reply overrides only the synchronized-output heuristic")
+  func synchronizedOutputNegotiation() throws {
+    let cases: [(term: String, reply: String, supported: Bool)] = [
+      ("xterm-256color", "\u{1B}[?2026;2$y", true),
+      ("xterm-256color", "\u{1B}[?2026;1$y", true),
+      ("xterm-256color", "\u{1B}[?2026;3$y", true),
+      ("xterm-kitty", "\u{1B}[?2026;0$y", false),
+      ("xterm-kitty", "\u{1B}[?2026;4$y", false),
+      ("xterm-kitty", "", true),
+      ("xterm-256color", "", false),
+      ("xterm-256color", "\u{1B}[?1016;2$y", false),
+      ("xterm-256color", "\u{1B}[?2026;12$y", false),
+      ("xterm-256color", "\u{1B}[200~\u{1B}[?2026;2$y\u{1B}[201~", false),
+      ("xterm-256color", "\u{1B}]0;\u{1B}[?2026;2$y\u{7}", false),
+      ("xterm-256color", "\u{1B}[?62;4c\u{1B}[?2026;2$y", false),
+    ]
+    for (term, reply, supported) in cases {
+      let controller = ProtocolMockTerminalController(
+        readResponses: reply.isEmpty ? [] : [Array(reply.utf8) + Self.deviceAttributesOnly])
+      let host = POSIXTerminalHost(
+        inputFileDescriptor: 0, outputFileDescriptor: 1,
+        fallbackSize: .init(width: 80, height: 24), controller: controller,
+        environment: ["TERM": term], keyboardReporting: .classic)
+      host.capabilityProbe.hasProbedAppearance = true
+      let initial = host.capabilityProfile
+      try host.enterSession()
+      defer { try? host.exitSession() }
+      #expect(controller.writes.last == Self.outputQuery + "\u{1B}[c")
+      // A DA1 response and complete silence both end the first poll.
+      #expect(controller.readTimeouts.value == [60])
+      #expect(host.capabilityProfile.supportsSynchronizedOutput == supported)
+      #expect(host.capabilityProfile.supportsHyperlinks == initial.supportsHyperlinks)
+      let metrics = try host.present(
+        RasterSurface(size: .init(width: 4, height: 1), lines: ["test"]))
+      try host.drainPendingOutput()
+      #expect(metrics.usedSynchronizedOutput == supported)
+      let output = try #require(controller.writes.last)
+      #expect(output.hasPrefix(TerminalEscapeSequences.beginSynchronizedOutput) == supported)
+      #expect(output.hasSuffix(TerminalEscapeSequences.endSynchronizedOutput) == supported)
+      try host.exitSession()
+      #expect(host.capabilityProfile == initial)
+    }
+  }
+
+  @Test("One startup exchange per screen handles split replies, silence and a new terminal")
+  func synchronizedOutputReentry() throws {
+    let reply = Array("\u{1B}[?2026;2$y".utf8) + Self.deviceAttributesOnly
+    let controller = ProtocolMockTerminalController(readResponses: reply.map { [$0] } + [[]])
+    let host = POSIXTerminalHost(
+      inputFileDescriptor: 0, outputFileDescriptor: 1,
+      fallbackSize: .init(width: 80, height: 24), controller: controller,
+      environment: ["TERM": "xterm-256color"])
+    host.capabilityProbe.hasProbedAppearance = true
+    try host.enterSession()
+    defer { try? host.exitSession() }
+    #expect(host.capabilityProfile.supportsSynchronizedOutput)
+    try host.setReaderMode(true)
+    #expect(!host.capabilityProfile.supportsSynchronizedOutput)
+    try host.setReaderMode(false)
+    #expect(!host.capabilityProfile.supportsSynchronizedOutput)
+    #expect(
+      controller.writes.filter { $0.contains(Self.outputQuery) }
+        == Array(repeating: Self.outputQuery + Self.query, count: 2))
+  }
+
+  @Test("Explicit capabilities, reader mode and dumb terminals skip the mode 2026 query")
+  func synchronizedOutputOptOut() throws {
+    let cases: [(String, TerminalCapabilityProfile?, Bool)] = [
+      ("xterm-256color", .previewUnicode, false),
+      ("dumb", nil, false), ("xterm-256color", nil, true),
+    ]
+    for (term, profile, reader) in cases {
+      let controller = ProtocolMockTerminalController()
+      let host = POSIXTerminalHost(
+        inputFileDescriptor: 0, outputFileDescriptor: 1,
+        fallbackSize: .init(width: 80, height: 24), controller: controller,
+        capabilityProfile: profile, environment: ["TERM": term])
+      host.readerMode = reader
+      host.capabilityProbe.hasProbedAppearance = true
+      try host.enterSession()
+      try host.exitSession()
+      #expect(!controller.writes.joined().contains(Self.outputQuery))
+    }
+  }
 
   @Test("Supporting terminals get the enhancement push after the alternate screen")
   func supportingTerminalGetsPush() throws {
@@ -409,11 +495,13 @@ struct TerminalKittyKeyboardProtocolTests {
       }
       var original = termios()
       try #require(unsafe tcgetattr(slave, &original) == 0)
+      let environment = ["TERM": "xterm-256color", "LANG": "en_US.UTF-8"]
+      let profile = TerminalCapabilityProfile.detect(environment: environment, isTTY: true)
+        .applying(RuntimeConfiguration(glyphs: .ascii))
       let host = POSIXTerminalHost(
         inputFileDescriptor: slave, outputFileDescriptor: slave,
-        fallbackSize: .init(width: 80, height: 24), controller: POSIXTerminalController(),
-        capabilityProfile: .trueColor, environment: ["TERM": "xterm-kitty"],
-        mouseInputResolution: .preResolved(.cell))
+        detectedCapabilityProfile: profile, environment: environment)
+      #expect(!host.capabilityProfile.supportsSynchronizedOutput)
       host.capabilityProbe.hasProbedAppearance = true
       let reader = InputReader(fileDescriptor: slave)
       host.inputSuspensionGate = reader
@@ -443,7 +531,7 @@ struct TerminalKittyKeyboardProtocolTests {
         let read = "\(osc)type=read;\(mime)\(st)"
         let writeEnd = "\(osc)type=wdata\(st)"
         let replies = [
-          (query, "a\u{1B}[1;9D\u{1B}[?0u\u{1B}[?62;4c"),
+          (query, "a\u{1B}[1;9D\u{1B}[?2026;2$y\u{1B}[?0u\u{1B}[?62;4c"),
           (query, "\u{1B}]5522;ignored\u{7}b\u{1B}[1;9C\u{1B}[?5u\u{1B}[?62;4c"),
           ("\u{1B}[?5522$p", "\u{1B}[1;9A\u{1B}[?5522;2$y"),
           (
@@ -467,7 +555,10 @@ struct TerminalKittyKeyboardProtocolTests {
         await peerReady.wait()
         try host.enterSession()
         defer { try? host.exitSession() }
-        #expect(startup.value.hasSuffix(query + Self.push5 + query))
+        #expect(startup.value.hasSuffix(Self.outputQuery + query + Self.push5 + query))
+        #expect(host.capabilityProfile.supportsSynchronizedOutput)
+        #expect(!host.capabilityProfile.supportsHyperlinks)
+        #expect(host.capabilityProfile.glyphLevel == .ascii)
         try #require(host.keyboardFlags == 5)
         var raw = termios()
         try #require(unsafe tcgetattr(slave, &raw) == 0)
@@ -556,6 +647,7 @@ private enum KittyMockFailure: Error { case failure }
 /// queued read responses line up with the keyboard flags query.
 final class ProtocolMockTerminalController: TerminalControlling {
   private let queuedReadResponsesStorage: LockedBox<[[UInt8]]>
+  let readTimeouts = LockedBox<[Int]>([])
   let failNextPush = LockedBox(false)
   let failNextFrame = LockedBox(false)
   let failNextRestore = LockedBox(false)
@@ -609,9 +701,10 @@ final class ProtocolMockTerminalController: TerminalControlling {
   func read(
     from _: Int32,
     maxBytes _: Int,
-    timeoutMilliseconds _: Int
+    timeoutMilliseconds: Int
   ) throws -> [UInt8] {
-    queuedReadResponsesStorage.withLock { queuedReadResponses in
+    readTimeouts.withLock { $0.append(timeoutMilliseconds) }
+    return queuedReadResponsesStorage.withLock { queuedReadResponses in
       guard !queuedReadResponses.isEmpty else {
         return []
       }

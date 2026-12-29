@@ -45,7 +45,7 @@ enum PrimaryTerminal {
       isTTY: isTTY
     )
     .applying(configuration)
-    let terminalHost = POSIXTerminalHost(capabilityProfile: capabilityProfile)
+    let terminalHost = POSIXTerminalHost(detectedCapabilityProfile: capabilityProfile)
     RunLog.current.noteForDebugRun(
       "terminal: size=\(terminalHost.surfaceSize) capabilities=\(capabilityProfile)")
     #if os(Windows)
