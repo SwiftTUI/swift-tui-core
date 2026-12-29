@@ -110,4 +110,24 @@ extension GlyphPresetTests {
     let translucent = frame(view.border(Color.red.opacity(0.4), style: .init(borderSet: .quarter)))
     #expect(translucent.cells[1][3].style?.backgroundColor != .red)
   }
+
+  @Test func quarterResolvesForTerminalAndBrowser() throws {
+    let ink = Color(red: 1, green: 0, blue: 0)
+    let paper = Color(red: 0, green: 0, blue: 1)
+    let surface = frame(
+      Text("hi").padding(1).background(paper).border(ink, style: .init(borderSet: .quarter)))
+    let edge = surface.cells[1][3]
+    var table = HostWireStyleTable(gridSize: nil)
+    let encoded = table.index(for: edge.style)
+    let index = try #require(encoded)
+    let style = table.encodedElements[index].lowercased()
+    #expect(style.contains("\"fg\":\"#0000ffff\""))
+    #expect(style.contains("\"bg\":\"#ff0000ff\""))
+    let terminal = TerminalCellTextRenderer(capabilityProfile: .trueColor)
+    var state = TerminalCellTextRenderer.RenderState()
+    var output = ""
+    terminal.appendRenderedCells(in: [edge], from: 0, to: 1, into: &output, state: &state)
+    terminal.closeRenderState(&state, into: &output)
+    #expect(output == "\u{1B}[38;2;0;0;255;48;2;255;0;0m▊\u{1B}[0m")
+  }
 }
