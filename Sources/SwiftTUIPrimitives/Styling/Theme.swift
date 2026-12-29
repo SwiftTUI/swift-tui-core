@@ -393,6 +393,7 @@ public struct StyleEnvironmentSnapshot: Equatable, Sendable {
   public var accessibilityPreferences = AccessibilityPreferences()
   /// Capture policy stays separate from the preference exposed to app authors.
   package var stableOutput = false
+  package var shapeFillGlyphs: ShapeFillGlyphs = .quadrants
   package var renderingReduceMotion: Bool {
     stableOutput || accessibilityPreferences.reduceMotion == true
   }
@@ -529,5 +530,6 @@ public struct StyleEnvironmentSnapshot: Equatable, Sendable {
       && lhs.cellPixelMetrics == rhs.cellPixelMetrics
       && lhs.accessibilityPreferences == rhs.accessibilityPreferences
       && lhs.stableOutput == rhs.stableOutput
+      && lhs.shapeFillGlyphs == rhs.shapeFillGlyphs
   }
 }

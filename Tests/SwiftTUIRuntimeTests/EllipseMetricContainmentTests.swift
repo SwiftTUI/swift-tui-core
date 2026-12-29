@@ -9,37 +9,13 @@ import Testing
 struct EllipseMetricContainmentTests {
   @Test("Tile fills and clipping use the pixel-corrected ellipse", arguments: 0..<4)
   func tileAndClipMasks(metricIndex: Int) {
-    let fixtures: [(Int, Int, [String])] = [
-      (
-        8, 16,
-        [
-          "   ######   ", " ########## ", "########### ",
-          "########### ", " #########  ", "    ###     ",
-        ]
-      ),
-      (
-        9, 16,
-        [
-          "   ######   ", " ########## ", "############",
-          "############", " ########## ", "    ####    ",
-        ]
-      ),
-      (
-        8, 19,
-        [
-          "  ########  ", " ########## ", "########### ",
-          "########### ", " ########## ", "   ######   ",
-        ]
-      ),
-      (
-        9, 19,
-        [
-          "  ########  ", "########### ", "############",
-          "############", " ########## ", "  #######   ",
-        ]
-      ),
+    // An ellipse stretches to its cell frame. Varying the host pixel aspect
+    // changes its physical proportions without moving the sampled quadrants.
+    let (width, height) = [(8, 16), (9, 16), (8, 19), (9, 19)][metricIndex]
+    let expected = [
+      "  ########  ", "############", "############",
+      "############", "############", "  ########  ",
     ]
-    let (width, height, expected) = fixtures[metricIndex]
     var environment = EnvironmentValues()
     environment.cellPixelMetrics = .init(width: width, height: height, source: .reported)
     let tiled = DefaultRenderer().render(
@@ -54,13 +30,9 @@ struct EllipseMetricContainmentTests {
 
     #expect(tiled.rasterSurface.cells.map { String($0.map(\.character)) } == expected)
     #expect(clipped.rasterSurface.cells.map { String($0.map(\.character)) } == expected)
-    // A cell-center mask is intentionally stricter than any-dot Braille
-    // coverage, but every retained cell must lie within the solid silhouette.
-    for (y, row) in expected.enumerated() {
-      for (x, character) in row.enumerated() where character == "#" {
-        let scalar = solid.rasterSurface.cells[y][x].character.unicodeScalars.first?.value ?? 0
-        #expect(scalar > 0x2800 && scalar <= 0x28FF)
-      }
+    let silhouette = solid.rasterSurface.cells.map { row in
+      String(row.map { $0.character == " " ? Character(" ") : Character("#") })
     }
+    #expect(silhouette == expected)
   }
 }

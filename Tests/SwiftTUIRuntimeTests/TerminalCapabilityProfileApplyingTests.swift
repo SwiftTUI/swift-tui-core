@@ -4,6 +4,33 @@ import Testing
 
 @Suite
 struct TerminalCapabilityProfileApplyingTests {
+  @Test("Canvas glyph detection respects the inner terminal, overrides and redirection")
+  func canvasGlyphs() {
+    var env = ["LANG": "en_US.UTF-8", "TERM": "xterm-256color", "TERM_PROGRAM": "ghostty"]
+    for detect in [
+      TerminalCapabilityProfile.detectPOSIXTerminal(environment:isTTY:),
+      TerminalCapabilityProfile.detectWindowsConsole(environment:isTTY:),
+    ] {
+      env["TERM"] = "xterm-256color"
+      env["SWIFTTUI_CANVAS_GLYPHS"] = nil
+      for version in [nil, "1.1.3", "unknown", "1..3"] {
+        env["TERM_PROGRAM_VERSION"] = version
+        #expect(detect(env, true).canvasGlyphs == .sextants)
+      }
+      env["TERM_PROGRAM_VERSION"] = "1.2.0"
+      #expect(detect(env, true).canvasGlyphs == .octants)
+      env["TERM"] = "xterm-kitty"
+      #expect(detect(env, true).canvasGlyphs == .sextants)
+      env["TERM"] = "tmux-256color"
+      #expect(detect(env, true).canvasGlyphs == .quadrants)
+      env["SWIFTTUI_CANVAS_GLYPHS"] = "sextants"
+      #expect(detect(env, true).canvasGlyphs == .sextants)
+      #expect(detect(env, false).canvasGlyphs == .quadrants)
+      env["TERM"] = "dumb"
+      #expect(detect(env, true).canvasGlyphs == .quadrants)
+    }
+  }
+
   @Test("accessibility colors fall back on limited palettes while preserving focus emphasis")
   func accessibilityPaletteFallback() {
     var configuration = RuntimeConfiguration()

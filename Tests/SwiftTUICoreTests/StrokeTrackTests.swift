@@ -163,14 +163,15 @@ struct StrokeTrackTests {
     #expect(render(width: 4, height: 3, borderSet: .ascii, sides: .top)[0] == "----")
   }
 
-  @Test("legacy dashed palettes keep line weights and half-cell endpoints")
-  func legacyDashPalettesUseLinePens() {
+  @Test("dashed palettes keep their weights and support explicit half-cell endpoints")
+  func dashPalettesUseLinePens() {
     let palettes: [(BorderSet, BorderSet)] = [(.dashed, .single), (.dashedHeavy, .heavy)]
     for (dashed, solid) in palettes {
       let pen = StrokePen(borderSet: dashed, roundsCorners: false)
       #expect(pen == StrokePen(borderSet: solid, roundsCorners: false))
       #expect(pen.samplesEachArm)
-      #expect(StrokeMask(StrokeStyle(borderSet: dashed)).dash != nil)
+      #expect(StrokeMask(StrokeStyle(borderSet: dashed)).usesDashGlyphs)
+      #expect(!StrokeMask(StrokeStyle(borderSet: dashed, dash: [2, 1])).usesDashGlyphs)
     }
   }
 
@@ -226,14 +227,14 @@ struct StrokeTrackTests {
 
   // MARK: - Dashed strokes
 
-  @Test("the render derived by hand in the redesign proposal")
-  func proposalRender() {
+  @Test("a dash mirrors half-line ends at the midpoint and keeps four corners")
+  func mirroredDash() {
     #expect(
       render(width: 9, height: 4, dash: [2, 1]) == [
-        "┌─ ── ──╷",
+        "┌─ ─── ─┐",
+        "╷       ╷",
         "╵       ╵",
-        "│       │",
-        "╶─ ── ── ",
+        "└─ ─── ─┘",
       ])
   }
 
@@ -250,19 +251,14 @@ struct StrokeTrackTests {
         == render(width: 9, height: 4, dash: [2, 1]))
   }
 
-  @Test("the phase moves the pattern the same way around all four edges")
-  func phaseCirculates() {
-    // 12 x 6 at an aspect ratio of 1 is 32 units round, which a period of 4
-    // divides, so the pattern closes with no seam.
+  @Test("the phase moves both halves of each side while keeping the corners")
+  func phaseMovesSymmetrically() {
     let base = render(width: 12, height: 6, dash: [3, 1], aspectRatio: 1)
     let shifted = render(width: 12, height: 6, dash: [3, 1], dashPhase: 1, aspectRatio: 1)
-    // A positive phase starts further into the pattern, so every gap moves
-    // toward the start of the track: left along the top, right along the
-    // bottom. A phase that only slid each edge the same way would not do that.
-    #expect(base[0] == "┌── ─── ─── ")
-    #expect(shifted[0] == "┌─ ─── ─── ┐")
-    #expect(base[5] == " ─── ─── ──┘")
-    #expect(shifted[5] == "└ ─── ─── ─┘")
+    #expect(base[0] == "┌── ──── ──┐")
+    #expect(shifted[0] == "┌─ ────── ─┐")
+    #expect(base[5] == "└── ──── ──┘")
+    #expect(shifted[5] == "└─ ────── ─┘")
   }
 
   @Test("a pen without half-lines dashes in whole cells")
@@ -272,15 +268,14 @@ struct StrokeTrackTests {
         == ["══ ══ ═"])
   }
 
-  @Test("a rounded rectangle measures its dash from the middle of the trailing edge")
+  @Test("rounded and square contours start dashes at the same corners")
   func dashOrigin() {
     let track = RectangleStrokeTrack(width: 9, height: 5, aspectRatio: 2)
     #expect(track.trailingEdgeMidpoint == 8 + 2 * 4 / 2)
     let lines = render(
       width: 9, height: 5, dash: [4, 100], dashOrigin: track.trailingEdgeMidpoint)
-    // One dash, 4 units long, starting half way down the trailing edge and
-    // running clockwise: two vertical cells.
-    #expect(lines.map { String($0.suffix(1)) } == [" ", " ", "│", "│", " "])
+    #expect(lines == render(width: 9, height: 5, dash: [4, 100]))
+    #expect(lines == ["┌─── ───┐", "│       │", "         ", "│       │", "└─── ───┘"])
   }
 
   // MARK: - Trim
@@ -328,10 +323,10 @@ struct StrokeTrackTests {
   func trimWithDash() {
     #expect(
       render(width: 9, height: 4, dash: [2, 1], trim: StrokeTrim(from: 0, to: 0.5)) == [
-        "╶─ ── ──╷",
+        "╶─ ─── ─┐",
+        "        ╷",
         "        ╵",
-        "        │",
-        "         ",
+        "        ╵",
       ])
   }
 
@@ -351,20 +346,14 @@ struct StrokeTrackTests {
         ])
   }
 
-  @Test("a dash's seam falls at the start of the path, not at the top-leading corner")
-  func dashSeamIsAtTheStartOfThePath() {
-    // 9 x 5 is 32 units round. A period of 5 does not divide it, so the pattern
-    // has a seam where it restarts. Measured from the middle of the trailing
-    // edge, the seam is there: the cell just before it, (8, 1), is 30 to 32
-    // units along the path, which is inside a dash, so it is whole. If positions
-    // did not wrap round the track, that cell would read as -2 to 0, its second
-    // half would fall in a gap, and it would draw `╵`.
-    let track = RectangleStrokeTrack(width: 9, height: 5, aspectRatio: 2)
-    let lines = render(
-      width: 9, height: 5, dash: [4, 1], dashOrigin: track.trailingEdgeMidpoint,
-      roundedStart: true)
-    #expect(lines[1].last == "│")
-    #expect(lines[2].last == "│")
+  @Test("a dash straddling the middle cell reflects its two arms")
+  func centerCellSymmetry() {
+    // On the middle row the samples at 4.5 and 5.5 would normally leave
+    // a stub. Both are 4.5 units from the nearest end of the side.
+    let lines = render(width: 9, height: 5, dash: [4, 1])
+    #expect(lines[1] == "│       │")
+    #expect(lines[2] == "         ")
+    #expect(lines[3] == lines[1])
   }
 
   @Test("a trim clamps its fractions")

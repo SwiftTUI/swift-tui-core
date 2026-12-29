@@ -15,11 +15,25 @@ struct DrawingRenderingRegressionTests {
     }
   }
 
+  @Test("ASCII preserves the outline and interior of a filled circle")
+  func asciiSolidCircle() {
+    let surface = DefaultRenderer().render(
+      Circle().fill(Color.blue).frame(width: 10, height: 5)
+    ).rasterSurface
+    let output = TerminalSurfaceRenderer(capabilityProfile: .previewASCII).render(surface)
+    #expect(
+      output
+        == [
+          " +-####-+", "+########+", "##########", "+########+", " +-####-+",
+        ].joined(separator: "\r\n"))
+  }
+
   @Test("ASCII preserves braille shape coverage without treating user braille as a spinner")
   func asciiBraille() {
     let ascii = TerminalSurfaceRenderer(capabilityProfile: .previewASCII)
     let surface = DefaultRenderer().render(
-      Circle().fill(Color.blue).frame(width: 8, height: 4),
+      Circle().fill(Color.blue).frame(width: 8, height: 4)
+        .environment(\.shapeFillGlyphs, .braille),
       context: .init(identity: testIdentity("BrailleShape")),
       proposal: .init(width: 8, height: 4)
     ).rasterSurface

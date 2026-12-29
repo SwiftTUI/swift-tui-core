@@ -6,20 +6,10 @@ import Testing
 @testable import SwiftTUICore
 @testable import SwiftTUIRuntime
 
-private func brailleDotCount(_ cell: RasterCell) -> Int {
-  guard let scalar = cell.character.unicodeScalars.first?.value,
-    scalar >= 0x2800,
-    scalar <= 0x28FF
-  else {
-    return 0
-  }
-  return Int(scalar - 0x2800).nonzeroBitCount
-}
-
 private func litCellCount(_ artifacts: RenderResult) -> Int {
   var count = 0
   for row in artifacts.rasterSurface.cells {
-    for cell in row where brailleDotCount(cell) > 0 {
+    for cell in row where cell.character != " " {
       count += 1
     }
   }

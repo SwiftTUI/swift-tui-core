@@ -102,6 +102,64 @@ struct CanvasGridTests {
     #expect(sextant.character(x: 0, y: 0) == "▌")
   }
 
+  @Test("Every solid grid mask uses the character named by Unicode 18")
+  func solidGridMasks() throws {
+    // Suffixes of BLOCK SEXTANT-* and BLOCK OCTANT-* from Unicode 18 NamesList,
+    // in code point order. Decode the names independently of the packing code.
+    let sextants = """
+      1 2 12 3 13 23 123 4 14 24 124 34 134 234 1234 5 15 25 125 35 235 1235 45 145 245 1245 345
+      1345 2345 12345 6 16 26 126 36 136 236 1236 46 146 1246 346 1346 2346 12346 56 156 256
+      1256 356 1356 2356 12356 456 1456 2456 12456 3456 13456 23456
+      """
+    let octants = """
+      3 23 123 4 14 124 34 134 234 5 15 25 125 135 235 1235 45 145 245 1245 345 1345 2345 12345
+      6 16 26 126 36 136 236 1236 146 246 1246 346 1346 2346 12346 56 156 256 1256 356 1356 2356
+      12356 456 1456 2456 12456 3456 13456 23456 17 27 127 37 137 237 1237 47 147 247 1247 347
+      1347 2347 12347 157 257 1257 357 2357 12357 457 1457 12457 3457 13457 23457 67 167 267
+      1267 367 1367 2367 12367 467 1467 2467 12467 3467 13467 23467 123467 567 1567 2567 12567
+      3567 13567 23567 123567 4567 14567 24567 124567 34567 134567 234567 1234567 18 28 128 38
+      138 238 1238 48 148 248 1248 348 1348 2348 12348 58 158 258 1258 358 1358 2358 12358 458
+      1458 2458 12458 3458 13458 23458 123458 168 268 1268 368 2368 12368 468 1468 12468 3468
+      13468 23468 568 1568 2568 12568 3568 13568 23568 123568 4568 14568 24568 124568 34568
+      134568 234568 1234568 178 278 1278 378 1378 2378 12378 478 1478 2478 12478 3478 13478
+      23478 123478 578 1578 2578 12578 3578 13578 23578 123578 4578 14578 24578 124578 34578
+      134578 234578 1234578 678 1678 2678 12678 3678 13678 23678 123678 4678 14678 24678 124678
+      34678 134678 234678 1234678 15678 25678 125678 35678 235678 1235678 45678 145678 1245678
+      1345678 2345678
+      """
+    let sextantAliases: [Int: Character] = [0: " ", 21: "▌", 42: "▐", 63: "█"]
+    let octantAliases: [Int: Character] = [
+      0x00: " ", 0x01: "\u{1CEA8}", 0x02: "\u{1CEAB}", 0x03: "\u{1FB82}",
+      0x05: "▘", 0x0A: "▝", 0x0F: "▀", 0x14: "\u{1FBE6}", 0x28: "\u{1FBE7}",
+      0x3F: "\u{1FB85}", 0x40: "\u{1CEA3}", 0x50: "▖", 0x55: "▌", 0x5A: "▞",
+      0x5F: "▛", 0x80: "\u{1CEA0}", 0xA0: "▗", 0xA5: "▚", 0xAA: "▐", 0xAF: "▜",
+      0xC0: "▂", 0xF0: "▄", 0xF5: "▙", 0xFA: "▟", 0xFC: "▆", 0xFF: "█",
+    ]
+    for (grid, first, names, aliases) in [
+      (CanvasGrid.sextant2x3, 0x1FB00, sextants, sextantAliases),
+      (CanvasGrid.octant2x4, 0x1CD00, octants, octantAliases),
+    ] {
+      var expected = aliases
+      for (index, digits) in names.split(whereSeparator: { $0.isWhitespace }).enumerated() {
+        var mask = 0
+        for digit in digits {
+          let number = try #require(digit.wholeNumberValue)
+          mask |= 1 << (number - 1)
+        }
+        expected[mask] = Character(try #require(UnicodeScalar(first + index)))
+      }
+      let bits = 2 * grid.subdivisionsY
+      try #require(expected.count == 1 << bits)
+      for mask in 0..<(1 << bits) {
+        var buffer = CanvasGridBuffer(size: .init(width: 1, height: 1), grid: grid)
+        for bit in 0..<bits where mask & (1 << bit) != 0 {
+          buffer.setPixel(x: bit % 2, y: bit / 2)
+        }
+        #expect((buffer.character(x: 0, y: 0) ?? " ") == expected[mask], "mask \(mask)")
+      }
+    }
+  }
+
   @Test("CanvasContext projects continuous cell coordinates into the active grid")
   func contextGridPointProjection() {
     let context = CanvasContext(

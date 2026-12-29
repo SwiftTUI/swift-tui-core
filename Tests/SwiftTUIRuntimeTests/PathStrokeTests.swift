@@ -18,7 +18,7 @@ private func brailleDotCount(_ cell: RasterCell) -> Int {
 private func litCellCount(_ artifacts: RenderResult) -> Int {
   var count = 0
   for row in artifacts.rasterSurface.cells {
-    for cell in row where brailleDotCount(cell) > 0 {
+    for cell in row where cell.character != " " {
       count += 1
     }
   }
@@ -58,7 +58,7 @@ struct PathStrokeTests {
     )
     // Center cell: filled is solid, stroked outline leaves it empty.
     let center = (row: 5, col: 10)
-    #expect(brailleDotCount(filled.rasterSurface.cells[center.row][center.col]) > 0)
+    #expect(filled.rasterSurface.cells[center.row][center.col].character == "█")
     #expect(brailleDotCount(stroked.rasterSurface.cells[center.row][center.col]) == 0)
     // The stroke still draws its outline (some lit cells), fewer than the fill.
     #expect(litCellCount(stroked) > 0)
@@ -204,7 +204,8 @@ struct PathStrokeTests {
 @MainActor
 private func farPointDotRows(_ view: some View, _ name: String) -> [[Int]] {
   let snapshot = DefaultRenderer().render(
-    view.frame(width: 4, height: 2), context: .init(identity: testIdentity("FarPoint", name)))
+    view.frame(width: 4, height: 2).environment(\.shapeFillGlyphs, .braille),
+    context: .init(identity: testIdentity("FarPoint", name)))
   return snapshot.rasterSurface.cells.map { $0.map(brailleDotCount) }
 }
 

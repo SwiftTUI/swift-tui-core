@@ -57,12 +57,14 @@ package struct StrokeDashPattern: Equatable, Sendable {
 
 /// The test a stroke applies to each position along its track.
 ///
-/// A trim and a dash are both tests on position. Both are measured from the
-/// start of the path, which SwiftUI puts at the top-leading corner of a
-/// `Rectangle` and at the middle of the trailing edge of a rounded shape. The
-/// dash is measured from the start of the trimmed part, as in SwiftUI.
+/// Sampled curves and open tracks measure the dash from the start of the
+/// trimmed path. A rectangular ring applies its dash separately on each
+/// side while preserving the trim's position along the complete outline.
 package struct StrokeMask: Equatable, Sendable {
   package var dash: StrokeDashPattern?
+  /// Rectangular tracks and rules can use dashed line glyphs in place of
+  /// the sampled pattern. An explicit dash always uses the pattern.
+  private(set) var usesDashGlyphs = false
   package var trim: StrokeTrim?
   /// The track position the dash pattern is measured from.
   package var origin: Double
@@ -96,6 +98,7 @@ package struct StrokeMask: Equatable, Sendable {
       origin: origin,
       trimOrigin: trimOrigin
     )
+    usesDashGlyphs = style.dash.isEmpty && style.borderSet.hasDashGlyphs
   }
 
   /// Whether every position is on, so the stroke can skip the test.
@@ -396,7 +399,7 @@ package struct RectangleStrokeTrack: Equatable, Sendable {
   /// SwiftUI starts a `Rectangle` path at its top-leading corner, which is
   /// where this track starts. It starts a `RoundedRectangle` path at the middle
   /// of the trailing edge, so that is where a rounded rectangle measures its
-  /// dash from. Both run clockwise. Measured with a native probe on 2026-09-19.
+  /// trim from. Both run clockwise. Measured with a native probe on 2026-09-19.
   package var trailingEdgeMidpoint: Double {
     guard isRing else {
       return 0
@@ -406,29 +409,50 @@ package struct RectangleStrokeTrack: Equatable, Sendable {
 
   /// Applies the mask to one cell.
   ///
-  /// `sides`, the dash and the trim are all tests on position along the track.
-  /// An arm is drawn when its edge is selected and the mask is on where the arm
-  /// sits.
+  /// An arm is drawn when its edge is selected and both the path mask
+  /// and the corner-anchored side pattern allow it.
   ///
   /// - Parameter samplesEachArm: Samples the mask at each arm's midpoint, which
   ///   gives half-cell resolution. A pen without half-line glyphs passes `false`
   ///   and the mask is sampled once, at the middle of the cell.
-  package func resolve(
+  private func resolve(
     _ cell: Cell,
     sides: Edge.Set,
-    mask: StrokeMask = .init(),
+    mask: StrokeMask,
+    sideDash: StrokeDashPattern?,
     samplesEachArm: Bool
   ) -> ResolvedCell {
     let incomingSelected = includes(cell.incoming.side, in: sides)
     let outgoingSelected = includes(cell.outgoing.side, in: sides)
     let incomingSample = samplesEachArm ? cell.incomingMidpoint : cell.midpoint
     let outgoingSample = samplesEachArm ? cell.outgoingMidpoint : cell.midpoint
-    let solid = mask.isSolid
     let trackLength = length
-    let incomingOn =
+    let solid = mask.isSolid
+    var incomingOn =
       incomingSelected && (solid || mask.isOn(at: incomingSample, trackLength: trackLength))
-    let outgoingOn =
+    var outgoingOn =
       outgoingSelected && (solid || mask.isOn(at: outgoingSample, trackLength: trackLength))
+
+    // Mirror the dash at the middle of each side. The two arms can be on
+    // opposite sides of that midpoint, even within a single cell. Measure
+    // from the two outer edges in cell units before applying the aspect ratio.
+    // Corners keep both selected arms, subject only to the path trim.
+    if let sideDash, !cell.isCorner {
+      let before: Int
+      let after: Int
+      switch cell.outgoing.direction {
+      case .east: (before, after) = (cell.x, width - 1 - cell.x)
+      case .south: (before, after) = (cell.y, height - 1 - cell.y)
+      case .west: (before, after) = (width - 1 - cell.x, cell.x)
+      case .north: (before, after) = (height - 1 - cell.y, cell.y)
+      }
+      func painted(at offset: Double) -> Bool {
+        let distance = min(Double(before) + offset, Double(after) + (1 - offset))
+        return sideDash.isOn(at: distance * cell.length)
+      }
+      incomingOn = incomingOn && painted(at: samplesEachArm ? 0.25 : 0.5)
+      outgoingOn = outgoingOn && painted(at: samplesEachArm ? 0.75 : 0.5)
+    }
 
     var resolved = ResolvedCell()
     resolved[cell.incoming.direction] = incomingOn
@@ -540,6 +564,11 @@ extension RectangleStrokeTrack {
     _ body: (Ink) -> Void
   ) {
     let samplesEachArm = pen.samplesEachArm
+    // Only open lines keep a geometric dash on the path itself. A ring
+    // restarts it at the corners, while the trim still follows the path.
+    let sideDash = isRing && !mask.usesDashGlyphs ? mask.dash : nil
+    var mask = mask
+    if isRing || mask.usesDashGlyphs { mask.dash = nil }
     forEachCell(within: window) { cell in
       if let rows, !rows(cell.y) {
         return
@@ -548,17 +577,19 @@ extension RectangleStrokeTrack {
         cell,
         sides: sides,
         mask: mask,
+        sideDash: sideDash,
         samplesEachArm: samplesEachArm
       )
       if let glyph = pen.glyph(for: cell, resolved: resolved) {
         let line = pen.arms(for: cell, resolved: resolved)
         body(
           Ink(
-            cell: cell, glyph: glyph, hardArms: line?.hard,
+            cell: cell, glyph: mask.usesDashGlyphs ? LineAlphabet.dashedGlyph(glyph) : glyph,
+            hardArms: line?.hard,
             softArms: line?.soft ?? LineArms(),
             roundsCorner: line?.roundsCorner ?? false,
             fallbackWeight: line?.fallbackWeight ?? .none,
-            alphabet: line?.alphabet ?? .boxDrawing))
+            alphabet: mask.usesDashGlyphs ? .dashed : line?.alphabet ?? .boxDrawing))
       }
     }
   }
@@ -568,9 +599,21 @@ extension RectangleStrokeTrack {
 package enum LineAlphabet: Equatable, Sendable {
   /// Unicode box drawing, which has a glyph for most sets of arms and weights.
   case boxDrawing
+  /// Straight runs are dashed. Corners and merged junctions stay solid.
+  case dashed
   /// Three glyphs, as the ASCII palette has: `-`, `|`, and `+` wherever both
   /// axes draw. It has no weights, no half-lines and no rounded corners.
   case plain(horizontal: Character, vertical: Character, junction: Character)
+
+  static func dashedGlyph(_ glyph: Character) -> Character {
+    switch glyph {
+    case "─": "╌"
+    case "│": "╎"
+    case "━": "╍"
+    case "┃": "╏"
+    default: glyph
+    }
+  }
 
   /// The glyph for a set of arms, or `nil` when there is none.
   ///
@@ -580,9 +623,11 @@ package enum LineAlphabet: Equatable, Sendable {
     for arms: LineArms, roundedCorner: Bool, fallbackWeight: LineWeight
   ) -> Character? {
     switch self {
-    case .boxDrawing:
-      return arms.glyph(roundedCorner: roundedCorner)
+    case .boxDrawing, .dashed:
+      let glyph =
+        arms.glyph(roundedCorner: roundedCorner)
         ?? arms.reweighted(to: fallbackWeight).glyph(roundedCorner: roundedCorner)
+      return self == .dashed ? glyph.map(Self.dashedGlyph) : glyph
     case .plain(let horizontal, let vertical, let junction):
       let drawsHorizontal = arms.east != .none || arms.west != .none
       let drawsVertical = arms.north != .none || arms.south != .none
@@ -623,6 +668,13 @@ package enum StrokePen: Equatable, Sendable {
   /// - Parameter roundsCorners: Whether the geometry or the join asks for
   ///   rounded corners. A `BorderSet` whose corner glyph is an arc asks too.
   package init(borderSet: BorderSet, roundsCorners: Bool) {
+    // Give dashed runs the same arms as their solid counterparts, including
+    // when an explicit dash array overrides the palette's fixed glyphs.
+    if borderSet.hasDashGlyphs {
+      let weight: LineWeight = borderSet == .dashed ? .light : .heavy
+      self = .line(horizontal: weight, vertical: weight, roundsCorners: roundsCorners)
+      return
+    }
     if let horizontal = borderSet.top.first.flatMap(LineArms.init(glyph:)),
       let vertical = borderSet.left.first.flatMap(LineArms.init(glyph:)),
       horizontal.east != .none, horizontal.east == horizontal.west,

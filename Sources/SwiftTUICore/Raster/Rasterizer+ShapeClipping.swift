@@ -21,7 +21,8 @@ extension Rasterizer {
           guard let maskBounds, !maskBounds.isEmpty else { return false }
           return shapeContains(
             pointX: x, pointY: y, in: maskBounds, geometry: geometry,
-            metrics: node.environmentSnapshot.style.cellPixelMetrics)
+            metrics: node.environmentSnapshot.style.cellPixelMetrics,
+            glyphs: node.environmentSnapshot.style.shapeFillGlyphs)
         }
       }
       while x < bounds.maxX {

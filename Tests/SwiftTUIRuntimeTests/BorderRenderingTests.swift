@@ -52,29 +52,14 @@ struct BorderRenderingTests {
     #expect(cells[2][3].character == "┘")
   }
 
-  @Test(".border(style: .dashed) dashes round the perimeter")
-  func dashedBorderDashesRoundThePerimeter() {
+  @Test(".border(style: .dashed) draws dashed edges and solid corners")
+  func dashedBorderKeepsCorners() {
     let artifacts = DefaultRenderer().render(
       Text("aaaa").border(style: .dashed, placement: .outset),
       context: .init(identity: testIdentity("BorderDashed"))
     )
 
-    // `.dashed` carries its rhythm as a second glyph in each edge string
-    // (`"─·"`). A stroke draws one glyph per palette entry, so the set dashes
-    // one unit on and one unit off instead, and the `·` gap glyph is gone.
-    //
-    // This test used to pin `┌─·─·┐`: the cycle restarted after each corner, so
-    // the top and bottom edges both ran left to right and a phase could not
-    // circulate. The pattern is now measured clockwise from the top-leading
-    // corner. A vertical cell is two units long, so it is half drawn: `╷` is
-    // its lower half. The 6 x 3 ring is 18 units round.
-    let rows = artifacts.rasterSurface.cells.map { row in String(row.map(\.character)) }
-    #expect(
-      rows == [
-        "┌ ─ ─╷",
-        "╷aaaa╷",
-        "╶ ─ ─ ",
-      ])
+    #expect(artifacts.rasterSurface.lines == ["┌╌╌╌╌┐", "╎aaaa╎", "└╌╌╌╌┘"])
   }
 
   @Test(".border(sides: [.top]) draws only the top edge")

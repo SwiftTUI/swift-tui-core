@@ -6,18 +6,6 @@ import Testing
 @testable import SwiftTUICore
 @testable import SwiftTUIRuntime
 
-/// Returns the number of Braille dots lit in a raster cell, or 0 if the cell
-/// holds no Braille glyph.
-private func brailleDotCount(_ cell: RasterCell) -> Int {
-  guard let scalar = cell.character.unicodeScalars.first?.value,
-    scalar >= 0x2800,
-    scalar <= 0x28FF
-  else {
-    return 0
-  }
-  return Int(scalar - 0x2800).nonzeroBitCount
-}
-
 /// A custom shape carrying a normalized unit-rect path. (Phase 6 adds the
 /// `path(in:)` authoring sugar; here we exercise `.path` geometry directly.)
 private struct UnitPathShape: Shape {
@@ -103,10 +91,10 @@ struct PathFillTests {
     )
     let cells = artifacts.rasterSurface.cells
     // Interior, just below the wide base, near horizontal center.
-    #expect(brailleDotCount(cells[1][5]) > 0)
+    #expect(cells[1][5].character == "█")
     // Bottom corners are well outside the narrow apex region.
-    #expect(brailleDotCount(cells[4][0]) == 0)
-    #expect(brailleDotCount(cells[4][9]) == 0)
+    #expect(cells[4][0].character == " ")
+    #expect(cells[4][9].character == " ")
   }
 
   @Test("pentagram fills its center under nonZero but not under evenOdd")
@@ -121,10 +109,8 @@ struct PathFillTests {
         .frame(width: 16, height: 8),
       context: .init(identity: testIdentity("PentagramEvenOdd"))
     )
-    let nonZeroCenter = brailleDotCount(nonZero.rasterSurface.cells[4][8])
-    let evenOddCenter = brailleDotCount(evenOdd.rasterSurface.cells[4][8])
-    #expect(nonZeroCenter > evenOddCenter)
-    #expect(nonZeroCenter > 0)
+    #expect(nonZero.rasterSurface.cells[4][8].character == "█")
+    #expect(evenOdd.rasterSurface.cells[4][8].character == " ")
   }
 
   @Test("an empty path renders nothing without crashing")
@@ -135,7 +121,7 @@ struct PathFillTests {
     )
     for row in artifacts.rasterSurface.cells {
       for cell in row {
-        #expect(brailleDotCount(cell) == 0)
+        #expect(cell.character == " ")
       }
     }
   }
@@ -164,7 +150,7 @@ struct PathFillTests {
     )
     let cells = artifacts.rasterSurface.cells
     // The two routes agree at clearly-interior and clearly-exterior cells.
-    #expect((brailleDotCount(cells[1][5]) > 0) == interiorContained)
-    #expect((brailleDotCount(cells[4][0]) > 0) == exteriorContained)
+    #expect((cells[1][5].character == "█") == interiorContained)
+    #expect((cells[4][0].character != " ") == exteriorContained)
   }
 }

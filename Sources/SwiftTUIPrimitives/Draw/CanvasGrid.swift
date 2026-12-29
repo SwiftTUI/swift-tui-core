@@ -18,10 +18,9 @@ public struct CanvasGrid: Equatable, Hashable, Sendable {
   public enum Style: Equatable, Hashable, Sendable {
     /// Braille dots, two columns by four rows per cell.
     case braille2x4
-    /// Octant-style two-by-four subdivision. Currently renders with the same
-    /// coverage as Braille while keeping the public grid distinction.
+    /// Solid two-by-four blocks. Terminals without octant support use quadrants.
     case octant2x4
-    /// Sextant-style two-by-three subdivision.
+    /// Solid two-by-three blocks. Terminals without sextant support use quadrants.
     case sextant2x3
     /// Unicode quadrant block elements, two columns by two rows per cell.
     case quadrant2x2
@@ -217,7 +216,9 @@ package struct CanvasGridBuffer: Equatable, Sendable {
       return nil
     }
     switch grid.style {
-    case .braille2x4, .octant2x4:
+    case .octant2x4:
+      return Self.octants[Int(mask)]
+    case .braille2x4:
       return BrailleCell(mask: UInt8(mask & 0x00FF)).glyph
     case .sextant2x3:
       return Self.sextantGlyph(mask)
@@ -254,12 +255,61 @@ package struct CanvasGridBuffer: Equatable, Sendable {
     localY: Int
   ) -> UInt16 {
     switch grid.style {
-    case .braille2x4, .octant2x4:
+    case .braille2x4:
       return UInt16(BrailleCell.bitMask(x: localX, y: localY) ?? 0)
-    case .sextant2x3, .quadrant2x2, .verticalHalfBlock, .horizontalHalfBlock, .fullCell:
+    case .octant2x4, .sextant2x3, .quadrant2x2, .verticalHalfBlock, .horizontalHalfBlock, .fullCell:
       return UInt16(1) << UInt16(localY * grid.subdivisionsX + localX)
     }
   }
+
+  // Unicode numbers octants in row-major order, skipping 26 masks already
+  // represented in other blocks. Build once, so packing a cell is one lookup.
+  private static let octants: [Character] = {
+    var next: UInt32 = 0x1CD00
+    return (UInt16(0)...255).map { mask -> Character in
+      // Each pair of identical rows is a single row of the quadrant grid.
+      if mask & 0x33 == (mask >> 2) & 0x33 {
+        return quadrantGlyph((mask & 3) | ((mask >> 2) & 12))
+      }
+      switch mask {
+      case 0x01: return "\u{1CEA8}"
+      case 0x02: return "\u{1CEAB}"
+      case 0x03: return "\u{1FB82}"
+      case 0x14: return "\u{1FBE6}"
+      case 0x28: return "\u{1FBE7}"
+      case 0x3F: return "\u{1FB85}"
+      case 0x40: return "\u{1CEA3}"
+      case 0x80: return "\u{1CEA0}"
+      case 0xC0: return "▂"
+      case 0xFC: return "▆"
+      default:
+        defer { next += 1 }
+        return Character(UnicodeScalar(next) ?? "█")
+      }
+    }
+  }()
+
+  // Keep one terminal hint per grid rather than fragmenting style runs with a
+  // hint per mask. A touched sample lights every quadrant it overlaps, so the
+  // middle row of sextants contributes to both halves and thin lines survive.
+  package static let sextantFallbacks: [Character: Character] = {
+    var result: [Character: Character] = [:]
+    for mask in UInt16(1)...63 {
+      let top = (mask | (mask >> 2)) & 3
+      let bottom = (mask | (mask >> 2)) & 12
+      result[sextantGlyph(mask)] = quadrantGlyph(top | bottom)
+    }
+    return result
+  }()
+
+  package static let octantFallbacks: [Character: Character] = {
+    var result: [Character: Character] = [:]
+    for mask in UInt16(1)...255 {
+      let pairs = mask | (mask >> 2)
+      result[octants[Int(mask)]] = quadrantGlyph((pairs & 3) | ((pairs >> 2) & 12))
+    }
+    return result
+  }()
 
   private static func sextantGlyph(
     _ mask: UInt16
@@ -309,10 +359,11 @@ package struct CanvasGridBuffer: Equatable, Sendable {
     }
   }
 
-  private static func quadrantGlyph(
+  package static func quadrantGlyph(
     _ mask: UInt16
   ) -> Character {
     switch mask & 0b1111 {
+    case 0: return " "
     case 0b0001: return "▘"
     case 0b0010: return "▝"
     case 0b0011: return "▀"

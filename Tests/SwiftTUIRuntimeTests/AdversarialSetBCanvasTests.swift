@@ -35,20 +35,16 @@ struct AdversarialSetBCanvasTests {
     return Int(scalar - 0x2800)
   }
 
-  // A custom path that covers the right half of a cell is treated the same by
-  // the fill, the clip mask and the hit test: all three claim the cell or
-  // none does.
+  // A path covering either half of one cell paints that half and keeps
+  // the cell when used as a clip.
   @Test func setB261CustomPathFillAndClipAgreeOnAHalfCoveredCell() {
     let right = cells(SetBRightHalf().fill(Color.red), "rightFill", width: 1, height: 1)
     let rightClip = cells(Text("x").clipShape(SetBRightHalf()), "rightClip", width: 1, height: 1)
-    let fillPaints = mask(right[0][0]) != 0
-    let clipKeeps = rightClip[0][0].character == "x"
-    do {
-      #expect(fillPaints == clipKeeps, "fill paints \(fillPaints), clip keeps \(clipKeeps)")
-    }
+    #expect(right[0][0].character == "▐")
+    #expect(rightClip[0][0].character == "x")
     let left = cells(SetBLeftHalf().fill(Color.red), "leftFill", width: 1, height: 1)
     let leftClip = cells(Text("x").clipShape(SetBLeftHalf()), "leftClip", width: 1, height: 1)
-    #expect(mask(left[0][0]) != 0, "\(left[0][0])")
+    #expect(left[0][0].character == "▌")
     #expect(leftClip[0][0].character == "x", "\(leftClip[0][0])")
   }
 
@@ -205,15 +201,14 @@ struct AdversarialSetBCanvasTests {
       let fill = cells(donut.fill(Color.red), "donut-\(rule)", width: 6, height: 3)
       let clip = cells(
         Text("xxxxxx\nxxxxxx\nxxxxxx").clipShape(donut), "donutClip-\(rule)", width: 6, height: 3)
-      let holeFilled = mask(fill[1][2]) != 0
       let holeKept = clip[1][2].character == "x"
       let contained = donut.unitPath.contains(Point(x: 0.375, y: 0.458), fillRule: rule)
       let expectation = rule == .nonZero
-      #expect(holeFilled == expectation, "\(rule): fill \(fill[1])")
+      #expect(fill[1][2].character == (expectation ? "█" : " "), "\(rule): fill \(fill[1])")
       #expect(holeKept == expectation, "\(rule): clip \(clip[1])")
       #expect(contained == expectation, "\(rule): contains")
       // The ring itself is always painted and kept.
-      #expect(mask(fill[0][0]) != 0, "\(rule): \(fill[0])")
+      #expect(fill[0][0].character == "█", "\(rule): \(fill[0])")
       #expect(clip[0][0].character == "x", "\(rule): \(clip[0])")
     }
   }

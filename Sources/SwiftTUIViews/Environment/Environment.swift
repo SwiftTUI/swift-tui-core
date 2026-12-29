@@ -282,6 +282,7 @@ public struct EnvironmentValues: Equatable, Sendable {
     }
     style.accessibilityPreferences = accessibilityPreferences
     style.stableOutput = stableOutput
+    style.shapeFillGlyphs = shapeFillGlyphs
     return EnvironmentSnapshot(
       debugSignature: snapshot.debugSignature,
       untypedValues: snapshot.untypedValues,

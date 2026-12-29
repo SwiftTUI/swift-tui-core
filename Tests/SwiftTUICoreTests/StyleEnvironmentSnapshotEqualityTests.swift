@@ -67,6 +67,14 @@ func sharedBoxStillComparesCellPixelMetrics() {
   #expect(estimated != reported)
 }
 
+@Test("Shape fill glyph changes invalidate a snapshot with shared heavy fields")
+func sharedBoxStillComparesShapeFillGlyphs() {
+  let solid = snapshot()
+  var dotted = solid
+  dotted.shapeFillGlyphs = .braille
+  #expect(solid != dotted)
+}
+
 @Test("Snapshots agreeing on every field compare equal")
 func identicalSnapshotsCompareEqual() {
   #expect(snapshot() == snapshot())

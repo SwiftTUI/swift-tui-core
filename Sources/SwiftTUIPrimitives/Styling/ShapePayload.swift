@@ -1,3 +1,11 @@
+/// The glyphs used to fill curved shapes and custom paths.
+public enum ShapeFillGlyphs: Equatable, Sendable {
+  /// Solid blocks with quadrant steps along the edges. This is the default.
+  case quadrants
+  /// Braille dots with two columns and four rows per cell.
+  case braille
+}
+
 /// Fill mode used when rendering shapes.
 public enum ShapeFillMode: Equatable, Sendable {
   case full

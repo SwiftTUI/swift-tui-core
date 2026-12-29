@@ -36,6 +36,26 @@ scalar. Drawn shapes share one substitution across nonempty braille masks
 Authored braille text receives the ordinary unknown-character placeholder.
 A wide glyph keeps both of its columns.
 
+## Canvas and shape glyphs
+
+The raster and browser wire preserve the requested Canvas grid. For
+`sextant2x3` and `octant2x4`, the terminal renderer checks the detected
+terminal family. Kitty and Ghostty enable sextants. Ghostty reporting
+version 1.2 or later also enables octants. For an unsupported grid the
+renderer maps each occupied sample to the quadrants that it touches.
+This keeps thin lines visible and leaves ordinary text alone.
+
+On a TTY, set `SWIFTTUI_CANVAS_GLYPHS` to the densest supported grid.
+`quadrants` forces both grids to use quadrants, `sextants` permits sextants
+only, and `octants` permits both. A redirected stream or a dumb terminal
+uses quadrants. ASCII mode takes precedence and prints `#` for each occupied
+cell of either grid.
+
+Filled curves and paths use solid blocks and quadrant edges by default.
+Use `.environment(\.shapeFillGlyphs, .braille)` for dotted fills. Shape
+clips, interior masks and tiles follow the selected fill. Curved strokes
+retain braille in either mode.
+
 ## Native scene lifetime
 
 [NativeSceneHost](../Sources/SwiftTUIRuntime/Scenes/NativeSceneHost.swift)

@@ -1,28 +1,12 @@
 extension Rasterizer {
-  /// Shared physical-pixel geometry for the Braille and tile capsule paths.
-  static func capsuleCapParameters(
-    subpixelWidth: Int, subpixelHeight: Int, metrics: CellPixelMetrics
-  ) -> (isHorizontal: Bool, radiusX: Int, radiusY: Int) {
-    let cellWidth = max(1, (Int128(subpixelWidth) + 1) / 2)
-    let cellHeight = max(1, (Int128(subpixelHeight) + 3) / 4)
-    let pixelWidth = cellWidth * Int128(metrics.width)
-    let pixelHeight = cellHeight * Int128(metrics.height)
-    let capRadius = min(pixelWidth, pixelHeight) / 2
-    // Preserve the inclusive-bound clamp used by the Braille renderer.
-    return (
-      pixelWidth >= pixelHeight,
-      Int(clamping: max(0, capRadius / Int128(max(1, metrics.width / 2)) - 1)),
-      Int(clamping: max(0, capRadius / Int128(max(1, metrics.height / 4)) - 1))
-    )
-  }
-
   internal func shapeContains(
     pointX x: Int,
     pointY y: Int,
     in bounds: CellRect,
     geometry: ShapeGeometry,
     fillMode: ShapeFillMode = .full,
-    metrics: CellPixelMetrics = .estimated
+    metrics: CellPixelMetrics = .estimated,
+    glyphs: ShapeFillGlyphs = .quadrants
   ) -> Bool {
     let targetBounds: CellRect
     switch fillMode {
@@ -51,7 +35,8 @@ extension Rasterizer {
         pointY: y,
         in: targetBounds,
         geometry: geometry,
-        metrics: metrics
+        metrics: metrics,
+        glyphs: glyphs
       )
     case .roundedRectangle(let cornerRadius):
       if case .interior = fillMode {
@@ -85,110 +70,34 @@ extension Rasterizer {
         rule: rule,
         cellRelX: x - targetBounds.origin.x,
         cellRelY: y - targetBounds.origin.y,
-        subpixelWidth: targetBounds.size.width * 2,
-        subpixelHeight: targetBounds.size.height * 4)
+        subpixelWidth: SaturatingConversion.multiplying(targetBounds.size.width, 2),
+        subpixelHeight: SaturatingConversion.multiplying(targetBounds.size.height, 4))
     }
   }
 
-  /// Tests whether the cell at `(x, y)` is inside a curved shape
-  /// (``ShapeGeometry/circle``, ``ShapeGeometry/ellipse``,
-  /// ``ShapeGeometry/capsule``) at cell resolution.
-  ///
-  /// The math mirrors the Braille subpixel renderer in
-  /// ``paintBrailleShape(geometry:shapeBounds:colorMode:stroke:environment:cells:clip:backgroundStyle:)``
-  /// so that a cell the test reports as "inside" is a cell the Braille
-  /// rasterizer would actually paint dots into.
-  ///
-  /// For each cell, the test projects the cell's visual center into the
-  /// canvas subpixel grid (every cell is 2 subpixels wide and 4 tall)
-  /// and evaluates the same parametric inequality that `fillCircle`,
-  /// `fillEllipse`, and `drawCapsule` use.
+  /// Any occupied sample counts, even when the curve collapses to a point or a line.
   internal func curvedShapeContains(
     pointX x: Int,
     pointY y: Int,
     in bounds: CellRect,
     geometry: ShapeGeometry,
-    metrics: CellPixelMetrics
+    metrics: CellPixelMetrics,
+    glyphs: ShapeFillGlyphs = .quadrants
   ) -> Bool {
-    guard bounds.size.width > 0, bounds.size.height > 0 else {
-      return false
-    }
-    let cellRelX = x - bounds.origin.x
-    let cellRelY = y - bounds.origin.y
-    guard cellRelX >= 0, cellRelX < bounds.size.width,
-      cellRelY >= 0, cellRelY < bounds.size.height
-    else {
-      return false
-    }
-
-    // Project the cell's visual center onto the subpixel grid used by
-    // `paintBrailleShape`.  A cell is 2 subpixels wide and 4 tall, so
-    // the center of cell (cx, cy) in subpixel space is
-    // (cx*2 + 0.5, cy*4 + 1.5).  We compute `subW`, `subH`, and the
-    // per-shape center/radius in Int space to match `paintBrailleShape`
-    // exactly (which uses Int floor division), then convert to Double
-    // only for the parametric test.  This guarantees the pattern-fill
-    // silhouette matches the Braille disc silhouette cell-for-cell.
-    let subW = bounds.size.width * 2
-    let subH = bounds.size.height * 4
-    let px = Double(cellRelX * 2) + 0.5
-    let py = Double(cellRelY * 4) + 1.5
-
-    switch geometry {
-    case .circle:
-      // Share the Braille renderer's pixel-aspect correction. A circle in
-      // pixel space is an ellipse when its subpixel samples are not square.
-      let radii = Self.subpixelCircleRadii(frameCells: bounds.size, metrics: metrics)
-      let rx = Double(max(0, radii.rx - 1))
-      let ry = Double(max(0, radii.ry - 1))
-      guard rx > 0, ry > 0 else { return false }
-      let cxSub = Double((subW - 1) / 2)
-      let cySub = Double((subH - 1) / 2)
-      let dx = (px - cxSub) / rx
-      let dy = (py - cySub) / ry
-      return dx * dx + dy * dy <= 1
-    case .ellipse:
-      // Matches `paintBrailleShape`'s ellipse case.
-      let radii = Self.subpixelEllipseRadii(frameCells: bounds.size, metrics: metrics)
-      let rx = max(0, radii.rx - 1)
-      let ry = max(0, radii.ry - 1)
-      guard rx > 0, ry > 0 else { return false }
-      let cxSub = Double((subW - 1) / 2)
-      let cySub = Double((subH - 1) / 2)
-      let dx = (px - cxSub) / Double(rx)
-      let dy = (py - cySub) / Double(ry)
-      return dx * dx + dy * dy <= 1
-    case .capsule:
-      let cap = Self.capsuleCapParameters(
-        subpixelWidth: subW, subpixelHeight: subH, metrics: metrics)
-      let rx = Double(cap.radiusX)
-      let ry = Double(cap.radiusY)
-      func insideCap(centerX: Double, centerY: Double) -> Bool {
-        guard rx > 0, ry > 0 else { return false }
-        let dx = (px - centerX) / rx
-        let dy = (py - centerY) / ry
-        return dx * dx + dy * dy <= 1
+    guard bounds.contains(CellPoint(x: x, y: y)) else { return false }
+    let column = x - bounds.origin.x
+    let row = y - bounds.origin.y
+    switch glyphs {
+    case .quadrants:
+      guard let curve = SolidCurve(geometry, size: bounds.size, metrics: metrics) else {
+        return false
       }
-      // Match the union of both ellipses and the connecting body used by
-      // drawCapsule, including pixel aspect correction and overlapping caps.
-      if cap.isHorizontal {
-        let cy = Double((subH - 1) / 2)
-        let left = rx
-        let right = Double(subW - 1) - rx
-        return insideCap(centerX: left, centerY: cy)
-          || insideCap(centerX: right, centerY: cy)
-          || (px >= left && px <= right && abs(py - cy) <= ry)
-      } else {
-        let cx = Double((subW - 1) / 2)
-        let top = ry
-        let bottom = Double(subH - 1) - ry
-        return insideCap(centerX: cx, centerY: top)
-          || insideCap(centerX: cx, centerY: bottom)
-          || (py >= top && py <= bottom && abs(px - cx) <= rx)
+      return curve.mask(cellX: column, cellY: row) != 0
+    case .braille:
+      guard let curve = BrailleCurve(geometry, size: bounds.size, metrics: metrics) else {
+        return false
       }
-    case .rectangle, .roundedRectangle, .path, .trimmed:
-      assertionFailure("curvedShapeContains called with non-curved geometry")
-      return false
+      return curve.covers(cellX: column, cellY: row)
     }
   }
 
@@ -373,7 +282,7 @@ extension Rasterizer {
       // emit the SGR "faint" attribute on top of the blended color.
       opacity: bakeOpacityIntoForeground ? 1.0 : opacity
     )
-    resolved.asciiFallback = style.baseStyle.asciiFallback
+    resolved.terminalFallback = style.baseStyle.terminalFallback
     return resolved
   }
 

@@ -28,7 +28,6 @@ invariant	Sources/SwiftTUICore/Place/LayoutEngine+PlacementWorkStack.swift	preco
 invariant	Sources/SwiftTUICore/Raster/MeshGradient/PreparedMeshGradient.swift	precondition	!overflow && input.points.count == count && input.colors.count == count
 invariant	Sources/SwiftTUICore/Raster/MeshGradient/PreparedMeshGradient.swift	precondition	boundary.count >= 4
 invariant	Sources/SwiftTUICore/Raster/MeshGradient/PreparedMeshGradient.swift	precondition	input.width >= 2 && input.height >= 2
-invariant	Sources/SwiftTUICore/Raster/Rasterizer+ColorResolution.swift	assertionFailure	"curvedShapeContains called with non-curved geometry"
 invariant	Sources/SwiftTUICore/Semantics/FocusTracker.swift	precondition	count > 0, "sequentialTraversalIndex called with no regions"
 invariant	Sources/SwiftTUIGraph/Diagnostics/RuntimeIssueTrap.swift	fatalError	text
 invariant	Sources/SwiftTUIGraph/Preferences/PreferenceValues.swift	preconditionFailure	"Preference reduction type mismatch for \(nextBox.keyDebugName)."

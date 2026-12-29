@@ -370,7 +370,7 @@ struct FrameworkStressRasterGeometryTests {
       identity: "RasterGeometry019"
     )
 
-    #expect(rasterGeometryLitDotCount(frame) == 0)
+    #expect(rasterGeometryOccupiedCells(frame) == 0)
   }
 
   @Test("stress raster geometry 020 same-winding nested path keeps center filled")
@@ -384,7 +384,7 @@ struct FrameworkStressRasterGeometryTests {
       identity: "RasterGeometry020"
     )
 
-    #expect(rasterGeometryDotCount(frame.rasterSurface.cells[4][8]) > 0)
+    #expect(frame.rasterSurface.cells[4][8].character == "█")
   }
 
   @Test("stress raster geometry 021 opposite-winding non-zero path preserves center hole")
@@ -398,8 +398,8 @@ struct FrameworkStressRasterGeometryTests {
       identity: "RasterGeometry021"
     )
 
-    #expect(rasterGeometryDotCount(frame.rasterSurface.cells[4][8]) == 0)
-    #expect(rasterGeometryLitDotCount(frame) > 0)
+    #expect(frame.rasterSurface.cells[4][8].character == " ")
+    #expect(rasterGeometryOccupiedCells(frame) > 0)
   }
 
   @Test("stress raster geometry 022 even-odd path removes same-winding center")
@@ -416,8 +416,8 @@ struct FrameworkStressRasterGeometryTests {
       identity: "RasterGeometry022"
     )
 
-    #expect(rasterGeometryDotCount(frame.rasterSurface.cells[4][8]) == 0)
-    #expect(rasterGeometryLitDotCount(frame) > 0)
+    #expect(frame.rasterSurface.cells[4][8].character == " ")
+    #expect(rasterGeometryOccupiedCells(frame) > 0)
   }
 
   @Test("stress raster geometry 023 oversized normalized path clips to its frame")
@@ -434,7 +434,7 @@ struct FrameworkStressRasterGeometryTests {
     #expect(frame.rasterSurface.size == CellSize(width: 7, height: 3))
     #expect(
       frame.rasterSurface.cells.allSatisfy { row in
-        row.allSatisfy { $0.character == "\u{28FF}" }
+        row.allSatisfy { $0.character == "█" }
       })
   }
 
@@ -482,7 +482,7 @@ struct FrameworkStressRasterGeometryTests {
       )
 
       #expect(retained.rasterSurface == fresh.rasterSurface)
-      #expect(rasterGeometryLitDotCount(retained) > 0)
+      #expect(rasterGeometryOccupiedCells(retained) > 0)
     }
   }
 }
@@ -517,9 +517,9 @@ private func rasterGeometryDotCount(_ cell: RasterCell) -> Int {
   return Int(scalar - 0x2800).nonzeroBitCount
 }
 
-private func rasterGeometryLitDotCount(_ frame: RenderResult) -> Int {
+private func rasterGeometryOccupiedCells(_ frame: RenderResult) -> Int {
   frame.rasterSurface.cells.reduce(into: 0) { count, row in
-    count += row.reduce(into: 0) { $0 += rasterGeometryDotCount($1) }
+    count += row.filter { $0.character != " " }.count
   }
 }
 

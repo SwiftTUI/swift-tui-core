@@ -95,20 +95,22 @@ extension Rasterizer {
     guard !area.isEmpty else { return nil }
     if masks.isEmpty { return area.origin }
     var domain = area
-    var constraints: [(ShapeGeometry, CellRect, CellPixelMetrics)] = []
+    var constraints: [(ShapeGeometry, CellRect, CellPixelMetrics, ShapeFillGlyphs)] = []
     for node in masks {
       for mask in node.metadata.shapeClips {
         guard let bounds = shapeInsetBounds(node.bounds, by: mask.insetAmount),
           let visible = domain.intersection(bounds)
         else { return nil }
         domain = visible
-        constraints.append((mask.geometry, bounds, node.environmentSnapshot.style.cellPixelMetrics))
+        let style = node.environmentSnapshot.style
+        constraints.append((mask.geometry, bounds, style.cellPixelMetrics, style.shapeFillGlyphs))
       }
     }
     func covered(_ point: CellPoint) -> Bool {
-      constraints.allSatisfy { geometry, bounds, metrics in
+      constraints.allSatisfy { geometry, bounds, metrics, glyphs in
         shapeContains(
-          pointX: point.x, pointY: point.y, in: bounds, geometry: geometry, metrics: metrics)
+          pointX: point.x, pointY: point.y, in: bounds, geometry: geometry,
+          metrics: metrics, glyphs: glyphs)
       }
     }
     let center = CellPoint(

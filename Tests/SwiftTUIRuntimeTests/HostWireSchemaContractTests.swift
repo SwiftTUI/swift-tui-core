@@ -145,19 +145,23 @@ struct HostWireSchemaContractTests {
     }
   }
 
-  @Test("terminal ASCII substitutions leave browser style slots unchanged")
+  @Test("terminal glyph substitutions leave browser style slots unchanged")
   func terminalFallbackStyles() {
     var table = HostWireStyleTable(gridSize: nil)
     var style = ResolvedTextStyle()
-    style.asciiFallback = .brailleShape
+    style.terminalFallback = .brailleShape
     let unstyled = table.index(for: style)
     #expect(unstyled == 0)
     let original = ResolvedTextStyle(foregroundColor: .red)
     let colored = table.index(for: original)
     style = original
-    style.asciiFallback = .init(for: "⠋", replacement: "|")
+    style.terminalFallback = .init(for: "⠋", replacement: "|")
     let substituted = table.index(for: style)
     #expect(substituted == colored)
+    for fallback in [TerminalGlyphFallback.sextantCanvas, .octantCanvas] {
+      style.terminalFallback = fallback
+      #expect(table.index(for: style) == colored)
+    }
     #expect(table.count == 2)
   }
 

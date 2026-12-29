@@ -36,48 +36,13 @@ extension Rasterizer {
       return
     }
 
-    // Curved shapes normally use a Braille subpixel canvas so their
-    // edges antialias onto the 2x4 dot grid. Tile styles are the
-    // exception: they need per-cell glyph writes, so they fall through
-    // to the general cell-walking loop below (which calls
-    // `shapeContains`, and that now knows about curved geometry).
+    // Solid curves and paths use subpixel coverage. Tile glyphs and inset
+    // background masks use the same silhouette during the cell walk below.
     switch geometry {
-    case .circle, .ellipse, .capsule:
-      // Curved shapes rasterize onto the Braille subpixel canvas (Route A).
-      // Tile glyphs and inset background masks use the cell walk (Route B).
-      if case .tile = colorMode {
-        break
-      }
-      if case .interior = mode {
-        break
-      }
-      paintBrailleShape(
-        geometry: geometry,
-        shapeBounds: shapeBounds,
-        colorMode: colorMode,
-        stroke: false,
-        environment: environment,
-        cells: &cells,
-        clip: clip,
-        blendMode: blendMode,
-        dirtyRows: dirtyRows,
-        paintLayerRecorder: paintLayerRecorder,
-        paintEffects: paintEffects
-      )
-      return
-    case .path:
-      // Full foreground fills rasterize as Braille dots (Route A). Tile fills
-      // and masked-background fills (`.interior` mode — e.g. a custom-path
-      // border clipping a background) fall through to the cell-walk (Route B),
-      // which writes per-cell glyphs / backgrounds and honors the inset, via
-      // the now-path-aware `shapeContains`.
-      if case .tile = colorMode {
-        break
-      }
-      if case .interior = mode {
-        break
-      }
-      paintBrailleShape(
+    case .circle, .ellipse, .capsule, .path:
+      if case .tile = colorMode { break }
+      if case .interior = mode { break }
+      paintSubpixelShape(
         geometry: geometry,
         shapeBounds: shapeBounds,
         colorMode: colorMode,
@@ -189,7 +154,8 @@ extension Rasterizer {
               in: shapeBounds,
               geometry: geometry,
               fillMode: mode,
-              metrics: environment.cellPixelMetrics
+              metrics: environment.cellPixelMetrics,
+              glyphs: environment.shapeFillGlyphs
             )
         else {
           x += 1
@@ -520,7 +486,8 @@ extension Rasterizer {
               in: shapeBounds,
               geometry: geometry,
               fillMode: mode,
-              metrics: environment.cellPixelMetrics
+              metrics: environment.cellPixelMetrics,
+              glyphs: environment.shapeFillGlyphs
             )
           else {
             continue
@@ -683,8 +650,11 @@ extension Rasterizer {
           resolvedStyle, environment: environment,
           currentBackground: currentCellBackground(
             cells: cells, x: originX + cellX, y: originY + cellY))
-        if context.grid == .braille2x4 || context.grid == .octant2x4 {
-          resolvedStyle.asciiFallback = .brailleShape
+        switch context.grid.style {
+        case .braille2x4: resolvedStyle.terminalFallback = .brailleShape
+        case .octant2x4: resolvedStyle.terminalFallback = .octantCanvas
+        case .sextant2x3: resolvedStyle.terminalFallback = .sextantCanvas
+        default: break
         }
         let styleToWrite: ResolvedTextStyle? =
           resolvedStyle.isDefault ? nil : resolvedStyle
@@ -704,13 +674,9 @@ extension Rasterizer {
     }
   }
 
-  /// Rasterizes a curved shape (`.circle`, `.ellipse`, `.capsule`)
-  /// into the Braille subpixel canvas and writes each non-blank cell
-  /// into the raster buffer with the resolved foreground color.
-  ///
-  /// - Parameter stroke: When `true` draws the outline only; otherwise
-  ///   fills the interior.
-  internal func paintBrailleShape(
+  /// Curves sample the quadrant centers directly. Paths and strokes use
+  /// a clipped 2×4 canvas to preserve thin features and winding rules.
+  internal func paintSubpixelShape(
     geometry: ShapeGeometry,
     shapeBounds: CellRect,
     colorMode: ResolvedShapeColorMode,
@@ -735,6 +701,78 @@ extension Rasterizer {
         CellRect(
           origin: .zero, size: CellSize(width: surfaceWidth, height: cells.count)))
     else { return }
+    let useBraille = stroke || environment.shapeFillGlyphs == .braille
+    let solid =
+      useBraille
+      ? nil
+      : SolidCurve(
+        geometry, size: shapeBounds.size, metrics: environment.cellPixelMetrics)
+    let canvas =
+      solid == nil
+      ? shapeSampleCanvas(
+        geometry: geometry, shapeBounds: shapeBounds, visible: visible, stroke: stroke,
+        strokeBorder: strokeBorder, strokeStyle: strokeStyle, environment: environment) : nil
+    let originX = visible.origin.x
+    let originY = visible.origin.y
+    let backgroundMode: ResolvedShapeColorMode? =
+      backgroundStyle
+      .flatMap { $0.backgroundStyle(for: .top) }
+      .map { style in
+        resolvedColorMode(from: style, environment: environment, bounds: shapeBounds)
+      }
+
+    for cellY in 0..<visible.size.height {
+      if let dirtyRows, !dirtyRows.contains(originY + cellY) { continue }
+      for cellX in 0..<visible.size.width {
+        let targetX = originX + cellX
+        let targetY = originY + cellY
+        let glyph: Character
+        if let solid {
+          let mask = solid.mask(
+            cellX: targetX - shapeBounds.origin.x, cellY: targetY - shapeBounds.origin.y)
+          guard mask != 0 else { continue }
+          glyph = CanvasGridBuffer.quadrantGlyph(mask)
+        } else {
+          guard let cell = canvas?.cell(x: cellX, y: cellY), cell.mask != 0 else { continue }
+          glyph = useBraille ? cell.glyph : cell.solidFillGlyph
+        }
+        let foregroundColor = resolveColor(
+          from: colorMode,
+          bounds: shapeBounds,
+          sampleX: targetX,
+          sampleY: targetY
+        )
+        guard let foregroundColor, foregroundColor.alpha > 0 else { continue }
+        var resolved = accessibilityGraphicStyle(
+          ResolvedTextStyle(
+            foregroundColor: foregroundColor,
+            backgroundColor: backgroundMode.flatMap {
+              resolveColor(from: $0, bounds: shapeBounds, sampleX: targetX, sampleY: targetY)
+            }
+          ), environment: environment,
+          currentBackground: currentCellBackground(cells: cells, x: targetX, y: targetY))
+        if useBraille { resolved.terminalFallback = .brailleShape }
+        write(
+          glyph,
+          style: resolved.isDefault ? nil : resolved,
+          atX: targetX,
+          y: targetY,
+          cells: &cells,
+          clip: clip,
+          blendMode: blendMode,
+          dirtyRows: dirtyRows,
+          paintLayerRecorder: paintLayerRecorder,
+          paintEffects: paintEffects
+        )
+      }
+    }
+  }
+
+  private func shapeSampleCanvas(
+    geometry: ShapeGeometry, shapeBounds: CellRect, visible: CellRect,
+    stroke: Bool, strokeBorder: Bool, strokeStyle: StrokeStyle?,
+    environment: StyleEnvironmentSnapshot
+  ) -> BrailleCanvas {
     let cellW = shapeBounds.size.width
     let cellH = shapeBounds.size.height
     let subW = SaturatingConversion.multiplying(cellW, 2)
@@ -748,8 +786,6 @@ extension Rasterizer {
       counters.brailleCanvasCells = canvas.width * canvas.height
       probe.record(counters)
     }
-    let cx = (subW - 1) / 2
-    let cy = (subH - 1) / 2
     let sampleWindow = Rect(
       origin: Point(x: Double(offset.x), y: Double(offset.y)),
       size: Size(width: Double(canvas.subpixelWidth), height: Double(canvas.subpixelHeight)))
@@ -764,60 +800,31 @@ extension Rasterizer {
     var outline: SampledStrokeTrack?
 
     switch geometry {
-    case .circle:
-      let radii = Self.subpixelCircleRadii(
-        frameCells: CellSize(width: cellW, height: cellH),
-        metrics: environment.cellPixelMetrics
-      )
-      // Preserve the (min-1)/2 inclusive-bound semantics of the pre-correction
-      // code: at 8x16 metrics, radii.rx == radii.ry == old `(min(subW, subH) - 1) / 2 + 1`
-      // (integer off-by-one irrelevant here — we subtract 1 to keep the
-      // outline inside the (0...sub-1) coordinate range).
-      let rx = max(0, radii.rx - 1)
-      let ry = max(0, radii.ry - 1)
-      if stroke {
-        canvas.strokeShapeEllipse(
-          centerX: cx - offset.x, centerY: cy - offset.y, radiusX: rx, radiusY: ry)
+    case .circle, .ellipse, .capsule:
+      guard
+        let curve = BrailleCurve(
+          geometry, size: shapeBounds.size, metrics: environment.cellPixelMetrics)
+      else { return canvas }
+      if !stroke {
+        curve.fill(into: &canvas, offset: offset)
+      } else if let otherCap = curve.otherCap {
+        strokeCapsule(curve, otherCap: otherCap, into: &canvas, offset: offset)
         if needsOutline {
-          outline = .ellipse(
-            centerX: cx, centerY: cy, radiusX: rx, radiusY: ry, aspectRatio: aspectRatio,
-            samplingWindow: sampleWindow)
+          outline = .capsule(
+            subpixelWidth: subW, subpixelHeight: subH,
+            isHorizontal: curve.horizontal, radiusX: curve.rx, radiusY: curve.ry,
+            aspectRatio: aspectRatio, samplingWindow: sampleWindow)
         }
       } else {
-        canvas.fillEllipse(centerX: cx - offset.x, centerY: cy - offset.y, radiusX: rx, radiusY: ry)
-      }
-    case .ellipse:
-      // Compute semi-axes in pixel space, then convert back to sub-pixel
-      // coordinates using the current sub-pixel dimensions. The `-1` preserves
-      // inclusive-bound semantics so the outline stays within (0...sub-1).
-      // At 8x16 metrics (the default), this reproduces the pre-correction
-      // output exactly because sub-pixels are square.
-      let radii = Self.subpixelEllipseRadii(
-        frameCells: shapeBounds.size, metrics: environment.cellPixelMetrics)
-      let rx = max(0, radii.rx - 1)
-      let ry = max(0, radii.ry - 1)
-      if stroke {
         canvas.strokeShapeEllipse(
-          centerX: cx - offset.x, centerY: cy - offset.y, radiusX: rx, radiusY: ry)
+          centerX: curve.center.x - offset.x, centerY: curve.center.y - offset.y,
+          radiusX: curve.rx, radiusY: curve.ry)
         if needsOutline {
           outline = .ellipse(
-            centerX: cx, centerY: cy, radiusX: rx, radiusY: ry, aspectRatio: aspectRatio,
+            centerX: curve.center.x, centerY: curve.center.y,
+            radiusX: curve.rx, radiusY: curve.ry, aspectRatio: aspectRatio,
             samplingWindow: sampleWindow)
         }
-      } else {
-        canvas.fillEllipse(centerX: cx - offset.x, centerY: cy - offset.y, radiusX: rx, radiusY: ry)
-      }
-    case .capsule:
-      drawCapsule(
-        into: &canvas, subW: subW, subH: subH, offset: offset, stroke: stroke,
-        metrics: environment.cellPixelMetrics)
-      if needsOutline, subW > 1, subH > 1 {
-        let cap = Self.capsuleCapParameters(
-          subpixelWidth: subW, subpixelHeight: subH, metrics: environment.cellPixelMetrics)
-        outline = .capsule(
-          subpixelWidth: subW, subpixelHeight: subH,
-          isHorizontal: cap.isHorizontal, radiusX: cap.radiusX, radiusY: cap.radiusY,
-          aspectRatio: aspectRatio, samplingWindow: sampleWindow)
       }
     case .path(let boxed, let rule):
       if stroke {
@@ -838,178 +845,38 @@ extension Rasterizer {
     case .rectangle, .roundedRectangle, .trimmed:
       // Not reachable: the caller dispatches these to the cell-aligned
       // paint path.  We still need the case for exhaustiveness.
-      return
+      return canvas
     }
 
     if let mask, let outline {
       outline.apply(mask, to: &canvas, offset: offset)
     }
 
-    // Walk each Braille cell and emit the glyph with the shape's
-    // resolved foreground color.  Empty cells (mask == 0) are skipped
-    // so we don't overwrite anything already on the surface.
-    let originX = visible.origin.x
-    let originY = visible.origin.y
-    let backgroundMode: ResolvedShapeColorMode? =
-      backgroundStyle
-      .flatMap { $0.backgroundStyle(for: .top) }
-      .map { style in
-        resolvedColorMode(from: style, environment: environment, bounds: shapeBounds)
-      }
-
-    for cellY in 0..<canvas.height {
-      // Per-row cull (D70): skips the per-cell `resolveColor` — gradient and
-      // mesh sampling included — for rows outside the exact damage. The Braille
-      // subpixel work above touches only the local canvas, so this is the one
-      // loop that reaches the surface.
-      if let dirtyRows, !dirtyRows.contains(originY + cellY) {
-        continue
-      }
-      for cellX in 0..<canvas.width {
-        let cell = canvas.cell(x: cellX, y: cellY)
-        guard cell.mask != 0 else {
-          continue
-        }
-        let targetX = originX + cellX
-        let targetY = originY + cellY
-        let foregroundColor = resolveColor(
-          from: colorMode,
-          bounds: shapeBounds,
-          sampleX: targetX,
-          sampleY: targetY
-        )
-        guard let foregroundColor, foregroundColor.alpha > 0 else { continue }
-        var resolved = accessibilityGraphicStyle(
-          ResolvedTextStyle(
-            foregroundColor: foregroundColor,
-            backgroundColor: backgroundMode.flatMap {
-              resolveColor(from: $0, bounds: shapeBounds, sampleX: targetX, sampleY: targetY)
-            }
-          ), environment: environment,
-          currentBackground: currentCellBackground(cells: cells, x: targetX, y: targetY))
-        resolved.asciiFallback = .brailleShape
-        write(
-          cell.glyph,
-          style: resolved.isDefault ? nil : resolved,
-          atX: targetX,
-          y: targetY,
-          cells: &cells,
-          clip: clip,
-          blendMode: blendMode,
-          dirtyRows: dirtyRows,
-          paintLayerRecorder: paintLayerRecorder,
-          paintEffects: paintEffects
-        )
-      }
-    }
+    return canvas
   }
 
-  /// Draws a capsule into the Braille canvas. A wide capsule (pxWidth >=
-  /// pxHeight in pixel space) has a rectangular body flanked by two
-  /// aspect-corrected half-ellipses at the left and right ends; a tall
-  /// capsule has its semi-ellipses at the top and bottom.
-  internal func drawCapsule(
-    into canvas: inout BrailleCanvas,
-    subW: Int, subH: Int, offset: CellPoint, stroke: Bool,
-    metrics: CellPixelMetrics
+  /// Only the outward half of each cap belongs to the outline.
+  private func strokeCapsule(
+    _ curve: BrailleCurve, otherCap: CellPoint, into canvas: inout BrailleCanvas, offset: CellPoint
   ) {
-    guard subW > 0, subH > 0 else {
-      return
-    }
-    if subW == 1 || subH == 1 {
-      // Degenerate: just fill/stroke the whole strip.
-      canvas.fillRect(x: -offset.x, y: -offset.y, width: subW, height: subH)
-      return
-    }
-
-    let cap = Self.capsuleCapParameters(
-      subpixelWidth: subW, subpixelHeight: subH, metrics: metrics)
-    let rx = cap.radiusX
-    let ry = cap.radiusY
-
-    if cap.isHorizontal {
-      // Wide capsule: caps on left/right, body connects horizontally.
-      let cy = (subH - 1) / 2 - offset.y
-      let leftCx = rx - offset.x
-      let rightCx = subW - 1 - rx - offset.x
-      if stroke {
-        strokeEllipseSegment(
-          into: &canvas,
-          centerX: leftCx,
-          centerY: cy,
-          radiusX: rx,
-          radiusY: ry
-        ) { x, _ in
-          x <= leftCx
-        }
-        strokeEllipseSegment(
-          into: &canvas,
-          centerX: rightCx,
-          centerY: cy,
-          radiusX: rx,
-          radiusY: ry
-        ) { x, _ in
-          x >= rightCx
-        }
-        // Top and bottom body edges between the two centers.
-        if rightCx > leftCx {
-          canvas.line(from: (leftCx, cy - ry), to: (rightCx, cy - ry))
-          canvas.line(from: (leftCx, cy + ry), to: (rightCx, cy + ry))
-        }
-      } else {
-        canvas.fillEllipse(centerX: leftCx, centerY: cy, radiusX: rx, radiusY: ry)
-        canvas.fillEllipse(centerX: rightCx, centerY: cy, radiusX: rx, radiusY: ry)
-        if rightCx > leftCx {
-          let bodyWidth = rightCx - leftCx + 1
-          canvas.fillRect(
-            x: leftCx,
-            y: max(-offset.y, cy - ry),
-            width: bodyWidth,
-            height: min(subH, 2 * ry + 1)
-          )
-        }
-      }
-    } else {
-      // Tall capsule: caps on top/bottom, body connects vertically.
-      let cx = (subW - 1) / 2 - offset.x
-      let topCy = ry - offset.y
-      let bottomCy = subH - 1 - ry - offset.y
-      if stroke {
-        strokeEllipseSegment(
-          into: &canvas,
-          centerX: cx,
-          centerY: topCy,
-          radiusX: rx,
-          radiusY: ry
-        ) { _, y in
-          y <= topCy
-        }
-        strokeEllipseSegment(
-          into: &canvas,
-          centerX: cx,
-          centerY: bottomCy,
-          radiusX: rx,
-          radiusY: ry
-        ) { _, y in
-          y >= bottomCy
-        }
-        if bottomCy > topCy {
-          canvas.line(from: (cx - rx, topCy), to: (cx - rx, bottomCy))
-          canvas.line(from: (cx + rx, topCy), to: (cx + rx, bottomCy))
-        }
-      } else {
-        canvas.fillEllipse(centerX: cx, centerY: topCy, radiusX: rx, radiusY: ry)
-        canvas.fillEllipse(centerX: cx, centerY: bottomCy, radiusX: rx, radiusY: ry)
-        if bottomCy > topCy {
-          let bodyHeight = bottomCy - topCy + 1
-          canvas.fillRect(
-            x: max(-offset.x, cx - rx),
-            y: topCy,
-            width: min(subW, 2 * rx + 1),
-            height: bodyHeight
-          )
-        }
-      }
+    let x = curve.center.x - offset.x
+    let y = curve.center.y - offset.y
+    let endX = SaturatingConversion.subtracting(otherCap.x, offset.x)
+    let endY = SaturatingConversion.subtracting(otherCap.y, offset.y)
+    let rx = curve.rx
+    let ry = curve.ry
+    strokeEllipseSegment(
+      into: &canvas, centerX: x, centerY: y, radiusX: rx, radiusY: ry
+    ) { px, py in curve.horizontal ? px <= x : py <= y }
+    strokeEllipseSegment(
+      into: &canvas, centerX: endX, centerY: endY, radiusX: rx, radiusY: ry
+    ) { px, py in curve.horizontal ? px >= endX : py >= endY }
+    if curve.horizontal, endX > x {
+      canvas.line(from: (x, y - ry), to: (endX, y - ry))
+      canvas.line(from: (x, y + ry), to: (endX, y + ry))
+    } else if !curve.horizontal, endY > y {
+      canvas.line(from: (x - rx, y), to: (x - rx, endY))
+      canvas.line(from: (x + rx, y), to: (x + rx, endY))
     }
   }
 
@@ -1094,4 +961,18 @@ extension Rasterizer {
     )
   }
 
+}
+
+extension BrailleCell {
+  /// Project each pair of vertical samples onto a quadrant. Keeping either
+  /// sample preserves thin edges and the exact set of cells occupied by a fill.
+  var solidFillGlyph: Character {
+    if mask == .max { return "█" }
+    var quadrants: UInt16 = 0
+    if mask & 0x03 != 0 { quadrants |= 1 }  // upper left: dots 1 and 2
+    if mask & 0x18 != 0 { quadrants |= 2 }  // upper right: dots 4 and 5
+    if mask & 0x44 != 0 { quadrants |= 4 }  // lower left: dots 3 and 7
+    if mask & 0xA0 != 0 { quadrants |= 8 }  // lower right: dots 6 and 8
+    return CanvasGridBuffer.quadrantGlyph(quadrants)
+  }
 }

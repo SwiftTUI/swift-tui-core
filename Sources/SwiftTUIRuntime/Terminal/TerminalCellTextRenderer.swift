@@ -87,7 +87,7 @@ struct TerminalCellTextRenderer {
   /// diff never repaints the unchanged cell.
   func isTrimmableTrailingBlank(_ cell: RasterCell) -> Bool {
     guard cell.character == " " else { return false }
-    if let style = cell.style, !style.isASCIIFallbackOnly { return false }
+    if let style = cell.style, !style.isTerminalFallbackOnly { return false }
     guard capabilityProfile.supportsHyperlinks, let destination = cell.hyperlink else {
       return true
     }
@@ -132,7 +132,7 @@ struct TerminalCellTextRenderer {
     }
 
     let terminalStyle = style.flatMap {
-      $0.isASCIIFallbackOnly ? nil : styleResolvedForTerminal($0)
+      $0.isTerminalFallbackOnly ? nil : styleResolvedForTerminal($0)
     }
 
     if hyperlink != state.activeHyperlink {
@@ -230,7 +230,7 @@ struct TerminalCellTextRenderer {
     }
     let sanitizedCharacter = sanitizedTerminalCharacter(cell.character)
     if capabilityProfile.glyphLevel == .ascii {
-      if let replacement = cell.style?.asciiFallback?.replacement(for: sanitizedCharacter) {
+      if let replacement = cell.style?.terminalFallback?.asciiReplacement(for: sanitizedCharacter) {
         result.append(replacement)
         // Even a decorative, double-width spinner must keep the next lead
         // cell at the same column as the Unicode frame.
@@ -245,7 +245,16 @@ struct TerminalCellTextRenderer {
       )
       return
     }
-    result.append(sanitizedCharacter)
+    // Apply substitutions at the terminal boundary only. Raster captures
+    // and the browser wire retain the full grid, as does authored text.
+    switch cell.style?.terminalFallback {
+    case .sextantCanvas where capabilityProfile.canvasGlyphs == .quadrants:
+      result.append(CanvasGridBuffer.sextantFallbacks[sanitizedCharacter] ?? sanitizedCharacter)
+    case .octantCanvas where capabilityProfile.canvasGlyphs != .octants:
+      result.append(CanvasGridBuffer.octantFallbacks[sanitizedCharacter] ?? sanitizedCharacter)
+    default:
+      result.append(sanitizedCharacter)
+    }
   }
 
   private func cell(

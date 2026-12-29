@@ -20,14 +20,14 @@ For products, supported imports, and re-export reachability, see [PUBLIC_MODULE_
 |---|---:|---:|
 | `SwiftTUIRuntime` | 57 | 525 |
 | `SwiftTUIProfiling` | 9 | 52 |
-| `SwiftTUIViews` | 456 | 2928 |
+| `SwiftTUIViews` | 456 | 2929 |
 | `SwiftTUIAnimatedImage` | 6 | 46 |
 | `SwiftTUIPTYPrimitives` | 7 | 41 |
 | `SwiftTUICLIAttach` | 1 | 6 |
 | `SwiftTUIWASI` | 2 | 8 |
 | `SwiftTUIWebHost` | 3 | 18 |
 | `SwiftTUICore` | 46 | 307 |
-| `SwiftTUIPrimitives` | 198 | 1695 |
+| `SwiftTUIPrimitives` | 199 | 1698 |
 | `SwiftTUIGraph` | 77 | 661 |
 | `SwiftTUIPTYCPrimitives` | 0 | 0 |
 | `SwiftTUIPlatformIO` | 1 | 19 |
@@ -247,7 +247,7 @@ For products, supported imports, and re-export reachability, see [PUBLIC_MODULE_
 - `EnvironmentKey` — protocol — 2 members
 - `EnvironmentReader` — struct — 1 member
 - `EnvironmentTransformModifier` — struct
-- `EnvironmentValues` — struct — 40 members
+- `EnvironmentValues` — struct — 41 members
 - `EnvironmentWritingModifier` — struct
 - `EquatableView` — struct — 2 members
 - `ExclusiveGesture` — struct — 6 members
@@ -882,10 +882,11 @@ For products, supported imports, and re-export reachability, see [PUBLIC_MODULE_
 - `WindowIdentifier` — struct — 6 members
 - `XYZColor` — struct — 6 members
 
-### Package-only seams (2)
+### Package-only seams (3)
 
 - `BorderPlacement` — enum — 2 members
 - `BoxedPath` — struct
+- `ShapeFillGlyphs` — enum — 2 members
 
 ## SwiftTUIGraph
 

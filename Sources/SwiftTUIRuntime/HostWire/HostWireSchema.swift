@@ -188,9 +188,9 @@ package enum HostWireSchema {
     ],
     "ResolvedTextStyle": [
       .init(
-        "asciiFallback",
+        "terminalFallback",
         wire: .notSerialized(
-          "only ASCII terminals substitute glyphs. Browsers draw the original cell text.")),
+          "Terminals may substitute unsupported glyphs. Browsers draw the original cell text.")),
       .init("foregroundColor", wire: .key("fg")),
       .init("backgroundColor", wire: .key("bg")),
       .init("foregroundPaletteIndex", wire: .derived("selected palette RGB in fg")),

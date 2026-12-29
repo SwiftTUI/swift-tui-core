@@ -349,8 +349,8 @@ struct AdversarialSetACanvasCompositionTests {
     }
   }
 
-  @Test func setA948OctantCompatibilityKeepsBrailleCoverageButDistinctPayloadIdentity() {
-    // Hypothesis: octant's provisional Braille encoding uses row-major bits or collapses the distinct public grid key.
+  @Test func setA948OctantsUseSolidRowMajorCoverageAndDistinctPayloadIdentity() {
+    // Hypothesis: octants reuse the braille dot order or collapse the distinct grid key.
     let drawing = CanvasClosureDrawing { context in
       for point in [GridSample(x: 0, y: 0), .init(x: 1, y: 1), .init(x: 0, y: 3)] {
         context.setSample(point)
@@ -359,10 +359,58 @@ struct AdversarialSetACanvasCompositionTests {
     let braille = render([drawing], size: .init(width: 1, height: 1), grid: .braille2x4)
     let octant = render([drawing], size: .init(width: 1, height: 1), grid: .octant2x4)
     #expect(braille.cells[0][0].character == "⡑")
-    #expect(octant.cells == braille.cells)
+    #expect(octant.cells[0][0].character == "\u{1CD3E}")  // BLOCK OCTANT-147
     #expect(
       CanvasPayload(drawing: drawing, grid: .octant2x4)
         != CanvasPayload(drawing: drawing, grid: .braille2x4))
+  }
+
+  @Test("Only canvas cells adapt to the host, preserving every supported mask")
+  func solidGridTerminalFallbacks() throws {
+    func renderer(_ term: String, override: String? = nil, ascii: Bool = false)
+      -> TerminalSurfaceRenderer
+    {
+      var env = ["TERM": term, "LANG": "en_US.UTF-8", "NO_COLOR": "1"]
+      env["SWIFTTUI_CANVAS_GLYPHS"] = override
+      if ascii { env["SWIFTTUI_ASCII"] = "1" }
+      let profile = TerminalCapabilityProfile.detectPOSIXTerminal(environment: env, isTTY: true)
+      return TerminalSurfaceRenderer(
+        capabilityProfile: profile.applying(.detect(environment: env, isStdoutTTY: true)))
+    }
+
+    for grid in [CanvasGrid.sextant2x3, .octant2x4] {
+      let bits = grid.subdivisionsY * 2
+      let count = 1 << bits
+      let drawing = CanvasClosureDrawing { context in
+        for mask in 1..<count {
+          for bit in 0..<bits where mask & (1 << bit) != 0 {
+            context.setSample(.init(x: 2 * mask + bit % 2, y: bit / 2))
+          }
+        }
+      }
+      let raster = render([drawing], size: .init(width: count, height: 1), grid: grid)
+      let row = try #require(raster.cells.first)
+      let full = String(row.map(\.character))
+      var portable = ""
+      for mask in 0..<count {
+        var quadrants = CanvasGridBuffer(size: .init(width: 1, height: 1), grid: .quadrant2x2)
+        for bit in 0..<bits where mask & (1 << bit) != 0 {
+          if bit / 2 < 2 { quadrants.setPixel(x: bit % 2, y: 0) }
+          if bit / 2 >= grid.subdivisionsY - 2 { quadrants.setPixel(x: bit % 2, y: 1) }
+        }
+        portable.append(quadrants.character(x: 0, y: 0) ?? " ")
+      }
+      #expect(full != portable)
+      #expect(renderer("xterm-kitty").render(raster) == (grid == .sextant2x3 ? full : portable))
+      #expect(renderer("xterm-ghostty", override: "quadrants").render(raster) == portable)
+      #expect(renderer("xterm-256color").render(raster) == portable)
+      #expect(renderer("tmux-256color", override: "octants").render(raster) == full)
+      let limited = renderer("xterm", override: "sextants").render(raster)
+      #expect(limited == (grid == .sextant2x3 ? full : portable))
+      let ascii = renderer("xterm-kitty", ascii: true).render(raster)
+      #expect(ascii == " " + String(repeating: "#", count: count - 1))
+      #expect(renderer("xterm").render(RasterSurface(lines: [full])) == full)
+    }
   }
 
   @Test func setA949CopiedContextsOwnTheirStylesAndDirectWritesAsWellAsSamples() {
@@ -456,7 +504,7 @@ struct AdversarialSetACanvasCompositionTests {
         let sy = buffer.grid.subdivisionsY
         let bit: UInt16
         switch buffer.grid.style {
-        case .braille2x4, .octant2x4:
+        case .braille2x4:
           let brailleBits: [[UInt16]] = [[1, 8], [2, 16], [4, 32], [64, 128]]
           bit = brailleBits[y % sy][x % sx]
         default: bit = 1 << (y % sy * sx + x % sx)

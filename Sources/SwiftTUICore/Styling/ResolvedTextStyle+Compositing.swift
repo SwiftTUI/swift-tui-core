@@ -45,7 +45,7 @@ extension ResolvedTextStyle {
       strikethroughStyle: strikethroughStyle,
       opacity: opacity
     )
-    result.asciiFallback = asciiFallback
+    result.terminalFallback = terminalFallback
     // A missing channel inherits its lower token. Blending two specified channels
     // produces new RGB and severs the palette reference.
     result.foregroundPaletteIndex =
@@ -118,6 +118,6 @@ extension ResolvedTextStyle {
       strikethroughStyle: style.strikethroughStyle,
       opacity: style.opacity
     )
-    asciiFallback = style.baseStyle.asciiFallback
+    terminalFallback = style.baseStyle.terminalFallback
   }
 }

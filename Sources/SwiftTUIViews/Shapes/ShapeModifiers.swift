@@ -4,6 +4,10 @@
 
 extension Shape {
   /// Fills the shape with an explicit shape style.
+  ///
+  /// Curved shapes and custom paths use full blocks and quadrant glyphs.
+  /// Choose Braille with ``EnvironmentValues/shapeFillGlyphs``. A tile style
+  /// draws its own characters inside the same silhouette.
   public func fill<S: ShapeStyle>(_ style: S) -> some View {
     ShapeRenderView(
       kindName: resolvedShapeKind,

@@ -57,6 +57,7 @@ private func renderShape<V: View>(
   // room; padding of 4 cells on each axis is sufficient.
   env.terminalSize = CellSize(width: frameWidth + 4, height: frameHeight + 4)
   env.cellPixelMetrics = metrics
+  env.shapeFillGlyphs = .braille
   return DefaultRenderer().render(
     view,
     context: .init(
@@ -69,7 +70,7 @@ private func renderShape<V: View>(
 // MARK: - Test suite
 
 @MainActor
-@Suite("Circle/Ellipse/Capsule aspect-correction across terminal metrics")
+@Suite("Braille circle, ellipse and capsule aspect correction across terminal metrics")
 struct CircleAspectFixtureTests {
   @Test(
     "T263: tile-filled capsules stay within their metric-aware Braille silhouette",
@@ -92,12 +93,14 @@ struct CircleAspectFixtureTests {
       var outside: [CellPoint] = []
       var tileCells = 0
       for (y, rows) in zip(solid.rasterSurface.cells, tiled.rasterSurface.cells).enumerated() {
-        for (x, cells) in zip(rows.0, rows.1).enumerated() where cells.1.character == "x" {
-          tileCells += 1
-          if brailleDotCount(cells.0) == 0 { outside.append(.init(x: x, y: y)) }
+        for (x, cells) in zip(rows.0, rows.1).enumerated() {
+          if cells.1.character == "x" { tileCells += 1 }
+          if (brailleDotCount(cells.0) > 0) != (cells.1.character == "x") {
+            outside.append(.init(x: x, y: y))
+          }
         }
       }
-      if width * height >= 32 { #expect(tileCells > 0) }
+      #expect(tileCells > 0)
       #expect(outside.isEmpty, "size \(width)x\(height), metrics \(metrics), outside \(outside)")
     }
   }

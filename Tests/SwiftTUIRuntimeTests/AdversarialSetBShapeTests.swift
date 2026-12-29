@@ -55,7 +55,7 @@ struct AdversarialSetBShapeTests {
       Circle().trim(from: 0, to: 0.5).fill(Color.red), "setB141-fill", width: 20, height: 10)
     let stroke = cells(
       Circle().trim(from: 0, to: 0.5).stroke(Color.red), "setB141-stroke", width: 20, height: 10)
-    let fillRows = fill.indices.filter { dots(fill[$0]) > 0 }
+    let fillRows = fill.indices.filter { y in fill[y].contains { $0.character != " " } }
     let strokeRows = stroke.indices.filter { dots(stroke[$0]) > 0 }
     #expect(!fillRows.isEmpty, "\(lines(fill))")
     #expect(!strokeRows.isEmpty, "\(lines(stroke))")

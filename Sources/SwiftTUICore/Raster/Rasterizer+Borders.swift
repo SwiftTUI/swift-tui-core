@@ -43,7 +43,7 @@ extension Rasterizer {
       // Curved shapes and custom paths stroke their outline onto the Braille
       // canvas at sub-cell precision. For `.path`, `strokeBorder` keeps the
       // outline inside the filled interior (mask intersection).
-      paintBrailleShape(
+      paintSubpixelShape(
         geometry: geometry,
         shapeBounds: shapeBounds,
         colorMode: foregroundColorMode,

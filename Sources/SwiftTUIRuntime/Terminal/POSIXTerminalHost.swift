@@ -924,7 +924,10 @@ package func currentProcessEnvironment() -> [String: String] {
   #if canImport(WASILibc)
     var environment: [String: String] = [:]
 
-    for key in ["TERM", "COLORTERM", "LANG", "LC_ALL", "LC_CTYPE", "COLORFGBG"] {
+    for key in [
+      "TERM", "TERM_PROGRAM", "TERM_PROGRAM_VERSION", "COLORTERM", "LANG", "LC_ALL", "LC_CTYPE",
+      "COLORFGBG", SwiftTUIEnvironmentVariable.canvasGlyphs.rawValue,
+    ] {
       if let value = environmentValue(named: key) {
         environment[key] = value
       }
@@ -936,7 +939,8 @@ package func currentProcessEnvironment() -> [String: String] {
     // identity for probe policy and remote clipboard isolation.
     var environment: [String: String] = [:]
     for key in [
-      "TERM", "TMUX", "STY", "SSH_CLIENT", "SSH_CONNECTION", "SSH_TTY", "REMOTEHOST",
+      "TERM", "TERM_PROGRAM", "TERM_PROGRAM_VERSION", "TMUX", "STY", "SSH_CLIENT", "SSH_CONNECTION",
+      "SSH_TTY", "REMOTEHOST", SwiftTUIEnvironmentVariable.canvasGlyphs.rawValue,
       SwiftTUIEnvironmentVariable.kittyKeyboard.rawValue,
     ] {
       environment[key] = FeatureFlags.environmentValue(named: key)

@@ -14,7 +14,7 @@ struct TerminalCellEncodingTests {
   @Test("a contextual ASCII fallback cannot escape its glyph or change a wide span")
   func contextualFallback() throws {
     var style = ResolvedTextStyle()
-    style.asciiFallback = .init(for: "🌍", replacement: "|")
+    style.terminalFallback = .init(for: "🌍", replacement: "|")
     let original = RasterCell(character: "🌍", spanWidth: 2, style: style)
     var changed = original
     changed.character = "界"
@@ -42,7 +42,7 @@ struct TerminalCellEncodingTests {
   func repeatedSpinnerGlyph(profile: TerminalCapabilityProfile) {
     func row(_ marker: Character) -> [RasterCell] {
       var style = ResolvedTextStyle()
-      style.asciiFallback = .init(for: "⠋", replacement: marker)
+      style.terminalFallback = .init(for: "⠋", replacement: marker)
       return [.init(character: "⠋", style: style), .init(character: " ", style: style)]
     }
     let first = row("|")

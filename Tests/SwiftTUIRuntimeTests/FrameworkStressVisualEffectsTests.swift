@@ -84,16 +84,6 @@ private func visualEffectsFreshFrame<Content: View>(
   )
 }
 
-private func visualEffectsBrailleDotCount(_ cell: RasterCell) -> Int {
-  guard let scalar = cell.character.unicodeScalars.first?.value,
-    scalar >= 0x2800,
-    scalar <= 0x28FF
-  else {
-    return 0
-  }
-  return Int(scalar - 0x2800).nonzeroBitCount
-}
-
 private struct VisualEffectsPathShape: InsettableShape {
   let pathValue: Path
   var rule: FillRule = .nonZero
@@ -148,7 +138,7 @@ extension FrameworkStressVisualEffectsTests {
       #expect(retained.rasterSurface == fresh.rasterSurface)
       #expect(
         retained.rasterSurface.cells.joined().contains {
-          visualEffectsBrailleDotCount($0) > 0 || $0.style?.backgroundColor != nil
+          $0.character == "█" || $0.style?.backgroundColor != nil
         }
       )
     }

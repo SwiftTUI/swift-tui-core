@@ -35,6 +35,11 @@ package struct EnvironmentValueReader {
     _ = value(
       .renderMode, expecting: RuntimeRenderMode.allCases.map(\.rawValue).joined(separator: ", "),
       RuntimeRenderMode.init(rawValue:))
+    _ = value(
+      .canvasGlyphs,
+      expecting: TerminalCapabilityProfile.CanvasGlyphs.allCases.map(\.rawValue).joined(
+        separator: ", "),
+      TerminalCapabilityProfile.CanvasGlyphs.init(rawValue:))
     let switches: [SwiftTUIEnvironmentVariable] = [
       .kittyKeyboard, .invalTrace, .memoTrace, .publicationDiagnostics, .reuseTrace,
       .soundnessProbeTrace,

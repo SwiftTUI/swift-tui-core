@@ -12,6 +12,7 @@ package struct SwiftTUIEnvironmentVariable: RawRepresentable, Hashable, Sendable
   package static let ascii = Self(rawValue: "SWIFTTUI_ASCII")
   package static let assertIterativeResolve = Self(rawValue: "SWIFTTUI_ASSERT_ITERATIVE_RESOLVE")
   package static let bind = Self(rawValue: "SWIFTTUI_BIND")
+  package static let canvasGlyphs = Self(rawValue: "SWIFTTUI_CANVAS_GLYPHS")
   package static let collectionProbes = Self(rawValue: "SWIFTTUI_COLLECTION_PROBES")
   package static let collectionResolveReuse = Self(rawValue: "SWIFTTUI_COLLECTION_RESOLVE_REUSE")
   package static let accessibilityPalette = Self(rawValue: "SWIFTTUI_ACCESSIBILITY_PALETTE")

@@ -41,7 +41,7 @@ public struct ResolvedTextStyle: Equatable, Sendable {
 
   /// The original terminal palette entry when the resolved paper is still unmodified.
   public package(set) var backgroundPaletteIndex: UInt8?
-  package var asciiFallback: ASCIIGlyphFallback?
+  package var terminalFallback: TerminalGlyphFallback?
   public var emphasis: TextStyle.TextEmphasis
   public var underlineStyle: TextLineStyle?
   public var strikethroughStyle: TextLineStyle?
@@ -64,12 +64,12 @@ public struct ResolvedTextStyle: Equatable, Sendable {
   }
 
   public var isDefault: Bool {
-    asciiFallback == nil && hasDefaultAppearance
+    terminalFallback == nil && hasDefaultAppearance
   }
 
   /// The raster keeps this style to choose a glyph, but it has no paint to emit.
-  package var isASCIIFallbackOnly: Bool {
-    asciiFallback != nil && hasDefaultAppearance
+  package var isTerminalFallbackOnly: Bool {
+    terminalFallback != nil && hasDefaultAppearance
   }
 
   private var hasDefaultAppearance: Bool {

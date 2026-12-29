@@ -2268,6 +2268,9 @@ SwiftTUIPrimitives.SemanticStyleRole.success
 SwiftTUIPrimitives.SemanticStyleRole.tint
 SwiftTUIPrimitives.SemanticStyleRole.warning
 SwiftTUIPrimitives.SemanticStyleRole.windowBackground
+SwiftTUIPrimitives.ShapeFillGlyphs
+SwiftTUIPrimitives.ShapeFillGlyphs.braille
+SwiftTUIPrimitives.ShapeFillGlyphs.quadrants
 SwiftTUIPrimitives.ShapeFillMode
 SwiftTUIPrimitives.ShapeFillMode.full
 SwiftTUIPrimitives.ShapeFillMode.interior(strokeWidth:)
@@ -4107,6 +4110,7 @@ SwiftTUIViews.EnvironmentValues.requestTermination
 SwiftTUIViews.EnvironmentValues.resetFocus
 SwiftTUIViews.EnvironmentValues.safeAreaInsets
 SwiftTUIViews.EnvironmentValues.scrollIndicatorVisibility
+SwiftTUIViews.EnvironmentValues.shapeFillGlyphs
 SwiftTUIViews.EnvironmentValues.subscript(_:)
 SwiftTUIViews.EnvironmentValues.subscript(_:)
 SwiftTUIViews.EnvironmentValues.tableHeaderVisibility

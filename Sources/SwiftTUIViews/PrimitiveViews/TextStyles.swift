@@ -8,9 +8,9 @@ extension Text {
   /// original glyph for layout, the browser and Unicode terminal output.
   func asciiFallback(_ replacement: Character?) -> Text {
     guard let replacement, let glyph = content.first, content.count == 1,
-      let fallback = ASCIIGlyphFallback(for: glyph, replacement: replacement)
+      let fallback = TerminalGlyphFallback(for: glyph, replacement: replacement)
     else { return self }
-    return mutatingDrawMetadata { $0.baseStyle.asciiFallback = fallback }
+    return mutatingDrawMetadata { $0.baseStyle.terminalFallback = fallback }
   }
 
   /// Paints this text's glyphs with a shape style.

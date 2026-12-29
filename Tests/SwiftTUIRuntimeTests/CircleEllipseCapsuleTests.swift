@@ -28,22 +28,8 @@ private func brailleDotIsLit(_ cell: RasterCell, x: Int, y: Int) -> Bool {
   return UInt8(scalar - 0x2800) & mask != 0
 }
 
-/// Counts the number of cells in a single row that hold a non-blank
-/// Braille glyph (i.e. at least one subpixel dot lit).
-private func litBrailleCellsInRow(
-  _ artifacts: RenderResult,
-  row: Int
-) -> Int {
-  guard row >= 0, row < artifacts.rasterSurface.cells.count else {
-    return 0
-  }
-  var count = 0
-  for cell in artifacts.rasterSurface.cells[row] {
-    if brailleDotCount(cell) > 0 {
-      count += 1
-    }
-  }
-  return count
+private func filledCellsInRow(_ artifacts: RenderResult, row: Int) -> Int {
+  artifacts.rasterSurface.cells[row].filter { $0.character != " " }.count
 }
 
 @MainActor
@@ -52,19 +38,76 @@ struct CircleEllipseCapsuleTests {
 
   // MARK: - Circle
 
-  @Test("Circle().fill renders Braille glyphs")
-  func circleFillRendersBraille() {
-    let artifacts = DefaultRenderer().render(
-      Circle().fill(Color.white).frame(width: 10, height: 5),
-      context: .init(identity: testIdentity("CircleFill"))
-    )
-    // The center cell of a 10x5 frame should contain a Braille glyph
-    // with at least one dot set.
-    let center = artifacts.rasterSurface.cells[2][5]
-    let scalar = center.character.unicodeScalars.first?.value ?? 0
-    #expect(scalar >= 0x2800)
-    #expect(scalar <= 0x28FF)
-    #expect(brailleDotCount(center) > 0)
+  @Test("A filled circle has symmetric quadrant edges and solid interior blocks")
+  func circleFillRendersSolid() {
+    let result = DefaultRenderer().render(
+      Circle().fill(Color.white).frame(width: 10, height: 5))
+    #expect(
+      result.rasterSurface.cells.map { String($0.map(\.character)) } == [
+        " ▗▄████▄▖ ", "▟████████▙", "██████████", "▜████████▛", " ▝▀████▀▘ ",
+      ])
+  }
+
+  @Test("The shape fill choice reaches a subtree without changing strokes")
+  func brailleOptIn() throws {
+    let result = DefaultRenderer().render(
+      HStack(spacing: 0) {
+        Circle().fill(Color.white).frame(width: 10, height: 5)
+          .environment(\.shapeFillGlyphs, .braille)
+        Circle().fill(Color.white).frame(width: 10, height: 5)
+      })
+    let cells = result.rasterSurface.cells
+    try #require(cells.count == 5 && cells[2].count == 20)
+    #expect(cells[2][5].character == "⣿")
+    #expect(cells[2][15].character == "█")
+    let outline = Circle().stroke(Color.white).frame(width: 10, height: 5)
+    let standard = DefaultRenderer().render(outline)
+    let dotted = DefaultRenderer().render(outline.environment(\.shapeFillGlyphs, .braille))
+    #expect(standard.rasterSurface == dotted.rasterSurface)
+    #expect(standard.rasterSurface.cells.joined().contains { brailleDotCount($0) > 0 })
+  }
+
+  @Test(
+    "Solid, pattern, clip and inset masks agree for thin and ordinary curves",
+    arguments: [ShapeFillGlyphs.quadrants, .braille])
+  func thinCurves(glyphs: ShapeFillGlyphs) {
+    var environment = EnvironmentValues()
+    environment.shapeFillGlyphs = glyphs
+    func check(_ shape: some Shape, width: Int, height: Int) {
+      let tile = TileStyle(.init(rows: ["#"]), foreground: Color.white)
+      let text = Array(repeating: String(repeating: "#", count: width), count: height)
+        .joined(separator: "\n")
+      let solid = DefaultRenderer().render(
+        shape.fill(Color.white).frame(width: width, height: height),
+        context: .init(environmentValues: environment))
+      let tiled = DefaultRenderer().render(
+        shape.fill(tile).frame(width: width, height: height),
+        context: .init(environmentValues: environment))
+      let clipped = DefaultRenderer().render(
+        Text(text).clipShape(shape), context: .init(environmentValues: environment))
+      let insetBounds = CellRect(origin: .zero, size: .init(width: width + 2, height: height + 2))
+      let rasterizer = Rasterizer()
+      let inset = (0..<height).map { y in
+        (0..<width).map { x in
+          rasterizer.shapeContains(
+            pointX: x + 1, pointY: y + 1, in: insetBounds, geometry: shape.geometry,
+            fillMode: .interior(strokeWidth: 1), glyphs: glyphs)
+        }
+      }
+      let coverage = solid.rasterSurface.cells.map { $0.map { $0.character != " " } }
+      let detail = "\(type(of: shape)) \(width)×\(height) \(glyphs)"
+      #expect(coverage.joined().contains(true), "\(detail)")
+      #expect(
+        tiled.rasterSurface.cells.map { $0.map { $0.character == "#" } } == coverage, "\(detail)")
+      #expect(
+        clipped.rasterSurface.cells.map { $0.map { $0.character == "#" } } == coverage, "\(detail)")
+      #expect(inset == coverage, "\(detail)")
+    }
+    for (width, height) in [(1, 1), (1, 2), (1, 7), (2, 1), (9, 1), (7, 4), (4, 9)] {
+      check(Circle(), width: width, height: height)
+      check(Ellipse(), width: width, height: height)
+      check(Capsule(), width: width, height: height)
+    }
   }
 
   @Test("Circle().fill with zero-sized frame renders nothing without crashing")
@@ -73,10 +116,10 @@ struct CircleEllipseCapsuleTests {
       Circle().fill(Color.white).frame(width: 0, height: 0),
       context: .init(identity: testIdentity("CircleEmpty"))
     )
-    // Confirm no crash and no lit braille cells.
+    // No cell should be painted.
     for row in artifacts.rasterSurface.cells {
       for cell in row {
-        #expect(brailleDotCount(cell) == 0)
+        #expect(cell.character == " ")
       }
     }
   }
@@ -91,11 +134,8 @@ struct CircleEllipseCapsuleTests {
       Circle().strokeBorder(Color.white).frame(width: 10, height: 5),
       context: .init(identity: testIdentity("CircleStrokeForDiff"))
     )
-    // The center of a filled disc has every dot set (dot count of 8).
-    // The center of a stroked ring has strictly fewer dots set.
-    let fillDots = brailleDotCount(fillArtifacts.rasterSurface.cells[2][5])
-    let strokeDots = brailleDotCount(strokeArtifacts.rasterSurface.cells[2][5])
-    #expect(fillDots > strokeDots)
+    #expect(fillArtifacts.rasterSurface.cells[2][5].character == "█")
+    #expect(strokeArtifacts.rasterSurface.cells[2][5].character == " ")
   }
 
   // MARK: - Ellipse
@@ -108,8 +148,8 @@ struct CircleEllipseCapsuleTests {
     )
     #expect(artifacts.rasterSurface.size.width == 20)
     #expect(artifacts.rasterSurface.size.height == 3)
-    // The middle row should have lit Braille cells.
-    #expect(litBrailleCellsInRow(artifacts, row: 1) > 0)
+    // The middle row should span the frame.
+    #expect(filledCellsInRow(artifacts, row: 1) == 20)
   }
 
   @Test("Ellipse().fill fills more horizontal cells than Circle in a wide frame")
@@ -122,8 +162,8 @@ struct CircleEllipseCapsuleTests {
       Ellipse().fill(Color.white).frame(width: 20, height: 3),
       context: .init(identity: testIdentity("EllipseInWideFrame"))
     )
-    let circleLit = litBrailleCellsInRow(circleArtifacts, row: 1)
-    let ellipseLit = litBrailleCellsInRow(ellipseArtifacts, row: 1)
+    let circleLit = filledCellsInRow(circleArtifacts, row: 1)
+    let ellipseLit = filledCellsInRow(ellipseArtifacts, row: 1)
     // An ellipse inscribed in a wide frame should reach the frame's full
     // horizontal extent, while a circle is capped at the short axis.
     #expect(ellipseLit > circleLit)
@@ -135,10 +175,7 @@ struct CircleEllipseCapsuleTests {
       Ellipse().fill(Color.white).frame(width: 1, height: 1),
       context: .init(identity: testIdentity("EllipseTiny"))
     )
-    // Confirm no crash; a 1x1 ellipse should still render at least the
-    // single center cell with some dot lit.
-    let center = artifacts.rasterSurface.cells[0][0]
-    #expect(brailleDotCount(center) >= 0)
+    #expect(artifacts.rasterSurface.cells[0][0].character == "█")
   }
 
   // MARK: - Capsule
@@ -152,7 +189,7 @@ struct CircleEllipseCapsuleTests {
     // The middle column of the middle row is well inside the capsule
     // body for a 20x3 frame.
     let middle = artifacts.rasterSurface.cells[1][10]
-    #expect(brailleDotCount(middle) > 0)
+    #expect(middle.character == "█")
   }
 
   @Test("Capsule().fill renders in a tall frame without crashing")
@@ -165,7 +202,7 @@ struct CircleEllipseCapsuleTests {
     #expect(artifacts.rasterSurface.size.height == 10)
     // The center of a tall capsule body should be lit.
     let middle = artifacts.rasterSurface.cells[5][1]
-    #expect(brailleDotCount(middle) > 0)
+    #expect(middle.character == "█")
   }
 
   @Test("Capsule().strokeBorder renders a pill outline, not a solid pill")
@@ -178,9 +215,8 @@ struct CircleEllipseCapsuleTests {
       Capsule().strokeBorder(Color.white).frame(width: 20, height: 3),
       context: .init(identity: testIdentity("CapsuleStrokeForDiff"))
     )
-    let fillDots = brailleDotCount(fillArt.rasterSurface.cells[1][10])
-    let strokeDots = brailleDotCount(strokeArt.rasterSurface.cells[1][10])
-    #expect(fillDots > strokeDots)
+    #expect(fillArt.rasterSurface.cells[1][10].character == "█")
+    #expect(strokeArt.rasterSurface.cells[1][10].character == " ")
   }
 
   @Test("Capsule().strokeBorder does not draw internal cap seams")

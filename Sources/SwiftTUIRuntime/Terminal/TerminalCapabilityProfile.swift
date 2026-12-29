@@ -6,6 +6,36 @@ public struct TerminalCapabilityProfile: Equatable, Sendable {
     case unicode
   }
 
+  /// The densest solid Canvas grid supported by this terminal. Unknown
+  /// terminals and hand-built profiles use portable quadrant characters.
+  package enum CanvasGlyphs: String, CaseIterable, Sendable {
+    case quadrants, sextants, octants
+
+    static func detect(term: String, environment: [String: String]) -> Self {
+      if let value = environment[.canvasGlyphs], let forced = Self(rawValue: value) {
+        return forced
+      }
+      // Some releases draw the octant range but omit the four single-corner
+      // aliases in U+1CEA0...1CEAB. Require evidence for the whole repertoire.
+      let program = environment["TERM_PROGRAM"]?.lowercased()
+      switch TerminalFamily.resolve(term, program: program) {
+      case .kitty: return .sextants
+      case .ghostty:
+        guard program == "ghostty", let version = environment["TERM_PROGRAM_VERSION"] else {
+          return .sextants
+        }
+        let parts = version.split(separator: ".", maxSplits: 2, omittingEmptySubsequences: false)
+        guard parts.count >= 2, let major = UInt(parts[0]), let minor = UInt(parts[1]) else {
+          return .sextants
+        }
+        return (major, minor) >= (1, 2) ? .octants : .sextants
+      default: return .quadrants
+      }
+    }
+  }
+
+  package var canvasGlyphs: CanvasGlyphs = .quadrants
+
   /// The color repertoire that the terminal output can use.
   public enum ColorLevel: String, Equatable, Sendable {
     case none
@@ -89,6 +119,12 @@ public struct TerminalCapabilityProfile: Equatable, Sendable {
 
   /// Detects a capability profile from environment variables and TTY status.
   ///
+  /// On a TTY, set `SWIFTTUI_CANVAS_GLYPHS` to `quadrants`, `sextants`, or
+  /// `octants` to override the densest supported solid grid. Kitty and Ghostty
+  /// default to sextants. Ghostty reporting 1.2 or newer enables octants.
+  /// Other terminals use quadrants. ASCII output always
+  /// takes precedence. This only affects drawings on the two denser grids.
+  ///
   /// A terminal session can refine the synchronized-output setting with a
   /// live mode 2026 query. This method performs no terminal I/O.
   ///
@@ -170,6 +206,7 @@ public struct TerminalCapabilityProfile: Equatable, Sendable {
     // `SWIFTTUI_SCROLL_REGION=0` kill switch remains for misbehaving
     // emulators.
     profile.supportsScrollRegions = true
+    profile.canvasGlyphs = .detect(term: term, environment: environment)
     return profile
   }
 
@@ -252,6 +289,7 @@ public struct TerminalCapabilityProfile: Equatable, Sendable {
     )
     // conhost documents DECSTBM with SU/SD; VT100-core here as on POSIX.
     profile.supportsScrollRegions = true
+    profile.canvasGlyphs = .detect(term: term, environment: environment)
     return profile
   }
 

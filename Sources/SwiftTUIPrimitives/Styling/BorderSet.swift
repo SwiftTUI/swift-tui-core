@@ -149,13 +149,15 @@ extension BorderSet {
     topLeading: "", topTrailing: "",
     bottomLeading: "", bottomTrailing: "")
 
+  /// Light dashed edges with solid square corners.
   public static let dashed = BorderSet(
-    top: "─·", bottom: "─·", left: "│·", right: "│·",
+    top: "╌", bottom: "╌", left: "╎", right: "╎",
     topLeading: "┌", topTrailing: "┐",
     bottomLeading: "└", bottomTrailing: "┘")
 
+  /// Heavy dashed edges with solid square corners.
   public static let dashedHeavy = BorderSet(
-    top: "━┅", bottom: "━┅", left: "┃┇", right: "┃┇",
+    top: "╍", bottom: "╍", left: "╏", right: "╏",
     topLeading: "┏", topTrailing: "┓",
     bottomLeading: "┗", bottomTrailing: "┛")
 

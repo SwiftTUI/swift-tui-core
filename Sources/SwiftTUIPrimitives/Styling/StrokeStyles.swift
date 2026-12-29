@@ -5,7 +5,7 @@
 /// - a ``LineJoin`` (square corners, or rounded ones where the palette has
 ///   them)
 /// - a ``dash`` pattern and a ``dashPhase``, measured along the outline in
-///   cell widths. Changing the phase moves the pattern round the outline.
+///   cell widths. Changing the phase moves the pattern.
 ///
 /// A stroke is one cell wide. SwiftUI's `lineWidth: 1` is a hairline, and the
 /// thinnest ink a cell can hold is a line glyph, so there is no width to set.
@@ -62,8 +62,9 @@ public struct StrokeStyle: Equatable, Sendable {
   ///
   /// One unit is the width of a cell. A cell is about twice as tall as it is
   /// wide, so a vertical cell is about two units long and a dash is the same
-  /// physical length on every edge. An empty array is a solid stroke. An odd
-  /// count repeats to make an even one.
+  /// physical length on every edge. An empty array uses the palette as drawn.
+  /// An odd count repeats to make an even one. An explicit pattern replaces
+  /// the dashed glyphs of ``dashed`` or ``dashedHeavy`` with geometric dashes.
   ///
   /// A line glyph palette draws a dash end that falls inside a cell as a
   /// half-line (`╴╶╵╷`). The cells of an unpainted segment are left as they
@@ -73,9 +74,10 @@ public struct StrokeStyle: Equatable, Sendable {
   /// How far into the dash pattern the stroke starts, in the same units as
   /// ``dash``.
   ///
-  /// A `Rectangle` and a view's `border` start at the top-leading corner. A
-  /// `RoundedRectangle` starts at the middle of its trailing edge. Both run
-  /// clockwise, as in SwiftUI.
+  /// On a rectangular border or stroke, the pattern runs from each corner
+  /// toward the middle of its side. Changing the phase moves the dashes
+  /// symmetrically and keeps the corners solid. For animation, supply a
+  /// ``dash`` array. The glyphs in a dashed palette have fixed spacing.
   public var dashPhase: Double
 
   /// The part of the outline the stroke keeps. `Shape.trim(from:to:)` sets it.
@@ -177,20 +179,21 @@ extension StrokeStyle {
     return copy
   }
 
-  /// The dash the stroke draws.
-  ///
-  /// `BorderSet.dashed` and `BorderSet.dashedHeavy` carry their rhythm as a
-  /// second glyph in each edge string. A stroke draws one glyph per palette
-  /// entry, so such a set dashes one unit on and one unit off instead, unless
-  /// the stroke names its own pattern.
+  /// Curves and custom paths use sampled dots, so a dashed palette still
+  /// needs a geometric pattern there. Custom multi-glyph edges retain their
+  /// original implicit rhythm.
   package var effectiveDash: [Double] {
     dash.isEmpty && borderSet.impliesDash ? [1, 1] : dash
   }
 }
 
 extension BorderSet {
+  package var hasDashGlyphs: Bool {
+    self == .dashed || self == .dashedHeavy
+  }
+
   package var impliesDash: Bool {
-    top.count > 1 || bottom.count > 1 || left.count > 1 || right.count > 1
+    hasDashGlyphs || top.count > 1 || bottom.count > 1 || left.count > 1 || right.count > 1
   }
 }
 
@@ -211,10 +214,10 @@ extension StrokeStyle {
   /// confused with `Optional<StrokeStyle>.none`.
   public static let none = StrokeStyle(borderSet: .none)
   public static let markdown = StrokeStyle(borderSet: .markdown)
-  /// A single line, one cell width on and one off.
-  public static let dashed = StrokeStyle(borderSet: .single, dash: [1, 1])
-  /// A heavy line, one cell width on and one off.
-  public static let dashedHeavy = StrokeStyle(borderSet: .heavy, dash: [1, 1])
+  /// Light dashed glyphs (`╌`, `╎`) with solid corners.
+  public static let dashed = StrokeStyle(borderSet: .dashed)
+  /// Heavy dashed glyphs (`╍`, `╏`) with solid corners.
+  public static let dashedHeavy = StrokeStyle(borderSet: .dashedHeavy)
 }
 
 /// The part of a stroke's outline that is drawn, as fractions of its length.

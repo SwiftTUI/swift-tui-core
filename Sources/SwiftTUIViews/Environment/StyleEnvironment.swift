@@ -24,6 +24,10 @@ private enum ForegroundStyleKey: EnvironmentKey, UnattributedEnvironmentKey {
   static let defaultValue: AnyShapeStyle? = nil
 }
 
+private enum ShapeFillGlyphsKey: EnvironmentKey, UnattributedEnvironmentKey {
+  static let defaultValue = ShapeFillGlyphs.quadrants
+}
+
 private enum TintStyleKey: EnvironmentKey, UnattributedEnvironmentKey {
   static let defaultValue: AnyShapeStyle? = nil
 }
@@ -608,6 +612,20 @@ extension EnvironmentValues {
     set { self[PickerLineWidthKey.self] = newValue }
   }
 
+  /// The glyphs used for the interiors and edges of filled curves and custom paths.
+  ///
+  /// The default is ``ShapeFillGlyphs/quadrants``. Choose ``ShapeFillGlyphs/braille``
+  /// for the finer dotted appearance. Tile fills and clips follow the selected
+  /// silhouette. Strokes always use Braille for thin lines on curves and paths.
+  ///
+  /// ```swift
+  /// Circle().fill(.tint).environment(\.shapeFillGlyphs, .braille)
+  /// ```
+  public var shapeFillGlyphs: ShapeFillGlyphs {
+    get { self[ShapeFillGlyphsKey.self] }
+    set { self[ShapeFillGlyphsKey.self] = newValue }
+  }
+
   package var styleEnvironmentSnapshot: StyleEnvironmentSnapshot {
     var snapshot = StyleEnvironmentSnapshot(
       appearance: terminalAppearance,
@@ -619,6 +637,7 @@ extension EnvironmentValues {
     )
     snapshot.accessibilityPreferences = accessibilityPreferences
     snapshot.stableOutput = stableOutput
+    snapshot.shapeFillGlyphs = shapeFillGlyphs
     return snapshot
   }
 

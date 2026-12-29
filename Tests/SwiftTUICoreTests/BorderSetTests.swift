@@ -129,11 +129,12 @@ func builtinOuterHalf() {
   #expect(s.bottomTrailing == "▟")
 }
 
-@Test("BorderSet.dashed cycles ─· and │·")
+@Test("Dashed palettes carry one glyph per edge")
 func builtinDashed() {
-  let s = BorderSet.dashed
-  #expect(s.top == "─·")
-  #expect(s.left == "│·")
+  let light = BorderSet.dashed
+  let heavy = BorderSet.dashedHeavy
+  #expect([light.top, light.bottom, light.left, light.right] == ["╌", "╌", "╎", "╎"])
+  #expect([heavy.top, heavy.bottom, heavy.left, heavy.right] == ["╍", "╍", "╏", "╏"])
 }
 
 @Test("BorderSet.singleDouble has single horizontals, double verticals")

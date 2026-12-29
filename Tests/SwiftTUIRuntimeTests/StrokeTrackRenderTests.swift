@@ -31,15 +31,15 @@ struct StrokeTrackRenderTests {
         == ["▗▄▄▄▖", "▐   ▌", "▝▀▀▀▘"])
   }
 
-  @Test("a dashed rectangle stroke draws the render derived in the proposal")
+  @Test("a dashed rectangle stroke mirrors the mask on each side")
   func dashedStroke() {
     let style = StrokeStyle(borderSet: .single, dash: [2, 1])
     #expect(
       lines(Rectangle().stroke(style: style), width: 9, height: 4) == [
-        "┌─ ── ──╷",
+        "┌─ ─── ─┐",
+        "╷       ╷",
         "╵       ╵",
-        "│       │",
-        "╶─ ── ── ",
+        "└─ ─── ─┘",
       ])
   }
 
@@ -60,8 +60,7 @@ struct StrokeTrackRenderTests {
       Rectangle().stroke(style: StrokeStyle(borderSet: .single, dash: [2, 1], dashPhase: 1)),
       width: 9, height: 4)
     #expect(base != shifted)
-    // Every gap on the top edge moves one cell toward the start of the track,
-    // and the top-trailing corner, which was half drawn, is now whole.
+    // The gaps move toward the nearest corner.
     #expect(shifted[0] == "┌ ── ── ┐")
   }
 
@@ -109,14 +108,18 @@ struct StrokeTrackRenderTests {
         == ["╭───╮", "│   │", "╰───╯"])
   }
 
-  @Test("a rounded rectangle measures its dash from the middle of its trailing edge")
+  @Test("a rounded rectangle anchors its dashes at the corners")
   func roundedRectangleDashOrigin() {
-    // One dash, 4 units long. On a 9 x 5 ring at an aspect ratio of 2 it covers
-    // the two cells below the middle of the trailing edge.
-    let style = StrokeStyle(borderSet: .single, dash: [4, 100])
+    let style = StrokeStyle(borderSet: .single, dash: [4, 2])
     let rendered = lines(
-      RoundedRectangle(cornerRadius: 1).stroke(style: style), width: 9, height: 5)
-    #expect(rendered == ["         ", "         ", "        │", "        │", "         "])
+      RoundedRectangle(cornerRadius: 1).stroke(style: style), width: 14, height: 4)
+    #expect(
+      rendered == [
+        "╭───  ──  ───╮",
+        "│            │",
+        "│            │",
+        "╰───  ──  ───╯",
+      ])
   }
 
   @Test("a rule dashes like any other stroke")
@@ -167,37 +170,75 @@ struct StrokeTrackRenderTests {
         == lines(Rectangle().stroke(style: style), width: 9, height: 4))
   }
 
-  @Test("a dashed border draws the render derived in the proposal")
+  @Test("a dashed border mirrors its half-line ends")
   func dashedBorder() {
     #expect(
       lines(bordered(StrokeStyle(borderSet: .single, dash: [2, 1])), width: 9, height: 4) == [
-        "┌─ ── ──╷",
+        "┌─ ─── ─┐",
+        "╷       ╷",
         "╵       ╵",
-        "│       │",
-        "╶─ ── ── ",
+        "└─ ─── ─┘",
       ])
   }
 
-  @Test("the dashed set dashes round the perimeter, without its gap glyph")
+  @Test("dashed presets keep solid corners at odd and even sizes")
   func dashedSet() {
-    // The set used to restart its `─·` cycle on every edge, so the top and
-    // bottom edges both ran left to right and a phase could not circulate.
-    let expected = [
-      "┌ ─ ─ ─ ╴",
-      "╷       ╵",
-      "╷       ╵",
-      "╶ ─ ─ ─ ┘",
-    ]
-    #expect(
-      lines(EmptyView().frame(width: 9, height: 4).border(style: .dashed), width: 9, height: 4)
-        == expected)
-    // Audit render B: the same set through a shape stroke drew a solid ring.
-    #expect(
-      lines(Rectangle().stroke(style: StrokeStyle(borderSet: .dashed)), width: 9, height: 4)
-        == expected)
+    for (width, height) in [(2, 2), (8, 3), (9, 3), (10, 4), (13, 4), (14, 4)] {
+      let view = EmptyView().frame(width: width, height: height)
+      let light = String(repeating: "╌", count: width - 2)
+      let heavy = String(repeating: "╍", count: width - 2)
+      let space = String(repeating: " ", count: width - 2)
+      let sides = Array(repeating: "╎" + space + "╎", count: height - 2)
+      let heavySides = Array(repeating: "╏" + space + "╏", count: height - 2)
+      let expected = ["┌" + light + "┐"] + sides + ["└" + light + "┘"]
+      #expect(lines(view.border(style: .dashed), width: width, height: height) == expected)
+      #expect(
+        lines(
+          Rectangle().stroke(style: StrokeStyle(borderSet: .dashed)),
+          width: width, height: height) == expected)
+      #expect(
+        lines(view.border(style: .dashedHeavy), width: width, height: height)
+          == ["┏" + heavy + "┓"] + heavySides + ["┗" + heavy + "┛"])
+      #expect(
+        lines(
+          RoundedRectangle(cornerRadius: 1).stroke(style: .dashed), width: width, height: height)
+          == ["╭" + light + "╮"] + sides + ["╰" + light + "╯"])
+    }
   }
 
-  @Test("the dash phase moves a border's pattern round all four edges")
+  @Test("dashed lines merge into a solid junction and degrade to ASCII")
+  func dashedJunction() {
+    let view = VStack(spacing: 0) { Divider(strokeStyle: .dashed) }
+      .padding(.vertical, 1)
+      .border(style: .single)
+      .border(style: .dashed)
+    let frame = DefaultRenderer().render(
+      view, context: .init(identity: testIdentity("DashedJunction")),
+      proposal: .init(width: 5, height: 3))
+    #expect(frame.rasterSurface.lines == ["┌╌╌╌┐", "├╌╌╌┤", "└╌╌╌┘"])
+    let terminal = TerminalSurfaceRenderer(capabilityProfile: .previewASCII)
+    #expect(terminal.render(frame.rasterSurface) == "+---+\r\n+---+\r\n+---+")
+  }
+
+  @Test("a trim clips corners and leaves the dashed palette between its endpoints")
+  func trimmedDashGlyphs() {
+    let partial = Rectangle().trim(from: 0, to: 0.25).stroke(style: .dashed)
+    #expect(
+      lines(partial, width: 9, height: 4)
+        == ["╶╌╌╌╌╌╌╴ ", "         ", "         ", "         "])
+    let empty = Rectangle().trim(from: 0.5, to: 0.5).stroke(style: StrokeStyle(dash: [4, 2]))
+    #expect(lines(empty, width: 4, height: 3) == ["    ", "    ", "    "])
+  }
+
+  @Test("a named dashed curve retains its sampled pattern")
+  func dashedCurve() {
+    let explicit = StrokeStyle(dash: [1, 1])
+    #expect(
+      lines(Circle().stroke(style: .dashed), width: 12, height: 6)
+        == lines(Circle().stroke(style: explicit), width: 12, height: 6))
+  }
+
+  @Test("the dash phase moves a border's pattern on all four edges")
   func borderDashPhase() {
     let base = lines(
       bordered(StrokeStyle(borderSet: .single, dash: [2, 1])), width: 9, height: 4)
@@ -255,9 +296,8 @@ struct StrokeTrackRenderTests {
 
   @Test("two stacked borders show the lower one through the upper one's gaps")
   func twoColorMarchingAnts() throws {
-    // The recipe in Animating-Views. The dashes are complementary: 9 x 4 is 28
-    // units round, which the period of 4 divides, and every arm is on in exactly
-    // one of the two borders. Together they draw the whole ring.
+    // The dashes are complementary between the corners. Both layers paint
+    // all four corners, so those cells take the upper border's colour.
     let lower = StrokeStyle(borderSet: .single, dash: [2, 2])
     let upper = StrokeStyle(borderSet: .single, dash: [2, 2], dashPhase: 2)
     let cells = DefaultRenderer().render(
@@ -270,9 +310,7 @@ struct StrokeTrackRenderTests {
     #expect(
       cells.map { row in String(row.map(\.character)) }
         == ["┌───────┐", "│       │", "│       │", "└───────┘"])
-    // The first two units belong to the lower border and the next two to the
-    // upper one.
-    #expect(cells[0][0].style?.foregroundColor == Color.white)
+    #expect(cells[0][0].style?.foregroundColor == Color.black)
     #expect(cells[0][1].style?.foregroundColor == Color.white)
     #expect(cells[0][2].style?.foregroundColor == Color.black)
     #expect(cells[0][3].style?.foregroundColor == Color.black)

@@ -15,6 +15,20 @@ struct SampledStrokeTrackTests {
     return lit
   }
 
+  @Test("Every nonempty pair of vertical path samples lights its quadrant")
+  func solidPathCoverage() {
+    for mask in UInt8.min...UInt8.max {
+      let cell = BrailleCell(mask: mask)
+      var expected = CanvasGridBuffer(size: .init(width: 1, height: 1), grid: .quadrant2x2)
+      for y in 0..<4 {
+        for x in 0..<2 where cell.contains(x: x, y: y) {
+          expected.setPixel(x: x, y: y / 2)
+        }
+      }
+      #expect(cell.solidFillGlyph == (expected.character(x: 0, y: 0) ?? " "))
+    }
+  }
+
   @Test("clipped curved shapes preserve visible masks and allocate only visible cells")
   func clippedShapeCanvases() {
     var path = Path()
@@ -32,7 +46,7 @@ struct SampledStrokeTrackTests {
         (true, true, nil), (true, false, StrokeStyle(dash: [2, 2])),
       ] {
         func paint(_ frame: CellRect, _ clip: CellRect?, cells: inout [[RasterCell]]) {
-          Rasterizer().paintBrailleShape(
+          Rasterizer().paintSubpixelShape(
             geometry: shape, shapeBounds: frame, colorMode: .constant(.red), stroke: stroke,
             strokeBorder: border, strokeStyle: style, environment: .init(appearance: .fallback),
             cells: &cells, clip: clip)
@@ -42,7 +56,10 @@ struct SampledStrokeTrackTests {
         var cropped = empty
         let probe = RasterWorkProbe()
         Rasterizer.$workProbe.withValue(probe) { paint(bounds, clip, cells: &cropped) }
-        #expect(probe.snapshot().brailleCanvasCells == clip.size.width * clip.size.height)
+        // Analytic fills evaluate each visible quadrant directly.
+        let isPath = if case .path = shape { true } else { false }
+        let canvasCells = stroke || isPath ? clip.size.width * clip.size.height : 0
+        #expect(probe.snapshot().brailleCanvasCells == canvasCells)
         for y in clip.origin.y..<clip.maxY {
           #expect(cropped[y][clip.origin.x..<clip.maxX] == full[y][clip.origin.x..<clip.maxX])
         }

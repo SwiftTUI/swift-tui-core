@@ -51,7 +51,7 @@ struct EnvironmentResolverTests {
       ("SWIFTTUI_ACCESSIBILITY_PALETTE", "sepia"), ("SWIFTTUI_RENDER_MODE", "fast"),
       ("SWIFTTUI_SOUNDNESS_PROBE", "2x"), ("SWIFTTUI_KITTY_KEYBOARD", "legacy"),
       ("SWIFTTUI_REUSE_TRACE", "file"), ("SWIFTTUI_TRACE", "hologram"),
-      ("SWIFTTUI_TRACE", "memo@none"),
+      ("SWIFTTUI_TRACE", "memo@none"), ("SWIFTTUI_CANVAS_GLYPHS", "dots"),
     ])
   func unknownValueAddsAnIssue(name: String, value: String) throws {
     var configuration = RuntimeConfiguration.detect(environment: [name: value], isStdoutTTY: true)

@@ -112,11 +112,12 @@ public struct TextStyle: Equatable, Sendable {
   }
 }
 
-/// A single-glyph substitution for chrome whose meaning cannot be recovered
-/// from its scalar alone. A spinner and a shape may draw the same braille dot.
-/// Keep all braille masks of the same shape in a single style run.
-package enum ASCIIGlyphFallback: Equatable, Sendable {
+/// Only framework drawing and chrome carry these hints. The same character
+/// in user text must survive even when the terminal lacks a canvas grid.
+package enum TerminalGlyphFallback: Equatable, Sendable {
   case brailleShape
+  case sextantCanvas
+  case octantCanvas
   case scalar(Unicode.Scalar, UInt8)
 
   package init?(for glyph: Character, replacement: Character) {
@@ -126,11 +127,15 @@ package enum ASCIIGlyphFallback: Equatable, Sendable {
     self = .scalar(source, byte)
   }
 
-  package func replacement(for glyph: Character) -> Character? {
+  package func asciiReplacement(for glyph: Character) -> Character? {
     guard let scalar = glyph.unicodeScalars.first, glyph.unicodeScalars.count == 1 else {
       return nil
     }
     switch self {
+    case .sextantCanvas:
+      return CanvasGridBuffer.sextantFallbacks[glyph] == nil ? nil : "#"
+    case .octantCanvas:
+      return CanvasGridBuffer.octantFallbacks[glyph] == nil ? nil : "#"
     case .brailleShape:
       return (0x2801...0x28FF).contains(scalar.value) ? "#" : nil
     case .scalar(let source, let byte):
@@ -142,7 +147,7 @@ package enum ASCIIGlyphFallback: Equatable, Sendable {
 
 /// Shared style fields used by text and draw metadata.
 public struct BaseStyle: Equatable, Sendable {
-  package var asciiFallback: ASCIIGlyphFallback?
+  package var terminalFallback: TerminalGlyphFallback?
   public var foregroundStyle: AnyShapeStyle?
   public var backgroundStyle: AnyShapeStyle?
   public var emphasis: TextStyle.TextEmphasis
@@ -173,7 +178,7 @@ public struct BaseStyle: Equatable, Sendable {
 
   public var isDefault: Bool {
     foregroundStyle == nil
-      && asciiFallback == nil
+      && terminalFallback == nil
       && backgroundStyle == nil
       && emphasis.isEmpty
       && underlineStyle == nil
@@ -183,7 +188,7 @@ public struct BaseStyle: Equatable, Sendable {
 
   public func merging(_ other: Self) -> Self {
     var merged = self
-    merged.asciiFallback = other.asciiFallback ?? asciiFallback
+    merged.terminalFallback = other.terminalFallback ?? terminalFallback
     merged.foregroundStyle = other.foregroundStyle ?? foregroundStyle
     merged.backgroundStyle = other.backgroundStyle ?? backgroundStyle
     merged.emphasis.formUnion(other.emphasis)

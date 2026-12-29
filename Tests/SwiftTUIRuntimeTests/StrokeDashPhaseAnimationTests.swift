@@ -108,6 +108,25 @@ struct StrokeDashPhaseAnimationTests {
     #expect(stroke.borderSet == .single)
   }
 
+  @Test("an animated border advances its dash without dropping corners")
+  func animatedDashRenders() throws {
+    let midway = interpolated(.border, stroke: Self.dashed)
+    let stroke = try #require(AnimatableSnapshot.dashedStroke(of: midway.node))
+    func rows(_ style: StrokeStyle) -> [String] {
+      DefaultRenderer().render(
+        EmptyView().frame(width: 9, height: 4).border(style: style),
+        context: .init(identity: testIdentity("AnimatedDash")),
+        proposal: .init(width: 9, height: 4)
+      ).rasterSurface.lines
+    }
+    let middle = rows(stroke)
+    #expect(middle != rows(Self.dashed))
+    #expect(middle.first?.first == "┌")
+    #expect(middle.first?.last == "┐")
+    #expect(middle.last?.first == "└")
+    #expect(middle.last?.last == "┘")
+  }
+
   @Test("a solid stroke has no phase to animate", arguments: Carrier.allCases)
   func solidStrokeHasNoSlot(carrier: Carrier) {
     let solid = StrokeStyle(borderSet: .single)
