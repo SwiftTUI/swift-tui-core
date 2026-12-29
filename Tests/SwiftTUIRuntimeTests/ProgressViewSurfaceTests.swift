@@ -2,10 +2,65 @@ import Testing
 
 @testable import SwiftTUICore
 @testable import SwiftTUIRuntime
-@testable import SwiftTUIViews
+@_spi(StyleFixtures) @testable import SwiftTUIViews
 
 @MainActor
 struct ProgressViewSurfaceTests {
+  @Test("linear styles render partial, empty and full extents at each color depth")
+  func linearTreatments() throws {
+    func render(
+      _ value: Double, _ style: AnyProgressViewStyle, _ level: HostColorLevel = .trueColor,
+      tier: GlyphTier = .standard
+    ) -> RasterSurface {
+      DefaultRenderer().render(
+        ProgressView(value: value, barWidth: 12) {
+          EmptyView()
+        } currentValueLabel: {
+          EmptyView()
+        }
+        .progressViewStyle(style).environment(\.colorLevel, level).environment(\.glyphTier, tier),
+        context: .init(identity: testIdentity("LinearTreatments"), applyEnvironmentValues: true),
+        proposal: .init(width: 12, height: 1)
+      ).rasterSurface
+    }
+    #expect(render(0.62, .linear).lines == ["███████▌────"])
+    #expect(render(0.01, .linear).lines == ["▏───────────"])
+    #expect(render(0.001, .linear).lines == ["────────────"])
+    #expect(render(0.625, .thin).lines == ["━━━━━━━╸────"])
+    #expect(render(0, .thin).lines == ["────────────"])
+    #expect(render(1, .thin).lines == ["━━━━━━━━━━━━"])
+    #expect(render(0.5, .gradient, .ansi16).lines == ["██████──────"])
+    #expect(render(1, .gradient).lines == ["▌▌▌▌▌▌▌▌▌▌▌▌"])
+    let gradient = render(0.5, .gradient)
+    #expect(gradient.lines == ["▌▌▌▌▌▌──────"])
+    let first = try #require(gradient.cells.first?.first?.style)
+    #expect(first.foregroundColor != first.backgroundColor)
+    for style in [AnyProgressViewStyle.linear, .thin, .gradient] {
+      #expect(render(0.62, style, tier: .ascii).lines == ["#######-----"])
+    }
+  }
+
+  @Test("pulse softens by host depth and bounces at the end of the track")
+  func indeterminatePalette() throws {
+    func pulse(_ phase: UInt64, _ level: HostColorLevel) -> RasterSurface {
+      let style = LinearProgressViewStyle()
+      let configuration = ProgressViewStyleConfiguration(
+        fractionCompleted: nil, label: nil, currentValueLabel: nil, barWidth: 12,
+        indeterminatePhase: phase, accessibilityReduceMotion: false, styleEnvironment: .init())
+      return DefaultRenderer().render(
+        style.makeBody(configuration: configuration).environment(\.colorLevel, level),
+        context: .init(identity: testIdentity("Pulse"), applyEnvironmentValues: true),
+        proposal: .init(width: 12, height: 1)
+      ).rasterSurface
+    }
+    #expect(pulse(0, .ansi256).lines == ["▒██▒────────"])
+    #expect(pulse(8, .ansi16).lines == ["────────████"])
+    #expect(pulse(9, .ansi16).lines == ["───────████─"])
+    let row = try #require(pulse(0, .trueColor).cells.first)
+    try #require(row.count >= 2)
+    #expect(row[0].style?.foregroundColor != row[1].style?.foregroundColor)
+  }
+
   @Test("a chrome override reaches determinate, moving and reduced-motion metrics before layout")
   func metricChrome() {
     var glyphs = ChromeGlyphs.standard(for: .standard)
