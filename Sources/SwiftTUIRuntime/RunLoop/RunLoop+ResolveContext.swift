@@ -1,5 +1,5 @@
 import SwiftTUICore
-import SwiftTUIViews
+public import SwiftTUIViews
 
 // Runtime environment-action factories (focus reset, clipboard read/write)
 // live in `RunLoop+EnvironmentActions.swift`.
@@ -172,12 +172,8 @@ extension RunLoop {
     hostConfiguration: HostLayoutConfiguration? = nil
   ) -> AccessibilityPreferences {
     let configuration = hostConfiguration ?? host.hostLayoutConfiguration()
-    var preferences = runtimeConfiguration.accessibilityPreferences.inheriting(
-      configuration.accessibilityPreferences)
-    if runtimeConfiguration.motion == .reduced {
-      preferences.reduceMotion = true
-    }
-    return preferences
+    return runtimeConfiguration.effectiveAccessibilityPreferences(
+      inheriting: configuration.accessibilityPreferences)
   }
 
   package func proposal(hostConfiguration: HostLayoutConfiguration? = nil) -> ProposedSize {
@@ -187,5 +183,29 @@ extension RunLoop {
 
     let size = hostConfiguration?.size ?? host.surfaceSize
     return .init(width: size.width, height: size.height)
+  }
+}
+
+extension RuntimeConfiguration {
+  fileprivate func effectiveAccessibilityPreferences(
+    inheriting host: AccessibilityPreferences
+  ) -> AccessibilityPreferences {
+    var preferences = accessibilityPreferences.inheriting(host)
+    if motion == .reduced { preferences.reduceMotion = true }
+    return preferences
+  }
+
+  /// Seeds a single terminal frame with the resolved launch preferences and
+  /// terminal profile. A capture can suppress motion without changing the
+  /// accessibility preference that the view observes.
+  @_spi(Launch) public func oneShotContext(for profile: TerminalCapabilityProfile) -> ResolveContext
+  {
+    var values = EnvironmentValues()
+    values.glyphTier = profile.layoutGlyphTier
+    values.colorLevel = profile.colorLevel
+    values.accessibilityPreferences = effectiveAccessibilityPreferences(inheriting: .init())
+    values.stableOutput = stableOutput
+    values.cursorFollowsFocus = cursorFollowsFocus
+    return ResolveContext(environmentValues: values)
   }
 }
