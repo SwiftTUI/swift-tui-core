@@ -23,7 +23,7 @@ public import SwiftTUICore
 /// Nothing traps on a style value.
 public struct ResolvedPromptSurfaceStyle: Sendable, Equatable {
   /// The opacity of the dim painted over the base content behind the surface,
-  /// from `0` (no backdrop, the default) to `1`. Must be finite and within that
+  /// from `0` (no backdrop) to `1`. Must be finite and within that
   /// range.
   public var backdropOpacity: Double
   /// The `TerminalTone` behind the header row that holds the prompt's title.
@@ -59,11 +59,14 @@ public struct ResolvedPromptSurfaceStyle: Sendable, Equatable {
   /// The fill behind the surface. `nil` (the default) uses the theme's surface
   /// background.
   public var backgroundStyle: AnyShapeStyle?
-  /// The stroke geometry of the surface's border. Defaults to `.single`.
+  /// The stroke geometry of the surface's border. Defaults to `.double`.
   public var borderStroke: StrokeStyle
   /// The paint of the surface's border. `nil` (the default) uses the theme's
   /// accent border.
   public var borderStyle: AnyShapeStyle?
+
+  /// An optional shadow outside the panel. This does not reserve space.
+  public var shadow: CellShadow? = nil
 
   /// Constructs prompt chrome, defaulting every field to the alert baseline.
   ///
@@ -88,7 +91,7 @@ public struct ResolvedPromptSurfaceStyle: Sendable, Equatable {
   ///   - borderStroke: The border's stroke geometry.
   ///   - borderStyle: The border paint, or `nil` for the theme's accent border.
   public init(
-    backdropOpacity: Double = 0,
+    backdropOpacity: Double = 0.35,
     headerTone: TerminalTone = .neutral,
     minimumWidth: Int = 24,
     maximumWidth: Int? = 48,
@@ -97,7 +100,7 @@ public struct ResolvedPromptSurfaceStyle: Sendable, Equatable {
     scrollMaximumHeight: Int = 10,
     contentInsets: EdgeInsets = .init(horizontal: 1, vertical: 1),
     backgroundStyle: AnyShapeStyle? = nil,
-    borderStroke: StrokeStyle = .single,
+    borderStroke: StrokeStyle = .double,
     borderStyle: AnyShapeStyle? = nil
   ) {
     self.backdropOpacity = backdropOpacity

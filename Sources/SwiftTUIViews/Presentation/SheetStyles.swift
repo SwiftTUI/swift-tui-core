@@ -52,7 +52,7 @@ public struct ResolvedSheetSurfaceStyle: Sendable, Equatable {
   /// Which portal primitive renders the sheet. Defaults to `.standard`.
   public var container: SheetSurfaceContainer
   /// The opacity of the dim painted over the base content behind the
-  /// surface, from `0` (no backdrop, the default) to `1`. Must be finite and
+  /// surface, from `0` (no backdrop) to `1`. Must be finite and
   /// within that range.
   public var backdropOpacity: Double
   /// The `TerminalTone` behind the standard surface's header row, which holds
@@ -92,28 +92,31 @@ public struct ResolvedSheetSurfaceStyle: Sendable, Equatable {
   /// the dropdown strip. `nil` (the default) uses the theme's accent border on
   /// the standard surface and the separator paint on the strip.
   public var borderStyle: AnyShapeStyle?
+
+  /// An optional shadow outside the panel. This does not reserve space.
+  public var shadow: CellShadow? = nil
   /// The stroke geometry of the standard surface's border. Defaults to
-  /// `.single`; the dropdown strip draws a divider instead and ignores it.
+  /// `.double`. The dropdown strip draws a divider instead and ignores it.
   public var borderStroke: StrokeStyle
 
   /// Constructs the established sheet baseline with default insets and paint.
   ///
   /// Every parameter defaults to the value a `sheet(...)` declaration renders
-  /// without a style: the standard container, no backdrop, an accent header, a
+  /// without a style: the standard container, a 35% backdrop, an accent header, a
   /// minimum width of 20 cells, no maximum width, scroll heights of 4, 12, and
-  /// 20 cells, and a single-line stroke. Content insets are one cell on every
+  /// 20 cells, and a double-line stroke. Content insets are one cell on every
   /// edge and both paints are `nil`, so they follow the theme. Use the other
   /// initializer to set insets or paint.
   public init(
     container: SheetSurfaceContainer = .standard,
-    backdropOpacity: Double = 0,
+    backdropOpacity: Double = 0.35,
     headerTone: TerminalTone = .accent,
     minimumWidth: Int = 20,
     maximumWidth: Int? = nil,
     scrollMinimumHeight: Int = 4,
     scrollIdealHeight: Int = 12,
     scrollMaximumHeight: Int = 20,
-    borderStroke: StrokeStyle = .single
+    borderStroke: StrokeStyle = .double
   ) {
     self.init(
       container: container, backdropOpacity: backdropOpacity, headerTone: headerTone,
@@ -153,14 +156,14 @@ public struct ResolvedSheetSurfaceStyle: Sendable, Equatable {
   ///     dropdown strip.
   public init(
     container: SheetSurfaceContainer = .standard,
-    backdropOpacity: Double = 0,
+    backdropOpacity: Double = 0.35,
     headerTone: TerminalTone = .accent,
     minimumWidth: Int = 20,
     maximumWidth: Int? = nil,
     scrollMinimumHeight: Int = 4,
     scrollIdealHeight: Int = 12,
     scrollMaximumHeight: Int = 20,
-    borderStroke: StrokeStyle = .single,
+    borderStroke: StrokeStyle = .double,
     contentInsets: EdgeInsets,
     backgroundStyle: AnyShapeStyle? = nil,
     borderStyle: AnyShapeStyle? = nil

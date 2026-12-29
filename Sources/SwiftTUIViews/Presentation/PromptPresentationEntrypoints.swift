@@ -94,7 +94,7 @@ package func menuPromptPresentationSpec(
 }
 
 package func sheetPromptPresentationSpec(
-  backdropOpacity: Double = 0,
+  backdropOpacity: Double = 0.35,
   container: SheetSurfaceContainer = .standard
 ) -> PromptPresentationSpec {
   let baseline = ResolvedSheetSurfaceStyle(

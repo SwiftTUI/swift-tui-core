@@ -2,7 +2,7 @@ import SwiftTUICore
 
 /// Declares a single tab inside a `TabView`.
 public struct Tab<SelectionValue: Hashable & Sendable, Content: View>: View {
-  private let label: TabItemLabel
+  private var label: TabItemLabel
   private let selectionValue: SelectionValue
   private let content: Content
 
@@ -20,6 +20,19 @@ public struct Tab<SelectionValue: Hashable & Sendable, Content: View>: View {
     )
     selectionValue = value
     self.content = content()
+  }
+
+  /// Sets the badge on the tab label without wrapping its declaration.
+  public func badge(_ title: String?) -> Self {
+    var copy = self
+    copy.label.badge = title
+    return copy
+  }
+
+  /// A zero count hides the badge.
+  public func badge(_ count: Int) -> Self {
+    let title: String? = count == 0 ? nil : String(count)
+    return badge(title)
   }
 
   public var body: some View {
