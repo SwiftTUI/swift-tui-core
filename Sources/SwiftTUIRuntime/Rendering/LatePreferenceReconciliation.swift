@@ -166,12 +166,29 @@ struct LatePreferenceReconciliationStage {
 
     let budget = policy.relayoutPassBudget(for: initialInput)
     for _ in 0..<budget {
-      switch reconciliationStep(
-        input: input,
-        layout: layout,
-        shouldRelayoutLayoutRealizationSnapshot: shouldRelayoutLayoutRealizationSnapshot
-      ) {
-      case .finished(let reconciled):
+      switch reconciliationStep(input: input, layout: layout) {
+      case .finished(var reconciled):
+        // Freeze the settled readers only for the worker's layout pass. The
+        // projection replaces each reader with a synthetic flexible frame.
+        // Feeding it through late hosts again can install that frame in the
+        // live graph, changing the next head's animation inputs on reuse.
+        if let frozen = reconciled.input.canonicalResolved.layoutRealizationWorkerSnapshot() {
+          let workerInput = relayoutInput(basedOn: input, canonicalResolved: frozen)
+          if shouldRelayoutLayoutRealizationSnapshot(workerInput) {
+            let pass = await renderLayout(workerInput)
+            totalSuspensionDuration += pass.suspensionDuration
+            guard var workerLayout = pass.layout else {
+              return .init(layout: nil, suspensionDuration: totalSuspensionDuration)
+            }
+            foldLayoutShadow(layout.layoutShadow, into: &workerLayout)
+            recordLayoutWork(workerLayout)
+            reconciled.layout = workerLayout
+            workerInput.mailboxIssues.drainMailbox(into: workerInput.layoutPassContext)
+            RuntimeIssuePreferenceKey.reduce(value: &reconciled.runtimeIssues) {
+              workerInput.layoutPassContext.runtimeIssues
+            }
+          }
+        }
         return .init(
           layout: applyingAccumulatedLayoutWork(to: reconciled),
           suspensionDuration: totalSuspensionDuration
@@ -212,8 +229,7 @@ struct LatePreferenceReconciliationStage {
   @MainActor
   private func reconciliationStep(
     input: FrameTailInput,
-    layout: FrameTailLayoutOutput,
-    shouldRelayoutLayoutRealizationSnapshot: (FrameTailInput) -> Bool = { _ in false }
+    layout: FrameTailLayoutOutput
   ) -> LatePreferenceReconciliationStep {
     let realizations = input.layoutPassContext.layoutDependentRealizationsByIdentity
     let canonicalRealized = input.canonicalResolved.applyingLayoutDependentRealizations(
@@ -229,16 +245,6 @@ struct LatePreferenceReconciliationStage {
           canonicalResolved: reconciliation.resolved
         )
       )
-    }
-
-    if let workerSnapshot = reconciliation.resolved.layoutRealizationWorkerSnapshot() {
-      let nextInput = relayoutInput(
-        basedOn: input,
-        canonicalResolved: workerSnapshot
-      )
-      if shouldRelayoutLayoutRealizationSnapshot(nextInput) {
-        return .needsRelayout(nextInput)
-      }
     }
 
     var finalInput = input
