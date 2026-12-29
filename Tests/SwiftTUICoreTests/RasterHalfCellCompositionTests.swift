@@ -4,7 +4,7 @@ import Testing
 
 struct RasterHalfCellCompositionTests {
   private func fill(
-    _ style: AnyShapeStyle, text: Bool = false,
+    _ style: AnyShapeStyle, text: Bool = false, textStyle: TextStyle = .init(),
     size: CellSize = .init(width: 1, height: 1), geometry: ShapeGeometry = .rectangle
   ) -> RasterSurface {
     let bounds = CellRect(origin: .zero, size: size)
@@ -14,7 +14,7 @@ struct RasterHalfCellCompositionTests {
     if text {
       commands.append(
         .text(
-          bounds: bounds, content: "T", style: .init(),
+          bounds: bounds, content: "T", style: textStyle,
           lineLimit: nil, truncationMode: .tail, wrappingStrategy: .wordBoundary))
     }
     return Rasterizer().rasterize(
@@ -43,6 +43,20 @@ struct RasterHalfCellCompositionTests {
     #expect(mean.red == (first.red + second.red) / 2)
     #expect(mean.green == (first.green + second.green) / 2)
     #expect(mean.blue == (first.blue + second.blue) / 2)
+  }
+
+  @Test(
+    "fractional text opacity uses the same two-color mean as its paper", arguments: [false, true])
+  func gradientOpacity(horizontal: Bool) throws {
+    let gradient = LinearGradient(
+      colors: [.red, .blue],
+      startPoint: horizontal ? .leading : .top, endPoint: horizontal ? .trailing : .bottom)
+    let surface = fill(
+      .linearGradient(gradient), text: true,
+      textStyle: .init(foregroundStyle: .color(.green), opacity: 0.35))
+    let cell = try #require(surface.cells.first?.first)
+    let paper = try #require(cell.style?.backgroundColor)
+    #expect(cell.style?.foregroundColor == Color.green.mixed(with: paper, amount: 0.65))
   }
 
   @Test("a curved fill keeps its silhouette and samples its interior twice")
