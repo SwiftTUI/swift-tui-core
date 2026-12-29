@@ -128,6 +128,7 @@ package enum SelectiveEvaluationDisabledReason: String, Sendable {
 package struct RuntimeRootEnvironmentSignature: Equatable, Sendable {
   package var terminalAppearance: TerminalAppearance
   package var glyphTier: GlyphTier
+  package var colorLevel: HostColorLevel
   package var theme: Theme?
   package var cellPixelMetrics: CellPixelMetrics
   package var pointerInputCapabilities: PointerInputCapabilities
@@ -138,6 +139,7 @@ package struct RuntimeRootEnvironmentSignature: Equatable, Sendable {
   package init(environmentValues: EnvironmentValues) {
     terminalAppearance = environmentValues.terminalAppearance
     glyphTier = environmentValues.glyphTier
+    colorLevel = environmentValues.colorLevel
     theme = environmentValues.theme
     cellPixelMetrics = environmentValues.cellPixelMetrics
     pointerInputCapabilities = environmentValues.pointerInputCapabilities

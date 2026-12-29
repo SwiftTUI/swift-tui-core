@@ -49,6 +49,7 @@ import Testing
     #expect(reading.size == .init(width: 30, height: 4))
     #expect(reading.appearance == host.appearance)
     #expect(reading.glyphTier == host.capabilityProfile.glyphTier)
+    #expect(reading.colorLevel == host.capabilityProfile.colorLevel)
     #expect(reading.appearance.source == .environmentHeuristics)
     #expect(reading.theme == nil)
     #expect(reading.cellPixelMetrics == .init(width: 7, height: 15, source: .reported))
@@ -82,7 +83,8 @@ import Testing
   func terminalColourOutput() throws {
     func output(_ profile: TerminalCapabilityProfile) throws -> String {
       let host = StatedTerminal(capabilityProfile: profile, appearance: Self.paper)
-      _ = try reading(on: host)
+      let result = try reading(on: host)
+      #expect(result.colorLevel == profile.colorLevel)
       return host.output
     }
     let trueColor = try output(.trueColor)
@@ -182,9 +184,11 @@ import Testing
     shared.attachBrowser(BrowserStandIn(browser), isConnected: { true })
     let common = try reading(on: shared)
     #expect(common.glyphTier == .ascii)
+    #expect(common.colorLevel == .none)
     try shared.setTerminalAttached(false)
     let detached = try reading(on: shared)
     #expect(detached.glyphTier == .standard)
+    #expect(detached.colorLevel == .trueColor)
   }
 
   @Test("a shared host takes colours and pointer from a connected browser, cells from its terminal")

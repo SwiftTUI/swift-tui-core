@@ -1,3 +1,5 @@
+public import SwiftTUIPrimitives
+
 /// The terminal capabilities assumed when presenting a raster surface.
 public struct TerminalCapabilityProfile: Equatable, Sendable {
   /// The glyph repertoire that the terminal output can use.
@@ -37,12 +39,7 @@ public struct TerminalCapabilityProfile: Equatable, Sendable {
   package var canvasGlyphs: CanvasGlyphs = .quadrants
 
   /// The color repertoire that the terminal output can use.
-  public enum ColorLevel: String, Equatable, Sendable {
-    case none
-    case ansi16
-    case ansi256
-    case trueColor
-  }
+  public typealias ColorLevel = HostColorLevel
 
   /// The host repertoire that views read before measurement. The default
   /// for a Unicode terminal is `.standard`. A user can choose another tier

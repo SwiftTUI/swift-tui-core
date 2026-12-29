@@ -19,6 +19,7 @@ extension RunLoop {
     effectiveEnvironmentValues.terminalAppearance = hostConfiguration.appearance
     effectiveEnvironmentValues.glyphTier =
       runtimeConfiguration.glyphs.forcedTier ?? hostConfiguration.glyphTier
+    effectiveEnvironmentValues.colorLevel = hostConfiguration.colorLevel
     effectiveEnvironmentValues.theme = hostConfiguration.theme
     effectiveEnvironmentValues.terminalSize = hostConfiguration.size
     if let cellPixelSize = hostConfiguration.cellPixelSize {

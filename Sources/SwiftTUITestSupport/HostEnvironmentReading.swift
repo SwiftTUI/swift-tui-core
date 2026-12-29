@@ -11,6 +11,7 @@ package struct HostEnvironmentReading: Equatable, Sendable {
   package var size: CellSize
   package var appearance: TerminalAppearance
   package var glyphTier: GlyphTier
+  package var colorLevel: HostColorLevel
   package var theme: Theme?
   package var cellPixelMetrics: CellPixelMetrics
   package var pointer: PointerInputCapabilities
@@ -55,6 +56,7 @@ package struct HostEnvironmentProbe: View {
   @Environment(\.terminalSize) private var size
   @Environment(\.terminalAppearance) private var appearance
   @Environment(\.glyphTier) private var glyphTier
+  @Environment(\.colorLevel) private var colorLevel
   @Environment(\.theme) private var theme
   @Environment(\.cellPixelMetrics) private var cellPixelMetrics
   @Environment(\.pointerInputCapabilities) private var pointer
@@ -68,7 +70,7 @@ package struct HostEnvironmentProbe: View {
   package var body: some View {
     let _ = record(
       HostEnvironmentReading(
-        size: size, appearance: appearance, glyphTier: glyphTier,
+        size: size, appearance: appearance, glyphTier: glyphTier, colorLevel: colorLevel,
         theme: theme, cellPixelMetrics: cellPixelMetrics,
         pointer: pointer))
     HStack(spacing: 0) {

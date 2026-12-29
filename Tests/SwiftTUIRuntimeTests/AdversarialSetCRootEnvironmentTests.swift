@@ -52,6 +52,16 @@ struct AdversarialSetCRootEnvironmentTests {
     #expect(host.frame.contains("motion reduced"), "\(host.frame)")
   }
 
+  @Test func colorLevelChangeForcesRoot() throws {
+    let host = SetCHostSurface(SetCRootEnvironment.configuration())
+    let loop = try SetCRootEnvironment.loop(host, name: "colorLevel") { SetCEnvironmentRoot() }
+    defer { loop.lifecycleCoordinator.shutdown() }
+    try #require(host.frame.contains("color trueColor"))
+    host.configuration = SetCRootEnvironment.configuration(colorLevel: .none)
+    try SetCRootEnvironment.wake(loop)
+    #expect(host.frame.contains("color none"))
+  }
+
   @Test("a change of glyph tier refreshes readers behind an equatable boundary")
   func glyphTierChangeForcesRoot() throws {
     let host = SetCHostSurface(SetCRootEnvironment.configuration())
@@ -90,6 +100,7 @@ private struct SetCEnvironmentReader: View, @MainActor Equatable {
   @Environment(\.pointerInputCapabilities) private var pointer
   @Environment(\.renderingReduceMotion) private var reduceMotion
   @Environment(\.terminalSize) private var size
+  @Environment(\.colorLevel) private var colorLevel
   @Environment(\.glyphTier) private var tier
 
   static func == (lhs: Self, rhs: Self) -> Bool { true }
@@ -100,6 +111,7 @@ private struct SetCEnvironmentReader: View, @MainActor Equatable {
       Text("metrics \(metrics.source == .reported ? "reported" : "estimated")")
       Text("hover \(pointer.supportsHover ? "yes" : "no")")
       Text("motion \(reduceMotion ? "reduced" : "full")")
+      Text("color \(colorLevel.rawValue)")
       Text("width \(size.width) glyphs \(tier.rawValue)")
     }
   }
@@ -148,11 +160,12 @@ private enum SetCRootEnvironment {
     cellPixelSize: PixelSize? = nil,
     pointer: PointerInputCapabilities = .cellOnly,
     glyphTier: GlyphTier = .standard,
+    colorLevel: HostColorLevel = .trueColor,
     accessibility: AccessibilityPreferences = .init()
   ) -> HostLayoutConfiguration {
     HostLayoutConfiguration(
       size: size, appearance: .fallback, theme: theme, cellPixelSize: cellPixelSize,
-      pointer: pointer, glyphTier: glyphTier,
+      pointer: pointer, glyphTier: glyphTier, colorLevel: colorLevel,
       accessibilityPreferences: accessibility)
   }
 
