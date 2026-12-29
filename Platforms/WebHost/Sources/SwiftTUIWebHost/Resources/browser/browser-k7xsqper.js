@@ -2043,16 +2043,23 @@ var AccessibilityTreeMounter = class {
   menuItems(menu) {
     return [...this.modelsById.values()].filter((node) => this.enclosingMenu(node)?.id === menu.id && this.isTabStop(node));
   }
-  focusControl(node) {
+  focusControl(node, editing) {
     let element = this.nodesById.get(node.id);
     if (!element || !node.actionTarget)
       return;
     if (element.focus({ preventScroll: !0 }), this.presenting && node.actions?.includes("focus")) {
-      let requestID = this.requests.issue(node.actionTarget);
+      let target = node.actionTarget, requestID = this.requests.issue(target);
+      if (this.pendingFocus)
+        this.requests.cancel(this.pendingFocus.requestID);
       this.pendingFocus = {
         id: node.id,
         requestID
-      }, this.sendAction?.(node.actionTarget, { action: "focus" }, String(requestID));
+      };
+      let send = () => this.sendAction?.(target, { action: "focus" }, String(requestID));
+      if (editing)
+        editing.controlAction(node, "focus", String(requestID), send);
+      else
+        send();
     }
   }
   setMenuExpanded(trigger, expanded) {
@@ -2192,7 +2199,10 @@ var AccessibilityTreeMounter = class {
       this.appliedAssistiveFocusGeneration = requestGeneration;
       let target = visibleNodes.find((node) => node.actionTarget === assistiveRequest.target);
       if (assistiveRequest.target !== void 0 && target)
-        this.nodesById.get(target.id)?.focus({ preventScroll: !0 });
+        if (this.editing?.negotiated && target.isAccessibilityFocused && !target.isFocused && !this.editing.matches(target.actionTarget) && this.pendingFocus?.id !== target.id && target.isEnabled !== !1 && (target.role === "textField" || target.role === "secureField" || target.role === "textEditor"))
+          this.focusControl(target, this.editing);
+        else
+          this.nodesById.get(target.id)?.focus({ preventScroll: !0 });
       else if (assistiveRequest.target === void 0 && this.element.contains(document.activeElement))
         document.activeElement?.blur();
     }
