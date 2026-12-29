@@ -15,10 +15,11 @@ public enum CellShadow: Equatable, Sendable {
 extension View {
   /// Paints only outside this view, without contributing to layout or input.
   /// Like other backgrounds, the shadow respects the enclosing clip.
-  @ViewBuilder
   public func shadow(_ style: CellShadow?) -> some View {
-    if let style {
-      background(alignment: .topLeading) {
+    // Keep the base on one structural path as the shadow changes. A
+    // conditional around the base also rekeys a sheet's state reader.
+    background(alignment: .topLeading) {
+      if let style {
         EnvironmentReader(\.terminalSize) { terminal in
           GeometryReader { proxy in
             let origin = proxy.bounds.origin
@@ -32,8 +33,6 @@ extension View {
         .allowsHitTesting(false)
         .accessibilityHidden()
       }
-    } else {
-      self
     }
   }
 }
