@@ -6,6 +6,52 @@ import Testing
 @Suite("Scroll indicator support")
 struct ScrollIndicatorSupportTests {
   @Test(
+    "both thumb ends and the grab point share the same eighth boundaries",
+    arguments: [ScrollIndicatorAxis.vertical, .horizontal])
+  func fractionalThumb(axis: ScrollIndicatorAxis) throws {
+    let vertical = axis == .vertical
+    let track = CellRect(
+      origin: .zero, size: .init(width: vertical ? 1 : 5, height: vertical ? 5 : 1))
+    let metrics = ScrollIndicatorMetrics(
+      axis: axis, rect: track,
+      maxOffset: 10, viewportLength: 5, contentLength: 15)
+    let thumb = try #require(metrics.thumb(for: 1, fractional: true))
+    #expect(thumb.cells == 0..<3)
+    let start = thumb.fill(at: 0, axis: axis)
+    let end = thumb.fill(at: 2, axis: axis)
+    #expect(start.eighths == 6)
+    #expect(start.reverse == !vertical)
+    #expect(end.eighths == 2)
+    #expect(end.reverse == vertical)
+    func hits(_ coordinate: Double) -> Bool {
+      let point = Point(x: vertical ? 0.5 : coordinate, y: vertical ? coordinate : 0.5)
+      return metrics.containsThumb(precisePointer(at: point), offset: 1, fractional: true)
+    }
+    #expect(!hits(0.24) && hits(0.25))
+    #expect(hits(2.24) && !hits(2.25))
+    #expect(metrics.draggedOffset(from: 1, by: 0, fractional: true) == 1)
+    #expect(metrics.draggedOffset(from: 1, by: 1.5, fractional: true) == 6)
+    #expect(metrics.draggedOffset(from: 1, by: 5, fractional: true) == 10)
+    #expect(metrics.thumbRange(for: 1) == 0..<2)
+  }
+
+  @Test(
+    "a maximal track reaches its last cell without overflowing the position",
+    arguments: [ScrollIndicatorAxis.vertical, .horizontal])
+  func maximalTrack(axis: ScrollIndicatorAxis) throws {
+    let track = CellRect(origin: .zero, size: .init(width: .max, height: .max))
+    let metrics = ScrollIndicatorMetrics(
+      axis: axis, rect: track,
+      maxOffset: .max, viewportLength: 1, contentLength: .max)
+    for fractional in [false, true] {
+      let thumb = try #require(metrics.thumb(for: .max, fractional: fractional))
+      #expect(thumb.cells == (Int.max - 2)..<Int.max)
+      #expect(
+        metrics.thumb(for: Int.max - 1, fractional: fractional)?.cells.upperBound == Int.max - 1)
+    }
+  }
+
+  @Test(
     "decorative overflow does not change the painted scroll thumb",
     arguments: [Axis.vertical, .horizontal])
   func decorativeOverflow(axis: Axis) throws {

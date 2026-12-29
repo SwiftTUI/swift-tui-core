@@ -103,6 +103,11 @@ public struct ResolvedScrollViewStyle: Sendable, Equatable {
   /// semantic paint.
   public var indicatorStyle: AnyShapeStyle
 
+  /// A solid track permits eighth-cell ends by reversing the thumb and track
+  /// tones. A nil or translucent color keeps the whole-cell indicator glyphs.
+  /// The automatic style uses the theme fill on true-color Unicode hosts.
+  public var indicatorTrackColor: Color?
+
   /// The paint for an indicator named by
   /// ``ScrollViewStyleConfiguration/focusedIndicatorAxes``. Defaults to the tint
   /// semantic paint.
@@ -138,6 +143,7 @@ public struct ResolvedScrollViewStyle: Sendable, Equatable {
   ///   - horizontalIndicatorGlyph: The horizontal indicator's thumb glyph; see
   ///     ``horizontalIndicatorGlyph``.
   ///   - indicatorStyle: The paint for an unfocused indicator.
+  ///   - indicatorTrackColor: Opaque track tone for fractional positioning.
   ///   - focusedIndicatorStyle: The paint for an indicator on the focused axis.
   ///   - backgroundStyle: A fill painted behind the scrolled content, or `nil`
   ///     to leave the enclosing background showing through.
@@ -151,6 +157,7 @@ public struct ResolvedScrollViewStyle: Sendable, Equatable {
     horizontalIndicatorGlyph: String = String(
       ChromeGlyphs.standard(for: .standard).horizontalScrollThumb),
     indicatorStyle: AnyShapeStyle = .semantic(.muted),
+    indicatorTrackColor: Color? = nil,
     focusedIndicatorStyle: AnyShapeStyle = .semantic(.tint),
     backgroundStyle: AnyShapeStyle? = nil, opacity: Double = 1,
     reservesIndicatorSpace: Bool = true
@@ -160,6 +167,7 @@ public struct ResolvedScrollViewStyle: Sendable, Equatable {
     self.verticalIndicatorGlyph = verticalIndicatorGlyph
     self.horizontalIndicatorGlyph = horizontalIndicatorGlyph
     self.indicatorStyle = indicatorStyle
+    self.indicatorTrackColor = indicatorTrackColor
     self.focusedIndicatorStyle = focusedIndicatorStyle
     self.backgroundStyle = backgroundStyle
     self.opacity = opacity
@@ -316,6 +324,9 @@ public struct AutomaticScrollViewStyle: ScrollViewStyle {
       horizontalIndicatorGlyph: String(
         thicken && configuration.focusedIndicatorAxes.contains(.horizontal)
           ? glyphs.focusedScrollThumb : glyphs.horizontalScrollThumb),
+      indicatorTrackColor: environment.glyphTier >= .standard
+        && environment.chromeGlyphsOverride == nil && !environment.differentiatesWithoutColor
+        ? environment.theme.fill : nil,
       focusedIndicatorStyle: configuration.showsFocusEffect
         ? environment.controlChrome(isEnabled: configuration.isEnabled, isFocused: true).borderStyle
         : .semantic(.tint),
@@ -348,6 +359,7 @@ public struct MinimalScrollViewStyle: ScrollViewStyle {
     var resolvedStyle = AutomaticScrollViewStyle().resolveStyle(for: configuration)
     resolvedStyle.snapshotLabel = snapshotLabel
     resolvedStyle.reservesIndicatorSpace = false
+    resolvedStyle.indicatorTrackColor = nil
     return resolvedStyle
   }
 }

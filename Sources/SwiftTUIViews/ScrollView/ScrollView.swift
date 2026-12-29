@@ -5,6 +5,7 @@ public struct ScrollView<Content: View>: PrimitiveView, IterativeResolvableView 
   public var axes: Axis.Set
   @State private var internalPosition = ScrollCellOffset.zero
   @State(dormantPolicy: .transient) private var panAnchor: ScrollPanAnchor? = nil
+  @State(dormantPolicy: .transient) private var thumbAnchor: ScrollPanAnchor? = nil
   private var explicitPosition: Binding<ScrollCellOffset>?
   private var inputAnimation: Animation?
   private var isEditorViewport = false
@@ -127,6 +128,12 @@ public struct ScrollView<Content: View>: PrimitiveView, IterativeResolvableView 
       let resolvedStyle = validatedResolvedScrollViewStyle(
         style.resolveStyle(for: configuration), configuration: configuration,
         styleLabel: style.description, identity: context.identity)
+      // Low-color hosts can collapse the two paints into one. In particular,
+      // Terminal.app leaves gaps between vertically adjacent blocks.
+      let trackColor =
+        context.environmentValues.colorLevel == .trueColor
+          && styleEnvironment.glyphTier != .ascii && resolvedStyle.indicatorTrackColor?.alpha == 1
+        ? resolvedStyle.indicatorTrackColor : nil
       let binding = position
       let displayed = displayedPosition(in: context)
       let intake = HandlerDescriptorIntake(
@@ -252,7 +259,7 @@ public struct ScrollView<Content: View>: PrimitiveView, IterativeResolvableView 
             route: route,
             structuralKey: identity,
             handler: makeIndicatorPointerHandler(
-              axis: axis,
+              axis: axis, fractional: trackColor != nil, anchor: $thumbAnchor,
               binding: binding
             )
           )
@@ -285,7 +292,7 @@ public struct ScrollView<Content: View>: PrimitiveView, IterativeResolvableView 
             ? resolvedStyle.focusedIndicatorStyle : resolvedStyle.indicatorStyle,
           horizontalStyle: focusedIndicatorAxes.contains(.horizontal)
             ? resolvedStyle.focusedIndicatorStyle : resolvedStyle.indicatorStyle,
-          reservesSpace: resolvedStyle.reservesIndicatorSpace)
+          reservesSpace: resolvedStyle.reservesIndicatorSpace, trackColor: trackColor)
 
         var semantics = scrollViewMetadata(
           accessibilityRole: indicatorAxes.isEmpty ? .scrollView : .scrollViewWithIndicators,
@@ -490,7 +497,7 @@ public struct ScrollView<Content: View>: PrimitiveView, IterativeResolvableView 
   /// Maps press/drag locations on the indicator track to a scroll offset on the
   /// indicator's axis, using exactly the state the inline handler captured.
   private func makeIndicatorPointerHandler(
-    axis: ScrollIndicatorAxis,
+    axis: ScrollIndicatorAxis, fractional: Bool, anchor: Binding<ScrollPanAnchor?>,
     binding: Binding<ScrollCellOffset>
   ) -> @MainActor (LocalPointerEvent) -> PointerDispatchOutcome {
     return { event in
@@ -510,34 +517,37 @@ public struct ScrollView<Content: View>: PrimitiveView, IterativeResolvableView 
           axis: axis, rect: event.targetRect, maxOffset: max(0, contentLength - viewportLength),
           viewportLength: viewportLength, contentLength: contentLength)
         let current = binding.wrappedValue
-        var next = current
-        switch axis {
-        case .horizontal:
-          next.scrollTo(
-            x: metrics.targetOffset(
-              for: event.location,
-              currentOffset: next.x
-            )
-          )
-        case .vertical:
-          next.scrollTo(
-            y: metrics.targetOffset(
-              for: event.location,
-              currentOffset: next.y
-            )
-          )
-        }
-
-        if next != current {
-          binding.wrappedValue = next
-          return .claimed
-        }
-
+        let offset = axis == .vertical ? current.y : current.x
         if case .down(.primary) = event.kind {
-          return .claimed
+          let onThumb = metrics.containsThumb(
+            event.location, offset: offset, fractional: fractional)
+          anchor.wrappedValue =
+            onThumb
+            ? ScrollPanAnchor(startLocation: event.location.location, startOffset: current) : nil
+          if onThumb { return .claimed }
         }
-
-        return .ignored
+        let target: Int
+        if let start = anchor.wrappedValue {
+          let point = event.location.location
+          let delta =
+            axis == .vertical
+            ? point.y - start.startLocation.y : point.x - start.startLocation.x
+          target = metrics.draggedOffset(
+            from: axis == .vertical ? start.startOffset.y : start.startOffset.x,
+            by: delta, fractional: fractional)
+          if case .up(.primary) = event.kind { anchor.wrappedValue = nil }
+        } else {
+          target = metrics.targetOffset(for: event.location, currentOffset: offset)
+        }
+        if target != offset {
+          var next = current
+          if axis == .horizontal { next.scrollTo(x: target) } else { next.scrollTo(y: target) }
+          binding.wrappedValue = next
+        }
+        return .claimed
+      case .cancelled:
+        anchor.wrappedValue = nil
+        return .claimed
       default:
         return .ignored
       }

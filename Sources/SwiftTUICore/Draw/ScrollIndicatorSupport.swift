@@ -34,32 +34,61 @@ package struct ScrollIndicatorMetrics: Equatable, Sendable {
     self.contentLength = max(0, contentLength)
   }
 
-  package func thumbRange(
-    for offset: Int
-  ) -> Range<Int>? {
-    guard maxOffset > 0 else {
-      return nil
-    }
+  package func thumbRange(for offset: Int) -> Range<Int>? {
+    thumb(for: offset, fractional: false)?.cells
+  }
 
-    let trackRange = thumbTrackRange
-    let trackLength = trackRange.upperBound - trackRange.lowerBound
-    guard trackLength > 0 else {
-      return nil
+  /// Both the pointer route and painter use these quantized endpoints. Work in
+  /// eighths relative to the track. For an Int.max-sized track, even an endpoint
+  /// one cell short of the end cannot round up past the largest integer.
+  package func thumb(for offset: Int, fractional: Bool) -> ScrollThumb? {
+    let track = thumbTrackRange
+    guard maxOffset > 0, !track.isEmpty else { return nil }
+    let count = Int128(track.count)
+    let units: Int128 = fractional ? 8 : 1
+    let length: Int128
+    if contentLength > 0 && viewportLength > 0 {
+      let numerator = count * Int128(min(viewportLength, contentLength))
+      let denominator = Int128(contentLength)
+      // Divide before scaling to fit the product of two full-width inputs.
+      let rounded =
+        (numerator % denominator * units + (fractional ? denominator / 2 : denominator - 1))
+        / denominator
+      length = min(
+        count * units, max((count > 3 ? 2 : 1) * units, numerator / denominator * units + rounded))
+    } else {
+      length = units
     }
+    let travel = count * units - length
+    let position = Int128(min(max(0, offset), maxOffset))
+    let maximum = Int128(maxOffset)
+    let start =
+      (travel / maximum) * position
+      + (travel % maximum * position + maximum / 2) / maximum
+    let scale = 8 / units
+    return ScrollThumb(
+      origin: track.lowerBound, start: start * scale,
+      end: (start + length) * scale, travel: travel * scale)
+  }
 
-    let thumbLength = proportionalThumbLength(for: trackLength)
-    let availableTravel = trackLength - thumbLength
-    guard availableTravel > 0 else {
-      return trackRange.lowerBound..<(trackRange.lowerBound + thumbLength)
+  /// A press inside the thumb keeps its grab point. A track click keeps the
+  /// existing absolute mapping, including when the track has only one cell.
+  package func containsThumb(_ location: PointerLocation, offset: Int, fractional: Bool) -> Bool {
+    guard let thumb = thumb(for: offset, fractional: fractional) else { return false }
+    if !location.precision.isSubCell {
+      return thumb.cells.contains(axis == .vertical ? location.cell.y : location.cell.x)
     }
+    let position = (axisCoordinate(for: location) - Double(thumb.origin)) * 8
+    return position >= Double(thumb.start) && position < Double(thumb.end)
+  }
 
-    let clampedOffset = min(max(0, offset), maxOffset)
-    let thumbStart =
-      trackRange.lowerBound
-      + Int(
-        (Double(clampedOffset) / Double(maxOffset) * Double(availableTravel)).rounded()
-      )
-    return thumbStart..<(thumbStart + thumbLength)
+  package func draggedOffset(from offset: Int, by delta: Double, fractional: Bool) -> Int {
+    guard let thumb = thumb(for: offset, fractional: fractional), thumb.travel > 0,
+      delta.isFinite, delta != 0
+    else { return offset }
+    let target = (Double(offset) + delta * 8 / Double(thumb.travel) * Double(maxOffset)).rounded()
+    if target <= 0 { return 0 }
+    return target >= Double(maxOffset) ? maxOffset : Int(target)
   }
 
   package func targetOffset(
@@ -129,19 +158,25 @@ package struct ScrollIndicatorMetrics: Equatable, Sendable {
     return start..<max(start, end)
   }
 
-  private func proportionalThumbLength(
-    for trackLength: Int
-  ) -> Int {
-    guard trackLength > 0 else { return 0 }
-    guard contentLength > 0, viewportLength > 0 else { return 1 }
+}
 
-    let ratio = Double(viewportLength) / Double(contentLength)
-    let minimumThumbLength = trackLength > 3 ? 2 : 1
-    // A viewport far longer than its content fills the track; the product is
-    // compared before it is converted.
-    let scaled = (ratio * Double(trackLength)).rounded(.up)
-    guard scaled < Double(trackLength) else { return trackLength }
-    return min(trackLength, max(minimumThumbLength, Int(scaled)))
+package struct ScrollThumb: Equatable, Sendable {
+  let origin: Int
+  let start: Int128
+  let end: Int128
+  let travel: Int128
+
+  var cells: Range<Int> {
+    (origin + Int(start / 8))..<(origin + Int((end + 7) / 8))
+  }
+
+  func fill(at cell: Int, axis: ScrollIndicatorAxis) -> SubcellFill.Cell {
+    let edge = Int128(cell - origin) * 8
+    let occupied = min(end, edge + 8) - max(start, edge)
+    let anchor: Edge =
+      axis == .vertical
+      ? (edge < start ? .bottom : .top) : (edge < start ? .trailing : .leading)
+    return SubcellFill(length: Double(occupied) / 8, anchor: anchor)[0]
   }
 }
 

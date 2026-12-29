@@ -694,7 +694,7 @@ extension RealizedRowAnimationTests {
     check(90, reduced ? 90 : 54)
     try harness.advance(by: .milliseconds(165))
     check(90, 90)
-    #expect(harness.lines.last?.contains("▐") == true)
+    #expect(harness.lines.last?.contains("█") == true)
     try harness.send(.init(kind: .scrolled(deltaX: 0, deltaY: -1), location: .init(x: 3.5, y: 4.5)))
     check(89, 89)
     #expect(harness.nextWake == nil)
