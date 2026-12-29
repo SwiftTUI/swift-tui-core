@@ -82,7 +82,7 @@ struct RunLoopIndicatorClockTests {
     #expect(harness.nextWake == nil)
   }
 
-  @Test("switching to reduced motion retires both timers and holds the static glyph")
+  @Test("switching to reduced motion retires both timers and keeps both indicators visible")
   func reducedMotion() async throws {
     let harness = try RunLoopTestHarness(size: .init(width: 12, height: 2)) { TimedIndicators() }
     defer { harness.shutdown() }
@@ -91,8 +91,8 @@ struct RunLoopIndicatorClockTests {
     #expect(harness.lines == ["─████───────", "B"])
 
     try harness.press(KeyPress(.character("m")))
-    // Reduced motion omits the unlabeled bar and selects the first glyph.
-    #expect(harness.lines == ["A", ""])
+    // The band disappears, leaving the static track above the first spinner glyph.
+    #expect(harness.lines == ["────────────", "A"])
     let frame = harness.frame
     #expect(harness.nextWake == nil)
     #expect(try harness.advance(by: .seconds(1)) == 0)
