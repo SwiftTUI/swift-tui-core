@@ -174,10 +174,10 @@ private struct DefaultPaletteStyleBody: View {
         HStack(spacing: 1) {
           Text(isSelected ? configuration.styleEnvironment.chromeGlyphs.paletteMarker : " ")
             .foregroundStyle(isSelected ? .tint : .background)
-          Text(command.name)
+          Text(command.name).lineLimit(1).layoutPriority(1)
           if let description = command.description {
             Spacer()
-            Text(description).foregroundStyle(.separator)
+            Text(description).lineLimit(1).foregroundStyle(.separator)
           }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
