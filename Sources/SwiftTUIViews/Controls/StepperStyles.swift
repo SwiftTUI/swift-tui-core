@@ -481,6 +481,11 @@ private struct StepperStyleRow: View {
 /// A very narrow browser surface can need a separate row per pointer target.
 /// Use one set of subviews so each button always has exactly one live route.
 private struct StepperFlowLayout: Layout {
+  // Alignment and spacing are fixed. The proposal and measured subviews
+  // already participate in the cache keys that determine the wrap point.
+  var measurementReuseSignature: String? { "StepperFlowLayout" }
+  var placementReuseSignature: String? { measurementReuseSignature }
+
   private let row = HStackLayout(alignment: .center, spacing: 1)
   private let column = VStackLayout(alignment: .leading, spacing: 0)
 
