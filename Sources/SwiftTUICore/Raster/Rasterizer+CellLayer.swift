@@ -291,7 +291,7 @@ extension Rasterizer {
           recorder?.cellCapture?.defersCoverage == true
           && recorder?.cellCapture?.columns[y][x].hasPaint == false
         if fraction < 1 && !deferCoverage {
-          let under = cells[y][x].style?.backgroundColor ?? context.appearance.backgroundColor
+          let under = cells[y][x].backgroundForContent ?? context.appearance.backgroundColor
           paint = context.compositingCoverage(of: glyph, over: under)
         }
         let result = glyph.rasterStyle(for: paint, in: context.appearance)

@@ -1344,7 +1344,7 @@ extension Rasterizer {
       sampleX: x,
       sampleY: y,
       width: width,
-      currentCellBackground: underlay?.style?.backgroundColor
+      currentCellBackground: currentCellBackground(cells: cells, x: x, y: y)
     )
     let style = resolvedStyle.isDefault ? nil : resolvedStyle
     let attributes =
