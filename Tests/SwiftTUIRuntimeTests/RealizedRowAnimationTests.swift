@@ -437,9 +437,21 @@ extension RealizedRowAnimationTests {
     "visible data-backed rows move through measured positions in both directions",
     arguments: Control.allCases, Change.allCases)
   func rowLayoutMotion(control: Control, change: Change) throws {
+    try checkRowLayoutMotion(control: control, change: change, grid: false)
+  }
+
+  @Test(
+    "the grid rule follows the moving table row in both directions",
+    arguments: [Change.height, .padding])
+  func gridRuleFollowsRowLayoutMotion(change: Change) throws {
+    try checkRowLayoutMotion(control: .table, change: change, grid: true)
+  }
+
+  private func checkRowLayoutMotion(control: Control, change: Change, grid: Bool) throws {
     let log = RowLog()
     let harness = try RunLoopTestHarness(size: .init(width: 32, height: 14)) {
       RowLayoutScene(control: control, change: change, log: log, count: 20)
+        .tableStyle(grid ? .grid : .automatic)
     }
     defer { harness.shutdown() }
     func row() throws -> Int {
@@ -462,7 +474,8 @@ extension RealizedRowAnimationTests {
       #expect(harness.lines.contains { $0.contains("Selected 0") })
       #expect(!harness.lines.contains { $0.contains("wrong owner") })
       if control == .table && change != .reorder {
-        #expect(harness.lines.dropFirst(middle - 1).first?.hasPrefix("├") == true)
+        let precedingLine = try #require(harness.lines.dropFirst(middle - 1).first)
+        #expect(precedingLine.hasPrefix(grid ? "├" : "│"), "\(harness.lines)")
       }
       if change == .reorder, control == .list {
         #expect(harness.lines.firstIndex { $0.contains("▌") } == middle)
@@ -566,18 +579,30 @@ extension RealizedRowAnimationTests {
 
   @Test("a click during a reorder selects the displayed row", arguments: Control.allCases)
   func rowOrderHitTesting(control: Control) throws {
+    try checkRowHitTesting(control: control, change: .reorder, grid: false, row: 2)
+  }
+
+  @Test(
+    "a click during a table row resize selects the displayed row in either style",
+    arguments: [Change.height, .padding], [false, true])
+  func tableRowResizeHitTesting(change: Change, grid: Bool) throws {
+    try checkRowHitTesting(control: .table, change: change, grid: grid, row: 1)
+  }
+
+  private func checkRowHitTesting(control: Control, change: Change, grid: Bool, row: Int) throws {
     let log = RowLog()
     let harness = try RunLoopTestHarness(size: .init(width: 32, height: 14)) {
-      RowLayoutScene(control: control, change: .reorder, log: log, count: 20)
+      RowLayoutScene(control: control, change: change, log: log, count: 20)
+        .tableStyle(grid ? .grid : .automatic)
     }
     defer { harness.shutdown() }
     try harness.press(KeyPress(.character("a")))
     try harness.advance(by: .milliseconds(165))
-    let y = try #require(harness.lines.firstIndex { $0.contains("row-2") })
+    let y = try #require(harness.lines.firstIndex { $0.contains("row-\(row)") })
     let point = Point(x: 4.5, y: Double(y) + 0.5)
     try harness.send(.init(kind: .down(.primary), location: point))
     try harness.send(.init(kind: .up(.primary), location: point))
-    #expect(harness.lines.first?.hasPrefix("Selected 2") == true)
+    #expect(harness.lines.first?.hasPrefix("Selected \(row)") == true, "\(harness.lines)")
   }
 
   @Test("Reduce Motion applies the final row order on the write", arguments: Control.allCases)
