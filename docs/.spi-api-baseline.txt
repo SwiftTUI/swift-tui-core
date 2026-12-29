@@ -175,6 +175,7 @@ SwiftTUIRuntime.RunLoopProgressProbe.frameCommitted(where:)
 SwiftTUIRuntime.RunLoopProgressProbe.idle()
 SwiftTUIRuntime.RunLoopProgressProbe.init()
 SwiftTUIRuntime.RuntimeConfiguration.detect(environment:isStdoutTTY:colorOverride:)
+SwiftTUIRuntime.RuntimeConfiguration.oneShotContext(for:)
 SwiftTUIRuntime.RuntimeFrameSample
 SwiftTUIRuntime.RuntimeFrameSample.committed(_:)
 SwiftTUIRuntime.RuntimeFrameSample.elided(_:)
