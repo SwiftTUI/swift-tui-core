@@ -32,6 +32,10 @@ final class RejectedTextEditorStyle: TextEditorStyle {
   func makeBody(configuration: TextEditorStyleConfiguration) -> some View { Text("test") }
 }
 
+final class RejectedGaugeStyle: GaugeStyle {
+  func makeBody(configuration: GaugeStyleConfiguration) -> some View { Text("test") }
+}
+
 final class RejectedProgressViewStyle: ProgressViewStyle {
   func makeBody(configuration: ProgressViewStyleConfiguration) -> some View { Text("test") }
 }

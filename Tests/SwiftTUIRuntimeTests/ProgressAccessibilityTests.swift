@@ -8,6 +8,44 @@ import Testing
 @MainActor
 @Suite
 struct ProgressAccessibilityTests {
+  @Test(
+    "Gauge preserves the absolute value and bounds in both glyph treatments",
+    arguments: GlyphTier.allCases)
+  func gaugeSemantics(_ tier: GlyphTier) throws {
+    let gauge = Gauge(value: 26.0, in: 0...100) {
+      Text("Storage")
+    } currentValueLabel: {
+      Text("26.0 GB")
+    } minimumValueLabel: {
+      Text("Min")
+    } maximumValueLabel: {
+      Text("Max")
+    }.environment(\.glyphTier, tier)
+    func check(_ view: some View, mark: String) throws -> String {
+      let result = DefaultRenderer().render(
+        view, context: .init(identity: testIdentity("Gauge"), applyEnvironmentValues: true),
+        proposal: .init(width: 48, height: 4))
+      let node = try #require(
+        result.semanticSnapshot.accessibilityNodes.first { $0.role == .progressBar })
+      #expect(node.label == "Storage")
+      #expect(node.control?.value == .number(26.0))
+      #expect(node.control?.minimum == 0)
+      #expect(node.control?.maximum == 100)
+      #expect(node.properties?.valueDescription == "26.0 GB")
+      let surface = result.rasterSurface.lines.joined(separator: "\n")
+      #expect(surface.contains(mark), "\(surface)")
+      #expect(surface.contains("26.0 GB"))
+      return surface
+    }
+    let linear = try check(
+      gauge.gaugeStyle(.linearCapacity), mark: tier == .ascii ? "###-" : "███▏")
+    #expect(linear.contains("Min") && linear.contains("Max"))
+    _ = try check(gauge.gaugeStyle(.accessoryCircular), mark: tier < .standard ? "1" : "◔")
+    let omitted = render(Gauge(value: 2.0) { Text("Load") }.gaugeStyle(HiddenGaugeStyle()))
+    #expect(
+      omitted.accessibilityNodes.first { $0.role == .progressBar }?.control?.value == .number(1))
+  }
+
   @Test("every progress style owns one named range without actions or a focus stop")
   func progressStyles() throws {
     for style in [
@@ -201,5 +239,11 @@ private struct ProgressUpdateFixture: View {
       }.progressViewStyle(DecoratedProgressStyle())
       Spinner(stage: received == 3 ? .finished : .active).accessibilityLabel("Activity")
     }.environment(\.accessibilityPreferences.reduceMotion, true)
+  }
+}
+
+private struct HiddenGaugeStyle: GaugeStyle {
+  func makeBody(configuration: GaugeStyleConfiguration) -> some View {
+    Text("Compact")
   }
 }
