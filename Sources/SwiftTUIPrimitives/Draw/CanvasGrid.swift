@@ -211,7 +211,11 @@ package struct CanvasGridBuffer: Equatable, Sendable {
   }
 
   package func character(x: Int, y: Int) -> Character? {
-    let mask = mask(x: x, y: y)
+    Self.glyph(mask: mask(x: x, y: y), grid: grid)
+  }
+
+  /// A shared mask alphabet for canvas samples and two-color mosaics.
+  package static func glyph(mask: UInt16, grid: CanvasGrid) -> Character? {
     guard mask != 0 else {
       return nil
     }
