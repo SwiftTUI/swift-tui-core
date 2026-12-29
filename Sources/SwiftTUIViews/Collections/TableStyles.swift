@@ -12,8 +12,13 @@ public import SwiftTUICore
 ///
 /// Apply a style with `tableStyle(_:)`. The value is stored in the
 /// environment for the subtree, so the nearest modifier above a table wins. The
-/// built-ins are ``AnyTableStyle/automatic``, ``AnyTableStyle/inset``, and
-/// ``AnyTableStyle/bordered``; `.automatic` is a fixed alias of `.inset`.
+/// default ``AnyTableStyle/automatic`` uses ``AnyTableStyle/inset``. It draws a
+/// rounded frame and a rule below the header without rules between body rows.
+/// Use ``AnyTableStyle/grid`` to keep a rounded frame and separate rows with
+/// rules, or ``AnyTableStyle/bordered`` for a square grid. The other presets
+/// are ``AnyTableStyle/heavyHeader``, ``AnyTableStyle/doubleHeader``,
+/// ``AnyTableStyle/heavyOutline``, ``AnyTableStyle/headerRule`` and
+/// ``AnyTableStyle/minimal``.
 ///
 /// A conforming type must be a value type and `Sendable`, because the
 /// environment carries it across resolves. The resolved style is validated.
@@ -169,8 +174,7 @@ public struct AnyTableStyle: Sendable, CustomStringConvertible, CustomDebugStrin
     Self(AutomaticTableStyle())
   }
 
-  /// Rounded box-drawing corners with an accented header drawn on the odd-row
-  /// background.
+  /// A rounded frame with an accented header and no rules between body rows.
   public static var inset: Self {
     Self(InsetTableStyle())
   }

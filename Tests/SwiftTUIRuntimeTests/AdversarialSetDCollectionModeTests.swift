@@ -361,7 +361,7 @@ struct AdversarialSetDCollectionMutationTests {
       ScrollView {
         Table(rows, selection: box.binding, columns: [TableColumn("Name")]) { row in
           Text(row.id)
-        }.tableHeaders(.hidden)
+        }.tableStyle(.grid).tableHeaders(.hidden)
           .frame(height: 4_001)
       }
     }
@@ -724,7 +724,7 @@ struct Wave4FJCollectionBandTests {
             } else {
               Table(rows, selection: box.binding, columns: [TableColumn("Name")]) { row in
                 Text(row.id)
-              }.tableHeaders(.hidden)
+              }.tableStyle(.grid).tableHeaders(.hidden)
                 .frame(height: 4_001)
             }
           }.scrollIndicators(.hidden).frame(height: 22)

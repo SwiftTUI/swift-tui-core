@@ -1286,7 +1286,7 @@ private struct W4HostedCollection: View {
   var body: some View {
     if hosted {
       ScrollView(.vertical, position: model.binding) {
-        collection.frame(height: table ? 63 : 32)
+        collection.tableStyle(.grid).frame(height: table ? 63 : 32)
       }
     } else {
       collection

@@ -208,7 +208,7 @@ private struct SetCTDTable: View {
       Text(model.texts[r] ?? r)
         .disabled(model.disabled.contains(r))
         .listRowSeparator(model.hides(r) ? .hidden : .automatic)
-    }.tableHeaders(.hidden)
+    }.tableStyle(.grid).tableHeaders(.hidden)
   }
 }
 
@@ -220,7 +220,7 @@ private struct SetCTDHostedTable: View {
       Table(model.rows, id: \.self, columns: [TableColumn("Name")]) { r in
         Text(model.texts[r] ?? r)
       }
-      .frame(height: 2 * model.rows.count + 3)
+      .tableStyle(.grid).frame(height: 2 * model.rows.count + 3)
     }.scrollIndicators(.hidden)
   }
 }

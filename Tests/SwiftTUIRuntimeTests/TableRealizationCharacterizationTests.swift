@@ -8,8 +8,8 @@ import Testing
 /// 2026-12-08-001, item V13). The `List` suite is
 /// `ListRealizationCharacterizationTests`.
 ///
-/// Every shape runs in a 30 x 10 terminal, where the rounded table style draws
-/// three rows below its header.
+/// Every shape runs in a 30 x 10 terminal, where the inset table style draws
+/// five rows below its header.
 ///
 /// A row of the data spelling is `Table(data, columns:) { cells }`: its
 /// closure yields the cells of one row, so an element cannot yield two rows
@@ -21,7 +21,7 @@ struct TableRealizationCharacterizationTests {
 
   // MARK: - The data initializer
 
-  // One pass evaluates four row closures for three drawn rows and three rows
+  // One pass evaluates six row closures for five drawn rows and five rows
   // appear, whatever the count of the data set.
   @Test("Table(data) { cells } is windowed", arguments: [40, 300])
   func dataInitializerIsWindowed(count: Int) throws {
@@ -32,7 +32,7 @@ struct TableRealizationCharacterizationTests {
     #expect(
       shape
         == RealizationShape(
-          realization: .indexed, rows: count, evaluated: 4, appears: 3, issues: []))
+          realization: .indexed, rows: count, evaluated: 6, appears: 5, issues: []))
   }
 
   // MARK: - One ForEach
@@ -76,7 +76,7 @@ struct TableRealizationCharacterizationTests {
         TableRow { log.row("tail") }
       }
     }
-    #expect(shape == windowed(rows: 42, evaluated: 5))
+    #expect(shape == windowed(rows: 42, evaluated: 7))
   }
 
   @Test("Table { ForEach(a) { TableRow }; ForEach(b) { TableRow } } is windowed")
@@ -128,7 +128,7 @@ struct TableRealizationCharacterizationTests {
     }
     #expect(
       shape
-        == RealizationShape(realization: .indexed, rows: 40, evaluated: 6, appears: 3, issues: []))
+        == RealizationShape(realization: .indexed, rows: 40, evaluated: 8, appears: 5, issues: []))
 
     let harness = try SetDLiveHarness(
       "RealizationTableSectionFrame", size: .init(width: 30, height: 10)
@@ -145,7 +145,7 @@ struct TableRealizationCharacterizationTests {
     }
     defer { harness.shutdown() }
     #expect(!harness.frame.contains("header"))
-    #expect(harness.tokens(prefix: "r") == ["r000", "r001", "r002"])
+    #expect(harness.tokens(prefix: "r") == ["r000", "r001", "r002", "r003", "r004"])
     let wheelCell = try #require(harness.cell(of: "r001"))
     try harness.wheel(at: wheelCell, deltaY: 100)
     #expect(harness.tokens(prefix: "r").last == "r039")
@@ -172,7 +172,7 @@ struct TableRealizationCharacterizationTests {
   }
 
   // An element whose content always declares two `TableRow` makes two rows, and
-  // the table stays windowed. The three drawn rows are those of two elements.
+  // the table stays windowed. The five drawn rows are those of three elements.
   @Test("Table { ForEach(data) { TableRow; TableRow } } makes two rows and is windowed")
   func elementWithTwoRowsMakesTwoRows() throws {
     for count in [40, 300] {
@@ -188,7 +188,7 @@ struct TableRealizationCharacterizationTests {
       #expect(
         shape
           == RealizationShape(
-            realization: .indexed, rows: count * 2, evaluated: 2, appears: 2, issues: []))
+            realization: .indexed, rows: count * 2, evaluated: 3, appears: 3, issues: []))
     }
   }
 
@@ -208,7 +208,7 @@ struct TableRealizationCharacterizationTests {
     }
     #expect(
       shape
-        == RealizationShape(realization: .indexed, rows: 60, evaluated: 40, appears: 2, issues: []))
+        == RealizationShape(realization: .indexed, rows: 60, evaluated: 40, appears: 3, issues: []))
   }
 
   // MARK: - Modifiers
@@ -226,10 +226,10 @@ struct TableRealizationCharacterizationTests {
     #expect(shape == windowed(rows: count))
   }
 
-  /// The windowed shape of a table of one-line rows: one pass evaluates four
-  /// row closures for the three drawn rows, and those three appear.
-  private func windowed(rows: Int, evaluated: Int = 4) -> RealizationShape {
+  /// The windowed shape of a table of one-line rows: one pass evaluates six
+  /// row closures for the five drawn rows, and those five appear.
+  private func windowed(rows: Int, evaluated: Int = 6) -> RealizationShape {
     RealizationShape(
-      realization: .indexed, rows: rows, evaluated: evaluated, appears: 3, issues: [])
+      realization: .indexed, rows: rows, evaluated: evaluated, appears: 5, issues: [])
   }
 }

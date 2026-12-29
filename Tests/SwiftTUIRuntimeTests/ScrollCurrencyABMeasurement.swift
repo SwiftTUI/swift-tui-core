@@ -155,7 +155,7 @@ struct ScrollCurrencyABMeasurement {
             counter.value += 1
             return Text("«\(row)»")
           }
-          .frame(height: 2 * rowCount + 3)
+          .tableStyle(.grid).frame(height: 2 * rowCount + 3)
         },
         context: .init(
           identity: testIdentity("ABClassCTable\(rowCount)"),
