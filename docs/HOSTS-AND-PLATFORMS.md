@@ -41,6 +41,12 @@ The terminal renderer keeps the single dashed form because its underline
 codes have no separate dash-dot variants. Strikethrough has only an on/off
 code. The browser receives the original pattern and color over the host wire.
 
+`Text.overline()` draws a solid rule in the foreground color without consuming
+a row. Both browser transports send emphasis bit 32. Terminal output requests
+SGR 53 for an identified [WezTerm](https://wezterm.org/escape-sequences.html)
+or [Ghostty 1.4 or later](https://ghostty.org/docs/install/release-notes/1-4-0).
+An unknown terminal omits the rule. Other text attributes still apply.
+
 ## Glyph tiers
 
 A view reads `@Environment(\.glyphTier)` before layout. A style reads

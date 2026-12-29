@@ -148,6 +148,15 @@ extension Text {
     applyingEmphasis(.reverse, isActive: isActive)
   }
 
+  /// Draws a solid rule along the top of the text in its foreground color.
+  ///
+  /// The rule takes no extra row. Canvas draws it directly. Terminals receive
+  /// SGR 53 only when the session identifies an emulator known to support it.
+  /// Pass `false` to remove the rule without changing other emphasis.
+  public func overline(_ isActive: Bool = true) -> Text {
+    applyingEmphasis(.overline, isActive: isActive)
+  }
+
   /// Underlines this text with a solid line.
   ///
   /// A value-level style, so it wins over an ambient `View.underline(_:color:)`

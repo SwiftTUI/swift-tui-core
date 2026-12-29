@@ -158,8 +158,15 @@ struct TerminalCellTextRenderer {
       return
     }
 
-    let terminalStyle = style.flatMap {
-      $0.isTerminalFallbackOnly ? nil : styleResolvedForTerminal($0)
+    let terminalStyle = style.flatMap { raw -> ResolvedTextStyle? in
+      if raw.isTerminalFallbackOnly { return nil }
+      var resolved = styleResolvedForTerminal(raw)
+      if resolved.emphasis.contains(.overline), !capabilityProfile.supportsOverline {
+        resolved.emphasis.remove(.overline)
+        // Even an otherwise empty style would cause a stray SGR reset.
+        if resolved.isDefault { return nil }
+      }
+      return resolved
     }
 
     if hyperlink != state.activeHyperlink {
@@ -342,6 +349,7 @@ struct TerminalCellTextRenderer {
     if style.emphasis.contains(.blink) { appendCode("5") }
     if style.emphasis.contains(.reverse) { appendCode("7") }
     if style.strikethroughStyle != nil { appendCode("9") }
+    if style.emphasis.contains(.overline) { appendCode("53") }
 
     // Foreground color codes (inlined from former colorCodes).
     if let fg = style.foregroundColor {

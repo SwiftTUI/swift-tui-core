@@ -25,6 +25,8 @@ public struct TextStyle: Equatable, Sendable {
     public static let faint = Self(rawValue: 1 << 2)
     public static let blink = Self(rawValue: 1 << 3)
     public static let reverse = Self(rawValue: 1 << 4)
+    /// A solid line above the text in its foreground color.
+    public static let overline = Self(rawValue: 1 << 5)
 
     public var debugNames: [String] {
       var names: [String] = []
@@ -42,6 +44,9 @@ public struct TextStyle: Equatable, Sendable {
       }
       if contains(.reverse) {
         names.append("reverse")
+      }
+      if contains(.overline) {
+        names.append("overline")
       }
       return names
     }
