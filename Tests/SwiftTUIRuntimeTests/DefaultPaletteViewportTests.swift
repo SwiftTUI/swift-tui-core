@@ -69,10 +69,11 @@ struct DefaultPaletteViewportTests {
       try loop.renderPendingFramesSync(acquiredFrames: &rendered)
     }
     #expect(host.frame.contains("> Command 08"))
-    for height in [12, 30, 12] {
-      host.size = CellSize(width: 72, height: height)
+    for (width, height) in [(42, 12), (72, 30), (32, 12)] {
+      host.size = CellSize(width: width, height: height)
       loop.scheduler.requestSignal(named: "SIGWINCH")
       try loop.renderPendingFramesSync(acquiredFrames: &rendered)
+      #expect(host.frame.contains("┏") && host.frame.contains("┓"), "width \(width)\n\(host.frame)")
       #expect(host.frame.contains("> Command 08"), "height \(height):\n\(host.frame)")
     }
     loop.handlePaste(PasteEvent(content: "Command 1"))

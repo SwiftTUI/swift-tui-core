@@ -87,7 +87,10 @@ private struct DefaultPaletteStyleBody: View {
       matchList
     }
     .padding(1)
-    .frame(minWidth: 44, alignment: .leading)
+    // Leave a column on each side for the native dropdown inset.
+    .frame(
+      minWidth: .finite(min(44, max(0, configuration.terminalSize.width - 2))), alignment: .leading
+    )
     .focusScope(filterFocusNamespace)
     .onAppear {
       query = ""
