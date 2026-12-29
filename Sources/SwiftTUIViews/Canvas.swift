@@ -267,9 +267,11 @@ extension Canvas where Drawing == CanvasPixelGridDrawing {
   /// The frame ends at the last row covered by the pixel buffer. An empty
   /// buffer has no extent. Use nil pixels to reserve transparent space.
   /// Pixels are row-major and pre-resolved to terminal colors. Pixels with `nil` are
-  /// transparent. The returned view is already sized to hold the grid: `(width,
-  /// height)` cells in `.fullCell` mode, and `(width, mode.cellHeight(for:
-  /// height))` cells in `.verticalHalfBlock` mode. Add further modifiers
+  /// transparent. The frame uses the mode's cell width and height. Quadrant,
+  /// sextant and octant modes use two columns per cell and two, three or four
+  /// rows respectively. They keep this size when falling back to quadrants.
+  /// Each cell can show two colors. A transparent hole reserves one of them.
+  /// Add further modifiers
   /// (`.border`, `.foregroundStyle`, …) by chaining onto the result.
   ///
   /// ```swift
@@ -294,6 +296,6 @@ extension Canvas where Drawing == CanvasPixelGridDrawing {
     )
     let size = drawing.bufferedSize
     return Canvas(drawing)
-      .frame(width: size.width, height: mode.cellHeight(for: size.height))
+      .frame(width: mode.cellWidth(for: size.width), height: mode.cellHeight(for: size.height))
   }
 }

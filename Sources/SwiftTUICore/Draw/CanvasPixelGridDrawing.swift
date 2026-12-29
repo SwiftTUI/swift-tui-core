@@ -8,14 +8,36 @@ public enum CanvasPixelGridMode: Equatable, Sendable {
   /// bottom logical pixel maps to the background or lower-half glyph.
   case verticalHalfBlock
 
+  /// Four pixels, arranged two by two, share a foreground and background.
+  case quadrant
+
+  /// Six pixels, arranged two by three. Below the legacy tier they reduce to quadrants.
+  case sextant
+
+  /// Eight pixels, arranged two by four. Below the legacy tier they reduce to quadrants.
+  case octant
+
+  package var rows: Int {
+    switch self {
+    case .fullCell: 1
+    case .verticalHalfBlock, .quadrant: 2
+    case .sextant: 3
+    case .octant: 4
+    }
+  }
+
+  /// The terminal-cell width needed to display `logicalWidth` pixels.
+  public func cellWidth(for logicalWidth: Int) -> Int {
+    guard logicalWidth > 0 else { return 0 }
+    switch self {
+    case .fullCell, .verticalHalfBlock: return logicalWidth
+    case .quadrant, .sextant, .octant: return 1 + (logicalWidth - 1) / 2
+    }
+  }
+
   /// The terminal-cell height needed to display `logicalHeight` pixels.
   public func cellHeight(for logicalHeight: Int) -> Int {
-    switch self {
-    case .fullCell:
-      return max(0, logicalHeight)
-    case .verticalHalfBlock:
-      return logicalHeight > 0 ? 1 + (logicalHeight - 1) / 2 : 0
-    }
+    logicalHeight > 0 ? 1 + (logicalHeight - 1) / rows : 0
   }
 }
 
@@ -64,6 +86,24 @@ public struct CanvasPixelGridDrawing: CanvasDrawing, Equatable {
       drawFullCells(into: &context)
     case .verticalHalfBlock:
       drawVerticalHalfBlocks(into: &context)
+    case .quadrant, .sextant, .octant:
+      drawMosaic(into: &context)
+    }
+  }
+
+  private func drawMosaic(into context: inout CanvasContext) {
+    let size = bufferedSize
+    let rows = mode.rows
+    let tier = context.glyphTier
+    for y in 0..<min(context.size.height, mode.cellHeight(for: size.height)) {
+      for x in 0..<min(context.size.width, mode.cellWidth(for: size.width)) {
+        let cell = PixelMosaic.cell(rows: rows, tier: tier) { dx, dy in
+          let top = y * rows
+          guard dy < size.height - top else { return nil }
+          return pixel(x: x * 2 + dx, y: top + dy)
+        }
+        if let cell { context.setCell(cell, at: CellPoint(x: x, y: y)) }
+      }
     }
   }
 

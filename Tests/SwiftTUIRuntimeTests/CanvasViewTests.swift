@@ -116,7 +116,7 @@ struct CanvasViewTests {
   func oversizedPixelGrid() {
     #expect(CanvasPixelGridMode.verticalHalfBlock.cellHeight(for: .max) == Int.max / 2 + 1)
     #expect(CanvasPixelGridMode.verticalHalfBlock.cellHeight(for: .min) == 0)
-    for mode in [CanvasPixelGridMode.fullCell, .verticalHalfBlock] {
+    for mode in [CanvasPixelGridMode.fullCell, .verticalHalfBlock, .quadrant, .sextant, .octant] {
       let empty = CanvasPixelGridDrawing(width: .max, height: .max, pixels: [], mode: mode)
       #expect(empty.bufferedSize == .zero)
       let renderer = DefaultRenderer()
@@ -313,6 +313,79 @@ struct CanvasViewTests {
     #expect(cells[0][1] == RasterCell.empty)
     #expect(cells[1][0].style?.backgroundColor == Color.blue)
     #expect(cells[1][1].style?.backgroundColor == Color.green)
+  }
+
+  @Test("every two-color pattern survives packing, including transparent holes")
+  func mosaicMasks() throws {
+    for (rows, grid) in [(2, CanvasGrid.quadrant2x2), (3, .sextant2x3), (4, .octant2x4)] {
+      for mask in 1..<(1 << (2 * rows)) {
+        let packed = PixelMosaic.cell(rows: rows, tier: .legacy) { x, y in
+          mask & (1 << (2 * y + x)) == 0 ? nil : .red
+        }
+        let cell = try #require(packed)
+        if mask == (1 << (2 * rows)) - 1 {
+          #expect(cell.background == .red)
+        } else {
+          #expect(cell.character == CanvasGridBuffer.glyph(mask: UInt16(mask), grid: grid))
+          #expect(cell.foreground == .red && cell.background == nil)
+        }
+      }
+    }
+  }
+
+  @Test("a mosaic chooses a minimum-error partition, including repeated colors")
+  func mosaicQuality() throws {
+    for rows in 2...4 {
+      let levels = Array([0.9, 0.2, 1.0, 0.8, 0.1, 0.6, 0.1, 0.4].prefix(2 * rows))
+      let cell = try #require(
+        PixelMosaic.cell(rows: rows, tier: .legacy) { x, y in
+          Color(white: levels[2 * y + x])
+        })
+      let first = try #require(cell.foreground).red
+      let second = try #require(cell.background).red
+      let error = levels.reduce(0.0) { result, level in
+        let delta = min(abs(level - first), abs(level - second))
+        return result + delta * delta
+      }
+      // An independent exhaustive search recomputes both centroids for every mask.
+      var best = Double.infinity
+      for mask in 1..<((1 << levels.count) - 1) {
+        var sse = 0.0
+        for group in 0...1 {
+          let members = levels.indices.filter { (mask >> $0) & 1 == group }
+          let mean = members.reduce(0.0) { $0 + levels[$1] } / Double(members.count)
+          for i in members { sse += (levels[i] - mean) * (levels[i] - mean) }
+        }
+        best = min(best, sse)
+      }
+      #expect(abs(error - best) < 1e-10)
+    }
+  }
+
+  @Test("pixel grid density and legacy fallback preserve layout and odd edges")
+  func mosaicLayout() throws {
+    for mode in [CanvasPixelGridMode.quadrant, .sextant, .octant] {
+      let rows = mode.rows
+      #expect(mode.cellWidth(for: Int.max) == Int.max / 2 + 1)
+      #expect(mode.cellHeight(for: Int.max) == (Int.max - 1) / rows + 1)
+      for tier in GlyphTier.allCases {
+        var environment = EnvironmentValues()
+        environment.glyphTier = tier
+        let pixels = (0..<(3 * (rows + 1))).map { $0 % 3 == 0 ? Color.red : Color.blue }
+        let surface = DefaultRenderer().render(
+          Canvas.pixelGrid(width: 3, height: rows + 1, pixels: pixels, mode: mode),
+          context: .init(identity: testIdentity("mosaic"), environmentValues: environment)
+        ).rasterSurface
+        try #require(surface.size == CellSize(width: 2, height: 2))
+        if tier != .ascii {
+          #expect(surface.cells[0][0].character == "▌")
+          #expect(surface.cells[0][0].style?.foregroundColor == .red)
+          #expect(surface.cells[0][0].style?.backgroundColor == .blue)
+        } else {
+          #expect(surface.lines.joined().allSatisfy { $0.isASCII })
+        }
+      }
+    }
   }
 
   @Test("Vertical half-block pixel grids pack two logical rows into one terminal row")
