@@ -56,8 +56,10 @@ app can display.
 | `legacy` | Symbols for Legacy Computing, including sextants, octants and complementary eighth blocks |
 
 The POSIX terminal profile uses `standard` for a UTF-8 locale and `ascii`
-otherwise. Windows consoles, browser hosts, the native raster host and the
-snapshot renderer default to `standard`. When two screens share a frame, the
+otherwise. Windows consoles, the native raster host and the snapshot renderer
+default to `standard`. WebSocket and WASI browser hosts default to `legacy`.
+Canvas draws the extra block glyphs directly, without relying on an installed
+font. When two screens share a frame, the
 host chooses the lower of their two tiers. A change of tier forces a new
 root evaluation, so even a control behind an equatable boundary can remeasure.
 

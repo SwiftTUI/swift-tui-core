@@ -5,7 +5,8 @@
 /// control chrome, not a restriction on the language of authored text.
 ///
 /// Terminals start at ``ascii`` or ``standard`` according to their capability
-/// profile. Browser and in-memory surfaces start at ``standard``. Set
+/// profile. Browser surfaces start at ``legacy`` and in-memory surfaces at
+/// ``standard``. Set
 /// `SWIFTTUI_GLYPHS` to `ascii`, `basic`, `standard` or `legacy` to override
 /// detection. `SWIFTTUI_ASCII=1` and the command-line `--ascii` take precedence.
 /// Support for a particular font or the width of a symbol is not guaranteed.

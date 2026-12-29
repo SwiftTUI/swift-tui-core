@@ -29,7 +29,7 @@
 
       var reading = try #require(try HostEnvironmentReading.afterOneFrame(on: host))
       #expect(reading.size == .init(width: 20, height: 3))
-      #expect(reading.glyphTier == .standard)
+      #expect(reading.glyphTier == .legacy)
       #expect(reading.appearance == first.appearance)
       #expect(reading.theme == nil)
       #expect(reading.cellPixelMetrics == .estimated)
@@ -44,6 +44,7 @@
       host.updateSurfaceSize(
         .init(width: 22, height: 4), cellPixelSize: .init(width: 9, height: 21))
       reading = try #require(try HostEnvironmentReading.afterOneFrame(on: host))
+      #expect(reading.glyphTier == .legacy)
       let cells = CellPixelMetrics(width: 9, height: 21, source: .reported)
       #expect(reading.size == .init(width: 22, height: 4))
       #expect(reading.appearance == .fallback)
