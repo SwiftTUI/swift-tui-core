@@ -3,17 +3,17 @@ import Testing
 @testable import SwiftTUICore
 @testable import SwiftTUIGraph
 
-@Test("BorderSet stores 13 string slots")
-func borderSetStoresAllSlots() {
+@Test("BorderSet preserves each edge and corner independently")
+func borderSetStoresEdgesAndCorners() {
   let set = BorderSet(
-    top: "─", bottom: "─", left: "│", right: "│",
-    topLeading: "┌", topTrailing: "┐",
-    bottomLeading: "└", bottomTrailing: "┘",
-    middleLeading: "├", middleTrailing: "┤",
-    middle: "┼", middleTop: "┬", middleBottom: "┴"
+    top: "a", bottom: "b", left: "c", right: "d",
+    topLeading: "e", topTrailing: "f",
+    bottomLeading: "g", bottomTrailing: "h"
   )
-  #expect(set.top == "─")
-  #expect(set.middle == "┼")
+  #expect([set.top, set.bottom, set.left, set.right] == ["a", "b", "c", "d"])
+  #expect(
+    [set.topLeading, set.topTrailing, set.bottomLeading, set.bottomTrailing]
+      == ["e", "f", "g", "h"])
 }
 
 @Test("BorderSet is Equatable")

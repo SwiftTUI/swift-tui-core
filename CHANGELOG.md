@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+`BorderSet` now takes only four edges and four corners. Remove the unused
+`middleLeading`, `middleTrailing`, `middle`, `middleTop` and `middleBottom`
+arguments from custom borders. Stroke intersections and table junctions
+render as before.
+
 ## [1.0.0-alpha.8] - 2026-12-24
 
 On Windows, stopping WebHost with a connected client could hang while the

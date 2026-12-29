@@ -1,14 +1,10 @@
 /// A glyph palette for drawing rectangular borders around content.
 ///
-/// `BorderSet` is one of the two systems that define the framework's
-/// border/stroke story (the other is ``StrokeStyle``):
+/// Each edge can cycle through several glyphs. The four corners each
+/// supply one glyph. The renderer derives junctions where strokes meet.
+/// Tables use their own ``TableBorderGlyphs`` for grid intersections.
 ///
-/// - **`BorderSet`** is *what* glyphs to draw. Top, bottom, side, and
-///   corner characters. It also specifies optional middle-junction glyphs for tables and
-///   subdivided containers.
-/// - **`StrokeStyle`** is *how* to draw them: which `BorderSet` to use, how
-///   corners join, and the dash pattern.
-///
+/// Use ``StrokeStyle`` to select a border set, corner joins and dash pattern.
 /// The framework's default (``StrokeStyle/init(borderSet:lineJoin:dash:dashPhase:)``
 /// with no arguments) selects ``single``, a line with square corners, as in
 /// SwiftUI. Callers who want rounded corners pass ``rounded``, and callers who
@@ -25,21 +21,10 @@ public struct BorderSet: Equatable, Sendable {
   public var bottomLeading: String
   public var bottomTrailing: String
 
-  public var middleLeading: String
-  public var middleTrailing: String
-  public var middle: String
-  public var middleTop: String
-  public var middleBottom: String
-
   public init(
     top: String, bottom: String, left: String, right: String,
     topLeading: String, topTrailing: String,
-    bottomLeading: String, bottomTrailing: String,
-    middleLeading: String = "",
-    middleTrailing: String = "",
-    middle: String = "",
-    middleTop: String = "",
-    middleBottom: String = ""
+    bottomLeading: String, bottomTrailing: String
   ) {
     self.top = top
     self.bottom = bottom
@@ -49,11 +34,6 @@ public struct BorderSet: Equatable, Sendable {
     self.topTrailing = topTrailing
     self.bottomLeading = bottomLeading
     self.bottomTrailing = bottomTrailing
-    self.middleLeading = middleLeading
-    self.middleTrailing = middleTrailing
-    self.middle = middle
-    self.middleTop = middleTop
-    self.middleBottom = middleBottom
   }
 }
 
@@ -73,30 +53,22 @@ extension BorderSet {
   public static let single = BorderSet(
     top: "─", bottom: "─", left: "│", right: "│",
     topLeading: "┌", topTrailing: "┐",
-    bottomLeading: "└", bottomTrailing: "┘",
-    middleLeading: "├", middleTrailing: "┤",
-    middle: "┼", middleTop: "┬", middleBottom: "┴")
+    bottomLeading: "└", bottomTrailing: "┘")
 
   public static let rounded = BorderSet(
     top: "─", bottom: "─", left: "│", right: "│",
     topLeading: "╭", topTrailing: "╮",
-    bottomLeading: "╰", bottomTrailing: "╯",
-    middleLeading: "├", middleTrailing: "┤",
-    middle: "┼", middleTop: "┬", middleBottom: "┴")
+    bottomLeading: "╰", bottomTrailing: "╯")
 
   public static let double = BorderSet(
     top: "═", bottom: "═", left: "║", right: "║",
     topLeading: "╔", topTrailing: "╗",
-    bottomLeading: "╚", bottomTrailing: "╝",
-    middleLeading: "╠", middleTrailing: "╣",
-    middle: "╬", middleTop: "╦", middleBottom: "╩")
+    bottomLeading: "╚", bottomTrailing: "╝")
 
   public static let heavy = BorderSet(
     top: "━", bottom: "━", left: "┃", right: "┃",
     topLeading: "┏", topTrailing: "┓",
-    bottomLeading: "┗", bottomTrailing: "┛",
-    middleLeading: "┣", middleTrailing: "┫",
-    middle: "╋", middleTop: "┳", middleBottom: "┻")
+    bottomLeading: "┗", bottomTrailing: "┛")
 
   public static let block = BorderSet(
     top: "█", bottom: "█", left: "█", right: "█",
@@ -130,9 +102,7 @@ extension BorderSet {
   public static let ascii = BorderSet(
     top: "-", bottom: "-", left: "|", right: "|",
     topLeading: "+", topTrailing: "+",
-    bottomLeading: "+", bottomTrailing: "+",
-    middleLeading: "+", middleTrailing: "+",
-    middle: "+", middleTop: "+", middleBottom: "+")
+    bottomLeading: "+", bottomTrailing: "+")
 
   /// A border that contributes layout space (one cell per side) but draws
   /// invisible space glyphs. Use when you want consistent sizing while

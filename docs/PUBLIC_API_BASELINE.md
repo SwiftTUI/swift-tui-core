@@ -27,7 +27,7 @@ For products, supported imports, and re-export reachability, see [PUBLIC_MODULE_
 | `SwiftTUIWASI` | 2 | 8 |
 | `SwiftTUIWebHost` | 3 | 18 |
 | `SwiftTUICore` | 46 | 307 |
-| `SwiftTUIPrimitives` | 199 | 1698 |
+| `SwiftTUIPrimitives` | 199 | 1693 |
 | `SwiftTUIGraph` | 77 | 661 |
 | `SwiftTUIPTYCPrimitives` | 0 | 0 |
 | `SwiftTUIPlatformIO` | 1 | 19 |
@@ -705,7 +705,7 @@ For products, supported imports, and re-export reachability, see [PUBLIC_MODULE_
 - `BorderBackgroundStyle` — struct — 9 members
 - `BorderBlend` — struct — 5 members
 - `BorderEdgeStyle` — struct — 9 members
-- `BorderSet` — struct — 33 members
+- `BorderSet` — struct — 28 members
 - `BrailleCanvas` — struct — 16 members
 - `BrailleCell` — struct — 7 members
 - `ButtonBorderShape` — enum — 2 members

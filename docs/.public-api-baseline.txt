@@ -1256,16 +1256,11 @@ SwiftTUIPrimitives.BorderSet.double
 SwiftTUIPrimitives.BorderSet.doubleSingle
 SwiftTUIPrimitives.BorderSet.heavy
 SwiftTUIPrimitives.BorderSet.hidden
-SwiftTUIPrimitives.BorderSet.init(top:bottom:left:right:topLeading:topTrailing:bottomLeading:bottomTrailing:middleLeading:middleTrailing:middle:middleTop:middleBottom:)
+SwiftTUIPrimitives.BorderSet.init(top:bottom:left:right:topLeading:topTrailing:bottomLeading:bottomTrailing:)
 SwiftTUIPrimitives.BorderSet.innerHalfBlock
 SwiftTUIPrimitives.BorderSet.left
 SwiftTUIPrimitives.BorderSet.leftDisplayWidth
 SwiftTUIPrimitives.BorderSet.markdown
-SwiftTUIPrimitives.BorderSet.middle
-SwiftTUIPrimitives.BorderSet.middleBottom
-SwiftTUIPrimitives.BorderSet.middleLeading
-SwiftTUIPrimitives.BorderSet.middleTop
-SwiftTUIPrimitives.BorderSet.middleTrailing
 SwiftTUIPrimitives.BorderSet.none
 SwiftTUIPrimitives.BorderSet.outerHalfBlock
 SwiftTUIPrimitives.BorderSet.right
