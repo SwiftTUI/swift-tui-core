@@ -9,6 +9,42 @@ import Testing
 @MainActor
 @Suite(.serialized)
 struct LifecycleSelectiveEvaluationTests {
+  @Test("nested reader publishes the accepted lifecycle handlers when its content changes")
+  func nestedReaderPublishesCurrentHandlers() throws {
+    let renderer = DefaultRenderer()
+    renderer.enableSelectiveEvaluation()
+    let registry = LifecycleRegistry()
+    let root = testIdentity("ReaderRoot")
+    for width in [32, 16, 32] {
+      let editing = width > 20
+      let result = renderer.render(
+        VStack(spacing: 0) {
+          Text("Document")
+          GeometryReader { proxy in
+            if proxy.size.width > 20 {
+              Text("Search").onAppear {}.onDisappear {}
+            } else {
+              Text("Ready")
+            }
+          }
+        },
+        context: .init(
+          identity: root, draftLifecycleRegistry: registry, applyEnvironmentValues: true),
+        proposal: .init(width: width, height: 3)
+      )
+      let visible = editing ? "Search" : "Ready"
+      #expect(result.rasterSurface.lines.contains { $0.contains(visible) })
+      let snapshot = try #require(renderer.viewGraph.committedRootSnapshotIfAvailable())
+      let current = try #require(snapshot.descendant(withText: visible))
+      #expect(current.lifecycleMetadata.appearIDs.count == (editing ? 1 : 0))
+      #expect(current.lifecycleMetadata.disappearIDs.count == (editing ? 1 : 0))
+      #expect(snapshot.descendant(withText: editing ? "Ready" : "Search") == nil)
+      let handlers = registry.snapshot()
+      #expect(handlers.appearRegistrations.count == (editing ? 1 : 0))
+      #expect(handlers.disappearRegistrations.count == (editing ? 1 : 0))
+    }
+  }
+
   @Test("selective child invalidation under transparent task owner preserves the task")
   func selectiveChildInvalidationUnderTransparentTaskOwnerPreservesTask() throws {
     let model = LifecycleSelectiveCounter()

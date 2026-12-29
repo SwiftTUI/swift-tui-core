@@ -591,6 +591,16 @@ extension ViewGraph {
     // shadowed mint) — carrying its ID into `visitedNodeIDs` would strand a dead
     // entry there forever.
     visitedNodeIDs.formUnion(frameOrder.filter { nodesByNodeID[$0] != nil })
+    // A GeometryReader can replace its children during layout, after the
+    // resolve pass has composed its ancestors. Publish the accepted reader
+    // contents all the way up the stale path before inspecting registrations.
+    // Otherwise the root still names the previous editor's handlers on
+    // dismissal, even though the graph has correctly removed their owner.
+    if let root, !root.hasCachedSnapshot,
+      root.committed.customLayoutFallbackSummary.layoutRealizedContentCount > 0
+    {
+      _ = root.snapshot()
+    }
     if frameSampling.soundnessOracles {
       // Teardown can intentionally leave inert child value copies in an
       // ancestor's committed tree until that ancestor next applies. Refresh
