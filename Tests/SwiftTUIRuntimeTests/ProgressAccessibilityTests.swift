@@ -9,6 +9,28 @@ import Testing
 @Suite
 struct ProgressAccessibilityTests {
   @Test(
+    "checklist status is one non-emoji cell and a stable accessible name",
+    arguments: GlyphTier.allCases)
+  func checklist(_ tier: GlyphTier) throws {
+    for status in ChecklistStatus.allCases {
+      let mark = status.symbol(for: tier)
+      #expect(cellWidth(of: mark) == 1)
+      #expect(!mark.unicodeScalars.contains { $0.properties.isEmoji })
+      let result = DefaultRenderer().render(
+        Text("Compile").checklistStatus(status)
+          .environment(\.accessibilityPreferences.reduceMotion, true)
+          .environment(\.glyphTier, tier),
+        context: .init(identity: testIdentity("Checklist"), applyEnvironmentValues: true),
+        proposal: .init(width: 16, height: 1))
+      try #require(!result.rasterSurface.lines.isEmpty)
+      #expect(result.rasterSurface.lines[0].hasPrefix(String(mark) + " Compile"))
+      let names = result.semanticSnapshot.accessibilityNodes.compactMap(\.label)
+      #expect(names.contains(status.rawValue), "\(names)")
+      #expect(names.contains("Compile"))
+    }
+  }
+
+  @Test(
     "Gauge preserves the absolute value and bounds in both glyph treatments",
     arguments: GlyphTier.allCases)
   func gaugeSemantics(_ tier: GlyphTier) throws {
