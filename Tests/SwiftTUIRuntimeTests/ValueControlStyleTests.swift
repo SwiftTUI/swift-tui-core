@@ -7,6 +7,23 @@ import Testing
 
 @MainActor
 struct ValueControlStyleTests {
+  @Test("retained stepper layout respects changes to the available width")
+  func retainedStepperLayout() {
+    let stepper = Stepper("Count", value: .constant(2), in: 1...3)
+    let renderer = DefaultRenderer()
+    let identity = testIdentity("ResizingStepper")
+    for width in [24, 7, 24, 9] {
+      func draw(_ renderer: DefaultRenderer) -> RenderResult {
+        renderer.render(
+          stepper, context: .init(identity: identity),
+          proposal: .init(width: width, height: 8))
+      }
+      let retained = draw(renderer)
+      #expect(retained.resolvedTree.supportsRetainedReuse)
+      #expect(retained.rasterSurface == draw(DefaultRenderer()).rasterSurface)
+    }
+  }
+
   @Test(
     "a narrow browser stepper keeps its label, value and both pointer targets",
     arguments: [7, 8, 9, 10, 12, 16], [1, 2])
