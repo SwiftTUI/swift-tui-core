@@ -563,7 +563,9 @@ extension View {
   ///
   /// Built-ins: ``AnyPickerStyle/automatic`` (which renders as
   /// ``AnyPickerStyle/inline``), ``AnyPickerStyle/segmented``,
-  /// ``AnyPickerStyle/radioGroup``, and ``AnyPickerStyle/menu``.
+  /// ``AnyPickerStyle/compactSegmented``, ``AnyPickerStyle/radioGroup``,
+  /// and ``AnyPickerStyle/menu``. Use `.compactSegmented` for a one-row
+  /// strip with half-block ends or brackets around the selection.
   ///
   /// The style composes the label and the option rows, each of which carries
   /// its index, label, selected flag, and enabled flag. Selection is written

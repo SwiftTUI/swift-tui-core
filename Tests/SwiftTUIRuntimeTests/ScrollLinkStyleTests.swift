@@ -472,7 +472,16 @@ struct ScrollLinkStyleTests {
       let automatic = try #require(runs.first { $0.text == "Automatic" })
       let custom = try #require(runs.first { $0.text == "Custom" })
       #expect(custom.style.opacity == automatic.style.opacity)
-      #expect(custom.style.opacity < 1)
+      // The disabled ink is already contrast-adjusted. The parent fades
+      // the composed subtree once, independently of the link run.
+      #expect(custom.style.opacity == 1)
+      let painted = try #require(
+        artifacts.rasterSurface.cells.joined().first { $0.character == "C" }?.style?.foregroundColor
+      )
+      let reference = DefaultRenderer().render(
+        Text("C").foregroundStyle(.green).opacity(0.5),
+        context: .init(identity: testIdentity("FadedReference")))
+      #expect(painted == reference.rasterSurface.cells.first?.first?.style?.foregroundColor)
       #expect(custom.style.foregroundStyle == .color(.green))
       let issues = artifacts.diagnostics.runtime.issues.filter {
         $0.typedCode == .Style.invalidResolution
