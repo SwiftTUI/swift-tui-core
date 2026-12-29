@@ -566,7 +566,8 @@ extension Rasterizer {
         grid: payload.grid
       ),
       foreground: initialForeground,
-      background: nil
+      background: nil,
+      glyphTier: environment.glyphTier
     )
     guard context.size.width > 0, context.size.height > 0 else {
       return

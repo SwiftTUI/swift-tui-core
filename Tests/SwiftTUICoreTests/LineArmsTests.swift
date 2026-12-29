@@ -125,3 +125,36 @@ struct LineArmsTests {
     }
   }
 }
+
+@Suite("Public line canvas")
+struct LineCanvasTests {
+  @Test func weightsColorsAndReadback() {
+    var lines = LineCanvas()
+    lines.line(from: .init(x: 2, y: 1), to: .init(x: 0, y: 1), weight: .heavy, color: .blue)
+    lines.line(from: .init(x: 1, y: 0), to: .init(x: 1, y: 2), color: .green)
+    let row = (0...2).compactMap { lines.cell(at: .init(x: $0, y: 1)) }
+    #expect(String(row.map(\.glyph)) == "╺┿╸")
+    #expect(row.map(\.color) == [.blue, .green, .blue])
+    #expect(lines.cell(at: .zero) == nil)
+    #expect(lines.cell(at: .init(x: 1, y: 0))?.glyph == "╷")
+    #expect(lines.cell(at: .init(x: 1, y: 2))?.glyph == "╵")
+    lines.line(from: .init(x: 0, y: 1), to: .init(x: 2, y: 1), weight: .double)
+    #expect(lines.cell(at: .init(x: 1, y: 1))?.glyph == "╪")
+    lines.tier = .ascii
+    #expect(lines.cell(at: .init(x: 1, y: 1))?.glyph == "+")
+    #expect(lines.cell(at: .init(x: 0, y: 1))?.glyph == "-")
+    #expect(lines.cell(at: .init(x: 1, y: 2))?.glyph == "|")
+  }
+
+  @Test func clipsBeforeWalkingAndJoinsAtEndpoint() {
+    var lines = LineCanvas()
+    lines.line(from: .init(x: .min, y: 1), to: .init(x: .max, y: 1))
+    lines.line(from: .init(x: 1, y: 0), to: .init(x: 1, y: 1))
+    #expect(lines.cell(at: .init(x: 1, y: 1))?.glyph == "┴")
+    var context = CanvasContext(
+      canvas: CanvasGridBuffer(size: .init(width: 3, height: 2), grid: .braille2x4),
+      foreground: .white, background: nil, glyphTier: .ascii)
+    lines.draw(into: &context)
+    #expect(String(context.directCells[1].compactMap { $0?.character }) == "-+-")
+  }
+}

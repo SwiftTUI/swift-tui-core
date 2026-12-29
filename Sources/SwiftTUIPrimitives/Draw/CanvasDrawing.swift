@@ -47,6 +47,9 @@ public struct CanvasContext: Sendable {
   /// The grid used to pack in-cell drawing samples into terminal glyphs.
   public let grid: CanvasGrid
 
+  /// The glyph repertoire in the environment of the canvas.
+  public let glyphTier: GlyphTier
+
   /// The grid-sample extent of the drawing surface.
   ///
   /// This is ``size`` scaled by the active ``CanvasGrid``'s subdivisions, the
@@ -84,8 +87,10 @@ public struct CanvasContext: Sendable {
   package init(
     canvas: CanvasGridBuffer,
     foreground: Color,
-    background: Color?
+    background: Color?,
+    glyphTier: GlyphTier = .standard
   ) {
+    self.glyphTier = glyphTier
     self.canvas = canvas
     self.size = canvas.size
     self.grid = canvas.grid
