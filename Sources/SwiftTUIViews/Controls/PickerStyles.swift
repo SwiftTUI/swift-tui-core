@@ -17,8 +17,17 @@ public import SwiftTUICore
 /// Apply a style with `pickerStyle(_:)`. The value is stored in the environment
 /// for the subtree, so the nearest modifier wins. The built-ins are
 /// ``AnyPickerStyle/automatic``, ``AnyPickerStyle/inline``,
-/// ``AnyPickerStyle/segmented``, ``AnyPickerStyle/radioGroup``, and
-/// ``AnyPickerStyle/menu``; `.automatic` is a fixed alias of `.inline`.
+/// ``AnyPickerStyle/segmented``, ``AnyPickerStyle/compactSegmented``,
+/// ``AnyPickerStyle/radioGroup``, and ``AnyPickerStyle/menu``. The automatic
+/// style is a fixed alias of `.inline`.
+///
+/// Both segmented styles use Left and Right to change the selection.
+/// Use `.segmented` for a bordered strip with vertical dividers or
+/// `.compactSegmented` for a label and options on a single row. The compact
+/// style reserves a space on either side of each unselected option and
+/// fills those spaces with half blocks around the selection. ASCII and
+/// Differentiate Without Color use the `segmentLeading` and `segmentTrailing`
+/// entries in `ChromeGlyphs`, which default to square brackets.
 ///
 /// A conforming type must be a value type (a struct or an enum) and `Sendable`;
 /// a class conformance does not compile.
@@ -612,7 +621,7 @@ public struct SegmentedPickerStyle: Sendable, PickerStyle {
   }
 
   /// Steps one option back on Left and one forward on Right, and handles no
-  /// other key. This is the one built-in that does not use Up and Down.
+  /// other key. The compact segmented style uses the same keys.
   ///
   /// - Parameter key: The key pressed while the picker is focused.
   /// - Returns: `-1`, `1`, or `nil`.
