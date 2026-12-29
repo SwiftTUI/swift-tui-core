@@ -377,7 +377,7 @@ extension Rasterizer {
       guard let pattern = tile.patternRepairedForDrawing() else { return .constant(nil) }
       return .tile(
         ResolvedTileColorMode(
-          pattern: pattern,
+          pattern: pattern.forHost(environment.glyphTier),
           foreground: resolvedAuthoredColorMode(
             from: tile.foreground.style,
             environment: environment,

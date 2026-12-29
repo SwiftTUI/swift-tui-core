@@ -11,6 +11,24 @@
 /// want half-block chrome pass ``outerHalfBlock``. There is *no* implicit
 /// transformation between `BorderSet`s: what you ask for is what you get drawn.
 public struct BorderSet: Equatable, Sendable {
+  /// Individual edge and corner slots. A side does not include its corners.
+  public struct Slots: OptionSet, Sendable {
+    public let rawValue: UInt8
+    public init(rawValue: UInt8) { self.rawValue = rawValue }
+    public static let top = Self(rawValue: 1)
+    public static let bottom = Self(rawValue: 2)
+    public static let left = Self(rawValue: 4)
+    public static let right = Self(rawValue: 8)
+    public static let topLeading = Self(rawValue: 16)
+    public static let topTrailing = Self(rawValue: 32)
+    public static let bottomLeading = Self(rawValue: 64)
+    public static let bottomTrailing = Self(rawValue: 128)
+  }
+
+  /// Exchange ink and existing background where both colours are opaque.
+  /// Otherwise the renderer leaves the slot's glyph and paint unchanged.
+  public var reversed: Slots
+
   public var top: Character
   public var bottom: Character
   public var left: Character
@@ -24,8 +42,9 @@ public struct BorderSet: Equatable, Sendable {
   public init(
     top: Character, bottom: Character, left: Character, right: Character,
     topLeading: Character, topTrailing: Character,
-    bottomLeading: Character, bottomTrailing: Character
+    bottomLeading: Character, bottomTrailing: Character, reversed: Slots = []
   ) {
+    self.reversed = reversed
     self.top = top
     self.bottom = bottom
     self.left = left

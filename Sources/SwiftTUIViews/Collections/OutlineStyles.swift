@@ -153,6 +153,15 @@ public struct AnyOutlineStyle: Sendable, CustomStringConvertible, CustomDebugStr
     Self(PlainOutlineStyle())
   }
 
+  /// Heavy square tree guides.
+  public static var heavy: Self { Self(GuideStyle(name: "heavy", guides: .heavy)) }
+
+  /// Dashed tree guides with a rounded final connector.
+  public static var dashed: Self { Self(GuideStyle(name: "dashed", guides: .dashed)) }
+
+  /// ASCII guides, including the last-child apostrophe.
+  public static var ascii: Self { Self(GuideStyle(name: "ascii", guides: .ascii)) }
+
   /// The wrapped style's ``OutlineStyle/snapshotLabel``.
   public var description: String {
     box.snapshotLabel
@@ -273,3 +282,14 @@ public struct PlainOutlineStyle: OutlineStyle, Sendable {
 extension AutomaticOutlineStyle: ReuseTransparentStyle {}
 extension RoundedOutlineStyle: ReuseTransparentStyle {}
 extension PlainOutlineStyle: ReuseTransparentStyle {}
+
+private struct GuideStyle: OutlineStyle, Equatable {
+  let name: String
+  let guides: ResolvedOutlineStyle
+  var snapshotLabel: String { "OutlineStyle." + name }
+
+  @MainActor
+  func resolveStyle(for configuration: OutlineStyleConfiguration) -> ResolvedOutlineStyle {
+    configuration.styleEnvironment.glyphTier == .ascii ? .ascii : guides
+  }
+}
