@@ -60,6 +60,29 @@ older readers continue to understand the RGB fields. Opaque colors need no
 extension and keep their existing bytes. Supplied alpha values must be finite
 and in `0...1`. A legacy hex color's alpha is used when no override is present.
 
+#### Cell colors during a fade
+
+A frame describes the cell color and alpha before a host presents it. A
+sender preserves the cell's alpha through the wire, including intermediate
+animation frames. A browser painter passes those channels through to the
+graphics context for source-over composition in its native color space.
+An ordinary sRGB Canvas composites the encoded sRGB components. Flattening
+against a guessed page color before transmission would change the result
+on another background.
+
+A terminal cannot encode alpha in SGR. The terminal presenter first mixes
+the cell background over the reported terminal background or its theme
+fallback. It then mixes ink and underline colors over that result. It uses
+the perceptual method of `Color.mixed(with:amount:method:)` before reducing
+the opaque result to the terminal palette. This preserves the terminal's
+existing fade and the backdrop visible between cells.
+
+Consequently, cell content, style channels and alpha are comparable at the
+frame boundary. Final device RGB values during a fade can differ even when
+the hosts receive identical cell colors. This allowance is limited to
+presentation. A dropped alpha channel or an incorrectly sampled frame is a
+contract violation.
+
 Host JSON writers share one string escaping rule and byte counter: C0, DEL,
 and C1 controls are escaped. This applies to surface records, style transport,
 scene manifests, and CLI scene responses. Admission counts the emitted bytes.
