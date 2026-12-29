@@ -1,0 +1,67 @@
+import SwiftTUICore
+import SwiftTUIViews
+
+#if !canImport(WASILibc)
+  extension TerminalProgress {
+    var escapeSequence: String {
+      switch self {
+      case .normal(let percent): "\u{1B}]9;4;1;\(percent)\u{7}"
+      case .failed(let percent): "\u{1B}]9;4;2;\(percent)\u{7}"
+      case .indeterminate: "\u{1B}]9;4;3;0\u{7}"
+      }
+    }
+  }
+
+  extension RunLoop {
+    /// Only successfully presented frames can change terminal status. Keep
+    /// the heartbeat independent from animation and from view invalidation.
+    func updateTerminalProgress(_ artifacts: FrameArtifacts) throws {
+      guard runtimeConfiguration.output == .tui,
+        let terminal = host.attachedTerminal as? POSIXTerminalHost,
+        terminal.hasInteractiveSession
+      else {
+        stopProgressHeartbeat()
+        return
+      }
+      let next = artifacts.resolvedTree.preferenceValues[TerminalProgressPreference.self]
+      try terminal.setProgress(next?.escapeSequence)
+      guard next != nil else {
+        stopProgressHeartbeat()
+        return
+      }
+      guard progressHeartbeat == nil else { return }
+      progressHeartbeat = Task { @MainActor [weak self] in
+        while !Task.isCancelled {
+          do {
+            try await Task.sleep(for: .milliseconds(900))
+          } catch {
+            // recovery-ok: cancellation ends the heartbeat without another write.
+            return
+          }
+          guard let self, !Task.isCancelled else { return }
+          guard let active = self.host.attachedTerminal as? POSIXTerminalHost,
+            active.hasInteractiveSession, active.hasProgress
+          else {
+            self.progressHeartbeat = nil
+            return
+          }
+          do {
+            try active.refreshProgress()
+          } catch {
+            // recovery-reported: terminal.outputFailed
+            if let issue = RuntimeIssue.terminalOutputFailed(error, during: .present) {
+              self.reportRuntimeIssue(issue)
+            }
+            self.progressHeartbeat = nil
+            return
+          }
+        }
+      }
+    }
+
+    func stopProgressHeartbeat() {
+      progressHeartbeat?.cancel()
+      progressHeartbeat = nil
+    }
+  }
+#endif

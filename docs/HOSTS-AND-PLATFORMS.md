@@ -75,6 +75,38 @@ an unrecognized value and keeps its default. `SWIFTTUI_ASCII=1` and the
 `ViewTestContext(glyphTier: .basic)` to `ViewTestRenderer.render` to exercise
 the basic repertoire independently of the test process's terminal.
 
+## Interactive terminal negotiation
+
+A live terminal session sends XTVERSION, mode queries and cursor-position
+samples in one exchange ending with primary device attributes. The host
+records the name, version and observed advance of a middle dot, a variation
+sequence and a joined emoji on `TerminalCapabilityProfile`. A terminal
+smaller than six columns by four rows skips the samples. A silent terminal
+keeps its startup defaults. Ghostty reporting 1.2 or later can select
+`legacy` unless the launch has an explicit tier.
+
+Set `RuntimeConfiguration.ambiguousWidth` or `SWIFTTUI_AMBIGUOUS_WIDTH` to
+`narrow` (one column), `wide` (two) or `probe` (the default, one column
+when the terminal stays silent). When Ambiguous characters occupy two
+columns, controls choose ASCII chrome before measurement. Authored text
+keeps Unicode unless the user requested ASCII output. Positioned output
+anchors the next cell after a joined emoji, a variation sequence or an
+Ambiguous character without a measurement.
+
+The session enables grapheme clustering (mode 2027), theme notices (2031)
+and focus notices (1004) when offered. It restores only modes it changed.
+A theme notice refreshes the terminal colours. An unfocused window has
+`@Environment(\.controlActiveState)` set to `.inactive` and dimmer default
+tint and selection colours. Exhaustive switches over `InputEvent` need
+cases for `.terminalThemeChanged` and `.terminalFocusChanged(Bool)`.
+
+Use `ProgressView(value: fraction).terminalProgress()` for one taskbar
+indicator in an interactive terminal. The last opted-in view wins.
+`ProgressView().terminalProgress()` requests an indeterminate indicator,
+and `.terminalProgress(isError: true)` requests the error state. SwiftTUI
+refreshes OSC 9;4 while the view is present and clears it on removal or
+session exit. Browser-only and redirected output omit the sequence.
+
 ## ASCII terminal output
 
 Built-in styles choose their `ChromeGlyphs` before measuring the view. The

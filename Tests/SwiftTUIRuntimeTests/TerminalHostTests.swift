@@ -1303,3 +1303,56 @@ private struct PromptActionSheetRoot: View {
       }
   }
 }
+
+extension TerminalHostTests {
+  @Test(
+    "Only a designated ProgressView sends status, refreshes while idle and clears on removal or exit"
+  )
+  func terminalProgressUpdates() async throws {
+    let controller = ProtocolMockTerminalController()
+    let device = POSIXTerminalHost(
+      inputFileDescriptor: 0, outputFileDescriptor: 1,
+      fallbackSize: .init(width: 40, height: 4), controller: controller,
+      capabilityProfile: .trueColor, keyboardReporting: .classic)
+    device.capabilityProbe.hasProbedAppearance = true
+    let host = SharedSceneHost(
+      terminal: TerminalReaderHost(terminal: device, enabled: false), terminalIsAttached: true)
+    let root = Identity(components: ["TaskbarProgress"])
+    let loop = SwiftTUIRuntime.RunLoop(
+      rootIdentity: root, host: host, terminalInputReader: InputReader(),
+      sceneStateStore: SceneStateStore(initialState: 0, invalidationIdentities: [root]),
+      focusTracker: FocusTracker(invalidationIdentities: [root]),
+      viewBuilder: .init { _ in Text("Taskbar") })
+    defer { loop.endManuallyDrivenSession() }
+    func present<V: View>(_ view: V) throws {
+      let artifacts = DefaultRenderer().renderArtifacts(view)
+      _ = try loop.presentCommittedFrame(artifacts, damage: nil)
+    }
+    let prefix = "\u{1B}]9;4;"
+    try device.setProgress(prefix + "1;10\u{7}")
+    #expect(controller.writes.isEmpty)
+    try host.enterSession()
+    defer { try? host.exitSession() }
+    try present(ProgressView(value: 0.5))
+    #expect(!device.hasProgress)
+    try present(ProgressView(value: 0.37).terminalProgress())
+    let normal = prefix + "1;37\u{7}"
+    #expect(controller.writes.last == normal)
+    let deadline = ContinuousClock.now + .seconds(4)
+    while controller.writes.filter({ $0 == normal }).count < 2, ContinuousClock.now < deadline {
+      try await Task.sleep(for: .milliseconds(20))
+    }
+    #expect(controller.writes.filter { $0 == normal }.count >= 2)
+    try present(ProgressView().terminalProgress())
+    #expect(controller.writes.last == prefix + "3;0\u{7}")
+    try present(ProgressView(value: 5, total: 10).terminalProgress(isError: true))
+    #expect(controller.writes.last == prefix + "2;50\u{7}")
+    try present(Text("Done"))
+    #expect(controller.writes.last == prefix + "0\u{7}")
+    #expect(!device.hasProgress && loop.progressHeartbeat == nil)
+    try present(ProgressView(value: 123).terminalProgress())
+    #expect(controller.writes.last == prefix + "1;100\u{7}")
+    try host.exitSession()
+    #expect(controller.writes.last?.contains(prefix + "0\u{7}") == true)
+  }
+}

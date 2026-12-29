@@ -811,6 +811,27 @@ public enum TerminalHostError: Error, Equatable, Sendable, CustomStringConvertib
       outputSession.invalidateRetainedState()
     }
 
+    var hasProgress: Bool { sessionState.progress != nil }
+
+    func setProgress(_ sequence: String?) throws {
+      guard sessionState.progress != sequence, hasInteractiveSession, !readerMode else { return }
+      if let sequence {
+        let first = sessionState.progress == nil
+        sessionState.progress = sequence
+        if first { refreshProcessExitCleanupRegistration() }
+        try writeControl(sequence)
+      } else {
+        try writeControl(TerminalEscapeSequences.clearProgress)
+        sessionState.progress = nil
+        refreshProcessExitCleanupRegistration()
+      }
+    }
+
+    func refreshProgress() throws {
+      guard let sequence = sessionState.progress, hasInteractiveSession, !readerMode else { return }
+      try writeControl(sequence)
+    }
+
     var windowIsFocused: Bool { sessionState.windowIsFocused }
 
     /// Only the device that negotiated these notifications may act on them.

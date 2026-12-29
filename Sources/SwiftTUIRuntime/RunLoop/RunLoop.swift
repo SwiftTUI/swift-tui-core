@@ -201,6 +201,9 @@ public final class RunLoop<State: Equatable & Sendable, Content: View>:
   /// Whether the terminal cursor focus policy's last write showed the
   /// hardware cursor, so the default policy hides only a cursor it showed.
   package var terminalCursorFocusShowsCursor = false
+  #if !canImport(WASILibc)
+    var progressHeartbeat: Task<Void, Never>?
+  #endif
   /// The acknowledgement of the last correlated accessibility request, stamped
   /// on every presented semantic frame. Scoped to one host geometry
   /// session: `reconcileHostGeometry(_:)` clears it when the session changes.
@@ -543,6 +546,9 @@ public final class RunLoop<State: Equatable & Sendable, Content: View>:
     defer {
       isSessionActive = false
       hasPendingProgrammaticTermination = false
+      #if !canImport(WASILibc)
+        stopProgressHeartbeat()
+      #endif
       lifecycleCoordinator.shutdown()
       deactivateTerminalHandoffSession()
       if enteredRawTerminalMode {

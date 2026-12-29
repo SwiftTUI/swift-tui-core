@@ -10,6 +10,9 @@ extension RunLoop {
   /// of the package (the run-loop test harness in `SwiftTUITestSupport`)
   /// ends its session here. Calling it again does nothing.
   package func endManuallyDrivenSession() {
+    #if !canImport(WASILibc)
+      stopProgressHeartbeat()
+    #endif
     lifecycleCoordinator.shutdown()
   }
 }

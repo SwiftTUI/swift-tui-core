@@ -57,6 +57,7 @@ import SwiftTUICore
     var kittyKeyboardFlags: Int?
     var profile: TerminalCapabilityProfile?
     var windowIsFocused = true
+    var progress: String?
     var modeResets = ""
     var outputAlreadyReset = false
 
@@ -113,7 +114,8 @@ import SwiftTUICore
         mouseCoordinateMode: mouseCoordinateMode,
         pointerHoverEnabled: pointerHoverEnabled,
         kittyKeyboardPushed: kittyKeyboardPushed,
-        modeResets: modeResets, outputAlreadyReset: outputAlreadyReset
+        modeResets: modeResets + (progress == nil ? "" : TerminalEscapeSequences.clearProgress),
+        outputAlreadyReset: outputAlreadyReset
       )
     }
 
@@ -155,6 +157,7 @@ import SwiftTUICore
       kittyKeyboardFlags = nil
       profile = nil
       windowIsFocused = true
+      progress = nil
       modeResets = ""
       outputAlreadyReset = false
     }

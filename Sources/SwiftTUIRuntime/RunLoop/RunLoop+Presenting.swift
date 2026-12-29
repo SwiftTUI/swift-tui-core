@@ -27,6 +27,9 @@ extension RunLoop {
         focusedIdentity: focusedValuesIdentity, rootIdentity: rootIdentity)
     let metrics = try presentFrameContents(
       artifacts, damage: damage, geometry: geometry, commands: commands)
+    #if !canImport(WASILibc)
+      try updateTerminalProgress(artifacts)
+    #endif
     sceneKeyCommands = commands
     reportRuntimeIssues(commands.issues)
     return metrics
