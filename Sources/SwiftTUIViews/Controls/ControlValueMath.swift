@@ -466,8 +466,9 @@ func trimmedControlString(_ value: Double) -> String {
 }
 
 func sliderMarkerPosition(fraction: Double, width: Int) -> Int {
-  let last = max(0, width - 1)
+  let last = width > 0 ? width - 1 : 0
   let normalized = fraction.isFinite ? min(max(fraction, 0), 1) : 0
   if normalized == 1 { return last }
-  return min(last, max(0, Int((normalized * Double(last)).rounded())))
+  // The thumb occupies a whole cell, including its pointer target.
+  return min(last, SubcellFill(length: normalized * Double(last), tier: .ascii).count)
 }

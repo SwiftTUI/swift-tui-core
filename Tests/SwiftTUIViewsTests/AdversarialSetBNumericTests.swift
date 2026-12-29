@@ -134,3 +134,42 @@ struct AdversarialSetBNumericTests {
     }
   }
 }
+
+@Suite("Subcell fills")
+struct SubcellFillTests {
+  @Test func everyAnchorAndRemainder() throws {
+    for (anchor, ladder, reversed): (Edge, String, Bool) in [
+      (.leading, "█▏▎▍▌▋▊▉", false), (.bottom, "█▁▂▃▄▅▆▇", false),
+      (.trailing, "█▉▊▋▌▍▎▏", true), (.top, "█▇▆▅▄▃▂▁", true),
+    ] {
+      for (n, glyph) in ladder.enumerated() {
+        let fill = SubcellFill(length: 2 + Double(n) / 8, anchor: anchor)
+        #expect(fill.count == (n == 0 ? 2 : 3))
+        let first = try #require(fill.first)
+        #expect(first.glyph == "█")
+        #expect(!first.reverse)
+        let last = try #require(fill.last)
+        #expect(last.glyph == glyph)
+        #expect(last.reverse == (reversed && n != 0))
+        #expect(last.eighths == (n == 0 ? 8 : n))
+      }
+    }
+  }
+
+  @Test func roundingAndExtremeInputs() {
+    for length in [Double.nan, .infinity, -.infinity, -1, 0, .leastNonzeroMagnitude, 0.06249] {
+      #expect(SubcellFill(length: length).isEmpty)
+    }
+    #expect(SubcellFill(length: 0.0625).last?.glyph == "▏")
+    #expect(SubcellFill(length: 1.9375).last?.eighths == 8)
+    #expect(SubcellFill(length: .greatestFiniteMagnitude).count == Int.max)
+    for anchor in Edge.allCases {
+      let ascii = SubcellFill(length: 1.5, anchor: anchor, tier: .ascii)
+      #expect(String(ascii.map(\.glyph)) == "##")
+      let transparent = SubcellFill(length: 1.25, anchor: anchor, opaqueTrack: false)
+      #expect(transparent.count == (anchor == .top || anchor == .trailing ? 1 : 2))
+    }
+    #expect(sliderMarkerPosition(fraction: 0.5, width: 12) == 6)
+    #expect(sliderMarkerPosition(fraction: 1, width: .min) == 0)
+  }
+}
