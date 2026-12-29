@@ -29,7 +29,9 @@ public struct StatusBar<Leading: View, Middle: View, Trailing: View>: View {
 }
 
 /// A row of standard menus. Use the horizontal arrows to move between
-/// triggers and Return to open a menu. Escape closes the current surface.
+/// triggers and Return to focus the first command. Up and Down wrap through
+/// the commands. Return or Space runs one, and Escape cancels the menu.
+/// Both activation and cancellation restore focus to the trigger.
 public struct MenuBar: View {
   /// A menu command. The optional chord describes the application's binding.
   public struct Command: Sendable {
@@ -67,8 +69,10 @@ public struct MenuBar: View {
   public var body: some View {
     HStack(spacing: 1) {
       ForEach(items.indices, id: \.self) { index in
-        Menu(items[index].title) {
-          Entries(commands: items[index].commands)
+        Menu(items[index].title) { presentation in
+          Entries(commands: items[index].commands, presentation: presentation) {
+            active = index
+          }
         }
         .focused($active, equals: index)
         .onKeyPress(.arrowLeft) { _ in
@@ -86,8 +90,15 @@ public struct MenuBar: View {
 
   private struct Entries: View {
     let commands: [Command]
+    let presentation: Binding<Bool>
+    let restoreFocus: @MainActor @Sendable () -> Void
     @Environment(\.chromeGlyphs) private var glyphs
-    @Environment(\.dismiss) private var dismiss
+    @FocusState private var selected: Int?
+
+    private func close() {
+      presentation.wrappedValue = false
+      restoreFocus()
+    }
 
     var body: some View {
       VStack(alignment: .leading, spacing: 0) {
@@ -95,11 +106,27 @@ public struct MenuBar: View {
           let command = commands[index]
           let mark = command.isChecked ? glyphs.success : " "
           Button(mark + " " + command.title) {
-            dismiss()
+            close()
             command.perform()
           }
           .systemHint(command.chord.map { KeyHint($0, "").keycap(using: glyphs) })
+          .focused($selected, equals: index)
+          .onKeyPress(.arrowUp) { _ in
+            selected = index > 0 ? index - 1 : commands.count - 1
+            return .handled
+          }
+          .onKeyPress(.arrowDown) { _ in
+            selected = (index + 1) % commands.count
+            return .handled
+          }
         }
+      }
+      .onAppear {
+        if let first = commands.indices.first { selected = first }
+      }
+      .onKeyPress(.escape) { _ in
+        close()
+        return .handled
       }
     }
   }

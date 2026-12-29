@@ -107,6 +107,60 @@ struct GlyphComponentTests {
     #expect(!harness.frame.contains("Grid"))
   }
 
+  @Test(arguments: [false, true])
+  func menuCommandFocusAndActivation(selective: Bool) throws {
+    let harness = try StressRuntimeHarness(
+      rootIdentity: testIdentity("CommandActivation"), size: .init(width: 100, height: 34),
+      selectiveEvaluation: selective
+    ) { MenuCommandFixture() }
+    defer { harness.shutdown() }
+
+    let samples = try harness.focusIdentity(forText: "Samples")
+    let view = try harness.focusIdentity(forText: "View")
+    _ = try harness.pressKey(.init(.tab))
+    #expect(harness.runLoop.focusTracker.currentFocusIdentity == samples)
+    _ = try harness.pressKey(.init(.return))
+    let frames = try harness.focusIdentity(forText: "Frames")
+    let patterns = try harness.focusIdentity(forText: "Patterns")
+    #expect(harness.runLoop.focusTracker.currentFocusIdentity == frames)
+    _ = try harness.pressKey(.init(.arrowDown))
+    #expect(harness.runLoop.focusTracker.currentFocusIdentity == patterns)
+    _ = try harness.pressKey(.init(.return))
+    #expect(harness.frame.contains("Selected Patterns 1"))
+    #expect(!harness.frame.contains("Frames"))
+    #expect(harness.runLoop.focusTracker.currentFocusIdentity == samples)
+
+    _ = try harness.pressKey(.init(.space))
+    _ = try harness.pressKey(.init(.arrowUp))
+    #expect(harness.runLoop.focusTracker.currentFocusIdentity == patterns)
+    _ = try harness.pressKey(.init(.arrowDown))
+    #expect(harness.runLoop.focusTracker.currentFocusIdentity == frames)
+    _ = try harness.pressKey(.init(.escape))
+    #expect(harness.frame.contains("Selected Patterns 1"))
+    #expect(!harness.frame.contains("Frames"))
+    #expect(harness.runLoop.focusTracker.currentFocusIdentity == samples)
+
+    _ = try harness.pressKey(.init(.arrowRight))
+    _ = try harness.pressKey(.init(.return))
+    _ = try harness.pressKey(.init(.space))
+    #expect(harness.frame.contains("Selected Grid 2"))
+    #expect(harness.runLoop.focusTracker.currentFocusIdentity == view)
+    _ = try harness.pressKey(.init(.arrowLeft))
+    #expect(harness.runLoop.focusTracker.currentFocusIdentity == samples)
+  }
+
+  @Test func menuCommandKeepsEnclosingSheet() throws {
+    let harness = try StressRuntimeHarness(
+      rootIdentity: testIdentity("SheetCommands"), size: .init(width: 64, height: 22)
+    ) { SheetMenuFixture() }
+    defer { harness.shutdown() }
+    _ = try harness.clickText("Samples")
+    _ = try harness.clickText("Patterns")
+    #expect(harness.frame.contains("Selected Patterns 1"))
+    #expect(!harness.frame.contains("Frames"))
+    #expect(harness.frame.contains("Samples"))
+  }
+
   @Test func shadows() {
     let tile = Text("AB\nCD").frame(width: 2, height: 2)
     func painted(_ shadow: CellShadow?, _ tier: GlyphTier = .standard) -> RasterSurface {
@@ -131,5 +185,41 @@ struct GlyphComponentTests {
     #expect(painted(.halfBlock).lines == ["AB▖45", "CD▌45", "▝▀▘45"])
     #expect(painted(.halfBlock, .ascii).lines == plain.lines)
     #expect(painted(.shade(.light), .ascii).lines == ["AB345", "CD.45", "1..45"])
+  }
+}
+
+private struct MenuCommandFixture: View {
+  @State private var page = "Frames"
+  @State private var count = 0
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 0) {
+      Button("Before") {}
+      MenuBar([
+        .init(
+          "Samples",
+          commands: ["Frames", "Patterns"].map { name in
+            .init(name, isChecked: name == page) { choose(name) }
+          }),
+        .init("View", commands: [.init("Grid") { choose("Grid") }]),
+      ])
+      Spacer()
+      Text("Selected \(page) \(count)")
+    }
+  }
+
+  private func choose(_ name: String) {
+    page = name
+    count += 1
+  }
+}
+
+private struct SheetMenuFixture: View {
+  @State private var presented = true
+
+  var body: some View {
+    Text("Outside").sheet(isPresented: $presented) {
+      MenuCommandFixture()
+    }
   }
 }
