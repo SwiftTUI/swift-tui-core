@@ -141,17 +141,103 @@ struct TerminalCellEncodingTests {
     let batch = try #require(renderer.renderRowBatch(row: 3, currentRow: row, spans: [0..<6]))
     #expect(batch.cellsChanged == 6)
     #expect(batch.spanUpdates.map(\.cellsChanged) == [6])
-    #expect(batch.renderedBatch == (profile.glyphLevel == .ascii ? "A?? ?B" : "A界 �B"))
+    let ascii = profile.glyphLevel == .ascii
+    // The standalone mark becomes a space. It is the ESC replacement, U+FFFD,
+    // that has unresolved width and needs an absolute anchor before B.
+    let positioned = ascii ? "A?? ?B" : "A界 �\u{1B}[4;6HB"
+    #expect(batch.renderedBatch == positioned)
+    let surface = RasterSurface(size: .init(width: 9, height: 4), cells: [[], [], [], row])
+    #expect(
+      fullRepaintWriteSteps(for: surface, capabilityProfile: profile) == [
+        "\u{1B}[4;1H", positioned,
+      ])
+    let plain = ascii ? "A?? ?B" : "A界 �B"
+    #expect(renderer.render(surface) == "\r\n\r\n\r\n" + plain)
 
     let partial = try #require(
       renderer.renderRowBatch(
         row: 3, currentRow: row, spans: [2..<3, 4..<5, 7..<9, 1..<1]))
     #expect(partial.spanUpdates.map(\.cellsChanged) == [0, 1, 2])
     #expect(partial.cellsChanged == 3)
-    #expect(
-      partial.renderedBatch == "\u{1B}[1C" + (profile.glyphLevel == .ascii ? "?" : "�")
-        + "\u{1B}[2C  ")
+    let expectedPartial = ascii ? "\u{1B}[2C?\u{1B}[2C  " : "\u{1B}[2C�\u{1B}[4;8H  "
+    #expect(partial.anchorColumn == 2)
+    #expect(partial.renderedBatch == expectedPartial)
+    #if !canImport(WASILibc)
+      let builder = TerminalOutputEmissionBuilder(
+        capabilityProfile: profile, usesTerminalEditOperations: false,
+        imageRenderer: TerminalImageRenderer(repository: ImageAssetRepository()),
+        fallbackBackground: .black, terminalBackgroundColor: nil)
+      func output(_ plan: TerminalOutputPlan) -> String {
+        var transmitted: Set<UInt32> = []
+        var resident: Set<UInt32> = []
+        return builder.build(
+          for: surface, plan: plan, graphicsCapabilities: .none,
+          transmittedKittyImages: &transmitted, residentKittyImageData: &resident
+        ).output
+      }
+      let raw = TerminalOutputPlan.incremental(
+        rowBatches: [partial], graphicsReplay: .none, surfaceSize: surface.size)
+      #expect(output(raw) == "\u{1B}[4;3H" + expectedPartial)
+
+      let planner = TerminalOutputPlanner(capabilityProfile: profile)
+      let initial = planner.plan(previousSurface: nil, currentSurface: surface)
+      #expect(output(initial) == "\u{1B}[2J\u{1B}[1;1H\u{1B}[4;1H" + positioned)
+
+      // An ordinary diff expands a changed continuation back to its lead,
+      // so the caller addresses column 2 instead of raw column 3.
+      var previous = surface
+      previous.cells[3][2].style = .init(emphasis: .bold)
+      previous.cells[3][4] = .init(character: "X")
+      previous.cells[3][5] = .init(character: "Y")
+      let patch = planner.plan(previousSurface: previous, currentSurface: surface)
+      #expect(patch.cellsChanged == 4)
+      let payload = ascii ? "??\u{1B}[1C?B" : "界\u{1B}[1C�\u{1B}[4;6HB"
+      #expect(output(patch) == "\u{1B}[4;2H" + payload)
+    #endif
     #expect(renderer.renderRowBatch(row: 0, currentRow: row, spans: [0..<0]) == nil)
+  }
+
+  @Test(
+    "a partial wide lead advances two columns and its continuation advances none",
+    arguments: profiles)
+  func partialWideSpans(profile: TerminalCapabilityProfile) throws {
+    let row: [RasterCell] = [
+      .init(character: "A"), .init(character: "界", spanWidth: 2),
+      .init(spanWidth: 0, continuationLeadX: 1), .init(character: "B"), .init(character: "C"),
+    ]
+    let renderer = TerminalSurfaceRenderer(capabilityProfile: profile)
+    let lead = try #require(
+      renderer.renderRowBatch(row: 0, currentRow: row, spans: [1..<2, 3..<4]))
+    #expect(lead.renderedBatch == (profile.glyphLevel == .ascii ? "??B" : "界B"))
+    #expect(lead.spanUpdates.map(\.cellsChanged) == [2, 1])
+    let tail = try #require(renderer.renderRowBatch(row: 0, currentRow: row, spans: [2..<4]))
+    #expect(tail.renderedBatch == "\u{1B}[1CB")
+    #expect(tail.cellsChanged == 1)
+    let skipped = try #require(
+      renderer.renderRowBatch(row: 0, currentRow: row, spans: [0..<1, 2..<3, 4..<5]))
+    #expect(skipped.renderedBatch == "A\u{1B}[3CC")
+    #expect(skipped.spanUpdates.map(\.cellsChanged) == [1, 0, 1])
+  }
+
+  @Test("a sanitized control occupies one column even when U+FFFD is wide")
+  func replacementWidth() throws {
+    var narrow = TerminalCapabilityProfile.trueColor
+    narrow.ambiguousCharacterWidth = 1
+    var measuredWide = TerminalCapabilityProfile.trueColor
+    measuredWide.ambiguousCharacterWidth = 2
+    let forcedWide = TerminalCapabilityProfile.trueColor.applying(.init(ambiguousWidth: .wide))
+    let row: [RasterCell] = [
+      .init(character: "A"), .init(character: "\u{1B}"), .init(character: "B"),
+    ]
+    let surface = RasterSurface(size: .init(width: 3, height: 1), cells: [row])
+    for (profile, expected) in [(narrow, "A�B"), (measuredWide, "A?B"), (forcedWide, "A?B")] {
+      let renderer = TerminalSurfaceRenderer(capabilityProfile: profile)
+      #expect(renderer.render(surface) == expected)
+      #expect(renderer.renderRow(row, terminalRow: 0) == expected)
+      let batch = try #require(renderer.renderRowBatch(row: 0, currentRow: row, spans: [0..<3]))
+      #expect(batch.renderedBatch == expected)
+      #expect(batch.cellsChanged == 3)
+    }
   }
 }
 

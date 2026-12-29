@@ -34,16 +34,19 @@ struct TerminalSurfaceDamageRenderer: Sendable {
     var spanUpdates: [TerminalOutputPlan.SpanUpdate] = []
 
     for span in orderedSpans {
-      if span.lowerBound > cursorColumn, !state.needsCursorAnchor {
-        renderedBatch += textRenderer.cursorForwardSequence(span.lowerBound - cursorColumn)
-        cursorColumn = span.lowerBound
+      // The caller positions the cursor at the first span's lower bound.
+      // A partial span can skip a continuation or print a whole wide lead.
+      // Move only for actual output and track the columns it consumes.
+      let start = span.first { !cell(at: $0, in: currentRow).isContinuation } ?? span.upperBound
+      if start < span.upperBound, start > cursorColumn, !state.needsCursorAnchor {
+        renderedBatch += textRenderer.cursorForwardSequence(start - cursorColumn)
       }
 
       var renderedSpan = ""
       renderedSpan.reserveCapacity(max(0, span.upperBound - span.lowerBound) * 3)
       let renderedWidth = textRenderer.appendRenderedCells(
         in: currentRow, terminalRow: row,
-        from: span.lowerBound,
+        from: start,
         to: span.upperBound,
         into: &renderedSpan,
         state: &state
@@ -58,7 +61,9 @@ struct TerminalSurfaceDamageRenderer: Sendable {
           cellsChanged: renderedWidth
         )
       )
-      cursorColumn = span.upperBound
+      if renderedWidth > 0 {
+        cursorColumn = SaturatingConversion.adding(start, renderedWidth)
+      }
     }
 
     textRenderer.closeRenderState(&state, into: &renderedBatch)

@@ -48,11 +48,8 @@ struct TerminalCellTextRenderer {
         continue
       }
 
-      if let terminalRow {
-        if state.needsCursorAnchor {
-          result += TerminalEscapeSequences.cursor(to: .init(x: index, y: terminalRow))
-        }
-        state.needsCursorAnchor = needsCursorAnchor(after: cell.character)
+      if let terminalRow, state.needsCursorAnchor {
+        result += TerminalEscapeSequences.cursor(to: .init(x: index, y: terminalRow))
       }
 
       let attributes = cell.attributes
@@ -66,7 +63,8 @@ struct TerminalCellTextRenderer {
         state.lastAttributes = attributes
         state.reflectsLastAttributes = true
       }
-      appendRenderedCharacter(for: cell, into: &result)
+      state.needsCursorAnchor = appendRenderedCharacter(
+        for: cell, positioned: terminalRow != nil, into: &result)
       renderedWidth += max(1, cell.spanWidth)
     }
 
@@ -76,7 +74,7 @@ struct TerminalCellTextRenderer {
   /// CUP belongs only to positioned full-screen or damage output. In
   /// particular a plain render, which can be piped, never receives it.
   private func needsCursorAnchor(after character: Character) -> Bool {
-    guard !character.isASCII, capabilityProfile.glyphLevel == .unicode else { return false }
+    guard !character.isASCII else { return false }
     for scalar in character.unicodeScalars {
       switch scalar.value {
       case 0x200D, 0xFE00...0xFE0F, 0xE0100...0xE01EF: return true
@@ -251,16 +249,18 @@ struct TerminalCellTextRenderer {
   /// Appends the cell's rendered character directly, so the common
   /// full-glyph path appends a `Character` without materializing a
   /// per-cell `String`.
+  /// Returns whether the emitted glyph needs an absolute cursor position
+  /// before the next cell. A substitution can change the width class.
   private func appendRenderedCharacter(
-    for cell: RasterCell,
+    for cell: RasterCell, positioned: Bool,
     into result: inout String
-  ) {
+  ) -> Bool {
     // Printable ASCII is the common case. It holds no control scalar, is one
     // column wide, and degrades to itself, so it needs neither the sanitizer
     // nor the degradation table.
     if let ascii = singleASCIIByte(of: cell.character), ascii >= 0x20, ascii < 0x7F {
       result.append(cell.character)
-      return
+      return false
     }
     let sanitizedCharacter = sanitizedTerminalCharacter(cell.character)
     if capabilityProfile.glyphLevel == .ascii {
@@ -271,24 +271,27 @@ struct TerminalCellTextRenderer {
         if cell.spanWidth > 1 {
           result += String(repeating: " ", count: cell.spanWidth - 1)
         }
-        return
+        return false
       }
       result += degradedASCIIText(
         character: sanitizedCharacter,
         spanWidth: max(1, cell.spanWidth)
       )
-      return
+      return false
     }
     // Apply substitutions at the terminal boundary only. Raster captures
     // and the browser wire retain the full grid, as does authored text.
-    switch cell.style?.terminalFallback {
-    case .sextantCanvas where capabilityProfile.canvasGlyphs == .quadrants:
-      result.append(CanvasGridBuffer.sextantFallbacks[sanitizedCharacter] ?? sanitizedCharacter)
-    case .octantCanvas where capabilityProfile.canvasGlyphs != .octants:
-      result.append(CanvasGridBuffer.octantFallbacks[sanitizedCharacter] ?? sanitizedCharacter)
-    default:
-      result.append(sanitizedCharacter)
-    }
+    let emitted: Character =
+      switch cell.style?.terminalFallback {
+      case .sextantCanvas where capabilityProfile.canvasGlyphs == .quadrants:
+        CanvasGridBuffer.sextantFallbacks[sanitizedCharacter] ?? sanitizedCharacter
+      case .octantCanvas where capabilityProfile.canvasGlyphs != .octants:
+        CanvasGridBuffer.octantFallbacks[sanitizedCharacter] ?? sanitizedCharacter
+      default:
+        sanitizedCharacter
+      }
+    result.append(emitted)
+    return positioned && needsCursorAnchor(after: emitted)
   }
 
   private func cell(
@@ -302,7 +305,11 @@ struct TerminalCellTextRenderer {
     _ character: Character
   ) -> Character {
     let scalars = character.unicodeScalars
-    if scalars.contains(where: \.isTerminalControlScalar) { return "�" }
+    if scalars.contains(where: \.isTerminalControlScalar) {
+      // U+FFFD is Ambiguous. A wide replacement would overwrite the next
+      // column before the terminal could re-anchor, including in plain output.
+      return capabilityProfile.textWidthPolicy.wideAmbiguous ? "?" : "�"
+    }
     // A raster cell owns columns even when its authored cluster has no width.
     // Emit a spacing placeholder so full rows and damage batches agree.
     if cellWidth(of: character) == 0 { return " " }
