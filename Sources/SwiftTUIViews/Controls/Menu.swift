@@ -26,7 +26,11 @@ private func menuIsExpanded(in ownerNode: SwiftTUICore.ViewNode?) -> Bool {
 /// Use ``MenuStyle`` to compose a different trigger or inline content.
 public struct Menu<Label: View, Content: View>: PrimitiveView, IterativeResolvableView {
   package var label: Label
-  package var content: Content
+  private enum Commands {
+    case authored(Content)
+    case managed(@MainActor (Binding<Bool>) -> Content)
+  }
+  private let commands: Commands
   private let authoringScope: StateOwnerScope?
 
   public init<S: StringProtocol>(
@@ -35,7 +39,7 @@ public struct Menu<Label: View, Content: View>: PrimitiveView, IterativeResolvab
   ) where Label == Text {
     authoringScope = currentStateOwnerScope()
     label = Text(String(title))
-    self.content = content()
+    commands = .authored(content())
   }
 
   public init(
@@ -44,7 +48,16 @@ public struct Menu<Label: View, Content: View>: PrimitiveView, IterativeResolvab
   ) {
     authoringScope = currentStateOwnerScope()
     self.label = label()
-    self.content = content()
+    commands = .authored(content())
+  }
+
+  // MenuBar needs the menu's own binding. Environment dismissal belongs to
+  // the presentation surrounding the menu, such as a sheet.
+  init(_ title: String, commands: @escaping @MainActor (Binding<Bool>) -> Content)
+  where Label == Text {
+    authoringScope = currentStateOwnerScope()
+    label = Text(title)
+    self.commands = .managed(commands)
   }
 
   package func makeResolveWork(
@@ -193,12 +206,18 @@ extension Menu {
       }
     }
 
+    let presentation = enabledStyleBinding(expansionBinding, isEnabled: isEnabled)
+    let content: Content =
+      switch commands {
+      case .authored(let content): content
+      case .managed(let build): build(presentation)
+      }
     var configuration = MenuStyleConfiguration(
       label: .init(
         stateOwnerScope: authoringScope, accessibilityContext: label is Text ? nil : context
       ) { label.authoredAccessibilityLabel() },
       content: .init(stateOwnerScope: authoringScope) { content },
-      isPresented: enabledStyleBinding(expansionBinding, isEnabled: isEnabled),
+      isPresented: presentation,
       isEnabled: isEnabled, isFocused: isFocused, showsFocusEffect: showsFocusEffect,
       isPressed: isPressed, styleEnvironment: styleEnvironment)
     configuration.bindRoutes(to: context.identity, presentation: expansionBinding)
