@@ -16,6 +16,41 @@ import Testing
 @MainActor
 @Suite(.serialized)
 struct SkipOraclePagedWorkbenchTests {
+  @Test("a toolbar never installs a worker's synthetic reader frame in a reused graph")
+  func pageIndicatorWorkerProjection() async throws {
+    let renderer = DefaultRenderer()
+    let identity = testIdentity("ToolbarPages")
+    let frame = await renderer.renderAsync(
+      ToolbarView {
+        PageIndicator(count: 6, current: 0)
+          .toolbarItem(.init(title: "Palette", action: {}))
+      }
+      .toolbarStyle(.defaultBottom),
+      context: .init(identity: identity),
+      proposal: .init(width: 100, height: 34)
+    )
+    let worker = try #require(frame.diagnostics.timing.workerTimings)
+    #expect(worker.layoutCompute != .zero)
+    // Toolbar reconciliation resolves its content back into the graph. Both
+    // the published result and the next head must still see the original
+    // reader, with no synthetic 10×10 frame slots to start an animation.
+    for root in [frame.resolvedTree, renderer.viewGraph.resolvedTree()] {
+      var readers = 0
+      root.walkPreorder { node, _ in
+        if node.kind == .view(.geometryReader) {
+          readers += 1
+          #expect(node.layoutRealizedContent != nil)
+          guard case .intrinsic = node.layoutBehavior else {
+            Issue.record("Worker layout escaped into reader \(node.identity)")
+            return .descend
+          }
+        }
+        return .descend
+      }
+      #expect(readers == 1)
+    }
+  }
+
   @Test("Tab, Tab, then a press-and-drag on the transitions page keeps the skip oracle quiet")
   func transitionsPageDragSurvivesSkipOracle() throws {
     let harness = try StressRuntimeHarness(
