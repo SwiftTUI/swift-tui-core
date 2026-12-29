@@ -80,7 +80,7 @@ cases where an existing glyph or a change of shape already carries the state.
 
 | Built-in style family | State and cue |
 | --- | --- |
-| Button | Automatic and bordered-prominent use fill for focus. The preference adds an underline. Bordered also thickens its outline, and plain and link have a leading rail. A held press gets a double underline. Role colors reinforce the action named by the author, such as Delete or Cancel. Roles do not change on activation. |
+| Button | Automatic and bordered-prominent use fill for focus. Bordered-prominent also uses bold text in every state. The preference adds an underline. Bordered also thickens its outline, and plain and link have a leading rail. A held press gets a double underline. Role colors reinforce the action named by the author, such as Delete or Cancel. Roles do not change on activation. |
 | Toggle | Automatic and checkbox have distinct off, on and mixed glyphs. Button adds `[ ]`, `[x]` or `[-]` to the highlighted row. The rail marks focus. |
 | Picker | Segmented adds brackets around the selection and spaces around the other options to keep their routes fixed. Inline and menu mark selection with a rail. Radio group uses the same selected and unselected marks as the automatic Toggle. Focus thickens the container border or adds a rail to the menu trigger. The collapsed trigger names the value and its arrow indicates expansion. |
 | Slider and Stepper | The slider thumb, track and value show position. The stepper prints the value, and its arrows turn hollow at a bound. Compact uses `x` in place of an unavailable sign. Focus uses the rail or an underline in compact. |
