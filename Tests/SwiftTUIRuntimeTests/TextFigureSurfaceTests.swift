@@ -1,3 +1,5 @@
+import SwiftTUIVendorFiglet
+import SwiftTUIVendorFigletEmbeddedFonts
 import Testing
 
 @testable import SwiftTUICore
@@ -7,6 +9,59 @@ import Testing
 @MainActor
 @Suite
 struct TextFigureSurfaceTests {
+  @Test("Embedded fonts draw their documented letters, digits and punctuation")
+  func embeddedCoverage() throws {
+    // Inspect raw font surfaces so a successful fallback cannot mask a lost glyph.
+    let letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
+    let digits = "0123456789"
+    let printable = (33...126).compactMap(UnicodeScalar.init).map { Character($0) }
+    for name in TextFigure.availableFonts {
+      let expected: String =
+        switch name {
+        case .font208: letters + digits
+        case .bloodyx: letters + "!."
+        case .cnerip: letters + digits + "!\".|"
+        case .ansiShadow: letters + digits + "!#$%&()*,-./:;<>?@[]^_"
+        case .calvinSm: letters + digits + "!#$%&*,-.?@[]^_"
+        case .font3D, .doom, .future, .pagga, .slant, .smBlock, .small, .standard:
+          String(printable)
+        }
+      let font = try FigletFont(named: name.rawValue, fontLibrary: TextFigureFont.library)
+      let figlet = Figlet(font: font)
+      let visible = try printable.filter { character in
+        let surface = try figlet.renderSurface(String(character))
+        return surface.rows.contains { row in row.contains { !$0.character.isWhitespace } }
+      }
+      #expect(Set(visible) == Set(expected), "\(name)")
+      #expect(font.covers(" \n" + expected), "\(name)")
+      for character in printable where !expected.contains(character) {
+        let payload = TextFigurePayload(content: String(character), font: name)
+        #expect(TextFigureSupport.layoutMetrics(for: payload).renderedFont == .standard)
+      }
+    }
+  }
+
+  @Test("A missing digit or colon switches the whole clock to the standard font")
+  func clockFallback() {
+    for proposal in [ProposedSize.unspecified, .init(width: 10, height: nil)] {
+      let standard = render(TextFigure("12:45"), proposal: proposal)
+      #expect(!standard.rasterSurface.lines.joined().isEmpty)
+      for font in [TextFigureFont.bloodyx, .font208, .calvinSm, .cnerip] {
+        let clock = render(TextFigure("12:45", font: font), proposal: proposal)
+        #expect(clock.measuredTree.measuredSize == standard.measuredTree.measuredSize)
+        #expect(clock.rasterSurface == standard.rasterSurface)
+      }
+    }
+  }
+
+  @Test("Plain fallback preserves explicit line breaks and the figure's color mode")
+  func plainFallback() {
+    let figure = render(
+      TextFigure("A B\r\n日本", font: .bloodyx, colorMode: .override(Color.cyan)))
+    #expect(figure.rasterSurface.lines == ["A B", "日本"])
+    #expect(foregroundColors(in: figure).contains(.cyan))
+  }
+
   @Test("TextFigure renders the embedded standard font at its ideal width")
   func textFigureRendersStandardFontAtIdealWidth() {
     let artifacts = render(TextFigure("Hi"))

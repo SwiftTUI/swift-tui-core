@@ -302,13 +302,12 @@ struct AdversarialSetATextFigureBoundaryTests {
     #expect(snapshot.rasterSurface.lines == standardHi + standardHi)
   }
 
-  @Test func setA743AnUnsupportedFontScalarCannotCorruptAdjacentSupportedGlyphs() {
-    // Hypothesis: skipping a missing embedded-font glyph advances kerning state or replaces the entire banner with fallback text.
-    // The standard font contains Latin glyphs; the font renderer's missing-
-    // glyph path skips unsupported scalars, including this supplementary emoji.
+  @Test func setA743AnUnsupportedFontCharacterPreservesItsNeighborsInPlainText() {
+    // The emoji is absent even from the standard font. Keep all three
+    // characters together instead of silently displaying a banner for "Hi".
     let snapshot = render(TextFigure("H🦊i"))
-    #expect(snapshot.measuredTree.measuredSize == .init(width: 9, height: 6))
-    #expect(snapshot.rasterSurface.lines == standardHi)
+    #expect(snapshot.measuredTree.measuredSize == .init(width: 4, height: 1))
+    #expect(snapshot.rasterSurface.lines == ["H🦊i"])
   }
 
   @Test func setA744ZeroWidthFontMeasurementStillUsesAWholeRenderableGlyph() {

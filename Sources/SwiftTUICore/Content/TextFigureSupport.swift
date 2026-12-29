@@ -6,6 +6,9 @@ import Synchronization
 package struct TextFigureLayoutMetrics: Equatable, Sendable {
   var minimumWidth: Int
   var idealSize: CellSize
+  // Resolve coverage once. Every width proposal and the final paint use the
+  // same face, or the same preformatted plain text when neither face fits.
+  var renderedFont: TextFigureFont?
 }
 
 package struct TextFigureRenderResult: Equatable, Sendable {
@@ -77,14 +80,7 @@ package enum TextFigureSupport {
 
     let resolvedMetrics: TextFigureLayoutMetrics
     do {
-      let metrics = try resolvedFiglet(for: payload).layoutMetrics(for: payload.content)
-      resolvedMetrics = TextFigureLayoutMetrics(
-        minimumWidth: metrics.minimumWidth,
-        idealSize: .init(
-          width: metrics.idealSize.width,
-          height: metrics.idealSize.height
-        )
-      )
+      resolvedMetrics = try figureMetrics(for: payload)
     } catch {
       // recovery-reported: text.figureNotRendered
       reportPlainFigure(payload, error)
@@ -122,12 +118,12 @@ package enum TextFigureSupport {
         nil
       }
 
-    guard let renderedWidth else {
+    guard let renderedWidth, let font = metrics.renderedFont else {
       return metrics.idealSize
     }
 
     do {
-      let measured = try resolvedFiglet(for: payload).measure(
+      let measured = try Figlet(font: cachedFont(named: font)).measure(
         payload.content, forWidth: renderedWidth)
       return .init(width: measured.width, height: measured.height)
     } catch {
@@ -147,16 +143,19 @@ package enum TextFigureSupport {
     }
 
     let metrics = layoutMetrics(for: payload)
+    guard let font = metrics.renderedFont else {
+      return fallbackRenderResult(for: payload, environment: environment)
+    }
     let renderWidth = max(1, max(boundsWidth, metrics.minimumWidth))
 
     let surface: FigletSurface
     do {
-      surface = try resolvedFiglet(for: payload, width: renderWidth)
+      surface = try Figlet(font: cachedFont(named: font), configuration: .init(width: renderWidth))
         .renderSurface(payload.content)
     } catch {
       // recovery-reported: text.figureNotRendered
       reportPlainFigure(payload, error)
-      return fallbackRenderResult(for: payload.content)
+      return fallbackRenderResult(for: payload, environment: environment)
     }
 
     let styledLines = renderedLines(
@@ -185,14 +184,24 @@ package enum TextFigureSupport {
         reason: .init(rawValue: payload.font.rawValue), detail: String(describing: error)))
   }
 
-  private static func resolvedFiglet(
-    for payload: TextFigurePayload,
-    width: Int = 80
-  ) throws -> Figlet {
-    Figlet(
-      font: try cachedFont(named: payload.font),
-      configuration: .init(width: width)
-    )
+  private static func figureMetrics(
+    for payload: TextFigurePayload
+  ) throws -> TextFigureLayoutMetrics {
+    // FIGlet silently skips missing glyphs. Use one font for the entire
+    // figure so a fallback cannot change the baseline halfway through a line.
+    let candidates: [TextFigureFont] =
+      payload.font == .standard ? [.standard] : [payload.font, .standard]
+    for name in candidates {
+      let font = try cachedFont(named: name)
+      guard font.covers(payload.content) else { continue }
+      let metrics = try Figlet(font: font).layoutMetrics(for: payload.content)
+      return .init(
+        minimumWidth: metrics.minimumWidth,
+        idealSize: .init(width: metrics.idealSize.width, height: metrics.idealSize.height),
+        renderedFont: name
+      )
+    }
+    return fallbackLayoutMetrics(for: payload.content)
   }
 
   private static func cachedFont(
@@ -255,7 +264,7 @@ package enum TextFigureSupport {
 
       for cell in trimmedRow {
         let style = textStyle(
-          for: cell,
+          for: cell.style,
           colorMode: colorMode,
           environment: environment
         )
@@ -273,24 +282,24 @@ package enum TextFigureSupport {
   }
 
   private static func textStyle(
-    for cell: FigletCell,
+    for style: FigletStyle,
     colorMode: TextFigureColorMode,
     environment: StyleEnvironmentSnapshot
   ) -> TextStyle {
     switch colorMode.storage {
     case .authored:
-      return authoredTextStyle(from: cell.style, environment: environment)
+      return authoredTextStyle(from: style, environment: environment)
     case .fillUnstyled(let fillStyle):
-      if cell.style == .plain {
+      if style == .plain {
         return fillStyle.map { TextStyle(foregroundStyle: $0) } ?? TextStyle()
       }
-      return authoredTextStyle(from: cell.style, environment: environment)
+      return authoredTextStyle(from: style, environment: environment)
     case .monochrome:
       return TextStyle()
     case .override(let overrideStyle):
       return overrideStyle.map { TextStyle(foregroundStyle: $0) } ?? TextStyle()
     case .tinted(let tintStyle):
-      let authoredStyle = authoredTextStyle(from: cell.style, environment: environment)
+      let authoredStyle = authoredTextStyle(from: style, environment: environment)
       guard !authoredStyle.isDefault,
         let tintColor = tintColor(for: tintStyle, environment: environment)
       else {
@@ -366,12 +375,14 @@ package enum TextFigureSupport {
   }
 
   private static func fallbackRenderResult(
-    for content: String
+    for payload: TextFigurePayload,
+    environment: StyleEnvironmentSnapshot
   ) -> TextFigureRenderResult {
-    let lines = plainTextLines(from: content)
+    let lines = plainTextLines(from: payload.content)
     let widths = lines.map { layoutText(for: $0, width: nil).size.width }
+    let style = textStyle(for: .plain, colorMode: payload.colorMode, environment: environment)
     let styledLines = lines.map { line in
-      PreformattedTextLine(runs: [.init(content: line)])
+      PreformattedTextLine(runs: [.init(content: line, style: style)])
     }
     return .init(
       lines: lines,
@@ -386,7 +397,8 @@ package enum TextFigureSupport {
     if content.isEmpty {
       return []
     }
-    return content.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+    return content.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline).map(
+      String.init)
   }
 
   private static func trimmingTrailingSpaces(

@@ -77,33 +77,29 @@ struct AdversarialSetBTextFigureTests {
     }
   }
 
-  // A zero-width proposal measures what the engine can draw: content without
-  // glyphs measures zero at every width, and a lone newline keeps the font
-  // height.
-  @Test func setB373ZeroWidthProposalsMeasureTheFigureNotThePlainText() {
+  // The adapter measures the full plain text. Layout clips its width to the
+  // proposal but keeps the fallback's one row.
+  // A lone newline still belongs to the figure and keeps the font height.
+  @Test func setB373ZeroWidthProposalsMeasureTheSelectedFallback() {
     let unsupported = TextFigurePayload(content: "日本", font: .standard)
     let newline = TextFigurePayload(content: "\n", font: .standard)
-    #expect(TextFigureSupport.layoutMetrics(for: unsupported).idealSize == .zero)
-    #expect(
-      TextFigureSupport.measuredSize(for: unsupported, proposal: .init(width: 1, height: nil))
-        == .zero)
-    #expect(
-      TextFigureSupport.measuredSize(
-        for: unsupported, proposal: .init(width: Int.max, height: nil)) == .zero)
+    let plainSize = CellSize(width: 4, height: 1)
+    #expect(TextFigureSupport.layoutMetrics(for: unsupported).idealSize == plainSize)
+    #expect(render(TextFigure("日本"), "plain").rasterSurface.lines == ["日本"])
+    for width in [0, 1, Int.max] {
+      let measured = TextFigureSupport.measuredSize(
+        for: unsupported, proposal: .init(width: width, height: nil))
+      #expect(measured == plainSize)
+    }
     #expect(
       TextFigureSupport.layoutMetrics(for: newline).idealSize == CellSize(width: 0, height: 6))
-    let zeroWidth = TextFigureSupport.measuredSize(
-      for: unsupported, proposal: .init(width: 0, height: nil))
     let zeroWidthNewline = TextFigureSupport.measuredSize(
       for: newline, proposal: .init(width: 0, height: nil))
     let snapshot = render(TextFigure("日本"), "zeroWidth", proposal: .init(width: 0, height: 10))
     let rasterIsEmpty = snapshot.rasterSurface.lines.allSatisfy(\.isEmpty)
     #expect(rasterIsEmpty, "\(snapshot.rasterSurface.lines)")
-    do {
-      #expect(zeroWidth == .zero, "\(zeroWidth)")
-      #expect(zeroWidthNewline == CellSize(width: 0, height: 6), "\(zeroWidthNewline)")
-      #expect(snapshot.measuredTree.measuredSize == .zero, "\(snapshot.measuredTree.measuredSize)")
-    }
+    #expect(zeroWidthNewline == CellSize(width: 0, height: 6), "\(zeroWidthNewline)")
+    #expect(snapshot.measuredTree.measuredSize == CellSize(width: 0, height: 1))
   }
 
   // A banner is text: it publishes its content as its accessibility label

@@ -886,6 +886,12 @@ public struct FigletFont: Sendable {
     self.characterCodes = characterCodes
   }
 
+  // A client that needs the full string can choose another font before the
+  // layout engine skips missing glyphs. Share its canonical character lookup.
+  package func covers(_ text: String) -> Bool {
+    text.allSatisfy { $0.isNewline || characterCodes[$0] != nil }
+  }
+
   // Character equality supplies canonical equivalence without a Foundation
   // dependency. Both measurement and painting consume this same glyph stream.
   func codes(for text: String) -> [Int] {

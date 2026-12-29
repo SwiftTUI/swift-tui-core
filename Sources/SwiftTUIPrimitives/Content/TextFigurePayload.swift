@@ -1,5 +1,21 @@
 @_exported import SwiftTUIVendorFigletEmbeddedFonts
 
+/// An embedded font for banner text.
+///
+/// All 13 fonts support spaces and the ASCII letters A–Z and a–z. All except
+/// `bloodyx` support the digits 0–9. Native ASCII punctuation coverage varies.
+///
+/// - `font3D`, `doom`, `future`, `pagga`, `slant`, `smBlock`, `small` and
+///   `standard` draw all 32 punctuation characters.
+/// - `ansiShadow` draws `!#$%&()*,-./:;<>?@[]^_`.
+/// - `calvinSm` draws `!#$%&*,-.?@[]^_`.
+/// - `cnerip` draws `!`, `"`, `.` and `|`.
+/// - `bloodyx` draws only `!` and `.`.
+/// - `font208` has no punctuation.
+///
+/// If the chosen font lacks a character, the whole figure uses `standard`.
+/// If that font also lacks a character, the whole figure displays as plain
+/// text. Both fallbacks keep explicit line breaks.
 public typealias TextFigureFont = EmbeddedFigletFont
 
 public struct TextFigureColorMode: Equatable, Sendable {
