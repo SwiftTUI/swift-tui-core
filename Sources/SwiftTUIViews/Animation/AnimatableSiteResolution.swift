@@ -101,7 +101,7 @@ package enum AnimatableSiteResolver {
       at: .init(identity: context.identity, ordinal: context.animatableSiteOrdinalCursor),
       ownerNodeID: ownerNodeID(in: context),
       transaction: transaction,
-      reducesMotion: context.environmentValues.renderingReduceMotion)
+      reducesMotion: context.environmentValues.motionLevel.suppresses(transaction.animationRequest))
   }
 
   /// Returns `view` with the `animatableData` to present, and the context
@@ -133,7 +133,8 @@ package enum AnimatableSiteResolver {
       ),
       ownerNodeID: ownerNodeID(in: context),
       transaction: context.transaction,
-      reducesMotion: context.environmentValues.renderingReduceMotion
+      reducesMotion: context.environmentValues.motionLevel.suppresses(
+        context.transaction.animationRequest)
     )
     // Pull the data before asking about the preceding sample. A live
     // owner can move to this path on the current pull.

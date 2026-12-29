@@ -132,7 +132,7 @@ package struct RuntimeRootEnvironmentSignature: Equatable, Sendable {
   package var theme: Theme?
   package var cellPixelMetrics: CellPixelMetrics
   package var pointerInputCapabilities: PointerInputCapabilities
-  package var renderingReduceMotion: Bool
+  package var motionLevel: MotionLevel
   package var accessibilityPreferences: AccessibilityPreferences
   package var cursorFollowsFocus: Bool
 
@@ -143,7 +143,7 @@ package struct RuntimeRootEnvironmentSignature: Equatable, Sendable {
     theme = environmentValues.theme
     cellPixelMetrics = environmentValues.cellPixelMetrics
     pointerInputCapabilities = environmentValues.pointerInputCapabilities
-    renderingReduceMotion = environmentValues.renderingReduceMotion
+    motionLevel = environmentValues.motionLevel
     accessibilityPreferences = environmentValues.accessibilityPreferences
     cursorFollowsFocus = environmentValues.cursorFollowsFocus
   }

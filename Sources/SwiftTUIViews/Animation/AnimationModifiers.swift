@@ -233,8 +233,8 @@ public struct ValueAnimationModifier<Value: Equatable & Sendable>: IterativePrim
     // transaction (plan 2026-08-04-002 mechanics §5).
     childContext.transaction.animationRequest =
       ValueGatedTransactionSupport.registeredRequest(
-        for: animation,
-        reduceMotion: context.environmentValues.renderingReduceMotion
+        for: animation?.valueFeedback(at: context.environmentValues.motionLevel),
+        reduceMotion: context.environmentValues.motionLevel == .none
       )
     return content.resolveElementsWork(in: childContext).map { resolved in
       gate.storeFirstAppearanceBaseline(value, in: context)
@@ -288,5 +288,35 @@ public struct TransactionModifier: IterativePrimitiveViewModifier, Sendable {
     context.transaction.isContinuous = transaction.isContinuous
     context.transaction.customValues = transaction.customValues
     context.transaction.tracksVelocity = transaction.tracksVelocity
+  }
+}
+
+extension Animation {
+  /// A value change can communicate its direction briefly. Never turn a
+  /// repeating loop, delayed choreography or stable recording into motion.
+  func valueFeedback(at level: MotionLevel) -> Animation? {
+    switch level {
+    case .none: return nil
+    case .full: return self
+    case .reduced:
+      guard repeatBehavior == nil, let duration = totalDuration, duration > .zero else {
+        return nil
+      }
+      return .linear(duration: min(duration, .milliseconds(100)))
+    }
+  }
+}
+
+extension MotionLevel {
+  package func suppresses(_ request: AnimationRequest) -> Bool {
+    switch self {
+    case .full: return false
+    case .none: return true
+    case .reduced:
+      guard let animation = request.animationBoxIfAny?.unwrap(as: Animation.self) else {
+        return true
+      }
+      return animation.valueFeedback(at: .reduced) != animation
+    }
   }
 }

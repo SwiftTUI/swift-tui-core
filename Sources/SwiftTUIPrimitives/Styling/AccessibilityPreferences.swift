@@ -1,3 +1,21 @@
+/// The rendering policy for motion in a subtree.
+///
+/// Read `@Environment(\.motionLevel)` to decide whether to start a loop.
+/// The host resolves capture policy separately from the user's preference.
+public enum MotionLevel: String, CaseIterable, Sendable {
+  /// Stable capture. Animated indicators and value changes remain static.
+  case none
+  /// Reduce Motion. Ambient loops and transitions stop. A finite change
+  /// requested with `.animation(_:value:)` gets at most 100 ms of feedback.
+  case reduced
+  /// User-selected timing and continuous effects are available.
+  case full
+
+  package init(stableOutput: Bool, reduceMotion: Bool) {
+    self = stableOutput ? .none : reduceMotion ? .reduced : .full
+  }
+}
+
 /// The palette that a user asks for, independent of color enablement.
 ///
 /// `RGBColorProfile` is a different thing: it says what the numbers of a color
