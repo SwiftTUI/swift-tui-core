@@ -4,7 +4,7 @@ import Testing
 @testable import SwiftTUICore
 @testable import SwiftTUIViews
 
-/// Reuse-equality contract for the four erased style families.
+/// Reuse-equality contract for the erased style families.
 ///
 /// Every family's box answered this question with its own hardcoded list of
 /// builtin style types, and nothing tested any of them. The lists looked like
@@ -16,8 +16,8 @@ import Testing
 /// regression.
 ///
 /// The lists are now one marker protocol (`ReuseTransparentStyle`). These tests
-/// pin both directions: builtins are transparent, and everything else still
-/// goes through value equality.
+/// pin both directions. Stateless builtins are transparent, and styles with
+/// configuration compare their values.
 @MainActor
 struct StyleReuseTransparencyTests {
   @Test("Menu styles preserve reuse equality")
@@ -90,6 +90,7 @@ struct StyleReuseTransparencyTests {
     #expect(AnyToggleStyle.automatic.isEqualForReuse(to: AnyToggleStyle.automatic))
     #expect(AnyToggleStyle.checkbox.isEqualForReuse(to: AnyToggleStyle.checkbox))
     #expect(AnyToggleStyle.button.isEqualForReuse(to: AnyToggleStyle.button))
+    #expect(AnyToggleStyle.switch.isEqualForReuse(to: AnyToggleStyle.switch))
     #expect(!AnyToggleStyle.automatic.isEqualForReuse(to: AnyToggleStyle.checkbox))
     #expect(
       AnyToggleStyle(EquatableToggleStyle(value: 1)).isEqualForReuse(
@@ -140,6 +141,8 @@ struct StyleReuseTransparencyTests {
     #expect(AnyProgressViewStyle.automatic.isEqualForReuse(to: AnyProgressViewStyle.automatic))
     #expect(AnyProgressViewStyle.linear.isEqualForReuse(to: AnyProgressViewStyle.linear))
     #expect(AnyProgressViewStyle.circular.isEqualForReuse(to: AnyProgressViewStyle.circular))
+    #expect(AnyProgressViewStyle.thin.isEqualForReuse(to: AnyProgressViewStyle.thin))
+    #expect(AnyProgressViewStyle.gradient.isEqualForReuse(to: AnyProgressViewStyle.gradient))
     #expect(!AnyProgressViewStyle.automatic.isEqualForReuse(to: AnyProgressViewStyle.linear))
     #expect(
       AnyProgressViewStyle(EquatableProgressViewStyle(value: 1)).isEqualForReuse(
@@ -162,6 +165,7 @@ struct StyleReuseTransparencyTests {
     #expect(AnyLabeledContentStyle.stacked.isEqualForReuse(to: AnyLabeledContentStyle.stacked))
     #expect(AnyGroupBoxStyle.automatic.isEqualForReuse(to: AnyGroupBoxStyle.automatic))
     #expect(AnyGroupBoxStyle.bordered.isEqualForReuse(to: AnyGroupBoxStyle.bordered))
+    #expect(AnyGroupBoxStyle.titledBorder.isEqualForReuse(to: AnyGroupBoxStyle.titledBorder))
     #expect(AnyGroupBoxStyle.plain.isEqualForReuse(to: AnyGroupBoxStyle.plain))
     #expect(!AnyLabelStyle.titleOnly.isEqualForReuse(to: AnyLabelStyle.iconOnly))
     #expect(!AnyLabeledContentStyle.automatic.isEqualForReuse(to: AnyLabeledContentStyle.stacked))
@@ -215,6 +219,7 @@ struct StyleReuseTransparencyTests {
     #expect(AnyPickerStyle.automatic.isEqualForReuse(to: AnyPickerStyle.automatic))
     #expect(AnyPickerStyle.inline.isEqualForReuse(to: AnyPickerStyle.inline))
     #expect(AnyPickerStyle.segmented.isEqualForReuse(to: AnyPickerStyle.segmented))
+    #expect(AnyPickerStyle.compactSegmented.isEqualForReuse(to: AnyPickerStyle.compactSegmented))
     #expect(AnyPickerStyle.radioGroup.isEqualForReuse(to: AnyPickerStyle.radioGroup))
     #expect(AnyPickerStyle.menu.isEqualForReuse(to: AnyPickerStyle.menu))
   }
@@ -223,6 +228,7 @@ struct StyleReuseTransparencyTests {
   func builtinTextFieldStylesAreReuseTransparent() {
     #expect(AnyTextFieldStyle.automatic.isEqualForReuse(to: AnyTextFieldStyle.automatic))
     #expect(AnyTextFieldStyle.plain.isEqualForReuse(to: AnyTextFieldStyle.plain))
+    #expect(AnyTextFieldStyle.underlined.isEqualForReuse(to: AnyTextFieldStyle.underlined))
     #expect(AnyTextFieldStyle.roundedBorder.isEqualForReuse(to: AnyTextFieldStyle.roundedBorder))
   }
 
@@ -243,6 +249,17 @@ struct StyleReuseTransparencyTests {
     #expect(!AnyPickerStyle.inline.isEqualForReuse(to: AnyPickerStyle.menu))
     #expect(!AnyTextFieldStyle.plain.isEqualForReuse(to: AnyTextFieldStyle.roundedBorder))
     #expect(!AnyTabViewStyle.underline.isEqualForReuse(to: AnyTabViewStyle.powerline))
+  }
+
+  @Test("configured builtins compare by value")
+  func configuredBuiltinsCompareByValue() {
+    let gradient = AnyProgressViewStyle(GradientProgressViewStyle(start: .red))
+    #expect(
+      gradient.isEqualForReuse(to: AnyProgressViewStyle(GradientProgressViewStyle(start: .red))))
+    #expect(!gradient.isEqualForReuse(to: AnyProgressViewStyle.gradient))
+    let rule = AnyTextFieldStyle(UnderlinedTextFieldStyle(drawsRule: true))
+    #expect(rule.isEqualForReuse(to: AnyTextFieldStyle(UnderlinedTextFieldStyle(drawsRule: true))))
+    #expect(!rule.isEqualForReuse(to: AnyTextFieldStyle.underlined))
   }
 
   @Test("a custom style with equatable state still compares by value")
@@ -270,11 +287,11 @@ struct StyleReuseTransparencyTests {
 
 // MARK: - Roster totality
 
-/// The marker roster must track the builtin roster.
+/// Every builtin needs a reuse policy.
 ///
 /// The behavioural tests above name each builtin explicitly, which cannot catch
 /// a *newly added* builtin that forgets the marker — the new style simply is
-/// not mentioned anywhere. The public static factories on the four erased
+/// not mentioned anywhere. The public static factories on the erased
 /// wrappers are the builtin inventory, so pinning their count forces this file
 /// to be revisited whenever one is added.
 struct StyleReuseTransparencyRosterTests {
@@ -283,16 +300,16 @@ struct StyleReuseTransparencyRosterTests {
     "Sources/SwiftTUIViews/PrimitiveViews/ControlGroupStyles.swift": 4,
     "Sources/SwiftTUIViews/Controls/SliderStyles.swift": 2,
     "Sources/SwiftTUIViews/Controls/StepperStyles.swift": 2,
-    "Sources/SwiftTUIViews/Controls/ToggleStyles.swift": 3,
+    "Sources/SwiftTUIViews/Controls/ToggleStyles.swift": 4,
     "Sources/SwiftTUIViews/Controls/DisclosureGroupStyles.swift": 2,
     "Sources/SwiftTUIViews/Input/TextEditorStyles.swift": 3,
-    "Sources/SwiftTUIViews/Controls/ProgressViewStyles.swift": 3,
+    "Sources/SwiftTUIViews/Controls/ProgressViewStyles.swift": 5,
     "Sources/SwiftTUIViews/PrimitiveViews/LabelStyles.swift": 4,
     "Sources/SwiftTUIViews/PrimitiveViews/LabeledContentStyles.swift": 2,
-    "Sources/SwiftTUIViews/PrimitiveViews/GroupBoxStyles.swift": 3,
+    "Sources/SwiftTUIViews/PrimitiveViews/GroupBoxStyles.swift": 4,
     "Sources/SwiftTUIViews/Controls/ButtonStyles.swift": 5,
-    "Sources/SwiftTUIViews/Controls/PickerStyles.swift": 5,
-    "Sources/SwiftTUIViews/Input/TextFieldStyles.swift": 3,
+    "Sources/SwiftTUIViews/Controls/PickerStyles.swift": 6,
+    "Sources/SwiftTUIViews/Input/TextFieldStyles.swift": 4,
     "Sources/SwiftTUIViews/TabViews/TabViewStyles.swift": 4,
   ]
 
@@ -318,37 +335,46 @@ struct StyleReuseTransparencyRosterTests {
   func builtinFactoryCountsArePinned() throws {
     for (relativePath, expected) in Self.wrapperFactoryCounts {
       let source = try sourceText(relativePath: relativePath)
-      let found = source.split(separator: "\n").count { line in
-        let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmed.hasPrefix("public static var ") && trimmed.hasSuffix(": Self {")
+      // Count both one-line and multiline factories on the erased wrapper.
+      // Constrained protocol extensions can expose the same names again.
+      let wrapper = source.split(separator: "\n")
+        .drop(while: { !$0.hasPrefix("public struct Any") })
+        .prefix(while: { $0 != "}" })
+      let found = wrapper.count { line in
+        line.hasPrefix("  public static var ") && line.contains(": Self {")
       }
       #expect(
         found == expected,
         """
         \(relativePath) exposes \(found) builtin styles, expected \(expected). \
-        A new builtin needs a `ReuseTransparentStyle` conformance and a case in \
-        StyleReuseTransparencyTests — without the marker it silently denies reuse.
+        Cover each new builtin in StyleReuseTransparencyTests. Stateless styles \
+        need ReuseTransparentStyle and configured styles need value equality.
         """
       )
     }
   }
 
-  @Test("every builtin style carries the reuse-transparency marker")
+  @Test("every stateless builtin style carries the reuse-transparency marker")
   func markerConformanceCountMatchesBuiltinRoster() throws {
+    // These styles store data. The configuredBuiltinsCompareByValue test
+    // verifies that changing their data invalidates reuse.
+    let configured: [any Equatable.Type] = [
+      GradientProgressViewStyle.self, UnderlinedTextFieldStyle.self,
+    ]
     var conformances = 0
     for relativePath in Self.markerConformanceFiles {
       let source = try sourceText(relativePath: relativePath)
       conformances += source.split(separator: "\n").count { line in
-        line.trimmingCharacters(in: .whitespacesAndNewlines)
-          .hasSuffix(": ReuseTransparentStyle {}")
+        (line.hasPrefix("extension ") || line.hasPrefix("public struct "))
+          && line.split(whereSeparator: { !$0.isLetter }).contains("ReuseTransparentStyle")
       }
     }
     let builtins = Self.wrapperFactoryCounts.values.reduce(0, +)
     #expect(
-      conformances == builtins,
+      conformances + configured.count == builtins,
       """
-      \(conformances) styles are marked reuse-transparent but \(builtins) builtin \
-      styles are exposed — the marker roster and the builtin roster have diverged.
+      Found \(conformances) reuse-transparent styles and \(configured.count) \
+      configured styles for \(builtins) builtin factories.
       """
     )
   }

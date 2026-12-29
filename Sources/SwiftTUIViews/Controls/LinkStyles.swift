@@ -13,9 +13,8 @@ public struct LinkStyleConfiguration: Sendable {
   /// that changes size-affecting attributes should keep an inline link readable
   /// beside the words around it.
   public var isInline: Bool
-  /// Whether the link accepts activation. A disabled link still renders; the
-  /// built-ins dim it and, except for ``UnderlinedLinkStyle``, drop its link
-  /// color.
+  /// Whether the link accepts activation. The built-in styles draw disabled
+  /// links in the theme's placeholder color at full opacity.
   public var isEnabled: Bool
   /// Whether the link owns keyboard focus, regardless of whether a focus
   /// treatment is allowed.
