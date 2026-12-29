@@ -144,7 +144,7 @@ struct CollectionStyleCharacterizationTests {
       #expect(normalizedSurface(view, identity: style.description) == lines.joined(separator: "\n"))
       let ascii = normalizedSurface(
         view.environment(\.glyphTier, .ascii), identity: style.description + "ASCII")
-      #expect(ascii.allSatisfy(\.isASCII))
+      #expect(ascii.allSatisfy { $0.isASCII })
       #expect(ascii.split(separator: "\n").count == lines.count)
     }
   }
