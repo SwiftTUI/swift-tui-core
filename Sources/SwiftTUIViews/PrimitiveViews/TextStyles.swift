@@ -87,7 +87,8 @@ extension Text {
 
   /// Adds faint emphasis to this text, the terminal's dim attribute.
   ///
-  /// Shorthand for `faint(true)`.
+  /// Shorthand for `faint(true)`. Canvas halves the foreground alpha,
+  /// including text decorations, and leaves the background unchanged.
   ///
   /// - Returns: A copy of this text with faint emphasis added.
   public func faint() -> Text {
@@ -107,8 +108,8 @@ extension Text {
 
   /// Adds blink emphasis to this text.
   ///
-  /// Shorthand for `blink(true)`. Many terminals ignore the blink attribute,
-  /// so do not rely on it to carry meaning on its own.
+  /// Shorthand for `blink(true)`. Canvas keeps the text steady to avoid
+  /// flashing. Many terminals ignore blink, so give it another cue as well.
   ///
   /// - Returns: A copy of this text with blink emphasis added.
   public func blink() -> Text {
@@ -172,6 +173,7 @@ extension Text {
   ///
   /// Behaves like `underline(_:color:)` and adds the pattern. An explicit
   /// `false` suppresses an inherited underline for this run.
+  /// Terminals use one dashed underline for `.dash`, `.dashDot` and `.dashDotDot`.
   ///
   /// - Parameters:
   ///   - isActive: Whether the underline is drawn. Defaults to `true`.
@@ -217,6 +219,7 @@ extension Text {
   ///
   /// Behaves like `strikethrough(_:color:)` and adds the pattern. An explicit
   /// `false` suppresses an inherited strikethrough for this run.
+  /// Terminals use a plain line in the text color regardless of pattern or color.
   ///
   /// - Parameters:
   ///   - isActive: Whether the line is drawn. Defaults to `true`.

@@ -1983,6 +1983,29 @@ struct TerminalOutputTests {
     #expect(rendered == "\u{001B}[3;4:5;9;97mHi\u{001B}[0m")
   }
 
+  @Test(
+    "terminal line patterns map to five underline codes and one uncolored strike",
+    arguments: [
+      (Text.LineStyle.Pattern.solid, "4"), (.dot, "4:4"), (.dash, "4:5"),
+      (.dashDot, "4:5"), (.dashDotDot, "4:5"), (.double, "4:2"), (.curly, "4:3"),
+    ])
+  func terminalLinePatterns(testCase: (Text.LineStyle.Pattern, String)) {
+    let (pattern, code) = testCase
+    let surface = RasterSurface(
+      size: .init(width: 2, height: 1), lines: ["US"],
+      styleRuns: [
+        .init(
+          x: 0, y: 0, length: 1,
+          style: ResolvedTextStyle(underlineStyle: .init(pattern: pattern))),
+        .init(
+          x: 1, y: 0, length: 1,
+          style: ResolvedTextStyle(strikethroughStyle: .init(pattern: pattern, color: .red))),
+      ]
+    )
+    let rendered = TerminalSurfaceRenderer(capabilityProfile: .trueColor).render(surface)
+    #expect(rendered == "\u{1B}[\(code)mU\u{1B}[0m\u{1B}[9mS\u{1B}[0m")
+  }
+
   @Test("truecolor renderer lowers extended underline styles and colors")
   func trueColorRendererLowersExtendedUnderlineStylesAndColors() {
     let rendered = TerminalSurfaceRenderer(

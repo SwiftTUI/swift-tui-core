@@ -49,7 +49,7 @@ flowchart TD
 | [VISION.md](VISION.md) | What SwiftTUI is for, its design principles, and what is deliberately in and out of scope. |
 | [VALUE-PROPAGATION.md](VALUE-PROPAGATION.md) | Choose how values travel, who consumes them and when they disappear. |
 | [ARCHITECTURE.md](ARCHITECTURE.md) | Modules, products, the dependency graph, source layout, layout model, and a glossary. The starting point for understanding the codebase. |
-| [HOSTS-AND-PLATFORMS.md](HOSTS-AND-PLATFORMS.md) | Host-code partitioning, platform support, and packaging. |
+| [HOSTS-AND-PLATFORMS.md](HOSTS-AND-PLATFORMS.md) | Host ownership, platform support, packaging and the [text rendering divergence register](HOSTS-AND-PLATFORMS.md#text-rendering-divergence-register). |
 | [TERMINAL-INPUT.md](TERMINAL-INPUT.md) | Inspect a keyboard, configure a terminal profile, decode key reports and choose a clipboard provider. |
 | [HOST-WIRE-CONTRACT.md](HOST-WIRE-CONTRACT.md) | The normative converged host-wire record, state, capability, delivery, and consumer contract at `HEAD`, including known gaps. |
 | [DIAGNOSTICS.md](DIAGNOSTICS.md) | Where each host sends the framework's reports, what a report holds, and the switches that help to find its cause. |

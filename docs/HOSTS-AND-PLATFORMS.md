@@ -22,6 +22,25 @@ see [Snapshot consumers and their limits](ACCESSIBILITY.md#snapshot-consumers-an
 See [Terminal input](TERMINAL-INPUT.md) for keyboard negotiation, profile
 settings, key inspection and clipboard delivery.
 
+## Text rendering divergence register
+
+The browser draws all seven `TextLineStyle.Pattern` values for both
+underlines and strikethroughs. The terminal renderer uses the following
+SGR codes when the profile emits styles. An emulator can ignore an
+unsupported code.
+
+| Decoration | Terminal output | Browser Canvas |
+| --- | --- | --- |
+| Solid, double, curly, dotted underline | `4`, `4:2`, `4:3`, `4:4` respectively | Requested pattern |
+| `dash`, `dashDot`, `dashDotDot` underline | One dashed form (`4:5`) | Three distinct patterns |
+| Strikethrough | Plain line in the text color (`9`), ignoring pattern and separate color | Requested pattern and color |
+| Faint | Reduced intensity (`2`) | Half the foreground alpha |
+| Blink | Slow blink (`5`) | Steady text to avoid flashing |
+
+The terminal renderer keeps the single dashed form because its underline
+codes have no separate dash-dot variants. Strikethrough has only an on/off
+code. The browser receives the original pattern and color over the host wire.
+
 ## ASCII terminal output
 
 The terminal renderer substitutes ASCII after layout. A checkbox uses `-`,

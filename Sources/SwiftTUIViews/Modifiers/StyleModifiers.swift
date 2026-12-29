@@ -1423,6 +1423,7 @@ extension View {
   /// environment write that a descendant ``Text`` stamps where its own value
   /// styling is unset, and that a directly-styled descendant overrides.
   /// Passing `false` clears an inherited underline for the subtree.
+  /// Terminals use one dashed underline for `.dash`, `.dashDot` and `.dashDotDot`.
   ///
   /// ```swift
   /// VStack { rows }
@@ -1470,6 +1471,7 @@ extension View {
   /// Strikes through every descendant text run with an explicit line pattern.
   ///
   /// Behaves like `strikethrough(_:color:)` and adds the pattern.
+  /// Terminals use a plain line in the text color regardless of pattern or color.
   ///
   /// ```swift
   /// VStack { rows }

@@ -1,13 +1,26 @@
 /// Underline or strikethrough styling for text.
 public struct TextLineStyle: Equatable, Sendable {
   /// The pattern used when drawing a text line decoration.
+  ///
+  /// The browser draws all seven patterns for both decorations. The terminal
+  /// requests one of five underline styles and always uses a plain strikethrough
+  /// (SGR 9) in the text color. Terminal support for extended underlines varies.
   public enum Pattern: String, Equatable, Sendable {
+    /// A solid underline (SGR 4) or a plain strikethrough in the text color on terminals.
     case solid
+    /// A dotted underline (SGR 4:4) or a plain strikethrough in the text color on terminals.
     case dot
+    /// A dashed underline (SGR 4:5) or a plain strikethrough in the text color on terminals.
     case dash
+    /// Alternating dashes and dots. Terminals use the same dashed underline as
+    /// ``dash`` (SGR 4:5) or a plain strikethrough in the text color.
     case dashDot
+    /// Dashes separated by pairs of dots. Terminals use the same dashed underline
+    /// as ``dash`` (SGR 4:5) or a plain strikethrough in the text color.
     case dashDotDot
+    /// A double underline (SGR 4:2) or a plain strikethrough in the text color on terminals.
     case double
+    /// A curly underline (SGR 4:3) or a plain strikethrough in the text color on terminals.
     case curly
 
     public static var single: Self { .solid }
