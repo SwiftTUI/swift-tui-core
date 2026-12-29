@@ -4,6 +4,7 @@ extension DrawExtractor {
     in bounds: CellRect,
     hostsCommittedItems: Bool = false,
     placedLayout: ListVisibleLayout? = nil,
+    differentiateWithoutColor: Bool = false,
     effectiveOpacity: Double = 1
   ) -> [DrawCommand] {
     // The ancestor opacity cascade applies at emission: line styles are baked
@@ -78,6 +79,12 @@ extension DrawExtractor {
           )
         }
 
+        // The rail marks membership even outside keyboard focus. Use the
+        // existing gutter's second cell to distinguish the active member.
+        let showsCursor =
+          differentiateWithoutColor && payload.showsSelectionMarker
+          && payload.selectedRowForegroundStyle != nil && line.rowIndex == payload.selectedRowIndex
+        let marker = showsCursor && marker == "▌ " ? "▌>" : marker
         let markerWidth = layoutText(for: marker, width: nil).size.width
         let markerBounds = CellRect(
           origin: lineBounds.origin,

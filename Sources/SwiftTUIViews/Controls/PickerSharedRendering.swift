@@ -65,6 +65,7 @@ func pickerRow(
         reservesSpaceWhenHidden: true
       )
       Text(label)
+        .controlStateCue(styleEnvironment, isEnabled: isEnabled)
         .lineLimit(1)
         .foregroundStyle(labelStyle)
     }

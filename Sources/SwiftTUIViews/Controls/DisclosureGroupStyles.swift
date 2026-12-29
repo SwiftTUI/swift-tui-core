@@ -341,8 +341,8 @@ public struct AnyDisclosureGroupStyle: Sendable, CustomStringConvertible,
   public static var automatic: Self {
     Self(AutomaticDisclosureGroupStyle())
   }
-  /// The same treatment without the focus rail, which relies on the row
-  /// highlight alone and saves the leading cell.
+  /// Omits the focus rail to save one cell. Differentiate Without Color
+  /// adds an underline to the focused row.
   public static var compact: Self {
     Self(CompactDisclosureGroupStyle())
   }
@@ -399,9 +399,9 @@ extension AutomaticDisclosureGroupStyle: ReuseTransparentStyle {}
 /// The `compact` treatment for ``DisclosureGroup``: the automatic composition
 /// without the focus rail.
 ///
-/// The row draws no rail cell at all, so a focused group is distinguished by
-/// its highlight alone and the label starts one cell further left than under
-/// ``AutomaticDisclosureGroupStyle``.
+/// The label starts one cell further left than under
+/// ``AutomaticDisclosureGroupStyle``. Focus highlights the row. Differentiate
+/// Without Color also underlines the focused label.
 public struct CompactDisclosureGroupStyle: DisclosureGroupStyle {
   /// Creates the style.
   public init() {}
@@ -447,8 +447,7 @@ extension ConcreteStyleBox: AnyDisclosureGroupStyleBox where S: DisclosureGroupS
 }
 
 /// The automatic and compact treatments: a disclosure glyph before the label,
-/// with the content indented beneath. Compact drops the focus rail and relies
-/// on the row highlight alone.
+/// with the content indented beneath. Compact omits the focus rail.
 private struct DisclosureGroupStyleBody: View {
   let configuration: DisclosureGroupStyleConfiguration
   let compact: Bool
@@ -463,8 +462,7 @@ private struct DisclosureGroupStyleBody: View {
       configuration.trigger {
         ControlStyleRow(
           chrome: chrome, showsFocus: showsFocus,
-          isHighlighted: showsFocus
-            || configuration.isPressed,
+          isPressed: configuration.isPressed, styleEnvironment: configuration.styleEnvironment,
           reservesRail: !compact
         ) {
           Text(configuration.isExpanded ? "▾" : "▸")

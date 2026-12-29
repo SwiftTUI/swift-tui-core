@@ -5,6 +5,7 @@ extension DrawExtractor {
     hostsCommittedItems: Bool = false,
     columnWidths: [Int]? = nil,
     placedLayout: TableVisibleLayout? = nil,
+    differentiateWithoutColor: Bool = false,
     effectiveOpacity: Double = 1
   ) -> [DrawCommand] {
     guard bounds.size.width > 0, bounds.size.height > 0 else {
@@ -77,7 +78,7 @@ extension DrawExtractor {
         )
       }
 
-      let segments: [TableDisplaySegment]
+      var segments: [TableDisplaySegment]
       if hostsCommittedItems, line.role == .row, line.segments.count >= 2 {
         // Keep the row's outer border behind committed cell nodes. Column
         // separators are drawn between the hosted cell frames below.
@@ -96,6 +97,22 @@ extension DrawExtractor {
         )
       } else {
         segments = line.segments
+      }
+
+      // The first column already has a cell of leading padding, outside
+      // the hosted content. Keep selection and keyboard position distinct,
+      // including a cursor on an unselected row of a multi-selection table.
+      if differentiateWithoutColor, payload.showsSelectionMarker, let row = line.rowIndex,
+        segments.indices.contains(1), segments[1].content.first == " "
+      {
+        let active = row == payload.selectedRowIndex
+        if active || line.isSelectedRow {
+          let marker = active ? (line.isSelectedRow ? "+" : ">") : "*"
+          segments[1].content = marker + segments[1].content.dropFirst()
+          if hostsCommittedItems {
+            segments[1].style.foregroundStyle = payload.selectedRowMarkerStyle
+          }
+        }
       }
 
       // A hosted row taller than one cell needs its outer border on every cell

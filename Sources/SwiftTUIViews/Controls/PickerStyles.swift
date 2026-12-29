@@ -595,7 +595,8 @@ public struct InlinePickerStyle: Sendable, PickerStyle {
 /// with the tint and draws its text in the chrome's content background color;
 /// while navigation is running the other segments take the focused segment
 /// background. The container's border is stroked heavy while the focus effect is
-/// active.
+/// active. Differentiate Without Color puts square brackets around the selection
+/// and reserves matching spaces on the other segments.
 public struct SegmentedPickerStyle: Sendable, PickerStyle {
   public var accessibilitySelectionPattern: AccessibilitySelectionPattern { .segmented }
 

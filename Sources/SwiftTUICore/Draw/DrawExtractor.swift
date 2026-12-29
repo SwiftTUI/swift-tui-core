@@ -50,6 +50,10 @@ private struct DrawPhaseProjection {
   var hostedListVisibleLayout: ListVisibleLayout?
   var hostedTableVisibleLayout: TableVisibleLayout?
 
+  var differentiateWithoutColor: Bool {
+    environmentSnapshot.style.accessibilityPreferences.differentiateWithoutColor == true
+  }
+
   /// Whether the node is a rule, which draws its own line and so takes
   /// neither a border stroke nor a border-inset background.
   var drawsRule: Bool {
@@ -437,6 +441,7 @@ extension DrawExtractor {
           in: bounds,
           hostsCommittedItems: projection.hostedCollectionContainer?.kind == .list,
           placedLayout: projection.hostedListVisibleLayout,
+          differentiateWithoutColor: projection.differentiateWithoutColor,
           effectiveOpacity: effectiveOpacity
         )
       )
@@ -448,6 +453,7 @@ extension DrawExtractor {
           hostsCommittedItems: projection.hostedCollectionContainer?.kind == .table,
           columnWidths: projection.hostedTableColumnWidths,
           placedLayout: projection.hostedTableVisibleLayout,
+          differentiateWithoutColor: projection.differentiateWithoutColor,
           effectiveOpacity: effectiveOpacity
         )
       )
@@ -494,9 +500,12 @@ extension DrawExtractor {
     effectiveOpacity: Double
   ) -> DrawCommand {
     if let presentation = projection.layoutMetadata.textInputPresentation {
+      var style = textStyle(from: projection.drawMetadata, effectiveOpacity: effectiveOpacity)
+      if presentation.isPrompt && projection.differentiateWithoutColor {
+        style.emphasis.insert(.italic)
+      }
       return presentation.draw(
-        bounds: projection.bounds, viewport: projection.contentViewport,
-        style: textStyle(from: projection.drawMetadata, effectiveOpacity: effectiveOpacity))
+        bounds: projection.bounds, viewport: projection.contentViewport, style: style)
     }
     if let roll = projection.drawMetadata.textRoll, roll.isRolling, roll.text == content {
       // A content-transition roll in flight: the intermediate glyphs of

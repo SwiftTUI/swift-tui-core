@@ -248,6 +248,14 @@ extension PowerlineTabViewStyle: TabViewStyle {
   }
 }
 
+extension View {
+  fileprivate func controlFocusUnderline(_ visible: Bool) -> some View {
+    transformEnvironment(\.underlineStyle) { line in
+      if visible { line = .init() }
+    }
+  }
+}
+
 private struct UnderlineTabStyleBody: View {
   let configuration: TabViewStyleBodyConfiguration
 
@@ -257,7 +265,9 @@ private struct UnderlineTabStyleBody: View {
         ForEach(Array(configuration.visibleItems.indices), id: \.self) { index in
           let item = configuration.visibleItems[index]
           item.route {
-            UnderlineTabStyleItemView(item: item)
+            UnderlineTabStyleItemView(
+              item: item,
+              differentiate: configuration.styleEnvironment.differentiatesWithoutColor)
           }
         }
         Spacer(minLength: 0)
@@ -308,13 +318,18 @@ private struct LiteralTabsTabStyleBody: View {
           ForEach(Array(configuration.visibleItems.indices), id: \.self) { index in
             let item = configuration.visibleItems[index]
             item.route {
-              LiteralTabsTabStyleItemView(item: item)
+              LiteralTabsTabStyleItemView(
+                item: item,
+                differentiate: configuration.styleEnvironment.differentiatesWithoutColor)
             }
           }
 
           if let trigger = configuration.overflowTrigger {
             trigger.route {
-              LiteralTabsOverflowTriggerView(trigger: trigger)
+              LiteralTabsOverflowTriggerView(
+                trigger: trigger,
+                differentiate: configuration.styleEnvironment.differentiatesWithoutColor,
+                showsFocus: trigger.isFocused && configuration.showsFocusEffect)
             }
           }
 
@@ -348,11 +363,12 @@ private struct LiteralTabsTabStyleBody: View {
   }
 }
 
-/// `Equatable` memo boundary: stores only the item configuration, so an
+/// `Equatable` memo boundary: stores the item and its cue preference, so an
 /// unchanged item under a `TabView` focus/press move (a value-verified slot)
 /// or an invalidated ancestor is value-verified-reused instead of recomputed.
 private struct UnderlineTabStyleItemView: View, Equatable {
   let item: TabViewStyleItemConfiguration
+  let differentiate: Bool
 
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
@@ -361,6 +377,7 @@ private struct UnderlineTabStyleItemView: View, Equatable {
         isSelected: item.isSelected,
         tone: .accent
       )
+      .controlFocusUnderline(differentiate && item.isFocused)
       underlineRuleSegment(
         label: item.label.displayText,
         isSelected: item.isSelected,
@@ -396,6 +413,7 @@ private struct PowerlineTabStyleItemView: View, Equatable {
       tone: .accent,
       styleEnvironment: styleEnvironment
     )
+    .controlFocusUnderline(styleEnvironment.differentiatesWithoutColor && item.isFocused)
     .background {
       if item.isFocused {
         Rectangle()
@@ -408,6 +426,7 @@ private struct PowerlineTabStyleItemView: View, Equatable {
 /// `Equatable` memo boundary (see ``UnderlineTabStyleItemView``).
 private struct LiteralTabsTabStyleItemView: View, Equatable {
   let item: TabViewStyleItemConfiguration
+  let differentiate: Bool
 
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
@@ -417,6 +436,7 @@ private struct LiteralTabsTabStyleItemView: View, Equatable {
         isSelected: item.isSelected,
         tone: .accent
       )
+      .controlFocusUnderline(differentiate && item.isFocused)
       literalTabBottomChrome(
         label: item.label.displayText,
         isSelected: item.isSelected,
@@ -436,6 +456,8 @@ private struct LiteralTabsTabStyleItemView: View, Equatable {
 /// `Equatable` memo boundary (see ``UnderlineTabStyleItemView``).
 private struct LiteralTabsOverflowTriggerView: View, Equatable {
   let trigger: TabViewOverflowTriggerConfiguration
+  let differentiate: Bool
+  let showsFocus: Bool
 
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
@@ -445,6 +467,7 @@ private struct LiteralTabsOverflowTriggerView: View, Equatable {
         isSelected: trigger.isSelected,
         tone: .accent
       )
+      .controlFocusUnderline(differentiate && showsFocus)
       literalTabBottomChrome(
         label: trigger.label,
         isSelected: trigger.isSelected,
@@ -452,7 +475,7 @@ private struct LiteralTabsOverflowTriggerView: View, Equatable {
       )
     }
     .background {
-      if trigger.isFocused {
+      if showsFocus {
         Rectangle()
           .fill(AnyShapeStyle(.terminalSurface(.accent)))
       }
@@ -520,6 +543,7 @@ private struct LiteralTabsOverflowMenuRowView: View, Equatable {
     ) {
       Text(item.label.displayText)
         .lineLimit(1)
+        .controlFocusUnderline(styleEnvironment.differentiatesWithoutColor && item.isFocused)
     }
     .foregroundStyle(rowChrome.foregroundStyle)
     .drawMetadata(.init(opacity: rowChrome.opacity))
@@ -720,6 +744,7 @@ private func powerlineTabItem(
 
   return HStack(alignment: .top, spacing: 0) {
     Text("\(label) ")
+      .bold(styleEnvironment.differentiatesWithoutColor && isSelected)
       .lineLimit(1)
       .foregroundStyle(foreground)
       .background {

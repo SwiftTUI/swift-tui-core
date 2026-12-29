@@ -271,7 +271,8 @@ public struct AnyButtonStyle: Sendable, CustomStringConvertible, CustomDebugStri
   ///
   /// It is a fixed treatment, not an environment-driven choice and not an alias
   /// of another built-in. It draws no border overlay and no focus rail, so focus
-  /// shows as a change of fill color, and it does not raise
+  /// changes the fill and, with Differentiate Without Color, underlines the
+  /// label. It does not raise
   /// ``ButtonStyleConfiguration/controlProminence``.
   public static var automatic: Self {
     Self(AutomaticButtonStyle())
@@ -293,8 +294,8 @@ public struct AnyButtonStyle: Sendable, CustomStringConvertible, CustomDebugStri
 
   /// A bordered treatment that raises prominence: it reports `.increased` from
   /// ``ButtonStyle/resolvedProminence(base:)`` and renders the same dense,
-  /// filled body as ``AnyButtonStyle/automatic``, so focus shows as a change of
-  /// fill rather than a border.
+  /// filled body as ``AnyButtonStyle/automatic``, including the focus underline
+  /// when Differentiate Without Color is enabled.
   public static var borderedProminent: Self {
     Self(BorderedProminentButtonStyle())
   }
@@ -334,6 +335,17 @@ extension AnyButtonStyle: TypedReuseEqualityProviding {
   }
 }
 
+extension ButtonStyleConfiguration {
+  /// Keep the author's label identity stable as focus and press change. Every
+  /// treatment uses the same cue, including a filled button with no focus rail.
+  @MainActor
+  fileprivate var builtInLabel: some View {
+    label.controlStateCue(
+      styleEnvironment, showsFocus: isFocused && showsFocusEffect,
+      isPressed: isPressed, isEnabled: isEnabled)
+  }
+}
+
 /// The default button style: a dense, filled body drawn with the
 /// increased-prominence chrome tone.
 ///
@@ -341,7 +353,8 @@ extension AnyButtonStyle: TypedReuseEqualityProviding {
 /// of any other built-in. It fills the label's cells with the resolved chrome
 /// background, adds one cell of horizontal padding, draws no border overlay and
 /// no focus rail, and leaves ``ButtonStyleConfiguration/controlProminence``
-/// alone. Focus, idle, and pressed therefore differ only in fill color.
+/// alone. With Differentiate Without Color, focus also underlines the label
+/// and a held press uses a double underline.
 public struct AutomaticButtonStyle: Sendable, ButtonStyle {
   /// Creates the style.
   public init() {}
@@ -362,7 +375,7 @@ public struct AutomaticButtonStyle: Sendable, ButtonStyle {
     configuration: ButtonStyleConfiguration
   ) -> some View {
     ButtonChromeStyleBody(
-      label: configuration.label,
+      label: configuration.builtInLabel,
       chrome: resolvedBuiltInButtonChrome(
         kind: .automatic,
         configuration: configuration
@@ -403,7 +416,7 @@ public struct PlainButtonStyle: Sendable, ButtonStyle {
     configuration: ButtonStyleConfiguration
   ) -> some View {
     ButtonPlainStyleBody(
-      label: configuration.label,
+      label: configuration.builtInLabel,
       chrome: resolvedBuiltInButtonChrome(
         kind: .plain,
         configuration: configuration
@@ -439,7 +452,7 @@ public struct BorderedButtonStyle: Sendable, ButtonStyle {
     configuration: ButtonStyleConfiguration
   ) -> some View {
     ButtonChromeStyleBody(
-      label: configuration.label,
+      label: configuration.builtInLabel,
       chrome: resolvedBuiltInButtonChrome(
         kind: .bordered,
         configuration: configuration
@@ -458,8 +471,8 @@ public struct BorderedButtonStyle: Sendable, ButtonStyle {
 ///
 /// It raises prominence through ``resolvedProminence(base:)`` and then renders
 /// the same dense, filled body as ``AutomaticButtonStyle``: rounded corners at
-/// increased prominence, no border overlay, and no focus rail, so focus reads as
-/// a change of fill color.
+/// increased prominence, no border overlay, and no focus rail. Focus changes
+/// the fill and, with Differentiate Without Color, underlines the label.
 public struct BorderedProminentButtonStyle: Sendable, ButtonStyle {
   /// Creates the style.
   public init() {}
@@ -492,7 +505,7 @@ public struct BorderedProminentButtonStyle: Sendable, ButtonStyle {
     configuration: ButtonStyleConfiguration
   ) -> some View {
     ButtonChromeStyleBody(
-      label: configuration.label,
+      label: configuration.builtInLabel,
       chrome: resolvedBuiltInButtonChrome(
         kind: .borderedProminent,
         configuration: configuration
@@ -533,7 +546,7 @@ public struct LinkButtonStyle: Sendable, ButtonStyle {
     configuration: ButtonStyleConfiguration
   ) -> some View {
     ButtonLinkStyleBody(
-      label: configuration.label,
+      label: configuration.builtInLabel,
       chrome: resolvedBuiltInButtonChrome(
         kind: .link,
         configuration: configuration

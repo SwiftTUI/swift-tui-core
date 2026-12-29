@@ -212,11 +212,24 @@ extension AnyTableStyle: TypedReuseEqualityProviding {
   }
 }
 
+// The frame carries focus independently of selection, even on a table
+// without a selected row. Preserve the column joins and their cell widths.
+private func builtInTableStyle(
+  _ base: ResolvedTableStyle, for configuration: TableStyleConfiguration
+) -> ResolvedTableStyle {
+  guard configuration.styleEnvironment.differentiatesWithoutColor,
+    configuration.isFocused, configuration.showsFocusEffect
+  else { return base }
+  var style = base
+  style.borderGlyphs.top = "━"
+  style.borderGlyphs.bottom = "━"
+  return style
+}
+
 /// The default table style: a fixed alias of ``InsetTableStyle``.
 ///
-/// It resolves the same rounded inset treatment, preserving the table result the
-/// former automatic list style produced, and it does not consult the
-/// configuration to do so.
+/// All three built-ins thicken their top and bottom rules on focus when
+/// Differentiate Without Color is enabled.
 public struct AutomaticTableStyle: TableStyle, Sendable {
   /// Creates the style.
   public init() {}
@@ -226,16 +239,15 @@ public struct AutomaticTableStyle: TableStyle, Sendable {
     "TableStyle.automatic"
   }
 
-  /// Returns the rounded inset resolved style for every render state.
+  /// Returns the rounded inset resolved style with the current focus treatment.
   ///
-  /// - Parameter configuration: The table's render state, which this style
-  ///   ignores.
+  /// - Parameter configuration: The table's render state, including focus.
   /// - Returns: `ResolvedTableStyle.inset`.
   @MainActor
   public func resolveStyle(
     for configuration: TableStyleConfiguration
   ) -> ResolvedTableStyle {
-    .inset
+    builtInTableStyle(.inset, for: configuration)
   }
 }
 
@@ -253,16 +265,15 @@ public struct InsetTableStyle: TableStyle, Sendable {
     "TableStyle.inset"
   }
 
-  /// Returns the rounded inset resolved style for every render state.
+  /// Returns the rounded inset resolved style with the current focus treatment.
   ///
-  /// - Parameter configuration: The table's render state, which this style
-  ///   ignores.
+  /// - Parameter configuration: The table's render state, including focus.
   /// - Returns: `ResolvedTableStyle.inset`.
   @MainActor
   public func resolveStyle(
     for configuration: TableStyleConfiguration
   ) -> ResolvedTableStyle {
-    .inset
+    builtInTableStyle(.inset, for: configuration)
   }
 }
 
@@ -280,16 +291,15 @@ public struct BorderedTableStyle: TableStyle, Sendable {
     "TableStyle.bordered"
   }
 
-  /// Returns the square-bordered resolved style for every render state.
+  /// Returns the square-bordered resolved style with the current focus treatment.
   ///
-  /// - Parameter configuration: The table's render state, which this style
-  ///   ignores.
+  /// - Parameter configuration: The table's render state, including focus.
   /// - Returns: `ResolvedTableStyle.bordered`.
   @MainActor
   public func resolveStyle(
     for configuration: TableStyleConfiguration
   ) -> ResolvedTableStyle {
-    .bordered
+    builtInTableStyle(.bordered, for: configuration)
   }
 }
 

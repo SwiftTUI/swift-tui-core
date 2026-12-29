@@ -369,11 +369,10 @@ extension AutomaticStepperStyle: ReuseTransparentStyle {}
 /// The `compact` treatment for ``Stepper``: minus and plus around the value,
 /// on a row with no focus rail.
 ///
-/// The halves print `−` and `+` regardless of direction, taking the
-/// placeholder paint at a bound, and the row reserves no leading cell, so the
-/// label starts at the row's edge and no rail ever appears. Focus and press
-/// still tint the controls and value and fill the row background from the
-/// control chrome.
+/// The halves print `−` and `+`, taking the placeholder paint at a bound.
+/// With Differentiate Without Color an unavailable direction shows `x` and
+/// focus underlines the row. The label starts at the row's edge. Focus and
+/// press tint the controls and value and fill the row background.
 public struct CompactStepperStyle: StepperStyle {
   /// Creates the style.
   public init() {}
@@ -435,23 +434,33 @@ private struct StepperStyleRow: View {
       isFocused: showsFocus,
       isPressed: configuration.isPressed)
     let accent = active ? contentChrome.foregroundStyle : chrome.foregroundStyle
+    let markLimits = compact && configuration.styleEnvironment.differentiatesWithoutColor
     ControlStyleRow(
       chrome: chrome, showsFocus: showsFocus,
-      isHighlighted: active, reservesRail: !compact
+      isPressed: configuration.isPressed, styleEnvironment: configuration.styleEnvironment,
+      reservesRail: !compact
     ) {
       configuration.label.foregroundStyle(chrome.foregroundStyle)
       HStack(alignment: .center, spacing: 1) {
         configuration.decrement {
-          Text(compact ? "−" : configuration.canDecrement ? "◂" : "◃")
-            .foregroundStyle(configuration.canDecrement ? accent : AnyShapeStyle(.placeholder))
-            .frame(width: actionTarget.width, height: actionTarget.height)
+          Text(
+            compact
+              ? (markLimits && !configuration.canDecrement ? "x" : "−")
+              : configuration.canDecrement ? "◂" : "◃"
+          )
+          .foregroundStyle(configuration.canDecrement ? accent : AnyShapeStyle(.placeholder))
+          .frame(width: actionTarget.width, height: actionTarget.height)
         }
         configuration.valueLabel.foregroundStyle(
           active ? contentChrome.foregroundStyle : chrome.foregroundStyle)
         configuration.increment {
-          Text(compact ? "+" : configuration.canIncrement ? "▸" : "▹")
-            .foregroundStyle(configuration.canIncrement ? accent : AnyShapeStyle(.placeholder))
-            .frame(width: actionTarget.width, height: actionTarget.height)
+          Text(
+            compact
+              ? (markLimits && !configuration.canIncrement ? "x" : "+")
+              : configuration.canIncrement ? "▸" : "▹"
+          )
+          .foregroundStyle(configuration.canIncrement ? accent : AnyShapeStyle(.placeholder))
+          .frame(width: actionTarget.width, height: actionTarget.height)
         }
       }
       .opacity(contentChrome.opacity)

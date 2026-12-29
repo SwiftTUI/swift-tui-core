@@ -116,8 +116,14 @@ private func segmentedSegmentView(
     isFocused: configuration.isActiveNavigation && configuration.showsFocusEffect && isSelected,
     isSelected: isSelected
   )
+  // Reserve the same two cells on every segment so the pointer routes
+  // stay put as the selection moves. The authored option name stays intact.
+  let label =
+    configuration.styleEnvironment.differentiatesWithoutColor
+    ? (isSelected ? "[\(option.label)]" : " \(option.label) ") : option.label
   return option.route {
-    Text(option.label)
+    Text(label)
+      .controlStateCue(configuration.styleEnvironment, isEnabled: option.isEnabled)
       .lineLimit(1)
       .background {
         if isSelected {
@@ -164,6 +170,7 @@ private func radioGroupRow(
           : AnyShapeStyle(.separator)
       )
     Text(label)
+      .controlStateCue(styleEnvironment, isEnabled: isEnabled)
       .foregroundStyle(
         isSelected
           ? (isFocused ? rowChrome.foregroundStyle : AnyShapeStyle(.foreground))

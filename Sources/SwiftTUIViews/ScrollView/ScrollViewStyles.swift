@@ -280,7 +280,8 @@ extension AnyScrollViewStyle: TypedReuseEqualityProviding {
 
 /// Preserves the current indicator glyphs, reserved tracks, and theme treatment.
 ///
-/// Indicators keep the default `"▐"` and `"▂"` glyphs on a reserved track, the
+/// Differentiate Without Color changes a focused thumb to `"█"`.
+/// Otherwise indicators keep the default `"▐"` and `"▂"` glyphs on a reserved track, the
 /// unfocused paint stays muted, and the opacity comes from the theme's control
 /// chrome, so a disabled scroll view dims. When the focus effect is enabled the
 /// focused indicator takes the theme's focused control border paint; otherwise
@@ -302,8 +303,13 @@ public struct AutomaticScrollViewStyle: ScrollViewStyle {
     -> ResolvedScrollViewStyle
   {
     let environment = configuration.styleEnvironment
+    let thicken = environment.differentiatesWithoutColor && configuration.showsFocusEffect
     return .init(
       snapshotLabel: snapshotLabel,
+      verticalIndicatorGlyph: thicken && configuration.focusedIndicatorAxes.contains(.vertical)
+        ? "█" : "▐",
+      horizontalIndicatorGlyph: thicken && configuration.focusedIndicatorAxes.contains(.horizontal)
+        ? "█" : "▂",
       focusedIndicatorStyle: configuration.showsFocusEffect
         ? environment.controlChrome(isEnabled: configuration.isEnabled, isFocused: true).borderStyle
         : .semantic(.tint),

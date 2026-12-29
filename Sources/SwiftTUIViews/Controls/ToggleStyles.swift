@@ -212,9 +212,8 @@ public struct AnyToggleStyle: Sendable, CustomStringConvertible, CustomDebugStri
   public static var checkbox: Self {
     Self(CheckboxToggleStyle())
   }
-  /// The label alone on a row with one cell of horizontal padding, highlighted
-  /// while the toggle is on, focused, or pressed, and drawn with the selected
-  /// row chrome while it is on.
+  /// A padded label highlighted while on, focused, or pressed. Differentiate
+  /// Without Color adds a marker for the current toggle state.
   public static var button: Self {
     Self(ButtonToggleStyle())
   }
@@ -296,9 +295,10 @@ extension ToggleStyle where Self == CheckboxToggleStyle {
 
 extension CheckboxToggleStyle: ReuseTransparentStyle {}
 
-/// The `button` treatment for ``Toggle``: the label alone on a highlighted row.
+/// The `button` treatment for ``Toggle`` places the label on a highlighted row.
 ///
-/// No glyph is drawn. The row takes one cell of horizontal padding, resolves its
+/// Differentiate Without Color adds `[ ]`, `[x]` or `[-]` for off, on or mixed.
+/// The row takes one cell of horizontal padding, resolves its
 /// chrome as selected while the toggle is on (or in the reserved mixed state),
 /// and is highlighted while it is on, focused, or pressed.
 public struct ButtonToggleStyle: ToggleStyle {
@@ -368,8 +368,7 @@ private struct GlyphToggleStyleBody: View {
       isPressed: configuration.isPressed)
     ControlStyleRow(
       chrome: chrome, showsFocus: showsFocus,
-      isHighlighted: showsFocus
-        || configuration.isPressed
+      isPressed: configuration.isPressed, styleEnvironment: configuration.styleEnvironment
     ) {
       Text(configuration.isMixed ? glyphs.mixed : configuration.isOn ? glyphs.on : glyphs.off)
         .foregroundStyle(chrome.foregroundStyle)
@@ -390,9 +389,12 @@ private struct ButtonToggleStyleBody: View {
       isPressed: configuration.isPressed, isSelected: selected)
     ControlStyleRow(
       chrome: chrome, showsFocus: showsFocus,
-      isHighlighted: showsFocus
-        || configuration.isPressed || selected
+      isPressed: configuration.isPressed, styleEnvironment: configuration.styleEnvironment,
+      isSelected: selected
     ) {
+      if configuration.styleEnvironment.differentiatesWithoutColor {
+        Text(configuration.isMixed ? "[-]" : configuration.isOn ? "[x]" : "[ ]")
+      }
       configuration.label
     }
     .padding(.horizontal, 1)

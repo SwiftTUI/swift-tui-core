@@ -420,7 +420,7 @@ private struct LinearSliderStyleBody: View {
     let position = sliderMarkerPosition(fraction: configuration.fractionCompleted, width: width)
     ControlStyleRow(
       chrome: chrome, showsFocus: showsFocus,
-      isHighlighted: active
+      isPressed: configuration.isPressed, styleEnvironment: configuration.styleEnvironment
     ) {
       configuration.label.foregroundStyle(chrome.foregroundStyle)
       HStack(alignment: .center, spacing: 1) {

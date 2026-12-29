@@ -66,6 +66,41 @@ ranges and pointer hits come from the same placed layout. The public
 selection binding uses Character offsets. Host and accessibility requests
 use UTF-16. See [Text editing](TEXT-EDITING.md) for a keyboard walkthrough.
 
+## Differentiate Without Color
+
+Set `accessibilityDifferentiateWithoutColor` on a subtree to request non-color
+cues. A style receives the choice in
+`styleEnvironment.accessibilityPreferences.differentiateWithoutColor`. The
+built-ins keep their normal paints. A focus cue respects `focusEffectDisabled()`.
+Text decorations on control labels follow the usual inheritance rules, so a
+label that explicitly sets or clears its own decoration takes precedence.
+
+The style audit below covers the states that change paint, including the
+cases where an existing glyph or a change of shape already carries the state.
+
+| Built-in style family | State and cue |
+| --- | --- |
+| Button | Automatic and bordered-prominent use fill for focus. The preference adds an underline. Bordered also thickens its outline, and plain and link have a leading rail. A held press gets a double underline. Role colors reinforce the action named by the author, such as Delete or Cancel. Roles do not change on activation. |
+| Toggle | Automatic and checkbox have distinct off, on and mixed glyphs. Button adds `[ ]`, `[x]` or `[-]` to the highlighted row. The rail marks focus. |
+| Picker | Segmented adds brackets around the selection and spaces around the other options to keep their routes fixed. Inline and menu mark selection with a rail. Radio group also uses `(*)`. Focus thickens the container border or adds a rail to the menu trigger. The collapsed trigger names the value and its arrow indicates expansion. |
+| Slider and Stepper | The slider thumb, track and value show position. The stepper prints the value, and its arrows turn hollow at a bound. Compact uses `x` in place of an unavailable sign. Focus uses the rail or an underline in compact. |
+| Menu and DisclosureGroup | Arrows change direction on expansion. Automatic and inline menu triggers and standard disclosure rows have a focus rail. Button and borderless menu triggers and compact disclosure rows underline on focus. |
+| Shared control rows | A held press adds a double underline to toggle, slider, stepper, menu and disclosure rows. Disabled controls already dim. Their labels, button labels and disabled picker choices also get a strike. |
+| Link, including inline links | A focused link becomes bold and a held link becomes italic. This preserves the distinction between underlined and plain links. Disabled links dim. |
+| TabView | An underline marks the focused label independently of the selected tab's rule, open bottom edge or powerline separator. Powerline also bolds the selection, including the last tab without a trailing separator. The overflow trigger changes glyph on expansion and selection. Overflow rows use a rail and a focus underline. |
+| List and Table | Lists keep the selection rail and add `>` in its gutter for the active selected row. Tables thicken the top and bottom rules on focus, even without a selection. They use the first column's padding for row markers. `+` marks the active selected row, `*` another selected row and `>` an unselected cursor. Neither marker moves row content. |
+| ScrollView | A focused indicator uses a full block in place of a partial block, on both reserved and overlaid tracks. Position and extent are geometric. |
+| TextField, SecureField and TextEditor | Italics distinguish prompt text from a value. The caret, reverse video, explicit line-break marks and spelling underlines already distinguish editing states. Rounded borders thicken on focus. Disabled fields dim. Protected document text keeps its contrast for reading. |
+| Toast | Info, success, warning and danger have different icons. The preference replaces each icon with the tone name so the meaning remains explicit in a limited glyph set. Custom styles own their icon and message. |
+| ProgressView and Spinner | Values, tracks and glyphs distinguish progress and activity. These controls have no focus, press or selection state. |
+| Outline, palette and ControlGroup | Disclosure arrows show expansion. The palette marks the current command with `>`. The contained buttons and menu use their own interaction cues. |
+| GroupBox, Label, LabeledContent, toolbar and presentation surfaces | The containers have no independent selection or press state. A visible sheet, prompt, cover or popover conveys presentation by its presence. Titles, commands and actions retain their own labels and control styles. |
+
+`AccessibilityColorPolicyTests` checks these cues on the rendered surface,
+including the off state of the preference and suppressed focus effects. The
+tests inspect text, glyphs and decorations before terminal capability fallback.
+They cannot guarantee that every terminal font displays every decoration.
+
 ## Assistive action contract
 
 `AccessibilityNode.actionTarget` identifies one live control in one scene. It

@@ -577,7 +577,8 @@ private struct MenuAutomaticTrigger: View {
     let chrome = menuTriggerChrome(for: configuration)
     VStack(alignment: .leading, spacing: 0) {
       ControlStyleRow(
-        chrome: chrome, showsFocus: showsFocus, isHighlighted: showsFocus || configuration.isPressed
+        chrome: chrome, showsFocus: showsFocus,
+        isPressed: configuration.isPressed, styleEnvironment: configuration.styleEnvironment
       ) {
         configuration.label
         Spacer()
@@ -601,6 +602,11 @@ private struct MenuButtonTrigger: View {
         Rectangle().fill(chrome.backgroundStyle)
       }
     }
+    .controlStateCue(
+      configuration.styleEnvironment,
+      showsFocus: configuration.isFocused && configuration.showsFocusEffect,
+      isPressed: configuration.isPressed
+    )
     .opacity(chrome.opacity)
   }
 }

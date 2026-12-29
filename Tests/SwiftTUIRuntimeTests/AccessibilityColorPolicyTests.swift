@@ -16,6 +16,196 @@ struct AccessibilityColorPolicyTests {
     .asteriskCycle, .oghamPulse,
   ]
 
+  private func renderCue(
+    _ view: some View, differentiate: Bool = true, focused: Bool = false,
+    pressed: Bool = false, showsFocus: Bool = true
+  ) -> RasterSurface {
+    let id = testIdentity("control")
+    var environment = EnvironmentValues()
+    environment.accessibilityDifferentiateWithoutColor = differentiate
+    environment.focusedIdentity = focused ? id : nil
+    environment.pressedIdentity = pressed ? id : nil
+    environment.isFocusEffectEnabled = showsFocus
+    return DefaultRenderer().render(
+      view.id(id),
+      context: .init(identity: testIdentity("root"), environmentValues: environment),
+      proposal: .init(width: 48, height: 12)
+    ).rasterSurface
+  }
+
+  private func firstStyle(_ surface: RasterSurface, of character: Character = "Z") throws
+    -> ResolvedTextStyle
+  {
+    let cell = try #require(
+      surface.cells.joined().first { $0.character == character }, "\(surface.lines)")
+    return try #require(cell.style)
+  }
+
+  @Test("Differentiate Without Color marks selection without moving other segments")
+  func segmentedSelection() throws {
+    func render(_ value: Int, differentiate: Bool) -> String {
+      renderCue(
+        Picker("Mode", selection: .constant(value)) {
+          Text("Dark").tag(1)
+          Text("Light").tag(2)
+        }.pickerStyle(.segmented), differentiate: differentiate
+      ).lines.joined()
+    }
+    let first = render(1, differentiate: true)
+    let second = render(2, differentiate: true)
+    #expect(first.contains("[Dark]") && !first.contains("[Light]"))
+    #expect(second.contains("[Light]") && !second.contains("[Dark]"))
+    #expect(first.prefix { $0 != "L" }.count == second.prefix { $0 != "L" }.count)
+    #expect(!render(1, differentiate: false).contains("[Dark]"))
+  }
+
+  @Test("Filled button focus and press have independent non-colour cues")
+  func filledButtons() throws {
+    for style in [AnyButtonStyle.automatic, .borderedProminent] {
+      let view = Button("Zoom") {}.buttonStyle(style)
+      let focused = try firstStyle(renderCue(view, focused: true))
+      #expect(focused.underlineStyle?.pattern == .solid)
+      let held = try firstStyle(renderCue(view, focused: true, pressed: true))
+      #expect(held.underlineStyle?.pattern == .double)
+      let disabled = try firstStyle(renderCue(view.disabled(true)))
+      #expect(disabled.strikethroughStyle != nil)
+      for surface in [
+        renderCue(view), renderCue(view, differentiate: false, focused: true),
+        renderCue(view, focused: true, showsFocus: false),
+      ] {
+        let normal = try firstStyle(surface)
+        #expect(normal.underlineStyle == nil)
+      }
+    }
+  }
+
+  @Test("Toast tone words render through the portal at the declaration's preference")
+  func toastTone() {
+    for (style, word) in [
+      (AnyToastStyle.info, "Info:"), (.success, "Success:"), (.warning, "Warning:"),
+      (.danger, "Danger:"),
+    ] {
+      let view = Text("base").toast(
+        "Notice", isPresented: .constant(true), style: style, duration: nil)
+      let surface = renderCue(
+        view.environment(\.accessibilityDifferentiateWithoutColor, true),
+        differentiate: false)
+      #expect(surface.lines.joined().contains("\(word) Notice"), "\(surface.lines)")
+      #expect(!renderCue(view, differentiate: false).lines.joined().contains(word))
+    }
+  }
+
+  @Test("Compact controls and links distinguish keyboard focus from a held press")
+  func compactControls() throws {
+    func check(_ view: some View) throws {
+      let focused = try firstStyle(renderCue(view, focused: true))
+      let pressed = try firstStyle(renderCue(view, pressed: true))
+      #expect(focused.underlineStyle?.pattern == .solid)
+      #expect(pressed.underlineStyle?.pattern == .double)
+    }
+    let stepper = Stepper("Zoom", value: .constant(0), in: 0...2).stepperStyle(.compact)
+    try check(stepper)
+    #expect(renderCue(stepper).lines.joined().contains("x"))
+    try check(
+      DisclosureGroup("Zoom", isExpanded: .constant(false)) { Text("Sizes") }
+        .disclosureGroupStyle(.compact))
+    for style in [AnyMenuStyle.button, .borderlessButton] {
+      try check(Menu("Zoom") { Button("Fit") {} }.menuStyle(style))
+    }
+    for style in [AnyLinkStyle.automatic, .underlined, .plain] {
+      let view = Link("Zoom", destination: "https://example.com").linkStyle(style)
+      let focused = try firstStyle(renderCue(view, focused: true))
+      let pressed = try firstStyle(renderCue(view, pressed: true))
+      #expect(focused.emphasis.contains(.bold))
+      #expect(pressed.emphasis.contains(.italic))
+    }
+    for on in [false, true] {
+      let view = Toggle("Zoom", isOn: .constant(on)).toggleStyle(.button)
+      #expect(renderCue(view).lines.joined().contains(on ? "[x]" : "[ ]"))
+    }
+  }
+
+  @Test("A prompt looks different from the same text entered by the user")
+  func fieldPrompt() throws {
+    for style in [AnyTextFieldStyle.automatic, .plain, .roundedBorder] {
+      let prompt = try firstStyle(
+        renderCue(
+          TextField("Zoom", text: .constant("")).textFieldStyle(style)))
+      let secure = try firstStyle(
+        renderCue(
+          SecureField("Zoom", text: .constant("")).textFieldStyle(style)))
+      let value = try firstStyle(
+        renderCue(
+          TextField("Zoom", text: .constant("Zoom")).textFieldStyle(style)))
+      #expect(prompt.emphasis.contains(.italic))
+      #expect(secure.emphasis.contains(.italic))
+      #expect(!value.emphasis.contains(.italic))
+    }
+  }
+
+  @Test("Table focus has no invented selection and multi-selection shows both states")
+  func tableCues() {
+    let empty = Table(selection: .constant(nil as Int?), columns: [TableColumn("Mode", width: 8)]) {
+      TableRow { Text("Zoom") }.tag(1)
+    }
+    let focused = renderCue(empty, focused: true).lines.joined()
+    #expect(focused.contains("━") && focused.contains(" Zoom"), "\(focused)")
+    let suppressed = renderCue(empty, focused: true, showsFocus: false).lines.joined()
+    #expect(!suppressed.contains("━"))
+    let multiple = Table(
+      selection: .constant(Set([1, 2])), columns: [TableColumn("Mode", width: 8)]
+    ) {
+      TableRow { Text("Zoom") }.tag(1)
+      TableRow { Text("View") }.tag(2)
+    }
+    let rows = renderCue(multiple, focused: true).lines.joined()
+    #expect(rows.contains("+Zoom") && rows.contains("*View"), "\(rows)")
+    let unselected = Table(
+      selection: .constant(Set<Int>()), columns: [TableColumn("Mode", width: 8)]
+    ) {
+      TableRow { Text("Zoom") }.tag(1)
+      TableRow { Text("View") }.tag(2)
+    }
+    let cursor = renderCue(unselected, focused: true).lines.joined()
+    #expect(cursor.contains(">Zoom") && cursor.contains(" View"), "\(cursor)")
+  }
+
+  @Test("Tab focus, the active row and the scroll thumb remain visible without colour")
+  func collectionCues() throws {
+    for style in [AnyTabViewStyle.automatic, .underline, .powerline, .literalTabs] {
+      let tabs = TabView(selection: Binding.constant(1)) {
+        Tab("Zoom", value: 1) { Text("Content") }
+        Tab("View", value: 2) { Text("Other") }
+      }.tabViewStyle(style)
+      let active = try firstStyle(renderCue(tabs, focused: true))
+      #expect(active.underlineStyle != nil, "\(style)")
+      let inactive = try firstStyle(renderCue(tabs))
+      #expect(inactive.underlineStyle == nil)
+      let suppressed = try firstStyle(renderCue(tabs, focused: true, showsFocus: false))
+      #expect(suppressed.underlineStyle == nil)
+    }
+    let list = List(selection: .constant(1)) {
+      Text("Zoom").tag(1)
+      Text("View").tag(2)
+    }
+    let listText = renderCue(list, focused: true).lines.joined()
+    #expect(listText.contains("▌>Zoom"), "\(listText)")
+    let table = Table(selection: .constant(1 as Int?), columns: [TableColumn("Mode", width: 8)]) {
+      TableRow { Text("Zoom") }.tag(1)
+      TableRow { Text("View") }.tag(2)
+    }
+    let rows = renderCue(table, focused: true).lines.joined()
+    #expect(rows.contains("+Zoom") && !rows.contains("+View"), "\(rows)")
+    for style in [AnyScrollViewStyle.automatic, .minimal] {
+      let view = ScrollView { Text(String(repeating: "Row\n", count: 24)) }
+        .scrollViewStyle(style)
+      let scroll = renderCue(view, focused: true)
+      #expect(scroll.lines.joined().contains("█"), "\(scroll.lines)")
+      let hidden = renderCue(view, focused: true, showsFocus: false)
+      #expect(hidden.lines.joined().contains("▐"), "\(hidden.lines)")
+    }
+  }
+
   @Test(
     "selected profiles qualify composited explicit text pairs after wire quantization",
     arguments: AccessibilityPalette.allCases, [false, true])

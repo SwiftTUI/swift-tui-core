@@ -249,12 +249,18 @@ public struct AutomaticLinkStyle: LinkStyle {
       styleEnvironment: configuration.styleEnvironment, isEnabled: configuration.isEnabled,
       isFocused: configuration.isFocused, showsFocusEffect: configuration.showsFocusEffect,
       isPressed: configuration.isPressed)
+    let differentiate = configuration.styleEnvironment.differentiatesWithoutColor
+    var emphasis: TextStyle.TextEmphasis = []
+    if differentiate && configuration.isFocused && configuration.showsFocusEffect {
+      emphasis.insert(.bold)
+    }
+    if differentiate && configuration.isPressed { emphasis.insert(.italic) }
     return .init(
       foregroundStyle: chrome.foregroundStyle,
       backgroundStyle: (configuration.isFocused && configuration.showsFocusEffect)
         || configuration.isPressed
         ? chrome.backgroundStyle : nil,
-      underline: .visible(.init(pattern: .solid)), opacity: chrome.opacity)
+      emphasis: emphasis, underline: .visible(.init(pattern: .solid)), opacity: chrome.opacity)
   }
 }
 
@@ -304,7 +310,7 @@ public struct PlainLinkStyle: LinkStyle {
   {
     let automatic = AutomaticLinkStyle().resolveStyle(for: configuration)
     return .init(
-      backgroundStyle: automatic.backgroundStyle, underline: .hidden,
+      backgroundStyle: automatic.backgroundStyle, emphasis: automatic.emphasis, underline: .hidden,
       opacity: automatic.opacity)
   }
 }

@@ -124,6 +124,9 @@ extension AnyToastStyle {
 /// ``AnyToastStyle/info`` chrome renders for that resolve. Nothing traps on a
 /// style value.
 ///
+/// With Differentiate Without Color, the built-ins replace their icons with
+/// the words `Info:`, `Success:`, `Warning:` or `Danger:`.
+///
 /// Built-ins: ``AnyToastStyle/info``, ``AnyToastStyle/success``,
 /// ``AnyToastStyle/warning``, and ``AnyToastStyle/danger``. Conform with a
 /// `Sendable` struct or enum and pass the value as the `style:` argument.
@@ -390,16 +393,15 @@ public struct InfoToastStyle: ToastStyle {
     "ToastStyle.info"
   }
 
-  /// Returns the neutral toast chrome with the `i` icon and the info accent
-  /// painting the icon and the border. Padding and the size bounds are the
-  /// defaults of ``ResolvedToastStyle``, and the row's place in the stack
-  /// is not consulted.
+  /// Uses the info accent for the border and the `i` icon. Differentiate
+  /// Without Color replaces the icon with `Info:`. Padding and size bounds
+  /// use the defaults of ``ResolvedToastStyle`` at every stack position.
   public func resolveStyle(
-    for _: ToastStyleConfiguration
+    for configuration: ToastStyleConfiguration
   ) -> ResolvedToastStyle {
     semanticResolvedToastStyle(
       tone: .info,
-      icon: "i"
+      icon: configuration.styleEnvironment.differentiatesWithoutColor ? "Info:" : "i"
     )
   }
 }
@@ -415,16 +417,15 @@ public struct SuccessToastStyle: ToastStyle {
     "ToastStyle.success"
   }
 
-  /// Returns the neutral toast chrome with the `✓` icon and the success accent
-  /// painting the icon and the border. Padding and the size bounds are the
-  /// defaults of ``ResolvedToastStyle``, and the row's place in the stack
-  /// is not consulted.
+  /// Uses the success accent for the border and the `✓` icon. Differentiate
+  /// Without Color replaces the icon with `Success:`. Padding and size bounds
+  /// use the defaults of ``ResolvedToastStyle`` at every stack position.
   public func resolveStyle(
-    for _: ToastStyleConfiguration
+    for configuration: ToastStyleConfiguration
   ) -> ResolvedToastStyle {
     semanticResolvedToastStyle(
       tone: .success,
-      icon: "✓"
+      icon: configuration.styleEnvironment.differentiatesWithoutColor ? "Success:" : "✓"
     )
   }
 }
@@ -440,16 +441,15 @@ public struct WarningToastStyle: ToastStyle {
     "ToastStyle.warning"
   }
 
-  /// Returns the neutral toast chrome with the `!` icon and the warning accent
-  /// painting the icon and the border. Padding and the size bounds are the
-  /// defaults of ``ResolvedToastStyle``, and the row's place in the stack
-  /// is not consulted.
+  /// Uses the warning accent for the border and the `!` icon. Differentiate
+  /// Without Color replaces the icon with `Warning:`. Padding and size bounds
+  /// use the defaults of ``ResolvedToastStyle`` at every stack position.
   public func resolveStyle(
-    for _: ToastStyleConfiguration
+    for configuration: ToastStyleConfiguration
   ) -> ResolvedToastStyle {
     semanticResolvedToastStyle(
       tone: .warning,
-      icon: "!"
+      icon: configuration.styleEnvironment.differentiatesWithoutColor ? "Warning:" : "!"
     )
   }
 }
@@ -465,16 +465,15 @@ public struct DangerToastStyle: ToastStyle {
     "ToastStyle.danger"
   }
 
-  /// Returns the neutral toast chrome with the `✗` icon and the danger accent
-  /// painting the icon and the border. Padding and the size bounds are the
-  /// defaults of ``ResolvedToastStyle``, and the row's place in the stack
-  /// is not consulted.
+  /// Uses the danger accent for the border and the `✗` icon. Differentiate
+  /// Without Color replaces the icon with `Danger:`. Padding and size bounds
+  /// use the defaults of ``ResolvedToastStyle`` at every stack position.
   public func resolveStyle(
-    for _: ToastStyleConfiguration
+    for configuration: ToastStyleConfiguration
   ) -> ResolvedToastStyle {
     semanticResolvedToastStyle(
       tone: .danger,
-      icon: "✗"
+      icon: configuration.styleEnvironment.differentiatesWithoutColor ? "Danger:" : "✗"
     )
   }
 }

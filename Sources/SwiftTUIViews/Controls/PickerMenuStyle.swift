@@ -35,6 +35,7 @@ package struct MenuPickerStyleBody: View {
     ) {
       Text(configuration.isActiveNavigation ? "▴" : "▾")
       Text(selectedLabel)
+        .controlStateCue(configuration.styleEnvironment)
         .lineLimit(1)
       Spacer()
     }
