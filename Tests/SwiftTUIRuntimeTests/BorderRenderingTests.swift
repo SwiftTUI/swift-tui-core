@@ -11,6 +11,69 @@ import Testing
 /// `BorderModifierLayoutTests`.
 @MainActor
 struct BorderRenderingTests {
+  @Test("Border labels cut gaps in both edges and name the group")
+  func edgeLabels() {
+    let result = DefaultRenderer().render(
+      Text("content").frame(width: 20, alignment: .leading)
+        .border(style: .rounded, placement: .outset)
+        .borderLabel { Text("Logs") }
+        .borderLabel(alignment: .bottomTrailing) { Text("4 of 120") })
+    let lines = result.rasterSurface.lines
+    #expect(lines.first == "╭─ Logs ─────────────╮")
+    #expect(lines.last == "╰───────── 4 of 120 ─╯")
+    #expect(
+      result.semanticSnapshot.accessibilityNodes.contains {
+        $0.role == .group && $0.label == "Logs"
+      })
+  }
+
+  @Test("Two labels on an edge never overlap, including a truncated final label")
+  func sameEdgeLabels() {
+    let result = DefaultRenderer().render(
+      Text("content").frame(width: 20)
+        .border(style: .single, placement: .outset)
+        .borderLabel(style: .tees) { Text("A") }
+        .borderLabel(alignment: .topTrailing, style: .inverseCorners) {
+          Text("second label is too long")
+        })
+    let top = result.rasterSurface.lines.first ?? ""
+    #expect(top.contains("┤ A ├"))
+    #expect(top.contains("┐ sec"))
+    #expect(top.hasSuffix("… ┌─┐"))
+    #expect(top.count == 22)
+  }
+
+  @Test("A transparent label leaves an unpainted gap in a dashed gradient")
+  func transparentGap() {
+    let result = DefaultRenderer().render(
+      Text("content").frame(width: 20)
+        .border(
+          LinearGradient(colors: [.red, .blue], startPoint: .leading, endPoint: .trailing),
+          style: .init(borderSet: .double, dash: [2, 1]), placement: .outset
+        )
+        .borderLabel(alignment: .top) { Spacer().frame(width: 4, height: 1) })
+    let top = result.rasterSurface.cells[0]
+    #expect(top[8..<14].allSatisfy { $0.character == " " })
+    #expect(top[0].character == "╔")
+  }
+
+  @Test("The opt-in titled GroupBox saves one row and keeps its accessible title")
+  func titledGroupBox() {
+    let box = GroupBox("Settings") { Text("content line") }
+    let automatic = DefaultRenderer().render(box)
+    let titled = DefaultRenderer().render(box.groupBoxStyle(.titledBorder))
+    #expect(automatic.rasterSurface.lines.count == 4)
+    #expect(automatic.rasterSurface.lines.first?.hasPrefix("Settings") == true)
+    #expect(titled.rasterSurface.lines == ["╭─ Settings ─╮", "│content line│", "╰────────────╯"])
+    #expect(
+      titled.semanticSnapshot.accessibilityNodes.contains {
+        $0.role == .group && $0.label == "Settings"
+      })
+    let narrow = DefaultRenderer().render(
+      GroupBox("A very long title") { Text("1234567") }.groupBoxStyle(.titledBorder))
+    #expect(narrow.rasterSurface.lines.first?.contains("…") == true)
+  }
+
   @Test(".border(style: .single) writes the expected corner and edge glyphs")
   func singleBorderDrawsBoxGlyphs() {
     let artifacts = DefaultRenderer().render(
