@@ -4,22 +4,11 @@ import SwiftTUIVendorFigletEmbeddedFonts
 import Synchronization
 
 extension TextFigureFont {
-  fileprivate var embeddedFont: EmbeddedFigletFont {
-    switch self {
-    case .font208: .font208
-    case .font3D: .font3D
-    case .ansiShadow: .ansiShadow
-    case .bloodyx: .bloodyx
-    case .calvinSm: .calvinSm
-    case .cnerip: .cnerip
-    case .doom: .doom
-    case .future: .future
-    case .pagga: .pagga
-    case .slant: .slant
-    case .smBlock: .smBlock
-    case .small: .small
-    case .standard: .standard
-    }
+  func loadFigureFont() throws -> FigletFont {
+    try FigletFont(
+      named: rawValue,
+      fontLibrary: self == .digits ? ClockFace.library : EmbeddedFigletFont.library
+    )
   }
 }
 
@@ -231,10 +220,7 @@ package enum TextFigureSupport {
       return cached
     }
 
-    let resolvedFont = try FigletFont(
-      named: font.embeddedFont.rawValue,
-      fontLibrary: EmbeddedFigletFont.library
-    )
+    let resolvedFont = try font.loadFigureFont()
     fontCache.withLock {
       $0[font] = resolvedFont
     }

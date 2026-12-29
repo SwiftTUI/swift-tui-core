@@ -1,5 +1,4 @@
 import SwiftTUIVendorFiglet
-import SwiftTUIVendorFigletEmbeddedFonts
 import Testing
 
 @testable import SwiftTUICore
@@ -14,14 +13,29 @@ struct TextFigureSurfaceTests {
     let fonts: [TextFigure.Font] = TextFigureFont.allCases
     let names = [
       "208", "3d", "ansi-shadow", "bloodyx", "calvin-sm", "cnerip", "doom", "future", "pagga",
-      "slant", "sm-block", "small", "standard",
+      "slant", "sm-block", "small", "standard", "digits",
     ]
     #expect(TextFigure.availableFonts == fonts)
     #expect(fonts.map(\.rawValue) == names)
     #expect(names.compactMap(TextFigure.Font.init(rawValue:)) == fonts)
     for font in fonts {
-      let payload = TextFigurePayload(content: "ABC", font: font)
+      let payload = TextFigurePayload(content: font == .digits ? "12:05" : "ABC", font: font)
       #expect(TextFigureSupport.layoutMetrics(for: payload).renderedFont == font)
+    }
+  }
+
+  @Test("Clock digits occupy a fixed four by five grid and support numeric punctuation")
+  func clockDigits() throws {
+    let font = try TextFigureFont.digits.loadFigureFont()
+    for value in ["00:00", "11:11", "23:59", "88:88", "09:08"] {
+      let metrics = try Figlet(font: font).layoutMetrics(for: value)
+      #expect(metrics.idealSize.width == 18)
+      #expect(metrics.idealSize.height == 5)
+    }
+    for glyph in "0123456789:.-" {
+      let rows = try Figlet(font: font).renderSurface(String(glyph)).rows
+      #expect(rows.count == 5)
+      #expect(rows.joined().contains { $0.character == "#" })
     }
   }
 
@@ -34,6 +48,7 @@ struct TextFigureSurfaceTests {
     for name in TextFigure.availableFonts {
       let expected: String =
         switch name {
+        case .digits: digits + ":.-"
         case .font208: letters + digits
         case .bloodyx: letters + "!."
         case .cnerip: letters + digits + "!\".|"
@@ -42,7 +57,7 @@ struct TextFigureSurfaceTests {
         case .font3D, .doom, .future, .pagga, .slant, .smBlock, .small, .standard:
           String(printable)
         }
-      let font = try FigletFont(named: name.rawValue, fontLibrary: EmbeddedFigletFont.library)
+      let font = try name.loadFigureFont()
       let figlet = Figlet(font: font)
       let visible = try printable.filter { character in
         let surface = try figlet.renderSurface(String(character))

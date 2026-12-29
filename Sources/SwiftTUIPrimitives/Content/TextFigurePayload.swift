@@ -1,6 +1,6 @@
 /// An embedded font for banner text.
 ///
-/// All 13 fonts support spaces and the ASCII letters A–Z and a–z. All except
+/// The 13 banner fonts support spaces and the ASCII letters A–Z and a–z. All except
 /// `bloodyx` support the digits 0–9. Native ASCII punctuation coverage varies.
 ///
 /// - `font3D`, `doom`, `future`, `pagga`, `slant`, `smBlock`, `small` and
@@ -10,6 +10,8 @@
 /// - `cnerip` draws `!`, `"`, `.` and `|`.
 /// - `bloodyx` draws only `!` and `.`.
 /// - `font208` has no punctuation.
+/// - `digits` is a numeric face for clocks. It draws digits, a space,
+///   colon, period and minus sign on five rows. Each digit uses four columns.
 ///
 /// If the chosen font lacks a character, the whole figure uses `standard`.
 /// If that font also lacks a character, the whole figure displays as plain
@@ -28,6 +30,8 @@ public enum TextFigureFont: String, CaseIterable, Sendable {
   case smBlock = "sm-block"
   case small
   case standard
+  /// Fixed-width digits, colon, minus sign, decimal point and space.
+  case digits
 }
 
 public struct TextFigureColorMode: Equatable, Sendable {

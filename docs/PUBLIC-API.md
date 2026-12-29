@@ -77,7 +77,10 @@ The canonical public surface is the API ordinary app code uses first:
   `Slider`, `TextField`, `TextEditor`, `Picker`, `Text`, `Image`, and the rest.
 - For banners, `TextFigure.Font` names the framework's `TextFigureFont`.
   Iterate `TextFigure.availableFonts` for a picker or persist a selection
-  using its string `rawValue`. Missing glyphs switch the entire figure to
+  using its string `rawValue`. For a clock, use `TextFigure("12:45", font: .digits)`.
+  Digits occupy four columns and the colon occupies two, so every HH:MM value
+  fits in 18 columns and five rows. This original MIT-licensed face also covers
+  the minus sign, decimal point and space. Missing glyphs switch the entire figure to
   `.standard`, then to plain text if necessary.
 - `StrokeStyle` selects a border palette, join and dash pattern. See the
   [shape rendering rules](HOSTS-AND-PLATFORMS.md#shape-rendering-divergence-register)
