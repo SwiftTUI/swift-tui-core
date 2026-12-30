@@ -19,7 +19,7 @@ package protocol DestinationStructuredAnimatable {}
 /// The data of an `Animatable` shape and the geometry it draws with that data.
 package protocol AnimatableShapeValue: Animatable, Equatable, DestinationStructuredAnimatable {
   /// The geometry of the shape with this value's data, in the unit rectangle.
-  @MainActor var geometry: ShapeGeometry { get }
+  var geometry: ShapeGeometry { get }
 }
 
 /// The concrete ``AnimatableShapeValue`` a shape modifier records.
@@ -31,19 +31,19 @@ package protocol AnimatableShapeValue: Animatable, Equatable, DestinationStructu
 package struct AnimatableShapeData<Data: VectorArithmetic>: AnimatableShapeValue {
   package var animatableData: Data
   private let shapeType: ObjectIdentifier
-  private let makeGeometry: @MainActor @Sendable (Data) -> ShapeGeometry
+  private let makeGeometry: @Sendable (Data) -> ShapeGeometry
 
   package init(
     data: Data,
     shapeType: ObjectIdentifier,
-    geometry: @escaping @MainActor @Sendable (Data) -> ShapeGeometry
+    geometry: @escaping @Sendable (Data) -> ShapeGeometry
   ) {
     animatableData = data
     self.shapeType = shapeType
     makeGeometry = geometry
   }
 
-  @MainActor package var geometry: ShapeGeometry {
+  package var geometry: ShapeGeometry {
     makeGeometry(animatableData)
   }
 

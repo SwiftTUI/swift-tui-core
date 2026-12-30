@@ -73,8 +73,8 @@
       "mutable_statics": 0
     },
     "SwiftTUIPrimitives": {
-      "main_actor": 13,
-      "main_actor_closure_types": 7,
+      "main_actor": 1,
+      "main_actor_closure_types": 1,
       "with_checked_main_actor_access": 1,
       "main_actor_confined_content": 0,
       "assume_isolated": 1,
