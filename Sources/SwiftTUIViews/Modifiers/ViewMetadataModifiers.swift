@@ -295,7 +295,6 @@ extension IDModifier: EntityRouteProvidingModifier {
   }
 }
 
-@MainActor
 private func exactEntityIdentity(
   _ identity: Identity,
   occurrence: Int = 0,

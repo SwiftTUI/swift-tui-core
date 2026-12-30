@@ -36,8 +36,8 @@ struct PresentationTriggerLeaf: PrimitiveView, ResolvableView {
   /// `item.wrappedValue != nil`, tip eligibility + dismissal `@State`, …).
   /// Invoked only inside this leaf's resolve so every `@State`/binding read it
   /// performs is reader-attributed to the leaf.
-  let isActive: @MainActor () -> Bool
-  let makeDeclaration: @MainActor () -> PresentationCoordinatorDeclarationPreferenceValue
+  let isActive: () -> Bool
+  let makeDeclaration: () -> PresentationCoordinatorDeclarationPreferenceValue
 
   package func resolveElements(in context: ResolveContext) -> [ResolvedNode] {
     var node = ResolvedNode(
@@ -84,14 +84,13 @@ struct PresentationTriggerLeaf: PrimitiveView, ResolvableView {
 /// builds the coordinator declaration lazily from the resolved background; it is
 /// invoked only when the trigger leaf observes an active presentation,
 /// preserving the "build the presentation item only while presented" laziness.
-@MainActor
 func resolvePresentationModifier<Base: View>(
   content: ModifierResolveInputs<Base>,
   isPresented: Binding<Bool>,
   in context: ResolveContext,
   prepareBackground: @escaping (inout ResolvedNode) -> Void = { _ in },
   declaration:
-    @escaping @MainActor (_ background: ResolvedNode, _ triggerIdentity: Identity) ->
+    @escaping (_ background: ResolvedNode, _ triggerIdentity: Identity) ->
     PresentationCoordinatorDeclarationPreferenceValue
 ) -> ResolveWork<[ResolvedNode]> {
   resolvePresentationModifier(
@@ -106,7 +105,6 @@ func resolvePresentationModifier<Base: View>(
 /// Shared trigger-leaf path for optional identifiable presentation sources.
 /// The trigger reads the selection for the declaration. A mounted item sheet
 /// also reads its payload in the overlay. Neither read belongs to the background.
-@MainActor
 func resolveItemPresentationModifier<
   Base: View,
   Item: Identifiable & Sendable
@@ -115,7 +113,7 @@ func resolveItemPresentationModifier<
   item: Binding<Item?>,
   in context: ResolveContext,
   declaration:
-    @escaping @MainActor (
+    @escaping (
       _ background: ResolvedNode,
       _ triggerIdentity: Identity,
       _ currentItem: Item
@@ -145,14 +143,13 @@ func resolveItemPresentationModifier<
 /// (item bindings, tip eligibility + dismissal `@State`). `isActive` is read
 /// inside the trigger leaf's resolve so all of its `@State`/binding reads are
 /// reader-attributed to the leaf.
-@MainActor
 func resolvePresentationModifier<Base: View>(
   content: ModifierResolveInputs<Base>,
-  isActive: @escaping @MainActor () -> Bool,
+  isActive: @escaping () -> Bool,
   in context: ResolveContext,
   prepareBackground: @escaping (inout ResolvedNode) -> Void = { _ in },
   declaration:
-    @escaping @MainActor (_ background: ResolvedNode, _ triggerIdentity: Identity) ->
+    @escaping (_ background: ResolvedNode, _ triggerIdentity: Identity) ->
     PresentationCoordinatorDeclarationPreferenceValue
 ) -> ResolveWork<[ResolvedNode]> {
   return content.resolveWork(in: context.child(component: .named("base"))).flatMap { completed in
@@ -210,7 +207,6 @@ func resolvePresentationModifier<Base: View>(
 /// previous backstop swept the whole background (the declaration's
 /// `backgroundIdentity`), re-resolving it on every dismissal even though
 /// nothing under it changed.
-@MainActor
 func requestPresentationDismissReconcile(
   _ invalidator: (any Invalidating)?,
   triggerIdentity: Identity

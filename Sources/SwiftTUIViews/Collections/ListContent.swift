@@ -2,7 +2,6 @@ import SwiftTUICore
 
 /// What the content of a `List` resolved to, in order: its rows, and the
 /// headers, the footers and the breaks of its sections.
-@MainActor
 struct ListContent {
   enum Item {
     case rows(CollectedRows)

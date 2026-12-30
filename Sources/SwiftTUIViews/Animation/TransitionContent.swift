@@ -13,22 +13,41 @@ import SwiftTUICore
 // (`TransitionBodyRegistration`).
 
 /// The erased content a transition body places.
-@MainActor
+///
+/// Stored as an existential, not as a closure, so a nonisolated transition
+/// body can build it around a non-`Sendable` view.
 package struct TransitionContentSource {
-  /// Resolves the content as one node in the given context.
-  package let resolveWork: @MainActor (ResolveContext) -> ResolveWork<ResolvedNode>
-
-  package init(
-    resolveWork: @escaping @MainActor (ResolveContext) -> ResolveWork<ResolvedNode>
-  ) {
-    self.resolveWork = resolveWork
-  }
+  private let inputs: any TransitionContentInputs
 
   /// The live content of a modifier: the view the transition was applied to.
   package init<Base: View>(_ inputs: ModifierResolveInputs<Base>) {
-    resolveWork = { context in
-      inputs.resolveWork(in: context)
-    }
+    self.inputs = inputs
+  }
+
+  /// Content the engine resolves itself, such as a registration stand-in.
+  package init(
+    resolveWork: @escaping (ResolveContext) -> ResolveWork<ResolvedNode>
+  ) {
+    inputs = ClosureTransitionContentInputs(resolve: resolveWork)
+  }
+
+  /// Resolves the content as one node in the given context.
+  package func resolveWork(_ context: ResolveContext) -> ResolveWork<ResolvedNode> {
+    inputs.resolveWork(in: context)
+  }
+}
+
+private protocol TransitionContentInputs {
+  func resolveWork(in context: ResolveContext) -> ResolveWork<ResolvedNode>
+}
+
+extension ModifierResolveInputs: TransitionContentInputs {}
+
+private struct ClosureTransitionContentInputs: TransitionContentInputs {
+  let resolve: (ResolveContext) -> ResolveWork<ResolvedNode>
+
+  func resolveWork(in context: ResolveContext) -> ResolveWork<ResolvedNode> {
+    resolve(context)
   }
 }
 
@@ -107,7 +126,6 @@ package protocol TransitionBodyBox: Sendable {
   /// phase, the registering modifier's context and the live content. A caller
   /// may pass another phase, another context, and a source that resolves a
   /// stand-in instead of the live content.
-  @MainActor
   func resolveElementsWork(
     content: TransitionContentSource,
     phase: TransitionPhase,
@@ -124,12 +142,21 @@ package protocol TransitionBodyBox: Sendable {
   var transitionTypeNames: [String] { get }
 
   /// What the host recorded when it registered this body with the animation
-  /// engine, or `nil` for a body no host has registered.
-  var hostRegistration: TransitionBodyRegistration? { get }
+  /// engine, or `nil` for a body no host has registered (or off the session
+  /// that registered it).
+  func hostRegistration(preferring table: ConfinedValueTable?) -> TransitionBodyRegistration?
+
+  /// The body without a host registration.
+  var unregisteredBox: any TransitionBodyBox { get }
 }
 
 extension TransitionBodyBox {
-  package var hostRegistration: TransitionBodyRegistration? { nil }
+  package func hostRegistration(preferring _: ConfinedValueTable?)
+    -> TransitionBodyRegistration?
+  {
+    nil
+  }
+  package var unregisteredBox: any TransitionBodyBox { self }
 }
 
 /// The body of one custom transition value.
@@ -139,7 +166,6 @@ struct ConcreteTransitionBodyBox<T: Transition>: TransitionBodyBox {
   var boundaryTypes: [ObjectIdentifier] { [TransitionContent<T>.boundaryType] }
   var transitionTypeNames: [String] { ["\(T.self)"] }
 
-  @MainActor
   func resolveElementsWork(
     content: TransitionContentSource,
     phase: TransitionPhase,
@@ -159,7 +185,6 @@ struct PhaseLimitedTransitionBodyBox: TransitionBodyBox {
   var boundaryTypes: [ObjectIdentifier] { base.boundaryTypes }
   var transitionTypeNames: [String] { base.transitionTypeNames }
 
-  @MainActor
   func resolveElementsWork(
     content: TransitionContentSource,
     phase: TransitionPhase,
@@ -181,7 +206,6 @@ struct NestedTransitionBodyBox: TransitionBodyBox {
   var boundaryTypes: [ObjectIdentifier] { outer.boundaryTypes + inner.boundaryTypes }
   var transitionTypeNames: [String] { outer.transitionTypeNames + inner.transitionTypeNames }
 
-  @MainActor
   func resolveElementsWork(
     content: TransitionContentSource,
     phase: TransitionPhase,

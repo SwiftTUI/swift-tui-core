@@ -37,22 +37,21 @@ package struct CollectionContentRole: Equatable, Sendable {
 }
 
 /// A view that is not always one row of the collection whose content it is in.
-@MainActor
 protocol CollectionContentView {
   static var collectionContentRole: CollectionContentRole { get }
 }
 
 /// What a view of type `V` is in the content of a collection. A view with a
 /// body is what its body is.
-@MainActor
 package func collectionContentRole<V: View>(of type: V.Type) -> CollectionContentRole {
+  let walk = CollectionContentWalk.current
   let key = ObjectIdentifier(type)
-  let isInModifierBody = !CollectionContentWalk.modifierContents.isEmpty
-  if !isInModifierBody, let cached = CollectionContentWalk.cache[key] { return cached }
+  let isInModifierBody = !walk.modifierContents.isEmpty
+  if !isInModifierBody, let cached = walk.cache[key] { return cached }
   // A body that holds a view of its own type ends the walk: the type has
   // already said what it can say.
-  guard CollectionContentWalk.entered.insert(key).inserted else { return .row }
-  defer { CollectionContentWalk.entered.remove(key) }
+  guard walk.entered.insert(key).inserted else { return .row }
+  defer { walk.entered.remove(key) }
   let role: CollectionContentRole
   if let content = type as? any CollectionContentView.Type {
     role = content.collectionContentRole
@@ -63,23 +62,23 @@ package func collectionContentRole<V: View>(of type: V.Type) -> CollectionConten
   }
   // An inner answer can be one that a body ended early, and the role of a view
   // in a modifier's body depends on the content the modifier is applied to.
-  if CollectionContentWalk.entered.count == 1 { CollectionContentWalk.cache[key] = role }
+  if walk.entered.count == 1 { walk.cache[key] = role }
   return role
 }
 
 /// The types ``collectionContentRole(of:)`` has read, and is reading.
-@MainActor
-private enum CollectionContentWalk {
-  static var entered: Set<ObjectIdentifier> = []
-  static var cache: [ObjectIdentifier: CollectionContentRole] = [:]
+private final class CollectionContentWalk {
+  private static let perThread = PerThreadInstance { CollectionContentWalk() }
+  static var current: CollectionContentWalk { perThread.instance }
+  var entered: Set<ObjectIdentifier> = []
+  var cache: [ObjectIdentifier: CollectionContentRole] = [:]
   /// The roles of the contents of the modifiers whose bodies are being read.
-  static var modifierContents: [CollectionContentRole] = []
+  var modifierContents: [CollectionContentRole] = []
 }
 
 extension ResolveContext {
   /// The context in which a view of type `V` resolves at this place in the
   /// content of a collection.
-  @MainActor
   func enteringCollectionContent<V: View>(_ type: V.Type) -> Self {
     guard collectsRowSources, !collectionContentRole(of: type).isStructure else { return self }
     return endingCollectionStructure()
@@ -207,8 +206,9 @@ extension ModifiedContent: CollectionContentView where Content: View, Modifier: 
     let role = SwiftTUIViews.collectionContentRole(of: Content.self)
     guard role.isStructure else { return role }
     if Modifier.Body.self != Never.self {
-      CollectionContentWalk.modifierContents.append(role)
-      defer { CollectionContentWalk.modifierContents.removeLast() }
+      let walk = CollectionContentWalk.current
+      walk.modifierContents.append(role)
+      defer { walk.modifierContents.removeLast() }
       return SwiftTUIViews.collectionContentRole(of: Modifier.Body.self)
     }
     if Modifier.self is any StructurePreservingModifier.Type
@@ -232,7 +232,7 @@ extension ViewModifierContent: CollectionContentView {
   /// Outside a walk the mark is already past the modifier, which is how the
   /// collection knows that the content is structure.
   static var collectionContentRole: CollectionContentRole {
-    CollectionContentWalk.modifierContents.last
+    CollectionContentWalk.current.modifierContents.last
       ?? .init(isStructure: true, hasRowSource: true)
   }
 }

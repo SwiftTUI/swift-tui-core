@@ -65,7 +65,7 @@ public struct PopoverStyleConfiguration: Sendable {
 /// The only built-in, ``AnyPopoverStyle/automatic``, returns the baseline
 /// unchanged. Apply one with `popoverStyle(_:)`; the nearest modifier wins for
 /// every popover declaration in the subtree, including item popovers and
-/// `popoverTip(...)`. Conform with a `Sendable` struct or enum.
+/// `popoverTip(...)`. Conform with a struct or enum.
 ///
 /// ```swift
 /// struct CappedPopoverStyle: PopoverStyle, Equatable {
@@ -79,7 +79,7 @@ public struct PopoverStyleConfiguration: Sendable {
 ///   }
 /// }
 /// ```
-public protocol PopoverStyle: Sendable {
+public protocol PopoverStyle {
   /// The label reported in snapshots and diagnostics. Defaults to the reflected
   /// type name; the built-in pins `"PopoverStyle.automatic"`. It is diagnostic
   /// text, not identity.
@@ -95,7 +95,6 @@ public protocol PopoverStyle: Sendable {
   /// - Parameter configuration: The popover baseline and render state.
   /// - Returns: The chrome for this resolve; an invalid value falls back to the
   ///   baseline after reporting.
-  @MainActor
   func resolveStyle(
     for configuration: PopoverStyleConfiguration
   ) -> ResolvedAnchoredSurfaceStyle
@@ -108,7 +107,6 @@ extension PopoverStyle {
 
 private protocol AnyPopoverStyleBox: AnyStyleBox {
   var snapshotLabel: String { get }
-  @MainActor
   func resolveStyle(for configuration: PopoverStyleConfiguration)
     -> ResolvedAnchoredSurfaceStyle
 }
@@ -116,7 +114,6 @@ private protocol AnyPopoverStyleBox: AnyStyleBox {
 extension ConcreteStyleBox: AnyPopoverStyleBox where S: PopoverStyle {
   var snapshotLabel: String { style.snapshotLabel }
 
-  @MainActor
   func resolveStyle(for configuration: PopoverStyleConfiguration)
     -> ResolvedAnchoredSurfaceStyle
   {
@@ -132,7 +129,7 @@ extension ConcreteStyleBox: AnyPopoverStyleBox where S: PopoverStyle {
 /// and ``AnyPopoverStyle/init(_:)`` wraps a custom conformance. The built-in
 /// compares equal for retained reuse by type; a custom style compares by value
 /// when it is `Equatable`.
-public struct AnyPopoverStyle: Sendable, CustomStringConvertible, CustomDebugStringConvertible {
+public struct AnyPopoverStyle: CustomStringConvertible, CustomDebugStringConvertible {
   private let box: any AnyPopoverStyleBox
 
   /// Wraps `style` for storage in the environment.
@@ -150,7 +147,6 @@ public struct AnyPopoverStyle: Sendable, CustomStringConvertible, CustomDebugStr
   /// The wrapped style's `snapshotLabel`.
   public var debugDescription: String { description }
 
-  @MainActor
   package func resolveStyle(for configuration: PopoverStyleConfiguration)
     -> ResolvedAnchoredSurfaceStyle
   {
@@ -178,7 +174,6 @@ public struct AutomaticPopoverStyle: PopoverStyle {
   public var snapshotLabel: String { "PopoverStyle.automatic" }
 
   /// Returns ``PopoverStyleConfiguration/defaultResolvedStyle`` unchanged.
-  @MainActor
   public func resolveStyle(
     for configuration: PopoverStyleConfiguration
   ) -> ResolvedAnchoredSurfaceStyle {

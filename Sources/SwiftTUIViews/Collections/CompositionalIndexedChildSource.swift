@@ -1,6 +1,5 @@
 /// Structural builder traversal shared by eager declared children and lazy stacks.
 /// ForEach is a leaf here: discovering a source never executes its row producers.
-@MainActor
 package protocol DeclaredChildStructure {
   func appendDeclaredStructureWork(
     in context: ResolveContext, kindName: ViewKind, state: DeclaredStructureWorkState
@@ -13,7 +12,6 @@ package protocol DeclaredChildStructure {
   )
 }
 
-@MainActor
 package struct DeclaredChildAccumulator {
   let indexed: Bool
   var nodes: [ResolvedNode] = []
@@ -60,7 +58,6 @@ package struct DeclaredChildAccumulator {
   }
 }
 
-@MainActor
 package func appendDeclaredContent<V: View>(
   _ view: V,
   in context: ResolveContext,
@@ -92,7 +89,6 @@ package func appendDeclaredContent<V: View>(
   result.appendResolved(nodes, in: context)
 }
 
-@MainActor
 package func makeCompositionalIndexedChildSource<V: View>(
   from view: V, in context: ResolveContext, kindName: ViewKind
 ) -> any IndexedChildSource {
@@ -115,6 +111,7 @@ package struct CompositionalIndexedChildSource: IndexedChildSource {
   package let tableColumnWidthRetention: TableColumnWidthRetention?
   private let sources: [any IndexedChildSource]
   private let ends: [Int]
+  private let hasRealizer: Bool
   package let count: Int
 
   package init(identityRoot: Identity, sources: [any IndexedChildSource]) {
@@ -127,6 +124,7 @@ package struct CompositionalIndexedChildSource: IndexedChildSource {
     }
     self.count = count
     duplicateEntityIssues = sources.flatMap(\.duplicateEntityIssues)
+    hasRealizer = self.sources.contains { $0.indexedChildRealizer != nil }
     measurementSignature = .init(joining: self.sources.map(\.measurementSignature))
     tableColumnWidthRetention = self.sources.lazy.compactMap(\.tableColumnWidthRetention).first
   }
@@ -150,6 +148,20 @@ package struct CompositionalIndexedChildSource: IndexedChildSource {
   package func childElements(at index: Int) -> [ResolvedNode] {
     let (source, local) = address(index)
     return source.childElements(at: local)
+  }
+
+  package var indexedChildRealizer: (any IndexedChildRealizer)? {
+    hasRealizer ? self : nil
+  }
+
+  package func availableChild(at index: Int) -> ResolvedNode? {
+    let (source, local) = address(index)
+    return source.availableChild(at: local)
+  }
+
+  package func availableChildElements(at index: Int) -> [ResolvedNode]? {
+    let (source, local) = address(index)
+    return source.availableChildElements(at: local)
   }
 
   package func elementIdentity(at index: Int) -> Identity {
@@ -177,14 +189,28 @@ package struct CompositionalIndexedChildSource: IndexedChildSource {
   }
 }
 
-@MainActor
+extension CompositionalIndexedChildSource: IndexedChildRealizer {
+  package func realizeChild(at index: Int, preferring table: ConfinedValueTable?)
+    -> ResolvedNode
+  {
+    let (source, local) = address(index)
+    return source.realizingChild(at: local, preferring: table)
+  }
+
+  package func realizeChildElements(at index: Int, preferring table: ConfinedValueTable?)
+    -> [ResolvedNode]
+  {
+    let (source, local) = address(index)
+    return source.realizingChildElements(at: local, preferring: table)
+  }
+}
+
 package final class DeclaredStructureWorkState {
   var nextIndex = 0
   var result: DeclaredChildAccumulator
   init(indexed: Bool) { result = .init(indexed: indexed) }
 }
 
-@MainActor
 package func appendDeclaredContentWork<V: View>(
   _ view: V, in context: ResolveContext, kindName: ViewKind, state: DeclaredStructureWorkState
 ) -> ResolveWork<Void> {
@@ -212,7 +238,6 @@ package func appendDeclaredContentWork<V: View>(
   }
 }
 
-@MainActor
 package func makeCompositionalIndexedChildSourceWork<V: View>(
   from view: V, in context: ResolveContext, kindName: ViewKind
 ) -> ResolveWork<any IndexedChildSource> {

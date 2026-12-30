@@ -1,6 +1,5 @@
 import SwiftTUICore
 
-@MainActor
 func resolveNodeWork<V: View>(
   _ view: V,
   in context: ResolveContext,
@@ -256,7 +255,7 @@ func resolveNodeWork<V: View>(
     if let graphNode, let graph = context.viewGraph {
       graph.reportResolvedLifetimeNode(graphNode)
       let frame = ResolveLifetimeScopeFrame(graph: graph, hostNodeID: graphNode.viewNodeID)
-      resolved = ResolveLifetimeScopeContext.$current.withValue(frame) {
+      resolved = ResolveLifetimeScopeContext.withValue(frame) {
         resolveFresh().map { result in
           graph.closeResolveLifetimeScope(frame)
           return result
@@ -273,7 +272,6 @@ func resolveNodeWork<V: View>(
   }
 }
 
-@MainActor
 package func resolveElementsWork<V: View>(
   _ view: V, in context: ResolveContext
 ) -> ResolveWork<[ResolvedNode]> {
@@ -301,7 +299,6 @@ package func resolveElementsWork<V: View>(
 /// a modifier that conforms to `Animatable` gets the data to evaluate with
 /// (`AnimatableSiteResolver`). A type that does not conform pays one cached
 /// lookup.
-@MainActor
 private func lowerOrEvaluateBody<V: View>(
   _ view: V,
   in context: ResolveContext,
@@ -329,7 +326,6 @@ private func lowerOrEvaluateBody<V: View>(
   return resolveBodyElements(of: site.view, in: site.bodyContext)
 }
 
-@MainActor
 private func resolveBodyElements<V: View>(
   of bound: V,
   in context: ResolveContext
@@ -361,7 +357,6 @@ private func resolveBodyElements<V: View>(
 
 /// Records on the evaluating node that the body of an application's `type` is
 /// about to run there, so that an issue the body raises can name the type.
-@MainActor
 private func noteAuthoredBody<V: View>(of type: V.Type) {
   let author = AuthoredBodyType.author(ofBodyOf: type) {
     (type as? any AnimatableModifierForwarding.Type)?.forwardedModifierType ?? type

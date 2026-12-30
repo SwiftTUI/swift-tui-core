@@ -104,6 +104,11 @@ extension LiveViewGraphRegistry {
   /// The registry for graphs created on the main actor.
   @MainActor package static let mainActor = LiveViewGraphRegistry()
 
+  /// The owning actor of the current task tree's session, if bound.
+  package static var currentSessionOwner: (any Actor)? {
+    sessionRegistry?.ownerActor
+  }
+
   /// The registry serving lookups here: the resolving graph's during a
   /// resolve pass, else a synchronous thread binding (`withBound`), else the
   /// owning session's `@TaskLocal` registry (which survives `await`s, child

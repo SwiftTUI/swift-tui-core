@@ -20,11 +20,10 @@ import SwiftTUICore
 /// per-mount copy. Class-typed *fields* (an `@Observable` model, a resource
 /// handle, a closure log) stay unrestricted; only the container is
 /// constrained.
-@MainActor
 public protocol View {
   associatedtype Body: View
 
-  @ViewBuilder @MainActor
+  @ViewBuilder
   var body: Body { get }
 
   /// Value-type conformance guard; never implement it. The unconstrained
@@ -64,7 +63,6 @@ extension Never: View {
   }
 }
 
-@MainActor
 package protocol PrimitiveView: View where Body == Never {}
 
 extension PrimitiveView {
@@ -73,7 +71,6 @@ extension PrimitiveView {
   }
 }
 
-@MainActor
 package protocol ResolvableView {
   func resolveElements(in context: ResolveContext) -> [ResolvedNode]
   func makeResolveWork(in context: ResolveContext) -> ResolveWork<[ResolvedNode]>
@@ -93,7 +90,6 @@ extension IterativeResolvableView {
   }
 }
 
-@MainActor
 package protocol DeclaredChildrenView {
   func appendDeclaredChildrenWork(
     in context: ResolveContext, kindName: ViewKind, into state: DeclaredChildrenWorkState
@@ -140,7 +136,7 @@ package protocol DeclaredChildrenView {
     visitor: (
       _ child: Any,
       _ childContext: ResolveContext,
-      _ resolveOne: @escaping @MainActor () -> ResolvedNode
+      _ resolveOne: @escaping () -> ResolvedNode
     ) -> Void
   )
 }

@@ -33,7 +33,7 @@ extension PreferenceValues {
 extension ResolvedNode {
   /// Only the initial additions are reported to the graph. A later layout
   /// rebuilds the preference without repeating that side effect.
-  @MainActor @discardableResult
+  @discardableResult
   mutating func mergeRuntimeIssues(_ issues: [RuntimeIssue]) -> [RuntimeIssue] {
     guard !issues.isEmpty else { return [] }
     let added = preferenceValues.mergeRuntimeIssues(issues)

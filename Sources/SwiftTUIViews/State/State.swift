@@ -78,14 +78,13 @@ package enum StateSlotOrdinals {
   }
 }
 
-@MainActor
 private struct DynamicStateLocation<Value> {
   var owner: StateOwnerHandle
   var bindingSourceID: AnyID
   var bindingDeclarationID: AnyID
-  var getValue: @MainActor () -> Value
-  var setValue: @MainActor (Value) -> Void
-  var valueIdentity: @MainActor @Sendable () -> StateValueIdentity?
+  var getValue: () -> Value
+  var setValue: (Value) -> Void
+  var valueIdentity: () -> StateValueIdentity?
   var fallback: StateLocationFallback<Value>
 
   var binding: Binding<Value> {
@@ -104,7 +103,6 @@ private struct DynamicStateLocation<Value> {
 /// Shared by one wrapper's locations and projected bindings for an exact owner.
 /// The box drops its reference when it prunes the location. A binding can keep
 /// this owner's last write alive independently of the box and the graph.
-@MainActor
 private final class StateLocationFallback<Value> {
   var lastWrite: (value: Value, identity: StateValueIdentity)?
 
@@ -142,7 +140,6 @@ private struct StateBindingDeclaration: Hashable, Sendable {
   var slot: StateSlotIdentifier
 }
 
-@MainActor
 private final class StateBox<Value> {
   private let slotOrdinal: Int
   /// Whether the graph slots this box binds may ride a lazy container's
@@ -155,7 +152,7 @@ private final class StateBox<Value> {
   /// participates in matching a box to its graph slot.
   let declarationFileID: String
   private var seedValue: Value
-  private let graphSeedFactory: (@MainActor () -> Value)?
+  private let graphSeedFactory: (() -> Value)?
   private(set) var seedValueIdentity = StateValueIdentity()
   /// The last write a snapshot owner (an owner in a no-invalidator
   /// `DefaultRenderer` graph) made to this box, or `nil` when a seed write
@@ -170,13 +167,17 @@ private final class StateBox<Value> {
   /// access that lost its live slot and silently degraded to the seed —
   /// the `state.imperativeSeedFallback` warning fires only for the latter.
   private(set) var hasEverBeenGraphBound = false
+  /// Routes to the registries of the graphs this box was bound in, so an
+  /// imperative access (a `.task` body, a callback) reaches its graph
+  /// without a thread-ambient lookup.
+  private var routes = LiveGraphRouteTable()
 
   init(
     seedValue: Value,
     slotOrdinal: Int,
     declarationFileID: String,
     dormantPolicy: DormantStateSlotPolicy = .owned,
-    graphSeedFactory: (@MainActor () -> Value)? = nil
+    graphSeedFactory: (() -> Value)? = nil
   ) {
     self.graphSeedFactory = graphSeedFactory
     self.slotOrdinal = slotOrdinal
@@ -188,6 +189,30 @@ private final class StateBox<Value> {
 
   func currentSeedValue() -> Value {
     seedValue
+  }
+
+  /// Records the registry serving the current resolve for `scope`.
+  func noteRoute(for scope: StateGraphScopeID) {
+    routes.noteCurrent(for: scope)
+  }
+
+  /// Records a capture's route for its owner's graph and its refresh graph.
+  func noteRoute(_ capture: StateCaptureBinding) {
+    let registry = capture.route.registry ?? LiveViewGraphRegistry.current
+    routes.note(registry, for: capture.owner.graphScope)
+    routes.note(registry, for: capture.graphScope)
+  }
+
+  func route(for scope: StateGraphScopeID) -> LiveGraphRoute {
+    routes.route(for: scope)
+  }
+
+  func liveNode(for owner: StateStorageOwner) -> SwiftTUICore.ViewNode? {
+    routes.node(for: owner)
+  }
+
+  func liveGraph(for scope: StateGraphScopeID) -> ViewGraph? {
+    routes.graph(for: scope)
   }
 
   /// The value a snapshot owner's capture-miss read observes.
@@ -241,7 +266,7 @@ private final class StateBox<Value> {
   /// A separately retained `Binding` owns its closures and fallback directly.
   private func pruneRetiredBoundLocations() {
     let retiredOwners = boundLocationsByOwner.keys.filter {
-      LiveViewGraphRegistry.node(for: $0) == nil
+      liveNode(for: $0) == nil
     }
     for owner in retiredOwners {
       boundLocationsByOwner.removeValue(forKey: owner)
@@ -260,7 +285,6 @@ private final class StateBox<Value> {
 }
 
 @propertyWrapper
-@MainActor
 /// Local value storage owned by a view identity within a runtime graph.
 ///
 /// The view identity path and source location within the view identify persistent `@State` storage.
@@ -353,7 +377,7 @@ public struct State<Value> {
   /// Internal identity storage can allocate a distinct seed for each mounted
   /// owner. Initializing a graph slot is a read, never a render-time mutation.
   package init(
-    initialValueFactory: @escaping @MainActor () -> Value,
+    initialValueFactory: @escaping () -> Value,
     dormantPolicy: DormantStateSlotPolicy = .owned,
     fileID: String = #fileID,
     line: UInt = #line,
@@ -483,6 +507,7 @@ public struct State<Value> {
       else {
         return nil
       }
+      box.noteRoute(for: storageOwner.graphScope)
       // The update pass refreshes both top-level and path-qualified bindings
       // immediately before body evaluation. Reuse that exact binding: making
       // another unqualified location here would duplicate closure/claim work,
@@ -572,7 +597,7 @@ public struct State<Value> {
     of location: DynamicStateLocation<Value>,
     storageOwner: StateOwnerHandle
   ) {
-    if let ownerNode = LiveViewGraphRegistry.node(for: storageOwner) {
+    if let ownerNode = box.liveNode(for: storageOwner) {
       location.fallback.observe(ownerNode)
     }
   }
@@ -591,11 +616,11 @@ public struct State<Value> {
     guard let binding = capture else {
       return nil
     }
-    if LiveViewGraphRegistry.node(for: binding.owner) != nil {
+    if box.liveNode(for: binding.owner) != nil {
       StateCaptureCensus.record(.captureHit)
       return location(for: binding.owner, path: binding.path)
     }
-    if let liveGraph = LiveViewGraphRegistry.graph(for: binding.graphScope),
+    if let liveGraph = box.liveGraph(for: binding.graphScope),
       let occupant = liveGraph.node(at: binding.identity),
       let refreshedOwner = occupant.stateOwnerHandle
     {
@@ -700,6 +725,11 @@ public struct State<Value> {
     let slotOrdinal = box.currentOrdinal
     let declarationFileID = box.declarationFileID
     let dormantPolicy = box.dormantPolicy
+    // Captured now so a binding that outlives its box still reaches the graph.
+    let route = box.route(for: storageOwner.graphScope)
+    let liveNode = { [weak box] () -> SwiftTUICore.ViewNode? in
+      box?.liveNode(for: storageOwner) ?? route.node(for: storageOwner)
+    }
     return DynamicStateLocation(
       owner: storageOwner,
       bindingSourceID: AnyID(StateBindingSource(owner: storageOwner, slot: slotIdentifier)),
@@ -711,7 +741,7 @@ public struct State<Value> {
         )
       ),
       getValue: { [weak box] in
-        guard let liveViewNode = LiveViewGraphRegistry.node(for: storageOwner) else {
+        guard let liveViewNode = liveNode() else {
           if let lastWrite = fallback.lastWrite {
             return lastWrite.value
           }
@@ -762,7 +792,7 @@ public struct State<Value> {
         // its node is still live or its renderer is already released (a
         // projected binding writes here, not through a capture, STUI-1265).
         // A live mount never seeds from that value (STUI-1266).
-        if let liveViewNode = LiveViewGraphRegistry.node(for: storageOwner) {
+        if let liveViewNode = liveNode() {
           if let slot = liveViewNode.stateSlotStorage(slotIdentifier),
             slot.isInitialized, !slot.stores(Value.self)
           {
@@ -794,7 +824,7 @@ public struct State<Value> {
         fallback.lastWrite = (newValue, StateValueIdentity())
       },
       valueIdentity: {
-        if let liveViewNode = LiveViewGraphRegistry.node(for: storageOwner) {
+        if let liveViewNode = liveNode() {
           // The preceding value read primes the slot and records its reader.
           // Inspecting currency must not introduce a new state dependency.
           return liveViewNode.stateSlotStorage(slotIdentifier)?.valueIdentity
@@ -808,7 +838,6 @@ public struct State<Value> {
 
 /// Installs the slot-policy scope a `StateBox`'s graph accesses materialize
 /// under, so the slot is born with the policy its wrapper declared.
-@MainActor
 private func withDormantStateSlotPolicy<Result>(
   _ policy: DormantStateSlotPolicy,
   _ body: () throws -> Result
@@ -823,7 +852,6 @@ private func withDormantStateSlotPolicy<Result>(
   }
 }
 
-@MainActor
 private func reportStateMutationDuringViewUpdate(slotOrdinal: Int, declarationFileID: String) {
   let site = stateDeclarationSite(slotOrdinal: slotOrdinal, declarationFileID: declarationFileID)
   RuntimeIssueMailbox.record(
@@ -842,7 +870,6 @@ private func reportStateMutationDuringViewUpdate(slotOrdinal: Int, declarationFi
 /// context) ends here, and the read silently returns the *initial* value —
 /// the warning is what makes that observable. Dispatch-time issues buffer in
 /// `RuntimeIssueMailbox` and surface at the next frame head.
-@MainActor
 private func reportImperativeSeedFallback(
   slotOrdinal: Int,
   declarationFileID: String,
@@ -902,11 +929,23 @@ extension State: CaptureBindableDynamicProperty {
   /// evaluation rebinds, and no two mounts can reach the same slot.
   package mutating func bindCapture(_ context: DynamicPropertyCaptureContext) {
     capture = context.ownedSlot
+    if let capture {
+      box.noteRoute(capture)
+    }
+  }
+
+  /// The registry of the graph this copy was bound in, when known. An async
+  /// framework body binds it (``LiveViewGraphRegistry/withBound(_:_:)``) so
+  /// session lookups after an `await` reach the state's own session.
+  package var boundLiveGraphs: LiveViewGraphRegistry? {
+    guard let capture else { return nil }
+    return capture.route.registry ?? box.route(for: capture.owner.graphScope).registry
   }
 
   // Direct adapter used by the State lifetime contract tests.
   package mutating func bindCapture(_ binding: StateCaptureBinding) {
     capture = binding
+    box.noteRoute(binding)
   }
 }
 
@@ -926,6 +965,7 @@ extension State: DynamicProperty {
     else {
       return .unchanged
     }
+    box.noteRoute(for: storageOwner.graphScope)
     let location = makeLocation(
       for: context,
       storageOwner: storageOwner,
@@ -970,3 +1010,8 @@ extension State: DynamicProperty {
     }
   }
 #endif
+
+// The wrapper reaches graph-backed storage, so it stays in the isolation
+// domain that declared it.
+@available(*, unavailable)
+extension State: Sendable {}

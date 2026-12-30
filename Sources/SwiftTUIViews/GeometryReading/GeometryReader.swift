@@ -121,7 +121,7 @@ public struct GeometryReader<Content: View>: PrimitiveView, ResolvableView {
       cellPixelMetrics: context.environmentValues.cellPixelMetrics,
       pointerInputCapabilities: context.environmentValues.pointerInputCapabilities,
       debugName: "GeometryReader",
-      handle: LayoutDependentContentHandle(realizer)
+      handle: context.layoutDependentContentTable.register(realizer)
     )
     return [
       ResolvedNode(
@@ -135,7 +135,6 @@ public struct GeometryReader<Content: View>: PrimitiveView, ResolvableView {
   }
 }
 
-@MainActor
 private final class GeometryReaderLayoutDependentContent<Content: View>:
   LayoutDependentContentRealizer
 {

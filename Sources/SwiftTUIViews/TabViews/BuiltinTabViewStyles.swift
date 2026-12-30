@@ -12,7 +12,6 @@ extension AutomaticTabViewStyle: TabViewStyle {
   /// - Parameter configuration: The tab state; only its option count is read.
   /// - Returns: A resolved style with `stripHeight` 2 and every option index
   ///   visible.
-  @MainActor
   public func resolveStyle(
     for configuration: TabViewStyleConfiguration
   ) -> ResolvedTabViewStyle {
@@ -29,7 +28,6 @@ extension AutomaticTabViewStyle: TabViewStyle {
   ///   this resolve.
   /// - Returns: A vertical stack of the tab labels with their rules, then
   ///   ``TabViewStyleBodyConfiguration/content``.
-  @MainActor
   public func makeBody(
     configuration: TabViewStyleBodyConfiguration
   ) -> some View {
@@ -49,7 +47,6 @@ extension UnderlineTabViewStyle: TabViewStyle {
   /// - Parameter configuration: The tab state; only its option count is read.
   /// - Returns: A resolved style with `stripHeight` 2 and every option index
   ///   visible.
-  @MainActor
   public func resolveStyle(
     for configuration: TabViewStyleConfiguration
   ) -> ResolvedTabViewStyle {
@@ -70,7 +67,6 @@ extension UnderlineTabViewStyle: TabViewStyle {
   ///   this resolve.
   /// - Returns: A vertical stack of the tab labels with their rules, then
   ///   ``TabViewStyleBodyConfiguration/content``.
-  @MainActor
   public func makeBody(
     configuration: TabViewStyleBodyConfiguration
   ) -> some View {
@@ -98,7 +94,6 @@ extension LiteralTabsTabViewStyle: TabViewStyle {
   ///   the selection, the focused option, and whether the menu is expanded.
   /// - Returns: A resolved style with `stripHeight` 3 and, when the tabs do not
   ///   fit, an overflow menu.
-  @MainActor
   public func resolveStyle(
     for configuration: TabViewStyleConfiguration
   ) -> ResolvedTabViewStyle {
@@ -206,7 +201,6 @@ extension LiteralTabsTabViewStyle: TabViewStyle {
   ///   content slot for this resolve.
   /// - Returns: The strip above ``TabViewStyleBodyConfiguration/content``, with
   ///   an expanded overflow menu overlaid beneath the trigger when there is one.
-  @MainActor
   public func makeBody(
     configuration: TabViewStyleBodyConfiguration
   ) -> some View {
@@ -226,7 +220,6 @@ extension PowerlineTabViewStyle: TabViewStyle {
   /// - Parameter configuration: The tab state; only its option count is read.
   /// - Returns: A resolved style with `stripHeight` 1 and every option index
   ///   visible.
-  @MainActor
   public func resolveStyle(
     for configuration: TabViewStyleConfiguration
   ) -> ResolvedTabViewStyle {
@@ -247,7 +240,6 @@ extension PowerlineTabViewStyle: TabViewStyle {
   ///   this resolve.
   /// - Returns: The one-row segment strip, then
   ///   ``TabViewStyleBodyConfiguration/content``.
-  @MainActor
   public func makeBody(
     configuration: TabViewStyleBodyConfiguration
   ) -> some View {
@@ -614,7 +606,6 @@ private struct LiteralTabsOverflowMenuView: View {
   }
 }
 
-@MainActor
 private func underlineTabItem(
   label: String,
   isSelected: Bool,
@@ -633,7 +624,6 @@ private func underlineTabItem(
     .drawMetadata(.init(opacity: 1.0))
 }
 
-@MainActor
 private func underlineRuleSegment(
   glyphs: ChromeGlyphs,
   label: String,
@@ -665,7 +655,6 @@ private func underlineRuleSegment(
     .frame(height: 1, alignment: .leading)
 }
 
-@MainActor
 private func literalTabItem(
   glyphs: ChromeGlyphs,
   label: String
@@ -682,7 +671,6 @@ private func literalTabItem(
     .drawMetadata(.init(opacity: 1.0))
 }
 
-@MainActor
 private func literalTabRuleSegment(
   glyphs: ChromeGlyphs,
   label: String,
@@ -713,7 +701,6 @@ private func literalTabRuleSegment(
   .frame(height: 1, alignment: .leading)
 }
 
-@MainActor
 private func literalTabBottomChrome(
   glyphs: ChromeGlyphs,
   label: String,
@@ -737,7 +724,6 @@ private func literalTabBottomChrome(
     .frame(height: 1, alignment: .leading)
 }
 
-@MainActor
 private func powerlineTabItem(
   label: String,
   isSelected: Bool,

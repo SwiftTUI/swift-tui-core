@@ -19,7 +19,7 @@ public import SwiftTUICore
 /// (checkbox glyphs), ``SwitchToggleStyle`` (a sliding switch) and
 /// ``AnyToggleStyle/button`` (a highlighted row).
 ///
-/// A conforming type must be a value type (a struct or an enum) and `Sendable`;
+/// A conforming type must be a value type (a struct or an enum);
 /// a class conformance does not compile.
 ///
 /// Each control has its own copy of the `State` that a style declares, in the
@@ -39,7 +39,9 @@ public import SwiftTUICore
 ///   }
 /// }
 /// ```
-public protocol ToggleStyle: Sendable {
+///
+/// See <doc:Style-System> and <doc:Authoring-Styles>.
+public protocol ToggleStyle {
   /// The view type this style returns for a toggle.
   associatedtype Body: View
   /// The label reported for this style in snapshots and diagnostics.
@@ -53,7 +55,7 @@ public protocol ToggleStyle: Sendable {
   /// - Parameter configuration: The captured label, the state binding, and the
   ///   render state of this toggle.
   /// - Returns: The replacement body for the control.
-  @ViewBuilder @MainActor
+  @ViewBuilder
   func makeBody(configuration: ToggleStyleConfiguration) -> Body
 
   /// Value-type conformance guard; use its default implementation.
@@ -86,7 +88,9 @@ extension ToggleStyle where Self: AnyObject {
 /// the style places it. ``isOn`` is the live binding to the authored source of
 /// truth. The remaining members are read-only render state the primitive
 /// resolved for this pass.
-public struct ToggleStyleConfiguration: Sendable {
+///
+/// See <doc:Style-System> and <doc:Authoring-Styles>.
+public struct ToggleStyleConfiguration {
   /// The captured authored label.
   ///
   /// Place it in the body to render the toggle's title. Because the content
@@ -98,7 +102,7 @@ public struct ToggleStyleConfiguration: Sendable {
     package init<V: View>(
       stateOwnerScope: StateOwnerScope?,
       accessibilityContext: ResolveContext? = nil,
-      @ViewBuilder content: @escaping @MainActor () -> V
+      @ViewBuilder content: @escaping () -> V
     ) {
       payload = CapturedSubviewPayload(stateOwnerScope: stateOwnerScope, content: content)
         .anchored(in: accessibilityContext, slotName: "AuthoredLabel")
@@ -106,7 +110,7 @@ public struct ToggleStyleConfiguration: Sendable {
 
     /// Captures authored content for a style fixture.
     @_spi(StyleFixtures)
-    public init<V: View>(@ViewBuilder content: @escaping @MainActor () -> V) {
+    public init<V: View>(@ViewBuilder content: @escaping () -> V) {
       payload = CapturedSubviewPayload(content: content)
     }
 
@@ -181,7 +185,7 @@ public struct ToggleStyleConfiguration: Sendable {
 /// `toggleStyle(_:)` wraps a concrete style in this type before storing it for
 /// the subtree. The built-ins are exposed as statics here as well as on
 /// ``ToggleStyle`` itself.
-public struct AnyToggleStyle: Sendable, CustomStringConvertible, CustomDebugStringConvertible {
+public struct AnyToggleStyle: CustomStringConvertible, CustomDebugStringConvertible {
   package let snapshotLabel: String
   private let box: any AnyToggleStyleBox
 
@@ -219,7 +223,6 @@ public struct AnyToggleStyle: Sendable, CustomStringConvertible, CustomDebugStri
     Self(ButtonToggleStyle())
   }
 
-  @MainActor
   package func resolveBody(configuration: ToggleStyleConfiguration, in context: ResolveContext)
     -> ResolveWork<ResolvedNode>
   {
@@ -252,7 +255,6 @@ public struct AutomaticToggleStyle: ToggleStyle {
   /// - Parameter configuration: The captured label, state binding, and render
   ///   state.
   /// - Returns: The radio-glyph toggle body.
-  @MainActor
   public func makeBody(configuration: ToggleStyleConfiguration) -> some View {
     let marks = configuration.styleEnvironment.chromeGlyphs
     GlyphToggleStyleBody(
@@ -284,7 +286,6 @@ public struct CheckboxToggleStyle: ToggleStyle {
   /// - Parameter configuration: The captured label, state binding, and render
   ///   state.
   /// - Returns: The checkbox-glyph toggle body.
-  @MainActor
   public func makeBody(configuration: ToggleStyleConfiguration) -> some View {
     let marks = configuration.styleEnvironment.chromeGlyphs
     GlyphToggleStyleBody(
@@ -310,7 +311,6 @@ public struct SwitchToggleStyle: ToggleStyle {
   public init() {}
   public var snapshotLabel: String { "AnyToggleStyle.switch" }
 
-  @MainActor
   public func makeBody(configuration: ToggleStyleConfiguration) -> some View {
     EnvironmentReader(\.layoutDirection) { direction in
       let environment = configuration.styleEnvironment
@@ -352,7 +352,6 @@ public struct ButtonToggleStyle: ToggleStyle {
   /// - Parameter configuration: The captured label, state binding, and render
   ///   state.
   /// - Returns: The button-shaped toggle body.
-  @MainActor
   public func makeBody(configuration: ToggleStyleConfiguration) -> some View {
     ButtonToggleStyleBody(configuration: configuration)
   }
@@ -368,14 +367,12 @@ extension ButtonToggleStyle: ReuseTransparentStyle {}
 
 private protocol AnyToggleStyleBox: AnyStyleBox {
 
-  @MainActor
   func resolveBody(configuration: ToggleStyleConfiguration, in context: ResolveContext)
     -> ResolveWork<ResolvedNode>
 }
 
 extension ConcreteStyleBox: AnyToggleStyleBox where S: ToggleStyle {
 
-  @MainActor
   func resolveBody(configuration: ToggleStyleConfiguration, in context: ResolveContext)
     -> ResolveWork<ResolvedNode>
   {

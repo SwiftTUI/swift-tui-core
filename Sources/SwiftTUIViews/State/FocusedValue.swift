@@ -10,7 +10,6 @@ extension EnvironmentValues {
 }
 
 @propertyWrapper
-@MainActor
 /// Reads the nearest focused publisher, falling back to the active scene’s value.
 public struct FocusedValue<Value: Sendable> {
   private let keyPath: KeyPath<FocusedValues, Value?>
@@ -29,7 +28,6 @@ public struct FocusedValue<Value: Sendable> {
 }
 
 @propertyWrapper
-@MainActor
 /// Reads and writes a binding from the focused subtree or the active scene.
 public struct FocusedBinding<Value: Sendable> {
   private let keyPath: KeyPath<FocusedValues, Binding<Value>?>
@@ -63,13 +61,12 @@ public struct FocusedBinding<Value: Sendable> {
 
 /// Body reads retain evaluation attribution. Imperative readers select the
 /// captured graph's live provider on every access, including fresh projections.
-@MainActor
 private func focusedValueForAccess<Value>(
   _ capture: CapturedFocusedValuesRoute?,
   keyPath: KeyPath<FocusedValues, Value?>
 ) -> Value? {
   if let reader = ViewNodeContext.current, HandlerInvocationScope.current == nil {
-    let values = currentStateOwnerScope()?.focusedValues ?? capture?.snapshot ?? FocusedValues()
+    let values = currentStateOwnerScope()?.focusedValues ?? capture?.current ?? FocusedValues()
     return values.read(keyPath, for: reader)
   }
   let values =
@@ -80,7 +77,6 @@ private func focusedValueForAccess<Value>(
 
 /// A scene command set is evaluated outside the view graph. Supply its
 /// uncaptured property wrappers with the same values as the inline builder.
-@MainActor
 package func withSceneCommandFocusedValues<Result>(
   _ values: FocusedValues,
   _ body: () -> Result
@@ -101,7 +97,7 @@ extension FocusedBinding: CaptureBindableDynamicProperty {
 }
 
 extension View {
-  public func focusedValue<Value: Sendable>(
+  public func focusedValue<Value>(
     _ keyPath: WritableKeyPath<FocusedValues, Value?>,
     _ value: Value
   ) -> some View {
@@ -113,7 +109,7 @@ extension View {
     )
   }
 
-  public func focusedValue<Value: Sendable>(
+  public func focusedValue<Value>(
     _ keyPath: WritableKeyPath<FocusedValues, Value?>,
     _ value: Value?
   ) -> some View {
@@ -135,7 +131,7 @@ extension View {
     modifier(FocusedValueWritingModifier(keyPath: keyPath, value: value, isSceneValue: true))
   }
 
-  public func focusedSceneValue<Value: Sendable>(
+  public func focusedSceneValue<Value>(
     _ keyPath: WritableKeyPath<FocusedValues, Value?>,
     _ value: Value?
   ) -> some View {
@@ -146,7 +142,6 @@ extension View {
 /// Focus convergence compares both the storage route and the current value.
 /// Publisher provenance covers closure bindings without a source token.
 extension Binding: MainActorFocusedValueEquatable where Value: Equatable {
-  @MainActor
   package func isFocusedValueEqual(to other: Any) -> Bool {
     guard let other = other as? Binding<Value> else {
       return false
@@ -155,7 +150,7 @@ extension Binding: MainActorFocusedValueEquatable where Value: Equatable {
   }
 }
 
-public struct FocusedValueWritingModifier<Value: Sendable>: IterativePrimitiveViewModifier {
+public struct FocusedValueWritingModifier<Value>: IterativePrimitiveViewModifier {
   var keyPath: WritableKeyPath<FocusedValues, Value?>
   var value: Value?
   var isSceneValue = false

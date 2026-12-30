@@ -118,7 +118,6 @@ package func declaredChildShape(
 /// legs apply only to an *unmodified* result — a node that still carries that
 /// identity. A modifier anywhere in the child re-roots the result, and it then
 /// passes through as an ordinary child.
-@MainActor
 package func consumeDeclaredChild(
   _ resolved: ResolvedNode,
   resolvedUnder identity: Identity,

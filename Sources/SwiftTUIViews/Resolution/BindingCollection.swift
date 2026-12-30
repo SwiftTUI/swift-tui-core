@@ -1,10 +1,10 @@
 /// `Binding` projects a mutable collection as a collection of element
 /// bindings, matching SwiftUI's conditional conformances.
 ///
-/// The conformances are `@MainActor`-isolated — `wrappedValue` access is
-/// main-actor-gated here, so positional reads and writes are too; body code
-/// and every framework closure that could iterate a binding already run on
-/// the main actor.
+/// The conformances are session-isolated — `wrappedValue` access is confined
+/// to the owning session's isolation domain, so positional reads and writes
+/// are too; body code and every framework closure that could iterate a binding
+/// run on that session.
 ///
 /// Positional element bindings are index-denominated, SwiftUI's exact
 /// semantics including its sharp edge: a retained element binding addresses
@@ -15,36 +15,31 @@
 /// An element binding's source token derives from this binding's, keyed by
 /// an `Int` position such as an array's; another index type leaves the
 /// element binding without one.
-extension Binding: @MainActor Sequence where Value: MutableCollection {
+extension Binding: Sequence where Value: MutableCollection {
   public typealias Element = Binding<Value.Element>
   public typealias Iterator = IndexingIterator<Binding<Value>>
 }
 
-extension Binding: @MainActor Collection where Value: MutableCollection {
+extension Binding: Collection where Value: MutableCollection {
   public typealias Index = Value.Index
   public typealias Indices = Value.Indices
 
-  @MainActor
   public var startIndex: Value.Index {
     wrappedValue.startIndex
   }
 
-  @MainActor
   public var endIndex: Value.Index {
     wrappedValue.endIndex
   }
 
-  @MainActor
   public var indices: Value.Indices {
     wrappedValue.indices
   }
 
-  @MainActor
   public func index(after position: Value.Index) -> Value.Index {
     wrappedValue.index(after: position)
   }
 
-  @MainActor
   public subscript(position: Value.Index) -> Binding<Value.Element> {
     var projected = Binding<Value.Element>(
       mainActorGet: { wrappedValue[position] },
@@ -60,15 +55,14 @@ extension Binding: @MainActor Collection where Value: MutableCollection {
   }
 }
 
-extension Binding: @MainActor BidirectionalCollection
+extension Binding: BidirectionalCollection
 where Value: MutableCollection & BidirectionalCollection {
-  @MainActor
   public func index(before position: Value.Index) -> Value.Index {
     wrappedValue.index(before: position)
   }
 }
 
-extension Binding: @MainActor RandomAccessCollection
+extension Binding: RandomAccessCollection
 where Value: MutableCollection & RandomAccessCollection {}
 
 /// The key of a positional element binding's source within its collection

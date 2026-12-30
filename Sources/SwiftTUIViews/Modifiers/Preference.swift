@@ -57,7 +57,7 @@ extension View {
   /// Performs an action when a preference value changes across rendered frames.
   public func onPreferenceChange<Key: PreferenceKey>(
     _ key: Key.Type = Key.self,
-    perform action: @escaping @MainActor (Key.Value) -> Void
+    perform action: @escaping (Key.Value) -> Void
   ) -> some View where Key.Value: Equatable {
     modifier(
       PreferenceChangeModifier<Key>(
@@ -97,17 +97,15 @@ extension View {
 }
 
 extension ResolvedNode {
-  @MainActor
   fileprivate mutating func writePreference<Key: PreferenceKey>(
     _ key: Key.Type, value: Key.Value
   ) {
     applyPreferenceOperation(for: key) { $0.preferenceValues[key] = value }
   }
 
-  @MainActor
   fileprivate mutating func transformPreference<Key: PreferenceKey>(
     _ key: Key.Type, scope: StateOwnerScope?, context: ResolveContext,
-    transform: @escaping @MainActor (inout Key.Value) -> Void
+    transform: @escaping (inout Key.Value) -> Void
   ) {
     // The author owns state reads. The evaluating node owns the observation
     // certificate, including reads reached only with the realized input.
@@ -225,7 +223,7 @@ where
   Key.Value: Equatable
 {
   let callbackScope: ImperativeStateOwnerScopeSnapshot?
-  let action: @MainActor (Key.Value) -> Void
+  let action: (Key.Value) -> Void
 
   package func makeResolveWork<Base: View>(
     content: ModifierResolveInputs<Base>,

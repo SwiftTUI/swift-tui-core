@@ -84,7 +84,7 @@ public struct PromptStyleConfiguration: Sendable {
 ///
 /// The only built-in, ``AnyPromptStyle/automatic``, returns the baseline
 /// unchanged. Apply one with `promptStyle(_:)`; the nearest modifier wins.
-/// Conform with a `Sendable` struct or enum.
+/// Conform with a struct or enum.
 ///
 /// ```swift
 /// struct CompactPromptStyle: PromptStyle, Equatable {
@@ -99,7 +99,7 @@ public struct PromptStyleConfiguration: Sendable {
 ///   }
 /// }
 /// ```
-public protocol PromptStyle: Sendable {
+public protocol PromptStyle {
   /// The label reported in snapshots and diagnostics. Defaults to the reflected
   /// type name; the built-in pins `"PromptStyle.automatic"`. It is diagnostic
   /// text, not identity.
@@ -117,7 +117,6 @@ public protocol PromptStyle: Sendable {
   ///   and the render state.
   /// - Returns: The chrome for this resolve; an invalid value falls back to the
   ///   baseline after reporting.
-  @MainActor
   func resolveStyle(
     for configuration: PromptStyleConfiguration
   ) -> ResolvedPromptSurfaceStyle
@@ -130,14 +129,12 @@ extension PromptStyle {
 
 private protocol AnyPromptStyleBox: AnyStyleBox {
   var snapshotLabel: String { get }
-  @MainActor
   func resolveStyle(for configuration: PromptStyleConfiguration) -> ResolvedPromptSurfaceStyle
 }
 
 extension ConcreteStyleBox: AnyPromptStyleBox where S: PromptStyle {
   var snapshotLabel: String { style.snapshotLabel }
 
-  @MainActor
   func resolveStyle(for configuration: PromptStyleConfiguration) -> ResolvedPromptSurfaceStyle {
     style.resolveStyle(for: configuration)
   }
@@ -151,7 +148,7 @@ extension ConcreteStyleBox: AnyPromptStyleBox where S: PromptStyle {
 /// the only built-in, and ``AnyPromptStyle/init(_:)`` wraps a custom
 /// conformance. The built-in compares equal for retained reuse by type; a
 /// custom style compares by value when it is `Equatable`.
-public struct AnyPromptStyle: Sendable, CustomStringConvertible, CustomDebugStringConvertible {
+public struct AnyPromptStyle: CustomStringConvertible, CustomDebugStringConvertible {
   private let box: any AnyPromptStyleBox
 
   /// Wraps `style` for storage in the environment.
@@ -169,7 +166,6 @@ public struct AnyPromptStyle: Sendable, CustomStringConvertible, CustomDebugStri
   /// The wrapped style's `snapshotLabel`.
   public var debugDescription: String { description }
 
-  @MainActor
   package func resolveStyle(for configuration: PromptStyleConfiguration)
     -> ResolvedPromptSurfaceStyle
   {
@@ -199,7 +195,6 @@ public struct AutomaticPromptStyle: PromptStyle {
   public var snapshotLabel: String { "PromptStyle.automatic" }
 
   /// Returns ``PromptStyleConfiguration/defaultResolvedStyle`` unchanged.
-  @MainActor
   public func resolveStyle(
     for configuration: PromptStyleConfiguration
   ) -> ResolvedPromptSurfaceStyle {

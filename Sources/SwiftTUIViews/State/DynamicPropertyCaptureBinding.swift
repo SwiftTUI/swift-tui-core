@@ -1,3 +1,4 @@
+import Synchronization
 import SwiftTUIGraph
 
 // The capture-bind pass (plan 2026-08-20-001 Stages 2–3).
@@ -39,11 +40,11 @@ import SwiftTUIGraph
   /// them here under an appended path would name a different slot than the
   /// forwarded update claims).
   package let index: Int
-  package let apply: @MainActor (UnsafeMutableRawPointer, DynamicPropertyCaptureContext) -> Void
+  package let apply: @Sendable (UnsafeMutableRawPointer, DynamicPropertyCaptureContext) -> Void
 
   package init(
     index: Int,
-    apply: @escaping @MainActor (UnsafeMutableRawPointer, DynamicPropertyCaptureContext) -> Void
+    apply: @escaping @Sendable (UnsafeMutableRawPointer, DynamicPropertyCaptureContext) -> Void
   ) {
     unsafe self.index = index
     unsafe self.apply = apply
@@ -65,18 +66,16 @@ import SwiftTUIGraph
 /// Reflect-once-per-type cache of ``DynamicPropertyCaptureBindPlan``s.
 /// Independent of `DynamicPropertyDescriptorCache` so the update pass's plan
 /// shapes and cache lifecycle stay untouched.
-@MainActor
 package enum DynamicPropertyCaptureBindPlanCache {
-  private static var plansByType: [ObjectIdentifier: DynamicPropertyCaptureBindPlan] =
-    unsafe [:]
+  private static let plansByType = unsafe Mutex<[ObjectIdentifier: DynamicPropertyCaptureBindPlan]>([:])
 
   package static func plan(for type: Any.Type) -> DynamicPropertyCaptureBindPlan {
     let key = ObjectIdentifier(type)
-    if let cached = unsafe plansByType[key] {
+    if let cached = unsafe plansByType.withLock({ unsafe $0[key] }) {
       return unsafe cached
     }
     let built = unsafe buildPlan(for: type)
-    unsafe plansByType[key] = built
+    unsafe plansByType.withLock { unsafe $0[key] = built }
     return unsafe built
   }
 
@@ -129,9 +128,16 @@ package enum DynamicPropertyCaptureBindPlanCache {
 #if DEBUG
   /// Test-only observation of the bind pass: fires once per visited container
   /// with its plan tier. Production behavior is unchanged.
-  @MainActor
   package enum StateCaptureBindTraceProbe {
-    package static var onVisit: ((_ containerType: Any.Type, _ tier: String) -> Void)?
+    // A test seam that holds non-`Sendable` closures: one box per thread, so a
+    // hook a test installs observes only passes on the installing thread.
+    private final class Box { var hook: ((_ containerType: Any.Type, _ tier: String) -> Void)? }
+    private static let perThreadBox = PerThreadInstance { Box() }
+    private static var box: Box { perThreadBox.instance }
+    package static var onVisit: ((_ containerType: Any.Type, _ tier: String) -> Void)? {
+      get { box.hook }
+      set { box.hook = newValue }
+    }
   }
 #endif
 
@@ -149,7 +155,6 @@ package enum DynamicPropertyCaptureBindPlanCache {
 /// shape resolves to the currently evaluating node's own scope. Either way
 /// the container's own declarations bind to the node it evaluates on
 /// (``declarationStorageOwner(for:)``).
-@MainActor
 package func bindingResolvableDynamicPropertyCaptures<V>(
   _ view: V,
   in context: ResolveContext
@@ -175,7 +180,6 @@ package func bindingResolvableDynamicPropertyCaptures<V>(
 /// for a style struct before its `makeBody(configuration:)` runs; both are
 /// evaluated under an installed ambient scope. Without a slot owner, scoped
 /// services still receive their environment and focused-value fallback.
-@MainActor
 package func bindingForwardedDynamicPropertyCaptures<V>(_ value: V) -> V {
   guard StateCaptureBindingConfiguration.isEnabled else {
     return value
@@ -195,7 +199,6 @@ package func bindingForwardedDynamicPropertyCaptures<V>(_ value: V) -> V {
 /// ambient-wins rule exactly: an installed ambient scope names the owner the
 /// body's wrappers will bind, and only its absence falls back to a scope for
 /// the currently evaluating node.
-@MainActor
 package func bindingBodyDynamicPropertyCaptures<V: View>(
   _ view: V,
   in context: ResolveContext
@@ -224,7 +227,6 @@ package func bindingBodyDynamicPropertyCaptures<V: View>(
 /// owner is a snapshot owner is the predicate the graph-slot setter's seed
 /// mirror applies at write time — the live owner node has no invalidator —
 /// recorded now, because a write after the snapshot graph is gone cannot ask.
-@MainActor
 private func rootCaptureBinding(
   for scope: StateOwnerScope?, environment: EnvironmentValues
 ) -> DynamicPropertyCaptureContext {
@@ -241,15 +243,13 @@ private func rootCaptureBinding(
     ownedSlot: slot,
     environment: environment,
     focusedValues: CapturedFocusedValuesRoute(
-      graphScope: scope.flatMap { graphScopeID(for: $0) },
-      snapshot: scope?.focusedValues ?? environment.capturedFocusedValues))
+      graphScope: scope.flatMap { graphScopeID(for: $0) }))
 }
 
 /// Plan-dispatched core: a struct container binds a private copy — the only
 /// bindable tier, because authored containers are value types. Everything
 /// else (existential containers, enum shapes) returns unchanged and counts
 /// `state.captureBind.skippedTier`.
-@MainActor
 private func boundCopy<V>(
   _ view: V,
   makeBinding: () -> DynamicPropertyCaptureContext
@@ -304,7 +304,6 @@ private func boundCopy<V>(
   }
 }
 
-@MainActor
 private func applyCaptureBinders(
   _ binders: [DynamicPropertyCaptureFieldBinder],
   atBase base: UnsafeMutableRawPointer,
@@ -326,7 +325,6 @@ private func applyCaptureBinders(
 
 /// Recurses into one nested container value in place, at the field's memory.
 /// A nested container is a `DynamicProperty`, so it too is a value type.
-@MainActor
 private func bindNestedCaptures<T>(
   at pointer: UnsafeMutablePointer<T>,
   binding: DynamicPropertyCaptureContext
@@ -354,12 +352,12 @@ private func bindNestedCaptures<T>(
 /// The plan builder tests bindable first; a bindable wrapper handles itself
 /// and is never recursed into.
 private protocol CaptureBindableFieldBinding {
-  @MainActor static func captureBinder(atOffset offset: Int, index: Int)
+  static func captureBinder(atOffset offset: Int, index: Int)
     -> DynamicPropertyCaptureFieldBinder
 }
 
 private protocol CaptureRecursableFieldBinding {
-  @MainActor static func nestedCaptureBinder(atOffset offset: Int, index: Int)
+  static func nestedCaptureBinder(atOffset offset: Int, index: Int)
     -> DynamicPropertyCaptureFieldBinder
 }
 

@@ -230,7 +230,6 @@ public struct OptionalDefaultFocusModifier<Value: Hashable>: IterativePrimitiveV
 /// node) dedupe on the resolve-context identity in the registry — without
 /// one of those lifetimes, re-recording every resolve would re-steal focus
 /// each frame.
-@MainActor
 private func recordArrivalDefault<Value: Equatable>(
   binding: FocusState<Value>.Binding,
   value: Value,
@@ -262,7 +261,6 @@ private func recordArrivalDefault<Value: Equatable>(
 /// lifetime after resolve, then compare node IDs so reusing the same identity
 /// after removal creates a fresh arrival. Weak graph storage avoids retaining
 /// a graph through the registry's owner-less one-shot history.
-@MainActor
 private final class DefaultFocusArrivalLifetime {
   private weak var graph: ViewGraph?
   private let graphBacked: Bool
@@ -291,7 +289,6 @@ private final class DefaultFocusArrivalLifetime {
 /// into the state slot that records whether the modifier has seeded its
 /// binding. `StateOwnerScope` carries the tracker of the body that is
 /// authoring.
-@MainActor
 package final class DefaultFocusOrdinalTracker {
   private(set) var nextOrdinal = 0
   private var frozen = false

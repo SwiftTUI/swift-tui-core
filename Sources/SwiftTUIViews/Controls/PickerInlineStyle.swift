@@ -20,7 +20,6 @@ private enum InlinePickerRow {
 package struct InlinePickerStyleBody: View {
   let configuration: PickerStyleConfiguration
 
-  @MainActor
   @ViewBuilder
   package var body: some View {
     let containerChrome = configuration.styleEnvironment.controlChrome(
@@ -75,7 +74,6 @@ package struct InlinePickerStyleBody: View {
   }
 }
 
-@MainActor
 private func inlineRows(
   options: [PickerStyleConfiguration.Option],
   selectedIndex: Int?,
@@ -125,7 +123,6 @@ private func inlineRows(
   return rows
 }
 
-@MainActor
 @ViewBuilder
 private func inlineRowView(
   _ row: InlinePickerRow,
@@ -151,7 +148,6 @@ private func inlineRowView(
   }
 }
 
-@MainActor
 private func pickerMarkerLine(
   _ text: String?,
   lineWidth: Int?

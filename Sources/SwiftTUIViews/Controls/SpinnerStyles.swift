@@ -48,7 +48,7 @@ public import SwiftTUICore
 /// The spinner reports once per invalid style value per spinner, not once per
 /// animated frame, and reports again when the style value changes.
 ///
-/// A conformance is a `Sendable` value type; a class cannot conform.
+/// A conformance is a value type; a class cannot conform.
 ///
 /// ```swift
 /// struct DotsSpinnerStyle: SpinnerStyle, Equatable {
@@ -64,7 +64,9 @@ public import SwiftTUICore
 ///
 /// Spinner().spinnerStyle(DotsSpinnerStyle())
 /// ```
-public protocol SpinnerStyle: Sendable {
+///
+/// See <doc:Style-System> and <doc:Authoring-Styles>.
+public protocol SpinnerStyle {
   /// The label this style reports in snapshots, debug bundles, and style
   /// runtime issues.
   ///
@@ -83,7 +85,6 @@ public protocol SpinnerStyle: Sendable {
   /// - Returns: The resolved style to render. An invalid one reports
   ///   `style.invalidResolution` and the automatic style renders in
   ///   its place.
-  @MainActor
   func resolveStyle(
     for configuration: SpinnerStyleConfiguration
   ) -> ResolvedSpinnerStyle
@@ -102,7 +103,7 @@ extension SpinnerStyle {
 /// Everything here is read-only: the spinner's stage, the rendering policy for
 /// motion, and the ambient style environment. A spinner has no focus stop, no
 /// binding, and no routes.
-public struct SpinnerStyleConfiguration: Sendable {
+public struct SpinnerStyleConfiguration {
   /// Which phase of work the spinner represents: `inactive`, `active`, or
   /// `finished`.
   ///
@@ -297,7 +298,6 @@ public struct GlyphSpinnerStyle: SpinnerStyle, Equatable, Sendable {
   /// Chooses the automatic frames and any preset fallback before measurement.
   ///
   /// Custom sequences, including a preset's edited frames, stay as authored.
-  @MainActor
   public func resolveStyle(
     for configuration: SpinnerStyleConfiguration
   ) -> ResolvedSpinnerStyle {
@@ -331,7 +331,6 @@ public struct GlyphSpinnerStyle: SpinnerStyle, Equatable, Sendable {
 private protocol AnySpinnerStyleBox: AnyStyleBox {
   var snapshotLabel: String { get }
 
-  @MainActor
   func resolveStyle(for configuration: SpinnerStyleConfiguration) -> ResolvedSpinnerStyle
 }
 
@@ -341,7 +340,6 @@ extension ConcreteStyleBox: AnySpinnerStyleBox where S: SpinnerStyle {
     style.snapshotLabel
   }
 
-  @MainActor
   func resolveStyle(for configuration: SpinnerStyleConfiguration) -> ResolvedSpinnerStyle {
     style.resolveStyle(for: configuration)
   }
@@ -352,7 +350,7 @@ extension ConcreteStyleBox: AnySpinnerStyleBox where S: SpinnerStyle {
 ///
 /// See ``SpinnerStyle`` for the decorative presets that depend on the
 /// terminal’s width rules or available fonts.
-public struct AnySpinnerStyle: Sendable, CustomStringConvertible, CustomDebugStringConvertible {
+public struct AnySpinnerStyle: CustomStringConvertible, CustomDebugStringConvertible {
   private let box: any AnySpinnerStyleBox
 
   /// Wraps a concrete spinner style for the environment.
@@ -377,7 +375,6 @@ public struct AnySpinnerStyle: Sendable, CustomStringConvertible, CustomDebugStr
     box.snapshotLabel
   }
 
-  @MainActor
   package func resolveStyle(
     for configuration: SpinnerStyleConfiguration
   ) -> ResolvedSpinnerStyle {
@@ -393,6 +390,8 @@ extension AnySpinnerStyle: TypedReuseEqualityProviding {
     return box.isEqualForReuse(to: other.box)
   }
 }
+
+extension GlyphSpinnerStyle: SendableValueStyle {}
 
 /// The built-in preset catalog: one `GlyphSpinnerStyle` value per retained
 /// treatment, each pinning a `"SpinnerStyle.<name>"` snapshot label. Frames

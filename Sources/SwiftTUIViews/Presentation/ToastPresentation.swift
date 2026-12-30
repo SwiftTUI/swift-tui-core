@@ -11,7 +11,7 @@ public import SwiftTUICore
 /// ``AnyToastStyle/init(_:)`` wraps a custom conformance. The built-ins compare
 /// equal for retained reuse by type; a custom style compares by value when it
 /// is `Equatable`.
-public struct AnyToastStyle: Sendable, CustomStringConvertible, CustomDebugStringConvertible {
+public struct AnyToastStyle: CustomStringConvertible, CustomDebugStringConvertible {
   package let snapshotLabel: String
   private let box: any AnyToastStyleBox
 
@@ -58,7 +58,6 @@ public struct AnyToastStyle: Sendable, CustomStringConvertible, CustomDebugStrin
     snapshotLabel
   }
 
-  @MainActor
   package func resolveStyle(
     for configuration: ToastStyleConfiguration
   ) -> ResolvedToastStyle {
@@ -80,7 +79,6 @@ extension AnyToastStyle {
   /// shared misuse rule (see `StyleMisuse`): an invalid value reports one
   /// `style.invalidResolution` issue naming this style, and the info
   /// style renders for this resolve. Nothing traps on a style value.
-  @MainActor
   package func validatedResolvedStyle(
     for configuration: ToastStyleConfiguration
   ) -> ResolvedToastStyle {
@@ -136,7 +134,7 @@ extension AnyToastStyle {
 ///
 /// Built-ins: ``AnyToastStyle/info``, ``AnyToastStyle/success``,
 /// ``AnyToastStyle/warning``, and ``AnyToastStyle/danger``. Conform with a
-/// `Sendable` struct or enum and pass the value as the `style:` argument.
+/// struct or enum and pass the value as the `style:` argument.
 ///
 /// ```swift
 /// struct CountedToastStyle: ToastStyle, Equatable {
@@ -151,7 +149,7 @@ extension AnyToastStyle {
 ///   }
 /// }
 /// ```
-public protocol ToastStyle: Sendable {
+public protocol ToastStyle {
   /// The label reported in snapshots and diagnostics. Defaults to the reflected
   /// type name; the built-ins pin `"ToastStyle.info"`, `"ToastStyle.success"`,
   /// `"ToastStyle.warning"`, and `"ToastStyle.danger"`. It is diagnostic text,
@@ -160,7 +158,7 @@ public protocol ToastStyle: Sendable {
 
   /// Resolves the chrome this toast row renders.
   ///
-  /// Called on the main actor while the toast is visible, each time the
+  /// Called on the session while the toast is visible, each time the
   /// composed stack resolves, with this row's position in that stack. There is
   /// no baseline to start from: return a ``ResolvedToastStyle``, whose
   /// initializer defaults supply the framework's neutral bar.
@@ -169,7 +167,6 @@ public protocol ToastStyle: Sendable {
   ///   render state.
   /// - Returns: The chrome for this resolve; an invalid value falls back to the
   ///   ``AnyToastStyle/info`` chrome after reporting.
-  @MainActor
   func resolveStyle(
     for configuration: ToastStyleConfiguration
   ) -> ResolvedToastStyle
@@ -495,7 +492,6 @@ extension WarningToastStyle: ReuseTransparentStyle {}
 extension DangerToastStyle: ReuseTransparentStyle {}
 
 private protocol AnyToastStyleBox: AnyStyleBox {
-  @MainActor
   func resolveStyle(
     for configuration: ToastStyleConfiguration
   ) -> ResolvedToastStyle
@@ -503,7 +499,6 @@ private protocol AnyToastStyleBox: AnyStyleBox {
 
 extension ConcreteStyleBox: AnyToastStyleBox where S: ToastStyle {
 
-  @MainActor
   func resolveStyle(
     for configuration: ToastStyleConfiguration
   ) -> ResolvedToastStyle {
@@ -559,7 +554,7 @@ extension View {
     isPresented: Binding<Bool>,
     style: AnyToastStyle = .info,
     duration: Double? = 3.0,
-    onDismiss: (@MainActor @Sendable () -> Void)? = nil
+    onDismiss: (() -> Void)? = nil
   ) -> some View {
     toast(
       message, isPresented: isPresented, style: style, duration: duration,
@@ -574,7 +569,7 @@ extension View {
     style: AnyToastStyle = .info,
     duration: Double? = 3.0,
     transition: AnyTransition?,
-    onDismiss: (@MainActor @Sendable () -> Void)? = nil
+    onDismiss: (() -> Void)? = nil
   ) -> some View {
     modifier(
       ToastModifier(
@@ -609,7 +604,7 @@ extension View {
     isPresented: Binding<Bool>,
     style: Style,
     duration: Double? = 3.0,
-    onDismiss: (@MainActor @Sendable () -> Void)? = nil
+    onDismiss: (() -> Void)? = nil
   ) -> some View {
     toast(
       message, isPresented: isPresented, style: style, duration: duration,
@@ -624,7 +619,7 @@ extension View {
     style: Style,
     duration: Double? = 3.0,
     transition: AnyTransition?,
-    onDismiss: (@MainActor @Sendable () -> Void)? = nil
+    onDismiss: (() -> Void)? = nil
   ) -> some View {
     toast(
       message,
@@ -665,7 +660,7 @@ extension View {
     isPresented: Binding<Bool>,
     style: AnyToastStyle = .info,
     duration: Double? = 3.0,
-    onDismiss: (@MainActor @Sendable () -> Void)? = nil,
+    onDismiss: (() -> Void)? = nil,
     @ViewBuilder content toastContent: () -> ToastContent
   ) -> some View {
     toast(
@@ -680,7 +675,7 @@ extension View {
     style: AnyToastStyle = .info,
     duration: Double? = 3.0,
     transition: AnyTransition?,
-    onDismiss: (@MainActor @Sendable () -> Void)? = nil,
+    onDismiss: (() -> Void)? = nil,
     @ViewBuilder content toastContent: () -> ToastContent
   ) -> some View {
     modifier(
@@ -716,7 +711,7 @@ extension View {
     isPresented: Binding<Bool>,
     style: Style,
     duration: Double? = 3.0,
-    onDismiss: (@MainActor @Sendable () -> Void)? = nil,
+    onDismiss: (() -> Void)? = nil,
     @ViewBuilder content toastContent: () -> ToastContent
   ) -> some View {
     toast(
@@ -731,7 +726,7 @@ extension View {
     style: Style,
     duration: Double? = 3.0,
     transition: AnyTransition?,
-    onDismiss: (@MainActor @Sendable () -> Void)? = nil,
+    onDismiss: (() -> Void)? = nil,
     @ViewBuilder content toastContent: () -> ToastContent
   ) -> some View {
     toast(
@@ -756,7 +751,7 @@ public struct ToastModifier<ToastContent: View>: IterativePrimitiveViewModifier 
   var transition: AnyTransition? = nil
   var toastContent: ToastContent
   var dismissStateOwnerScope: StateOwnerScope? = makePortalAttachmentStateOwnerScope()
-  var onDismiss: (@MainActor @Sendable () -> Void)? = nil
+  var onDismiss: (() -> Void)? = nil
   var onDismissStateOwnerScope: StateOwnerScope? = makePortalAttachmentStateOwnerScope()
 
   package func makeResolveWork<Base: View>(
@@ -789,7 +784,8 @@ public struct ToastModifier<ToastContent: View>: IterativePrimitiveViewModifier 
       let dismissInvalidator = context.invalidationProxy?.invalidator
       let onDismiss = presentationDismissObserver(
         onDismiss,
-        stateOwnerScope: onDismissStateOwnerScope
+        stateOwnerScope: onDismissStateOwnerScope,
+        in: context
       )
       let item = ToastPresentationItem(
         id: portalEntryID,
@@ -914,7 +910,7 @@ private struct ToastPresentationView: View {
     .accessibilityPresentationAction(named: "Dismiss") { item.dismiss() }
     // Keyed on duration so replacing the active deadline (nil<->finite,
     // shorter/longer) cancels the running sleep and arms the current one.
-    .task(id: item.duration) {
+    .task(id: item.duration) { [handle, item] in
       guard let delay = toastAutoDismissDelay(seconds: item.duration) else {
         return
       }
@@ -926,11 +922,10 @@ private struct ToastPresentationView: View {
       // Fire-time lookup through the live portal state: a re-synced item
       // (same id, retargeted binding) must dismiss through its current
       // closure, not the one captured when this deadline was armed.
-      let activeItem = handle.activeItem(id: item.id)
-      (activeItem ?? item).dismiss()
+      handle.dismissActiveItem(id: item.id, fallback: item)
     }
-    if let onDismiss = item.onDismiss {
-      toastBody.onDisappear(perform: onDismiss)
+    if let onDismiss = item.onDismiss?.plainAction() {
+      toastBody.onDisappear { onDismiss() }
     } else {
       toastBody
     }

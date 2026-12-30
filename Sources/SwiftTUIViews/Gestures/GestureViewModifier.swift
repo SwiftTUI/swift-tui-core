@@ -80,7 +80,6 @@ extension View {
 
 // MARK: - GestureAttachmentModifier
 
-@MainActor
 public struct GestureAttachmentModifier<G: Gesture>: IterativePrimitiveViewModifier,
   ContextEditingPrimitiveViewModifier
 {
@@ -147,6 +146,7 @@ public struct GestureAttachmentModifier<G: Gesture>: IterativePrimitiveViewModif
       // Forward deadline requests to the frame scheduler when one is present
       // in the resolve context. This closure is populated at runtime by the
       // RunLoop so that gestures like LongPressGesture can schedule timed wakes.
+
       // Key registration and routing on the nearest entity-rerooted
       // descendant: a `.id(_:)` below the chain re-roots the interactive
       // content's identity space, and keying on it keeps an active gesture
@@ -246,7 +246,6 @@ public struct GestureAttachmentModifier<G: Gesture>: IterativePrimitiveViewModif
 /// or focuses on its own — an outer gesture must not claim an inner
 /// control's route space. Shared with the pointer-hover modifier, whose
 /// routes survive the same conditional-branch re-mints.
-@MainActor
 func gestureRouteIdentity(for node: ResolvedNode) -> Identity {
   if node.entityIdentity != nil {
     return node.identity
@@ -296,7 +295,6 @@ extension View {
   }
 }
 
-@MainActor
 public struct ContentShapeModifier: IterativePrimitiveViewModifier, Sendable, Equatable {
   let explicitRect: CellRect?
   let explicitPath: Path?
@@ -335,7 +333,6 @@ public struct ContentShapeModifier: IterativePrimitiveViewModifier, Sendable, Eq
   }
 }
 
-@MainActor
 public struct NamedCoordinateSpaceModifier: IterativePrimitiveViewModifier, Sendable, Equatable {
   let name: NamedCoordinateSpace
 
@@ -365,7 +362,7 @@ extension View {
   /// gesture modifiers.
   public func onTapGesture(
     count: Int = 1,
-    perform action: @escaping @MainActor () -> Void
+    perform action: @escaping () -> Void
   ) -> some View {
     gesture(TapGesture(count: count).onEnded { _ in action() })
   }
@@ -384,7 +381,7 @@ extension View {
   public func onLongPressGesture(
     minimumDuration: Duration = .milliseconds(500),
     maximumDistance: Double = 0,
-    perform action: @escaping @MainActor () -> Void
+    perform action: @escaping () -> Void
   ) -> some View {
     gesture(
       LongPressGesture(
@@ -398,7 +395,6 @@ extension View {
 
 // MARK: - Gesture capture lookup
 
-@MainActor
 private func gestureNeedsCapture<G: Gesture>(_ gesture: G) -> Bool {
   G._needsPointerCapture
 }

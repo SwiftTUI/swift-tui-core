@@ -6,7 +6,6 @@ public import SwiftTUICore
 /// `typealias Body = Never` and implement `_makeRecognizer(context:)`.
 /// Composed gestures (combinators and `.onEnded`/`.updating` modifiers)
 /// have a body expressed in terms of other gestures.
-@MainActor
 public protocol Gesture<Value> {
   associatedtype Value
   associatedtype Body: Gesture

@@ -20,7 +20,7 @@ public import SwiftTUICore
 /// ``AnyTableStyle/heavyOutline``, ``AnyTableStyle/headerRule`` and
 /// ``AnyTableStyle/minimal``.
 ///
-/// A conforming type must be a value type and `Sendable`, because the
+/// A conforming type must be a value type, because the
 /// environment carries it across resolves. The resolved style is validated.
 /// A negative or too large inset, or a border glyph that is not one printable
 /// terminal cell, reports `style.invalidResolution`, and the whole result of
@@ -41,7 +41,7 @@ public import SwiftTUICore
 ///   }
 /// }
 /// ```
-public protocol TableStyle: Sendable {
+public protocol TableStyle {
   /// The label reported in snapshots and diagnostics.
   ///
   /// Diagnostic text, not identity: do not branch on it. ``AnyTableStyle`` stamps
@@ -57,7 +57,6 @@ public protocol TableStyle: Sendable {
   /// - Parameter configuration: The table's column count, header visibility,
   ///   selectability, enablement, focus, and style environment for this resolve.
   /// - Returns: The table's border glyphs, paints, and insets.
-  @MainActor
   func resolveStyle(
     for configuration: TableStyleConfiguration
   ) -> ResolvedTableStyle
@@ -77,7 +76,7 @@ extension TableStyle {
 /// body. The built-in styles return the same resolved style for every state; the
 /// state is supplied so a custom style can vary its result without a second
 /// resolution path.
-public struct TableStyleConfiguration: Sendable {
+public struct TableStyleConfiguration {
   /// How many columns the table declared, so a style can vary its glyphs or
   /// insets by width. It counts declared columns, not visible cells.
   public var columnCount: Int
@@ -131,7 +130,6 @@ public struct TableStyleConfiguration: Sendable {
 private protocol AnyTableStyleBox: AnyStyleBox {
   var snapshotLabel: String { get }
 
-  @MainActor
   func resolveStyle(for configuration: TableStyleConfiguration) -> ResolvedTableStyle
 }
 
@@ -141,7 +139,6 @@ extension ConcreteStyleBox: AnyTableStyleBox where S: TableStyle {
     style.snapshotLabel
   }
 
-  @MainActor
   func resolveStyle(for configuration: TableStyleConfiguration) -> ResolvedTableStyle {
     var resolvedStyle = style.resolveStyle(for: configuration)
     resolvedStyle.snapshotLabel = style.snapshotLabel
@@ -156,7 +153,7 @@ extension ConcreteStyleBox: AnyTableStyleBox where S: TableStyle {
 /// with the wrapped style's label, so a variant label such as
 /// `"ResolvedTableStyle.inset"` survives only when
 /// ``TableStyle/resolveStyle(for:)`` is called directly.
-public struct AnyTableStyle: Sendable, CustomStringConvertible, CustomDebugStringConvertible {
+public struct AnyTableStyle: CustomStringConvertible, CustomDebugStringConvertible {
   private let box: any AnyTableStyleBox
 
   /// Wraps a concrete table style for storage in the environment.
@@ -220,7 +217,6 @@ public struct AnyTableStyle: Sendable, CustomStringConvertible, CustomDebugStrin
     box.snapshotLabel
   }
 
-  @MainActor
   package func resolveStyle(for configuration: TableStyleConfiguration) -> ResolvedTableStyle {
     let resolved = box.resolveStyle(for: configuration)
     return StyleMisuse.validatedResolvedStyle(
@@ -268,7 +264,6 @@ private struct PresetTableStyle: TableStyle, Equatable {
   let glyphs: TableBorderGlyphs
   let snapshotLabel: String
 
-  @MainActor
   func resolveStyle(for configuration: TableStyleConfiguration) -> ResolvedTableStyle {
     let ascii = configuration.styleEnvironment.glyphTier == .ascii
     return builtInTableStyle(.inset, glyphs: ascii ? glyphs.ascii : glyphs, for: configuration)
@@ -292,7 +287,6 @@ public struct AutomaticTableStyle: TableStyle, Sendable {
   ///
   /// - Parameter configuration: The table's render state, including focus.
   /// - Returns: `ResolvedTableStyle.inset`.
-  @MainActor
   public func resolveStyle(
     for configuration: TableStyleConfiguration
   ) -> ResolvedTableStyle {
@@ -319,7 +313,6 @@ public struct InsetTableStyle: TableStyle, Sendable {
   ///
   /// - Parameter configuration: The table's render state, including focus.
   /// - Returns: `ResolvedTableStyle.inset`.
-  @MainActor
   public func resolveStyle(
     for configuration: TableStyleConfiguration
   ) -> ResolvedTableStyle {
@@ -346,7 +339,6 @@ public struct BorderedTableStyle: TableStyle, Sendable {
   ///
   /// - Parameter configuration: The table's render state, including focus.
   /// - Returns: `ResolvedTableStyle.bordered`.
-  @MainActor
   public func resolveStyle(
     for configuration: TableStyleConfiguration
   ) -> ResolvedTableStyle {

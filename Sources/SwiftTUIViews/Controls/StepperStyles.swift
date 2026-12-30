@@ -22,7 +22,7 @@ public import SwiftTUICore
 /// which stores the style in the environment for its subtree; the nearest
 /// modifier wins.
 ///
-/// A conformance is a `Sendable` value type; a class cannot conform.
+/// A conformance is a value type; a class cannot conform.
 ///
 /// Each control has its own copy of the `State` that a style declares, in the
 /// style or in a view that `makeBody` returns, because the body of a style has
@@ -47,7 +47,9 @@ public import SwiftTUICore
 /// Stepper("Replicas", value: $replicas, in: 1...9)
 ///   .stepperStyle(WordStepperStyle())
 /// ```
-public protocol StepperStyle: Sendable {
+///
+/// See <doc:Style-System> and <doc:Authoring-Styles>.
+public protocol StepperStyle {
   /// The view type ``makeBody(configuration:)`` returns.
   associatedtype Body: View
   /// The label this style reports in snapshots, debug bundles, and style
@@ -66,7 +68,7 @@ public protocol StepperStyle: Sendable {
   ///   adjustment availability of each direction, the control's interaction
   ///   state, and the two action route wrappers.
   /// - Returns: The replacement body for the control.
-  @ViewBuilder @MainActor
+  @ViewBuilder
   func makeBody(configuration: StepperStyleConfiguration) -> Body
   /// Value-type conformance guard; use its default implementation.
   @_documentation(visibility: internal)
@@ -101,7 +103,7 @@ extension StepperStyle where Self: AnyObject {
 /// A stepper models its value on a binding, but no binding reaches the style.
 /// The value moves only through the primitive's own keyboard and wheel
 /// handling and through the two pointer routes the configuration installs.
-public struct StepperStyleConfiguration: Sendable {
+public struct StepperStyleConfiguration {
   /// Captured authored label content.
   ///
   /// Place it in the style body to render the stepper's title; the authored
@@ -111,7 +113,7 @@ public struct StepperStyleConfiguration: Sendable {
     package init<V: View>(
       stateOwnerScope: StateOwnerScope?,
       accessibilityContext: ResolveContext? = nil,
-      @ViewBuilder content: @escaping @MainActor () -> V
+      @ViewBuilder content: @escaping () -> V
     ) {
       payload = CapturedSubviewPayload(stateOwnerScope: stateOwnerScope, content: content)
         .anchored(in: accessibilityContext, slotName: "AuthoredLabel")
@@ -119,7 +121,7 @@ public struct StepperStyleConfiguration: Sendable {
     /// Captures `content` as the authored label of a fixture-constructed
     /// configuration for a style test.
     @_spi(StyleFixtures)
-    public init<V: View>(@ViewBuilder content: @escaping @MainActor () -> V) {
+    public init<V: View>(@ViewBuilder content: @escaping () -> V) {
       payload = CapturedSubviewPayload(content: content)
     }
     /// The captured authored content.
@@ -134,14 +136,14 @@ public struct StepperStyleConfiguration: Sendable {
   public struct ValueLabel: View, Sendable {
     package let payload: CapturedSubviewPayload
     package init<V: View>(
-      stateOwnerScope: StateOwnerScope?, @ViewBuilder content: @escaping @MainActor () -> V
+      stateOwnerScope: StateOwnerScope?, @ViewBuilder content: @escaping () -> V
     ) {
       payload = CapturedSubviewPayload(stateOwnerScope: stateOwnerScope, content: content)
     }
     /// Captures `content` as the value text of a fixture-constructed
     /// configuration for a style test.
     @_spi(StyleFixtures)
-    public init<V: View>(@ViewBuilder content: @escaping @MainActor () -> V) {
+    public init<V: View>(@ViewBuilder content: @escaping () -> V) {
       payload = CapturedSubviewPayload(content: content)
     }
     /// The captured authored content.
@@ -243,7 +245,7 @@ public struct StepperStyleConfiguration: Sendable {
   ///
   /// - Parameter content: The view the style composes for the decrement half.
   /// - Returns: That content wrapped in the decrement pointer route.
-  @ViewBuilder @MainActor
+  @ViewBuilder
   public func decrement<Content: View>(@ViewBuilder content: () -> Content) -> some View {
     actionRoute(
       identity: decrementIdentity, role: "decrement", canAdjust: canDecrement, content: content)
@@ -264,7 +266,7 @@ public struct StepperStyleConfiguration: Sendable {
   ///
   /// - Parameter content: The view the style composes for the increment half.
   /// - Returns: That content wrapped in the increment pointer route.
-  @ViewBuilder @MainActor
+  @ViewBuilder
   public func increment<Content: View>(@ViewBuilder content: () -> Content) -> some View {
     actionRoute(
       identity: incrementIdentity, role: "increment", canAdjust: canIncrement, content: content)
@@ -273,7 +275,7 @@ public struct StepperStyleConfiguration: Sendable {
   /// One action half. The content receives the half's disabled state on both
   /// the live and the fixture path, so a style body that reads `isEnabled`
   /// renders the same way under test as it does in a live control.
-  @ViewBuilder @MainActor
+  @ViewBuilder
   private func actionRoute<Content: View>(
     identity: Identity?, role: String, canAdjust: Bool, content: () -> Content
   ) -> some View {
@@ -291,7 +293,7 @@ public struct StepperStyleConfiguration: Sendable {
 }
 
 /// Type-erased storage for a concrete ``StepperStyle``, the value the environment carries.
-public struct AnyStepperStyle: Sendable, CustomStringConvertible, CustomDebugStringConvertible {
+public struct AnyStepperStyle: CustomStringConvertible, CustomDebugStringConvertible {
   package let snapshotLabel: String
   private let box: any AnyStepperStyleBox
   /// Wraps a concrete stepper style for the environment.
@@ -317,7 +319,6 @@ public struct AnyStepperStyle: Sendable, CustomStringConvertible, CustomDebugStr
   public static var compact: Self {
     Self(CompactStepperStyle())
   }
-  @MainActor
   package func resolveBody(configuration: StepperStyleConfiguration, in context: ResolveContext)
     -> ResolveWork<ResolvedNode>
   {
@@ -354,7 +355,6 @@ public struct AutomaticStepperStyle: StepperStyle {
   ///
   /// - Parameter configuration: The stepper's captured content and render state.
   /// - Returns: The railed triangle row for the control.
-  @MainActor
   public func makeBody(configuration: StepperStyleConfiguration) -> some View {
     AutomaticStepperStyleBody(configuration: configuration)
   }
@@ -383,7 +383,6 @@ public struct CompactStepperStyle: StepperStyle {
   ///
   /// - Parameter configuration: The stepper's captured content and render state.
   /// - Returns: The compact row for the control.
-  @MainActor
   public func makeBody(configuration: StepperStyleConfiguration) -> some View {
     CompactStepperStyleBody(configuration: configuration)
   }
@@ -516,12 +515,10 @@ private struct StepperFlowLayout: Layout {
 }
 
 private protocol AnyStepperStyleBox: AnyStyleBox {
-  @MainActor
   func resolveBody(configuration: StepperStyleConfiguration, in context: ResolveContext)
     -> ResolveWork<ResolvedNode>
 }
 extension ConcreteStyleBox: AnyStepperStyleBox where S: StepperStyle {
-  @MainActor
   func resolveBody(configuration: StepperStyleConfiguration, in context: ResolveContext)
     -> ResolveWork<ResolvedNode>
   {

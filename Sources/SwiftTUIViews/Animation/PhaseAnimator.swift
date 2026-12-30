@@ -49,7 +49,7 @@
 ///   and raises the runtime issue `argument.invalidValue`.
 public struct PhaseAnimator<Phase: Equatable & Sendable, Content: View>: View {
   private let phases: [Phase]
-  private let content: @MainActor (Phase) -> Content
+  private let content: (Phase) -> Content
   private let animation: @Sendable (Phase) -> Animation?
   // nil → loop mode; concrete key → trigger mode keyed on this value.
   // The key stores the trigger VALUE and compares by opened equality: a
@@ -76,7 +76,7 @@ public struct PhaseAnimator<Phase: Equatable & Sendable, Content: View>: View {
 
   public init(
     _ phases: [Phase],
-    @ViewBuilder content: @escaping @MainActor (Phase) -> Content,
+    @ViewBuilder content: @escaping (Phase) -> Content,
     animation: @escaping @Sendable (Phase) -> Animation? = { _ in .default }
   ) {
     self.phases = phases
@@ -90,7 +90,7 @@ public struct PhaseAnimator<Phase: Equatable & Sendable, Content: View>: View {
   public init<Trigger: Hashable & Sendable>(
     _ phases: [Phase],
     trigger: Trigger,
-    @ViewBuilder content: @escaping @MainActor (Phase) -> Content,
+    @ViewBuilder content: @escaping (Phase) -> Content,
     animation: @escaping @Sendable (Phase) -> Animation? = { _ in .default }
   ) {
     self.phases = phases
@@ -130,7 +130,7 @@ public struct PhaseAnimator<Phase: Equatable & Sendable, Content: View>: View {
     if accessibilityReduceMotion {
       if currentPhase != rest || lastRunTrigger != trigger {
         phaseContent(rest)
-          .task(id: trigger) { @MainActor in
+          .task(id: trigger) {
             guard !Task.isCancelled else { return }
             currentPhase = rest
             lastRunTrigger = trigger
@@ -149,7 +149,7 @@ public struct PhaseAnimator<Phase: Equatable & Sendable, Content: View>: View {
       // this PhaseAnimator instance.
       _ = lastRunTrigger
       phaseContent(currentPhase ?? rest)
-        .task(id: trigger) { @MainActor in
+        .task(id: trigger) {
           // .task(id:) fires on initial appearance and on every re-mount
           // (a dormant tab returning), not only on trigger changes. Run a
           // cycle only for a trigger the animator has not run yet. Defensively
@@ -168,7 +168,7 @@ public struct PhaseAnimator<Phase: Equatable & Sendable, Content: View>: View {
       phaseContent(rest)
     } else {
       phaseContent(currentPhase ?? rest)
-        .task { @MainActor in
+        .task {
           await runPhaseLoop()
         }
     }
@@ -185,7 +185,6 @@ public struct PhaseAnimator<Phase: Equatable & Sendable, Content: View>: View {
     currentPhase.flatMap(phases.firstIndex) ?? 0
   }
 
-  @MainActor
   private func runPhaseLoop() async {
     // Find the index of the current phase in the array.  The loop
     // advances to (index + 1) % count and waits for that
@@ -202,7 +201,6 @@ public struct PhaseAnimator<Phase: Equatable & Sendable, Content: View>: View {
     }
   }
 
-  @MainActor
   private func runCycleOnce() async {
     // Walk from the current phase through the remaining phases
     // and back around to phase 0 — exactly one full traversal.
@@ -222,7 +220,6 @@ public struct PhaseAnimator<Phase: Equatable & Sendable, Content: View>: View {
     } while index != restIndex
   }
 
-  @MainActor
   private func advance(to phase: Phase, with animation: Animation?) async {
     guard !Task.isCancelled else {
       return
@@ -241,15 +238,26 @@ public struct PhaseAnimator<Phase: Equatable & Sendable, Content: View>: View {
     // and the other is a no-op; the fallback is cancelled as soon as `advance`
     // returns, so the fast (completion-driven) path stays the steady state.
     let fallbackDelay = animation?.totalDuration.map { $0 + .milliseconds(120) }
-    let fallbackTask: Task<Void, Never>? = fallbackDelay.map { delay in
-      Task { @MainActor in
-        // recovery-ok: cancelled after the gate opened, and it opens once.
-        try? await Task.sleep(for: delay)
-        completionGate.resume()
-      }
+    if let fallbackDelay {
+      let (stop, stopSignal) = AsyncStream<Void>.makeStream()
+      async let fallback: Void = runPhaseAnimatorFallbackTimer(
+        delay: fallbackDelay,
+        stop: stop,
+        gate: completionGate
+      )
+      await awaitPhaseAdvance(to: phase, with: animation, gate: completionGate)
+      stopSignal.finish()
+      await fallback
+    } else {
+      await awaitPhaseAdvance(to: phase, with: animation, gate: completionGate)
     }
-    defer { fallbackTask?.cancel() }
+  }
 
+  private func awaitPhaseAdvance(
+    to phase: Phase,
+    with animation: Animation?,
+    gate completionGate: OneShotContinuationGate
+  ) async {
     await withTaskCancellationHandler {
       await withCheckedContinuation {
         (continuation: CheckedContinuation<Void, Never>) in
@@ -258,14 +266,40 @@ public struct PhaseAnimator<Phase: Equatable & Sendable, Content: View>: View {
           completionGate.resume()
           return
         }
-        withAnimation(animation) {
-          currentPhase = phase
-        } completion: {
-          completionGate.resume()
+        // After an `await`: bind the session of the state being written.
+        LiveViewGraphRegistry.withBound(
+          _currentPhase.boundLiveGraphs ?? LiveViewGraphRegistry.current
+        ) {
+          withAnimation(animation) {
+            currentPhase = phase
+          } completion: {
+            completionGate.resume()
+          }
         }
       }
     } onCancel: {
       completionGate.resume()
+    }
+  }
+}
+
+@concurrent
+private func runPhaseAnimatorFallbackTimer(
+  delay: Duration,
+  stop: AsyncStream<Void>,
+  gate: OneShotContinuationGate
+) async {
+  await LiveViewGraphRegistry.withoutSession {
+    await withTaskGroup(of: Void.self) { group in
+      group.addTask {
+        try? await Task.sleep(for: delay)
+        gate.resume()
+      }
+      group.addTask {
+        for await _ in stop {}
+      }
+      await group.next()
+      group.cancelAll()
     }
   }
 }

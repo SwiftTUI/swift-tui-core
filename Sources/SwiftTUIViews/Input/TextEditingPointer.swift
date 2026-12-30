@@ -1,6 +1,5 @@
 import SwiftTUICore
 
-@MainActor
 final class EditorPointerState {
   enum Mode {
     case characters

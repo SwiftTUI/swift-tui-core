@@ -1,4 +1,5 @@
 import SwiftTUICore
+import Synchronization
 
 // MARK: - Shared Item Storage
 
@@ -6,15 +7,13 @@ import SwiftTUICore
 /// and dismissal share activation recency across coordinator families
 /// (menu vs popover vs sheet), so ordinals must be comparable between
 /// families — a per-store counter would tie every family's first entry.
-@MainActor
 package enum PresentationActivationOrdinalMint {
-  private static var nextOrdinal = 0
+  private static let nextOrdinal = Atomic<Int>(0)
 
   package static func next() -> Int {
     // Deliberately unbounded for the process lifetime: only relative order
     // matters, and an aborted frame's restore may skip minted values.
-    nextOrdinal &+= 1
-    return nextOrdinal
+    nextOrdinal.wrappingAdd(1, ordering: .relaxed).newValue
   }
 }
 
@@ -36,7 +35,6 @@ package struct PresentationOverlayItem<Item: PortalPresentationItem>: Sendable {
   }
 }
 
-@MainActor
 package final class PresentationFamilyItemStore<Item: PortalPresentationItem> {
   package struct Checkpoint: Sendable {
     fileprivate var declarativeItemsBySource: [Identity: [Item.ID: TrackedPresentationItem<Item>]]
@@ -269,13 +267,11 @@ package final class PresentationFamilyItemStore<Item: PortalPresentationItem> {
   }
 }
 
-@MainActor
 package struct StoredPresentationCoordinatorCheckpoint<Item: PortalPresentationItem>: Sendable {
   fileprivate var itemStore: PresentationFamilyItemStore<Item>.Checkpoint
   fileprivate var invalidationIdentity: Identity?
 }
 
-@MainActor
 package class StoredPresentationCoordinator<Item: PortalPresentationItem> {
   package let itemStore = PresentationFamilyItemStore<Item>()
 

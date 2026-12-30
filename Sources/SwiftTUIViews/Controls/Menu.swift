@@ -1,6 +1,5 @@
 import SwiftTUICore
 
-@MainActor
 private func menuIsExpanded(in ownerNode: SwiftTUICore.ViewNode?) -> Bool {
   guard let ownerNode else { return false }
   return ownerNode.stateSlot(ordinal: StateSlotOrdinals.menuExpansion, seed: false)
@@ -28,7 +27,7 @@ public struct Menu<Label: View, Content: View>: PrimitiveView, IterativeResolvab
   package var label: Label
   private enum Commands {
     case authored(Content)
-    case managed(@MainActor (Binding<Bool>) -> Content)
+    case managed((Binding<Bool>) -> Content)
   }
   private let commands: Commands
   private let authoringScope: StateOwnerScope?
@@ -53,7 +52,7 @@ public struct Menu<Label: View, Content: View>: PrimitiveView, IterativeResolvab
 
   // MenuBar needs the menu's own binding. Environment dismissal belongs to
   // the presentation surrounding the menu, such as a sheet.
-  init(_ title: String, commands: @escaping @MainActor (Binding<Bool>) -> Content)
+  init(_ title: String, commands: @escaping (Binding<Bool>) -> Content)
   where Label == Text {
     authoringScope = currentStateOwnerScope()
     label = Text(title)
@@ -150,10 +149,11 @@ extension Menu {
     let isExpanded = menuIsExpanded(in: ownerNode)
     let owner = ownerNode?.stateOwnerHandle
     let controlIdentity = context.identity
+    let route = LiveGraphRoute()
     let expansionBinding = Binding<Bool>(
-      get: { menuIsExpanded(in: owner.flatMap(LiveViewGraphRegistry.node(for:))) },
+      get: { menuIsExpanded(in: owner.flatMap(route.node(for:))) },
       set: { value in
-        owner.flatMap(LiveViewGraphRegistry.node(for:))?.setStateSlot(
+        owner.flatMap(route.node(for:))?.setStateSlot(
           ordinal: StateSlotOrdinals.menuExpansion, value: value,
           invalidationIdentity: controlIdentity)
       })
@@ -193,7 +193,7 @@ extension Menu {
       }
     }
     if isExpanded {
-      let dismissOnEscape: @MainActor (KeyPress) -> Bool = { key in
+      let dismissOnEscape: (KeyPress) -> Bool = { key in
         guard key.modifiers.isEmpty, key.key == .escape, binding.wrappedValue else { return false }
         binding.wrappedValue = false
         return true

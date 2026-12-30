@@ -45,14 +45,13 @@ public struct LongPressGesture: Gesture {
   }
 }
 
-@MainActor
 final class LongPressGestureRecognizer: GestureRecognizer {
   typealias Value = Bool
 
   let minimumDuration: Duration
   let maximumDistance: Double
-  let requestDeadline: @MainActor @Sendable (MonotonicInstant) -> Void
-  private let cancelDeadline: @MainActor @Sendable () -> Void
+  let requestDeadline: (MonotonicInstant) -> Void
+  private let cancelDeadline: () -> Void
   private(set) var phase: GestureRecognizerPhase = .possible
   private var pressStart: Point?
   private var deadline: MonotonicInstant?
@@ -69,8 +68,8 @@ final class LongPressGestureRecognizer: GestureRecognizer {
   init(
     minimumDuration: Duration,
     maximumDistance: Double,
-    requestDeadline: @escaping @MainActor @Sendable (MonotonicInstant) -> Void,
-    cancelDeadline: @escaping @MainActor @Sendable () -> Void = {}
+    requestDeadline: @escaping (MonotonicInstant) -> Void,
+    cancelDeadline: @escaping () -> Void = {}
   ) {
     self.minimumDuration = minimumDuration
     self.maximumDistance = maximumDistance

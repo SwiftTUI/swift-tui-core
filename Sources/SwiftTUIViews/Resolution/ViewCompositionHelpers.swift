@@ -1,37 +1,51 @@
 import SwiftTUICore
 
 /// Authored content with a typed continuation and captured state-owner scope.
-@MainActor
+///
+/// The authored view is not `Sendable` (its state wrappers reference the graph
+/// that owns them), so it is held in the session's ``ConfinedValueTable`` and
+/// the payload carries only its `Sendable` handle.
 package struct ScopedContentPayload: Sendable {
-  private let elements:
-    @MainActor @Sendable (ResolveContext, ResolveContext) -> ResolveWork<[ResolvedNode]>
-  private let entityElements:
-    @MainActor @Sendable (ResolveContext, ResolveContext) -> ResolveWork<[ResolvedNode]>
-  private let declaredElements:
-    @MainActor @Sendable (ResolveContext, ResolveContext) -> ResolveWork<[ResolvedNode]>
+  private let source: ConfinedValue<any ScopedContentSource>
 
   package init<V: View>(
     stateOwnerScope: StateOwnerScope? = currentStateOwnerScope(),
-    @ViewBuilder content: @escaping @MainActor () -> V
+    @ViewBuilder content: @escaping () -> V
   ) {
     let stateOwnerScope = makeCapturedStateOwnerScope(from: stateOwnerScope)
-    let builder = ScopedBuilder(stateOwnerScope: stateOwnerScope, content: content)
-    elements = { context, _ in builder.makeResolveWork(in: context) }
-    entityElements = { context, _ in resolveNodeWork(builder, in: context).map { [$0] } }
-    declaredElements = { context, _ in
-      withStateOwnerScope(stateOwnerScope) {
-        resolveNodeWork(builder.build(), in: context).map { [$0] }
-      }
-    }
+    source = ConfinedValue(
+      BuilderScopedContentSource(
+        builder: ScopedBuilder(stateOwnerScope: stateOwnerScope, content: content),
+        stateOwnerScope: stateOwnerScope
+      ))
   }
 
   package init(
     resolveElementsWork:
-      @escaping @MainActor @Sendable (ResolveContext, ResolveContext) -> ResolveWork<[ResolvedNode]>
+      @escaping (ResolveContext, ResolveContext) -> ResolveWork<[ResolvedNode]>
   ) {
-    elements = resolveElementsWork
-    entityElements = resolveElementsWork
-    declaredElements = resolveElementsWork
+    source = ConfinedValue(ClosureScopedContentSource(resolve: resolveElementsWork))
+  }
+
+  /// Content resolved from a non-`Sendable` value: `captured` is stored beside
+  /// the closure and handed back to it, so the closure itself captures nothing.
+  package init<Captured>(
+    capturing captured: Captured,
+    resolveElementsWork:
+      @escaping (Captured, ResolveContext, ResolveContext) -> ResolveWork<[ResolvedNode]>
+  ) {
+    source = ConfinedValue(
+      CapturingScopedContentSource(captured: captured, resolve: resolveElementsWork))
+  }
+
+  private var elements: ScopedContentElements {
+    ScopedContentElements(source: source, kind: .elements)
+  }
+  private var entityElements: ScopedContentElements {
+    ScopedContentElements(source: source, kind: .entity)
+  }
+  private var declaredElements: ScopedContentElements {
+    ScopedContentElements(source: source, kind: .declared)
   }
 
   package func resolveDeclaredElementsWork(
@@ -40,13 +54,17 @@ package struct ScopedContentPayload: Sendable {
     declaredElements(context, placementRoot)
   }
 
-  package func resolveElements(in context: ResolveContext, placementRoot: ResolveContext? = nil)
+  package func resolveElements(
+    in context: ResolveContext, placementRoot: ResolveContext? = nil
+  )
     -> [ResolvedNode]
   {
     resolveElementsWork(in: context, placementRoot: placementRoot).run()
   }
 
-  package func resolveElementsWork(in context: ResolveContext, placementRoot: ResolveContext? = nil)
+  package func resolveElementsWork(
+    in context: ResolveContext, placementRoot: ResolveContext? = nil
+  )
     -> ResolveWork<[ResolvedNode]>
   {
     elements(context.asEntityHost(), (placementRoot ?? context).asEntityHost())
@@ -64,7 +82,9 @@ package struct ScopedContentPayload: Sendable {
     resolveWork(in: context, placementRoot: placementRoot).run()
   }
 
-  package func resolveWork(in context: ResolveContext, placementRoot: ResolveContext? = nil)
+  package func resolveWork(
+    in context: ResolveContext, placementRoot: ResolveContext? = nil
+  )
     -> ResolveWork<ResolvedNode>
   {
     resolveElementsWork(in: context, placementRoot: placementRoot).map {
@@ -86,11 +106,116 @@ package struct ScopedContentPayload: Sendable {
   }
 }
 
+private enum ScopedContentElementsKind {
+  case elements
+  case entity
+  case declared
+}
+
+/// Calls through to one of a source's three resolve entry points with the
+/// `(context, placementRoot)` shape the payload's callers use.
+private struct ScopedContentElements {
+  let source: ConfinedValue<any ScopedContentSource>
+  let kind: ScopedContentElementsKind
+
+  func callAsFunction(
+    _ context: ResolveContext, _ placementRoot: ResolveContext
+  ) -> ResolveWork<[ResolvedNode]> {
+    guard let source = source.value(preferring: context.confinedValueTable) else {
+      assertionFailure("ScopedContentPayload resolved outside the session that made it")
+      return .value([])
+    }
+    switch kind {
+    case .elements: return source.elements(context, placementRoot)
+    case .entity: return source.entityElements(context, placementRoot)
+    case .declared: return source.declaredElements(context, placementRoot)
+    }
+  }
+}
+
+private protocol ScopedContentSource {
+  func elements(_ context: ResolveContext, _ placementRoot: ResolveContext)
+    -> ResolveWork<[ResolvedNode]>
+  func entityElements(_ context: ResolveContext, _ placementRoot: ResolveContext)
+    -> ResolveWork<[ResolvedNode]>
+  func declaredElements(_ context: ResolveContext, _ placementRoot: ResolveContext)
+    -> ResolveWork<[ResolvedNode]>
+}
+
+private struct BuilderScopedContentSource<V: View>: ScopedContentSource {
+  let builder: ScopedBuilder<V>
+  let stateOwnerScope: StateOwnerScope?
+
+  func elements(_ context: ResolveContext, _ placementRoot: ResolveContext)
+    -> ResolveWork<[ResolvedNode]>
+  {
+    builder.makeResolveWork(in: context)
+  }
+
+  func entityElements(_ context: ResolveContext, _ placementRoot: ResolveContext)
+    -> ResolveWork<[ResolvedNode]>
+  {
+    resolveNodeWork(builder, in: context).map { [$0] }
+  }
+
+  func declaredElements(_ context: ResolveContext, _ placementRoot: ResolveContext)
+    -> ResolveWork<[ResolvedNode]>
+  {
+    withStateOwnerScope(stateOwnerScope) {
+      resolveNodeWork(builder.build(), in: context).map { [$0] }
+    }
+  }
+}
+
+private struct CapturingScopedContentSource<Captured>: ScopedContentSource {
+  let captured: Captured
+  let resolve: (Captured, ResolveContext, ResolveContext) -> ResolveWork<[ResolvedNode]>
+
+  func elements(_ context: ResolveContext, _ placementRoot: ResolveContext)
+    -> ResolveWork<[ResolvedNode]>
+  {
+    resolve(captured, context, placementRoot)
+  }
+
+  func entityElements(_ context: ResolveContext, _ placementRoot: ResolveContext)
+    -> ResolveWork<[ResolvedNode]>
+  {
+    resolve(captured, context, placementRoot)
+  }
+
+  func declaredElements(_ context: ResolveContext, _ placementRoot: ResolveContext)
+    -> ResolveWork<[ResolvedNode]>
+  {
+    resolve(captured, context, placementRoot)
+  }
+}
+
+private struct ClosureScopedContentSource: ScopedContentSource {
+  let resolve: (ResolveContext, ResolveContext) -> ResolveWork<[ResolvedNode]>
+
+  func elements(_ context: ResolveContext, _ placementRoot: ResolveContext)
+    -> ResolveWork<[ResolvedNode]>
+  {
+    resolve(context, placementRoot)
+  }
+
+  func entityElements(_ context: ResolveContext, _ placementRoot: ResolveContext)
+    -> ResolveWork<[ResolvedNode]>
+  {
+    resolve(context, placementRoot)
+  }
+
+  func declaredElements(_ context: ResolveContext, _ placementRoot: ResolveContext)
+    -> ResolveWork<[ResolvedNode]>
+  {
+    resolve(context, placementRoot)
+  }
+}
+
 /// Gives a caller-supplied entity route a concrete graph owner at the lazy
 /// payload position. Authored content resolves unchanged at a fully qualified,
 /// unowned structural child, so its own IDs and metadata cannot displace or
 /// overwrite the dormant entity host.
-@MainActor
 private struct EntityRoutedScopedContentHost: PrimitiveView, IterativeResolvableView {
   var payload: ScopedContentPayload
   var entityIdentity: EntityIdentity
@@ -141,7 +266,6 @@ private func tabContentValueComponent(
   )
 }
 
-@MainActor
 package struct CapturedSubviewPayload: Sendable {
   fileprivate var payload: ScopedContentPayload
 
@@ -151,7 +275,7 @@ package struct CapturedSubviewPayload: Sendable {
 
   package init<V: View>(
     stateOwnerScope: StateOwnerScope? = currentStateOwnerScope(),
-    @ViewBuilder content: @escaping @MainActor () -> V
+    @ViewBuilder content: @escaping () -> V
   ) {
     payload = ScopedContentPayload(
       stateOwnerScope: stateOwnerScope,
@@ -163,7 +287,6 @@ package struct CapturedSubviewPayload: Sendable {
   /// Extra visible copies keep distinct state; the semantic fallback is used
   /// only when the style places none. Carry persistent state across the style
   /// body's teardown without keeping its old nodes, actions or effects alive.
-  @MainActor
   package func anchored(
     in sourceContext: ResolveContext?, slotName: StaticString = "AuthoredLabel"
   ) -> Self {
@@ -207,7 +330,6 @@ package struct CapturedSubviewPayload: Sendable {
   }
 }
 
-@MainActor
 package struct CapturedSubviewView: PrimitiveView, IterativeResolvableView {
   package var payload: CapturedSubviewPayload
   package var isAccessibilityContent: Bool
@@ -235,13 +357,11 @@ package enum LazySubviewLifecyclePolicy: Sendable, Equatable {
   case dormantStatePreserving
 }
 
-@MainActor
 package enum LazySubviewPayloadStorage: Sendable {
   case scopedContent(ScopedContentPayload)
   case portal(PortalAttachmentPayload)
 }
 
-@MainActor
 package struct LazySubviewPayload: Sendable {
   package var debugName: String
   package var origin: LazySubviewPayloadOrigin
@@ -301,7 +421,7 @@ package struct LazySubviewPayload: Sendable {
     debugName: String = "NavigationDestination",
     declarationIdentity: Identity? = nil,
     declarationStructuralPath: StructuralPath? = nil,
-    @ViewBuilder content: @escaping @MainActor () -> V
+    @ViewBuilder content: @escaping () -> V
   ) {
     self.init(
       navigationDestination: PortalAttachmentPayload(
@@ -317,7 +437,6 @@ package struct LazySubviewPayload: Sendable {
 
 package typealias NavigationDestinationPayload = LazySubviewPayload
 
-@MainActor
 package struct ScopedContentPayloadGroupView: PrimitiveView, IterativeResolvableView {
   package var kindName: ViewKind
   package var payloads: [ScopedContentPayload]
@@ -334,7 +453,6 @@ package struct ScopedContentPayloadGroupView: PrimitiveView, IterativeResolvable
   }
 }
 
-@MainActor
 private func resolveScopedContentGroupElementsWork(
   kindName: ViewKind = .group,
   payloads: [ScopedContentPayload],
@@ -371,13 +489,17 @@ private func resolveScopedContentGroupElementsWork(
 }
 
 extension CapturedSubviewPayload {
-  package func resolveElementsWork(in context: ResolveContext) -> ResolveWork<[ResolvedNode]> {
+  package func resolveElementsWork(in context: ResolveContext) -> ResolveWork<
+    [ResolvedNode]
+  > {
     payload.resolveElementsWork(in: context)
   }
 }
 
 extension LazySubviewPayload {
-  package func resolveWork(in context: ResolveContext, placementRoot: ResolveContext? = nil)
+  package func resolveWork(
+    in context: ResolveContext, placementRoot: ResolveContext? = nil
+  )
     -> ResolveWork<ResolvedNode>
   {
     switch storage {
@@ -400,7 +522,6 @@ extension LazySubviewPayload {
 }
 
 /// A one-resolution handoff carries persistent state, never a graph owner or an action.
-@MainActor
 private final class AuthoredSlotHandoff {
   private var state: HostlessContentState?
   init(_ state: HostlessContentState?) { self.state = state }

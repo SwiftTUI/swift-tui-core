@@ -9,8 +9,8 @@ package struct OverlayStackEntry: Sendable {
   package var enablementPolicy: PresentationEnablementPolicy
   package var isPassive: Bool
   package var acceptsEscape: Bool
-  package var dismiss: (@MainActor @Sendable () -> Void)?
-  package var onDismiss: (@MainActor @Sendable () -> Void)?
+  package var dismiss: ConfinedAction<Void>?
+  package var onDismiss: ConfinedAction<Void>?
   package var payload: PortalAttachmentPayload
   /// The presenting declaration's captured environment, attached by
   /// `PresentationCoordinatorRegistry.overlayEntries()`. The entry host
@@ -26,8 +26,8 @@ package struct OverlayStackEntry: Sendable {
     modalPolicy: PortalModalPolicy,
     isPassive: Bool = false,
     acceptsEscape: Bool,
-    dismiss: (@MainActor @Sendable () -> Void)?,
-    onDismiss: (@MainActor @Sendable () -> Void)? = nil,
+    dismiss: ConfinedAction<Void>?,
+    onDismiss: ConfinedAction<Void>? = nil,
     payload: PortalAttachmentPayload,
     sourceEnvironmentValues: EnvironmentValues? = nil,
     enablementPolicy: PresentationEnablementPolicy = .inheritsPresenter
@@ -74,7 +74,6 @@ package struct OverlayStackEntry: Sendable {
   }
 }
 
-@MainActor
 package func composeOverlayStackTreeWork(
   baseNode: ResolvedNode,
   entries: [OverlayStackEntry],
@@ -161,7 +160,6 @@ package func composeOverlayStackTreeWork(
   }
 }
 
-@MainActor
 private struct OverlayStackOverlayHost: PrimitiveView, IterativeResolvableView {
   var entries: [OverlayStackEntry]
 
@@ -203,7 +201,6 @@ private struct OverlayStackOverlayHost: PrimitiveView, IterativeResolvableView {
   }
 }
 
-@MainActor
 private struct OverlayStackEntryHost: PrimitiveView, IterativeResolvableView {
   var entry: OverlayStackEntry
   var interactionBlocked: Bool
@@ -250,7 +247,7 @@ private struct OverlayStackEntryHost: PrimitiveView, IterativeResolvableView {
       if entry.modalPolicy == .nonModal, let source = entry.portalEntryID?.sourceIdentity {
         entryNode.layoutMetadata = entryNode.layoutMetadata.anchoringFocusOrder(after: source)
       }
-      if let onDismiss = entry.onDismiss {
+      if let onDismiss = entry.onDismiss?.plainAction(preferring: context.confinedValueTable) {
         let ordinal = entryNode.lifecycleMetadata.disappearIDs.count
         let handlerID =
           HandlerDescriptorIntake(
@@ -284,7 +281,6 @@ private struct OverlayStackEntryHost: PrimitiveView, IterativeResolvableView {
   }
 }
 
-@MainActor
 package func composeOverlayStackTree(
   baseNode: ResolvedNode, entries: [OverlayStackEntry], in context: ResolveContext,
   forceEntryRefresh: Bool = false

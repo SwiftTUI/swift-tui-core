@@ -55,7 +55,9 @@ private struct ToolbarLatePreferenceHostDescriptor: Sendable, Equatable {
   let environment: EnvironmentSnapshot
   let transaction: TransactionSnapshot
   let style: AnyToolbarStyle
-  let reconcile: @MainActor @Sendable (ResolvedNode, [ToolbarItemConfig]) -> ResolvedNode
+  /// Rebuilds the host from the collected items. It captures the host's
+  /// resolve context, so it stays in the session's table.
+  let reconcile: ConfinedValue<(ResolvedNode, [ToolbarItemConfig]) -> ResolvedNode>
 
   static func == (lhs: Self, rhs: Self) -> Bool {
     // The callback is rebuilt from these captures, then rebased to current
@@ -91,7 +93,6 @@ package struct LatePreferenceReconciliationOutput {
 /// tail, suspended back to the committed baseline) can make the frame's
 /// graph live for exactly the reconcile. It returns `nil` to skip the
 /// reconcile, which leaves `root` as resolved.
-@MainActor
 package func reconcileLatePreferenceConsumers(
   in root: ResolvedNode,
   placed: PlacedNode,
@@ -194,7 +195,6 @@ private struct RealizedContributions {
     }
   }
 
-  @MainActor
   func reconcile(_ root: ResolvedNode) -> LatePreferenceReconciliationOutput {
     // A host can appear anywhere in a deeply nested tree. Keep the path
     // on the heap and copy a child array only when a host actually changes.
@@ -249,7 +249,7 @@ private struct RealizedContributions {
       }
       // A stack waits for its own surface, including any inner host. A
       // changed surface needs placement before a toolbar can collect from it.
-      if let resume = node.navigationHost?.resume, let surface = node.children.first {
+      if let resume = node.navigationHost?.resume?.value(), let surface = node.children.first {
         let updated = resume(surface, node)
         if updated.children.first?.identity != surface.identity
           || navigationLabels[node.identity] != updated.semanticMetadata.accessibilityLabel
@@ -284,17 +284,19 @@ private struct RealizedContributions {
     }
   }
 
-  @MainActor
   private func reconcileHost(_ node: ResolvedNode) -> ResolvedNode? {
     if let host = node.layoutMetadata.toolbarHost {
-      return host.reconcile(node, tools[host.identity] ?? [])
+      guard let reconcile = host.reconcile.value() else {
+        preconditionFailure("A toolbar host was reconciled off its session.")
+      }
+      return reconcile(node, tools[host.identity] ?? [])
     }
     if let host = node.layoutMetadata.paletteHost {
       let current = commands[host.source] ?? []
       if !host.contributions.commands.elementsEqual(
-        current, by: { $0.activation === $1.activation })
+        current, by: { $0.action.isSameAction(as: $1.action) })
       {
-        return host.refresh(current)
+        return host.refresh.value()?(current)
       }
     }
     return nil
@@ -305,10 +307,9 @@ extension ResolvedNode {
   fileprivate var needsPaletteAbsorption: Bool {
     layoutMetadata.paletteBoundary != nil
       && !preferenceValues[PaletteCommandsPreferenceKey.self].elementsEqual(
-        layoutMetadata.directPaletteCommands, by: { $0.activation === $1.activation })
+        layoutMetadata.directPaletteCommands, by: { $0.action.isSameAction(as: $1.action) })
   }
 
-  @MainActor
   fileprivate func withToolbarLatePreferenceHost(
     style: AnyToolbarStyle,
     context: ResolveContext
@@ -332,7 +333,8 @@ extension ResolvedNode {
         environment: context.environment,
         transaction: context.transaction,
         style: style,
-        reconcile: { [weak latePreferenceHost] node, items in
+        reconcile: ConfinedValue<(ResolvedNode, [ToolbarItemConfig]) -> ResolvedNode>({
+          [weak latePreferenceHost] node, items in
           let reconcile = {
             node.reconciledToolbarHost(
               items: items,
@@ -347,7 +349,7 @@ extension ResolvedNode {
             hostedBy: latePreferenceHost,
             reconcile
           )
-        }
+        })
       ),
       for: toolbarLatePreferenceHostMetadataKey,
       debugName: "toolbar-host",
@@ -356,7 +358,6 @@ extension ResolvedNode {
     return copy
   }
 
-  @MainActor
   fileprivate func reconciledToolbarHostWork(
     items: [ToolbarItemConfig],
     style: AnyToolbarStyle,
@@ -432,7 +433,6 @@ extension ResolvedNode {
     }
   }
 
-  @MainActor
   fileprivate func reconciledToolbarHost(
     items: [ToolbarItemConfig], style: AnyToolbarStyle, context: ResolveContext
   ) -> ResolvedNode {
@@ -470,7 +470,6 @@ private struct ResolvedToolbarStrip {
   var itemSetChanged: Bool
 }
 
-@MainActor
 private func resolvedToolbarItemsStripWork(
   items: [ToolbarItemConfig],
   style: AnyToolbarStyle,
@@ -573,17 +572,17 @@ private func resolvedToolbarItemsStripWork(
   }
 }
 
-@MainActor
 private func refreshToolbarItemActionRegistrations(
   _ enabledItems: [ToolbarItemConfig],
   at identities: [Identity],
   in stripContext: ResolveContext
 ) {
   for (item, identity) in zip(enabledItems, identities) {
+    let action = item.actionHandle.plainAction(preferring: stripContext.confinedValueTable)
     stripContext.viewGraph?.refreshActionRegistration(
       identity: identity,
       handler: {
-        item.action()
+        action?()
         return true
       },
       // sourceIdentity locates the contribution, not the body that authored

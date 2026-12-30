@@ -7,7 +7,6 @@ package struct CapturedSubviewRetention: Sendable {
   package var identity: Identity
   package var family: String
 
-  @MainActor
   package func resolveWork(
     payloads: [ScopedContentPayload], in context: ResolveContext
   ) -> ResolveWork<[ResolvedNode]> {
@@ -69,7 +68,6 @@ package enum ActiveCapturedSubviewOwnersPreferenceKey: PreferenceKey {
   ) { value.formUnion(nextValue()) }
 }
 
-@MainActor
 package struct CapturedSubviewArchiveCommitRefresh {
   package var owner: StateOwnerHandle
   package var archive: HostlessContentState
@@ -78,7 +76,6 @@ package struct CapturedSubviewArchiveCommitRefresh {
 /// One-shot heads cannot rewind to an outgoing graph after resolution. Save
 /// persistent-slot fallbacks before a structural replacement can evict nodes.
 /// Checkpointed heads instead read the suspended live graph at tail completion.
-@MainActor
 package func captureCapturedSubviewHeadFallbacks(
   in graph: ViewGraph
 ) -> [CapturedSubviewArchiveCommitRefresh] {
@@ -97,7 +94,6 @@ package func captureCapturedSubviewHeadFallbacks(
 /// Captures departing slots while the outgoing committed graph is available.
 /// Active hosts have no archive: their live graph owns their state. An omitted
 /// slot retains persistent state, with no focus, task, handler, or evaluator lifetime.
-@MainActor
 package func captureCapturedSubviewArchiveCommitRefreshes(
   in graph: ViewGraph, resolved: ResolvedNode,
   fallbacks: [CapturedSubviewArchiveCommitRefresh] = []
@@ -124,7 +120,6 @@ package func captureCapturedSubviewArchiveCommitRefreshes(
 
 /// Applied only after a completed candidate is accepted. Aborted/dropped
 /// candidates never change the declaring owner's dormant state.
-@MainActor
 package func applyCapturedSubviewArchiveCommitRefreshes(
   _ refreshes: [CapturedSubviewArchiveCommitRefresh], in graph: ViewGraph
 ) {
@@ -141,13 +136,11 @@ package func applyCapturedSubviewArchiveCommitRefreshes(
   }
 }
 
-@MainActor
 private func capturedSubviewArchive(in node: SwiftTUICore.ViewNode) -> HostlessContentState? {
   node.stateSlotStorage(ordinal: StateSlotOrdinals.capturedSubviewArchive)?
     .value(as: Optional<HostlessContentState>.self) ?? nil
 }
 
-@MainActor
 private func storeCapturedSubviewArchive(
   _ archive: HostlessContentState?, in node: SwiftTUICore.ViewNode
 ) {

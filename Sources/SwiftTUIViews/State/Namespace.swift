@@ -27,8 +27,7 @@ package enum MatchedGeometryNamespaceAllocator {
 /// wrapper's source location).  A brand-new namespace ID is
 /// allocated when storage for that mounted owner is initialized.
 @propertyWrapper
-@MainActor
-public struct Namespace: Sendable {
+public struct Namespace {
   /// Opaque identifier type exposed to user code.  Equal to
   /// `MatchedGeometryNamespace` so it can flow through the Core
   /// module's matched-geometry machinery.
@@ -56,3 +55,7 @@ extension Namespace: DynamicProperty {
     .unchanged
   }
 }
+
+// Wraps graph-backed `@State` storage; see `State`.
+@available(*, unavailable)
+extension Namespace: Sendable {}

@@ -7,13 +7,24 @@ import SwiftTUICore
 /// A file-backed store reads each key once, on demand, and replaces its file
 /// synchronously on writes. Separate instances do not watch for file changes.
 /// Values are plain text. Keep secrets in a dedicated credential store.
-@MainActor
 public final class SettingsStore: Equatable {
-  /// The process-wide store for this executable. Native hosts use a directory
-  /// under Application Support, XDG configuration, or local application data.
-  /// The browser client uses local storage scoped to the app's module URL.
-  /// Hosts without a settings location or browser support use memory.
-  public static let standard = SettingsStore(files: AppStorageFiles.standard)
+  private static let threadStandard = PerThreadInstance {
+    SettingsStore(files: AppStorageFiles.standard)
+  }
+
+  /// The default store for this executable in the current isolation domain.
+  /// Native hosts use a directory under Application Support, XDG
+  /// configuration, or local application data. The browser client uses local
+  /// storage scoped to the app's module URL. Hosts without a settings location
+  /// or browser support use memory.
+  public static var standard: SettingsStore {
+    if let registry = LiveViewGraphRegistry.current {
+      return registry.attachment(SettingsStore.self) {
+        SettingsStore(files: AppStorageFiles.standard)
+      }
+    }
+    return threadStandard.instance
+  }
 
   /// The backing directory, or `nil` for browser storage or memory.
   public var directory: String? { files?.isBrowserStorage == true ? nil : files?.directory }
@@ -23,7 +34,7 @@ public final class SettingsStore: Equatable {
 
   /// Creates an independent in-memory store. Keep it for the lifetime of your
   /// test or preview and pass it to ``View/defaultAppStorage(_:)``.
-  public nonisolated init() {
+  public init() {
     files = nil
   }
 
@@ -38,7 +49,7 @@ public final class SettingsStore: Equatable {
   }
 
   /// Two references are equal when they share the same live settings.
-  public nonisolated static func == (lhs: SettingsStore, rhs: SettingsStore) -> Bool {
+  public static func == (lhs: SettingsStore, rhs: SettingsStore) -> Bool {
     lhs === rhs
   }
 
@@ -61,10 +72,12 @@ public final class SettingsStore: Equatable {
   }
 }
 
+@available(*, unavailable)
+extension SettingsStore: Sendable {}
+
 /// Give each key a separate observation registration. A write can wake
 /// readers in several windows without invalidating unrelated settings.
 @Observable
-@MainActor
 final class SettingCell {
   private let key: String
   private let files: AppStorageFiles?

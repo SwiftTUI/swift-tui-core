@@ -24,7 +24,7 @@ public import SwiftTUICore
 /// `labeledContentStyle(_:)`, which stores it in the environment for that
 /// subtree; the nearest modifier wins.
 ///
-/// A conformance is a `Sendable` value type; a class cannot conform. A style
+/// A conformance is a value type; a class cannot conform. A style
 /// may store dynamic properties, which are prepared before `makeBody` runs.
 ///
 /// Each control has its own copy of the `State` that a style declares, in the
@@ -45,7 +45,9 @@ public import SwiftTUICore
 /// LabeledContent("Name", value: "Ada")
 ///   .labeledContentStyle(DottedLeaderLabeledContentStyle())
 /// ```
-public protocol LabeledContentStyle: Sendable {
+///
+/// See <doc:Style-System> and <doc:Authoring-Styles>.
+public protocol LabeledContentStyle {
   /// The view type ``LabeledContentStyle/makeBody(configuration:)`` returns.
   associatedtype Body: View
 
@@ -64,7 +66,7 @@ public protocol LabeledContentStyle: Sendable {
   /// - Parameter configuration: The captured label and content slots plus the
   ///   style environment for this declaration.
   /// - Returns: The view that renders in the labeled content's place.
-  @ViewBuilder @MainActor
+  @ViewBuilder
   func makeBody(configuration: LabeledContentStyleConfiguration) -> Body
 
   /// Value-type conformance guard; use its default implementation.
@@ -105,8 +107,8 @@ extension LabeledContentStyle where Self: AnyObject {
 /// no interactive state, so the configuration carries no binding and no route
 /// wrapper. The framework builds this value while it resolves a
 /// ``LabeledContent``; test targets build one directly through the fixture
-/// initializer.
-public struct LabeledContentStyleConfiguration: Sendable {
+/// initializer (see <doc:Testing-Styles>).
+public struct LabeledContentStyleConfiguration {
   /// The captured, authored label.
   ///
   /// Placing this view in the body renders the label the declaration was
@@ -118,7 +120,7 @@ public struct LabeledContentStyleConfiguration: Sendable {
     package init<V: View>(
       stateOwnerScope: StateOwnerScope?,
       accessibilityContext: ResolveContext? = nil,
-      @ViewBuilder content: @escaping @MainActor () -> V
+      @ViewBuilder content: @escaping () -> V
     ) {
       payload = CapturedSubviewPayload(stateOwnerScope: stateOwnerScope, content: content)
         .anchored(in: accessibilityContext, slotName: "AuthoredLabel")
@@ -129,7 +131,7 @@ public struct LabeledContentStyleConfiguration: Sendable {
     /// - Parameter content: The view builder standing in for the authored
     ///   label.
     @_spi(StyleFixtures)
-    public init<V: View>(@ViewBuilder content: @escaping @MainActor () -> V) {
+    public init<V: View>(@ViewBuilder content: @escaping () -> V) {
       payload = CapturedSubviewPayload(content: content)
     }
 
@@ -149,7 +151,7 @@ public struct LabeledContentStyleConfiguration: Sendable {
     package init<V: View>(
       stateOwnerScope: StateOwnerScope?,
       accessibilityContext: ResolveContext? = nil,
-      @ViewBuilder content: @escaping @MainActor () -> V
+      @ViewBuilder content: @escaping () -> V
     ) {
       payload = CapturedSubviewPayload(stateOwnerScope: stateOwnerScope, content: content)
         .anchored(in: accessibilityContext, slotName: "AuthoredValue")
@@ -160,7 +162,7 @@ public struct LabeledContentStyleConfiguration: Sendable {
     /// - Parameter content: The view builder standing in for the authored
     ///   content.
     @_spi(StyleFixtures)
-    public init<V: View>(@ViewBuilder content: @escaping @MainActor () -> V) {
+    public init<V: View>(@ViewBuilder content: @escaping () -> V) {
       payload = CapturedSubviewPayload(content: content)
     }
 
@@ -203,7 +205,7 @@ public struct LabeledContentStyleConfiguration: Sendable {
 /// built-in is available as a static on this type. The value participates in
 /// retained reuse: the stateless built-ins compare equal by type, and a custom
 /// style compares by value when it conforms to `Equatable`.
-public struct AnyLabeledContentStyle: Sendable, CustomStringConvertible,
+public struct AnyLabeledContentStyle: CustomStringConvertible,
   CustomDebugStringConvertible
 {
   package let snapshotLabel: String
@@ -235,7 +237,6 @@ public struct AnyLabeledContentStyle: Sendable, CustomStringConvertible,
     Self(StackedLabeledContentStyle())
   }
 
-  @MainActor
   package func resolveBody(
     configuration: LabeledContentStyleConfiguration,
     in context: ResolveContext
@@ -269,7 +270,6 @@ public struct AutomaticLabeledContentStyle: LabeledContentStyle {
   ///
   /// - Parameter configuration: The captured label and content slots.
   /// - Returns: The row that renders in the labeled content's place.
-  @MainActor
   public func makeBody(configuration: LabeledContentStyleConfiguration) -> some View {
     AutomaticLabeledContentStyleBody(configuration: configuration)
   }
@@ -297,7 +297,6 @@ public struct StackedLabeledContentStyle: LabeledContentStyle {
   ///
   /// - Parameter configuration: The captured label and content slots.
   /// - Returns: The column that renders in the labeled content's place.
-  @MainActor
   public func makeBody(configuration: LabeledContentStyleConfiguration) -> some View {
     StackedLabeledContentStyleBody(configuration: configuration)
   }
@@ -312,7 +311,6 @@ extension StackedLabeledContentStyle: ReuseTransparentStyle {}
 
 private protocol AnyLabeledContentStyleBox: AnyStyleBox {
 
-  @MainActor
   func resolveBody(
     configuration: LabeledContentStyleConfiguration,
     in context: ResolveContext
@@ -321,7 +319,6 @@ private protocol AnyLabeledContentStyleBox: AnyStyleBox {
 
 extension ConcreteStyleBox: AnyLabeledContentStyleBox where S: LabeledContentStyle {
 
-  @MainActor
   func resolveBody(
     configuration: LabeledContentStyleConfiguration,
     in context: ResolveContext

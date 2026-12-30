@@ -4,7 +4,6 @@ public import SwiftTUICore
 public struct ScrollViewProxy {
   private let bridge: ScrollViewProxyBridge
 
-  @MainActor
   fileprivate init(bridge: ScrollViewProxyBridge) {
     self.bridge = bridge
   }
@@ -13,7 +12,6 @@ public struct ScrollViewProxy {
   ///
   /// An `anchor` with a non-finite coordinate is ignored, as if it were `nil`.
   @discardableResult
-  @MainActor
   public func scrollTo(
     _ identity: Identity,
     anchor: UnitPoint? = nil
@@ -31,7 +29,6 @@ public struct ScrollViewProxy {
   ///
   /// An `anchor` with a non-finite coordinate is ignored, as if it were `nil`.
   @discardableResult
-  @MainActor
   public func scrollTo<ID: Hashable & Sendable>(
     _ id: ID,
     anchor: UnitPoint? = nil
@@ -44,7 +41,6 @@ public struct ScrollViewProxy {
 
   /// Scrolls the first scroll view in this reader scope to an edge.
   @discardableResult
-  @MainActor
   public func scrollTo(
     edge: Edge
   ) -> Bool {
@@ -53,7 +49,6 @@ public struct ScrollViewProxy {
 
   /// Scrolls the first scroll view in this reader scope by cell deltas.
   @discardableResult
-  @MainActor
   public func scrollBy(
     x deltaX: Int = 0,
     y deltaY: Int = 0
@@ -63,7 +58,6 @@ public struct ScrollViewProxy {
 
   /// Scrolls the first scroll view in this reader scope to absolute cell offsets.
   @discardableResult
-  @MainActor
   public func scrollTo(
     x: Int? = nil,
     y: Int? = nil
@@ -77,7 +71,6 @@ public struct ScrollViewReader<Content: View>: PrimitiveView, IterativeResolvabl
   private let content: (ScrollViewProxy) -> Content
   private let contentAuthoringScope: CapturedSubviewScope
 
-  @MainActor
   public init(
     @ViewBuilder content: @escaping (ScrollViewProxy) -> Content
   ) {
@@ -104,7 +97,6 @@ public struct ScrollViewReader<Content: View>: PrimitiveView, IterativeResolvabl
   }
 }
 
-@MainActor
 private final class ScrollViewProxyBridge {
   private weak var invalidator: (any Invalidating)?
   private var registry: ScrollPositionRegistry?

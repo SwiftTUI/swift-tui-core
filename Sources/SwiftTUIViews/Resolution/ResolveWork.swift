@@ -1,17 +1,17 @@
 import SwiftTUICore
+import Synchronization
 
 /// A typed child result and its explicit continuation. Scheduling never invokes
 /// another work item inline: the driver owns every descent and resume step.
-@MainActor
 package struct ResolveWork<Value> {
   private let scope: ResolveContinuationScope
-  private let start: (ResolveWorkDriver, @escaping @MainActor (Value) -> Void) -> Void
+  private let start: (ResolveWorkDriver, @escaping (Value) -> Void) -> Void
 
   private init(
     scope: ResolveContinuationScope = ResolveContinuationScope(),
     _ start:
-      @escaping @MainActor (
-        ResolveWorkDriver, @escaping @MainActor (Value) -> Void
+      @escaping (
+        ResolveWorkDriver, @escaping (Value) -> Void
       ) -> Void
   ) {
     self.scope = scope
@@ -22,12 +22,12 @@ package struct ResolveWork<Value> {
     Self { _, complete in complete(value) }
   }
 
-  package static func deferred(_ build: @escaping @MainActor () -> Self) -> Self {
+  package static func deferred(_ build: @escaping () -> Self) -> Self {
     Self { driver, complete in build().enqueue(on: driver, complete: complete) }
   }
 
   package func map<Next>(
-    _ transform: @escaping @MainActor (Value) -> Next
+    _ transform: @escaping (Value) -> Next
   ) -> ResolveWork<Next> {
     let continuationScope = ResolveContinuationScope()
     return ResolveWork<Next>(scope: continuationScope) { driver, complete in
@@ -38,7 +38,7 @@ package struct ResolveWork<Value> {
   }
 
   package func flatMap<Next>(
-    _ transform: @escaping @MainActor (Value) -> ResolveWork<Next>
+    _ transform: @escaping (Value) -> ResolveWork<Next>
   ) -> ResolveWork<Next> {
     let continuationScope = ResolveContinuationScope()
     return ResolveWork<Next>(scope: continuationScope) { driver, complete in
@@ -52,19 +52,21 @@ package struct ResolveWork<Value> {
 
   private func enqueue(
     on driver: ResolveWorkDriver,
-    complete: @escaping @MainActor (Value) -> Void
+    complete: @escaping (Value) -> Void
   ) {
     driver.enqueue(scope: scope) { start(driver, complete) }
   }
 
   package func run() -> Value {
-    ResolveWorkDiagnostics.activeDrains += 1
-    ResolveWorkDiagnostics.maximumDrains = max(
-      ResolveWorkDiagnostics.maximumDrains, ResolveWorkDiagnostics.activeDrains)
-    defer { ResolveWorkDiagnostics.activeDrains -= 1 }
-    if FeatureFlags.isEnabled(.assertIterativeResolve, default: false) {
-      precondition(ResolveWorkDiagnostics.activeDrains == 1, "Nested synchronous resolve drain")
+    ResolveWorkDiagnostics.withDrain { depth in
+      if FeatureFlags.isEnabled(.assertIterativeResolve, default: false) {
+        precondition(depth == 1, "Nested synchronous resolve drain")
+      }
+      return drainToCompletion()
     }
+  }
+
+  private func drainToCompletion() -> Value {
     let driver = ResolveWorkDriver()
     var result: Value?
     var completed = false
@@ -78,16 +80,15 @@ package struct ResolveWork<Value> {
   }
 }
 
-@MainActor
 private final class ResolveWorkDriver {
   private struct Job {
     let scope: ResolveContinuationScope
-    let operation: @MainActor () -> Void
+    let operation: () -> Void
   }
 
   private var jobs: [Job] = []
 
-  func enqueue(scope: ResolveContinuationScope, _ job: @escaping @MainActor () -> Void) {
+  func enqueue(scope: ResolveContinuationScope, _ job: @escaping () -> Void) {
     jobs.append(Job(scope: scope, operation: job))
   }
 
@@ -100,7 +101,6 @@ private final class ResolveWorkDriver {
 /// add native stack frames; their mutable ledgers remain owned by continuations.
 /// The immutable capture is shared by queued work instead of copying and
 /// retaining each ambient field whenever a continuation is enqueued.
-@MainActor
 private final class ResolveContinuationScope {
   let node = ViewNodeContext.current
   let authoring = currentStateOwnerScope()
@@ -117,16 +117,19 @@ private final class ResolveContinuationScope {
   }
 
   private func runEvaluation(_ body: () -> Void) {
-    let priorForks = StyleRouteInstallationLedgerStorage.forksPerDeclaredChild
-    StyleRouteInstallationLedgerStorage.forksPerDeclaredChild = forksStyles
-    defer { StyleRouteInstallationLedgerStorage.forksPerDeclaredChild = priorForks }
+    StyleRouteInstallationLedgerStorage.withForksPerDeclaredChild(forksStyles) {
+      runScopes(body)
+    }
+  }
+
+  private func runScopes(_ body: () -> Void) {
     ViewNodeContext.withCurrentValue(node) {
       withStateOwnerScope(authoring) {
         EnvironmentValuesStorage.binding(environment) {
           withResolveEntityRoute(entity) {
-            ResolveLifetimeScopeContext.$current.withValue(lifetime) {
-              StyleRouteInstallationLedgerStorage.$current.withValue(styleLedger) {
-                MemoObservationCertificateScope.$current.withValue(observation) {
+            ResolveLifetimeScopeContext.withValue(lifetime) {
+              StyleRouteInstallationLedgerStorage.withCurrent(styleLedger) {
+                MemoObservationCertificateScope.withValue(observation) {
                   DormantStateSlotPolicyScope.$current.withValue(dormantPolicy) {
                     ViewUpdateGuard.withViewUpdate(body)
                   }
@@ -140,13 +143,30 @@ private final class ResolveContinuationScope {
   }
 }
 
-/// Main-actor diagnostic only; no graph or continuation survives a completed run.
-@MainActor
+/// Diagnostic only; no graph or continuation survives a completed run. A
+/// drain is synchronous, so its depth is per thread; the maximum is
+/// process-wide.
 package enum ResolveWorkDiagnostics {
-  package static var activeDrains = 0
-  package static var maximumDrains = 0
+  private static let depth = ThreadScopedValue<Int>()
+  private static let maximum = Atomic<Int>(0)
+
+  /// The synchronous drains active on this thread.
+  package static var activeDrains: Int {
+    depth.current ?? 0
+  }
+
+  package static var maximumDrains: Int {
+    maximum.load(ordering: .relaxed)
+  }
+
   package static func reset() {
     precondition(activeDrains == 0)
-    maximumDrains = 0
+    maximum.store(0, ordering: .relaxed)
+  }
+
+  static func withDrain<Result>(_ body: (Int) -> Result) -> Result {
+    let next = activeDrains + 1
+    maximum.max(next, ordering: .relaxed)
+    return depth.withValue(next) { body(next) }
   }
 }

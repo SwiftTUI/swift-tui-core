@@ -23,10 +23,9 @@ public struct RequestTerminationAction: Sendable, CustomStringConvertible,
   private let isCustom: Bool
   package let snapshotLabel: String
   package let isPlaceholder: Bool
-  private let handler: @MainActor @Sendable () -> Bool
+  private let handler: @Sendable () -> Bool
 
-  @MainActor
-  public init(_ handler: @escaping @MainActor @Sendable () -> Bool) {
+  public init(_ handler: @escaping @Sendable () -> Bool) {
     isCustom = true
     snapshotLabel = "RequestTerminationAction.custom"
     isPlaceholder = false
@@ -34,7 +33,6 @@ public struct RequestTerminationAction: Sendable, CustomStringConvertible,
   }
 
   @discardableResult
-  @MainActor
   public func callAsFunction() -> Bool { handler() }
 
   public var description: String { snapshotLabel }
@@ -43,7 +41,7 @@ public struct RequestTerminationAction: Sendable, CustomStringConvertible,
   package init(
     snapshotLabel: String,
     isPlaceholder: Bool,
-    handler: @escaping @MainActor @Sendable () -> Bool
+    handler: @escaping @Sendable () -> Bool
   ) {
     isCustom = false
     self.snapshotLabel = snapshotLabel
@@ -62,17 +60,18 @@ private enum RequestTerminationActionKey: EnvironmentKey, UnattributedEnvironmen
   static let defaultValue = RequestTerminationAction.placeholder
 }
 
-public struct OpenLinkAction: Sendable, CustomStringConvertible, CustomDebugStringConvertible {
+public struct OpenLinkAction: CustomStringConvertible, CustomDebugStringConvertible, Sendable {
   private let isCustom: Bool
   package let snapshotLabel: String
   package let isPlaceholder: Bool
   package let usesHostDefault: Bool
   package let stateOwnerScope: ImperativeStateOwnerScopeSnapshot?
-  private let handler: @MainActor @Sendable (LinkDestination) -> Bool
+  /// The handler, in the session's table; `nil` for the placeholder. A link
+  /// calls it synchronously from its action, on the session.
+  private let handler: ConfinedValue<(LinkDestination) -> Bool>?
 
-  @MainActor
   public init(
-    _ handler: @escaping @MainActor @Sendable (LinkDestination) -> Bool
+    _ handler: @escaping (LinkDestination) -> Bool
   ) {
     let stateOwnerScope = currentImperativeStateOwnerScopeSnapshot()
     isCustom = true
@@ -80,19 +79,20 @@ public struct OpenLinkAction: Sendable, CustomStringConvertible, CustomDebugStri
     isPlaceholder = false
     usesHostDefault = false
     self.stateOwnerScope = stateOwnerScope
-    self.handler = { destination in
+    self.handler = ConfinedValue({ destination in
       withImperativeStateOwnerScope(stateOwnerScope) {
         handler(destination)
       }
-    }
+    })
   }
 
+  /// Opens `destination`. Call it on the session that resolved the view;
+  /// off that session the action reports `false`.
   @discardableResult
-  @MainActor
   public func callAsFunction(
     _ destination: LinkDestination
   ) -> Bool {
-    handler(destination)
+    handler?.value()?(destination) ?? false
   }
 
   public var description: String {
@@ -108,22 +108,26 @@ public struct OpenLinkAction: Sendable, CustomStringConvertible, CustomDebugStri
     isPlaceholder: Bool,
     usesHostDefault: Bool = false,
     stateOwnerScope: ImperativeStateOwnerScopeSnapshot? = nil,
-    handler: @escaping @MainActor @Sendable (LinkDestination) -> Bool
+    handler: @escaping (LinkDestination) -> Bool
   ) {
     isCustom = false
     self.snapshotLabel = snapshotLabel
     self.isPlaceholder = isPlaceholder
     self.usesHostDefault = usesHostDefault
     self.stateOwnerScope = stateOwnerScope
-    self.handler = handler
+    self.handler = ConfinedValue(handler)
   }
 
-  package static let placeholder = Self(
-    snapshotLabel: "OpenLinkAction.default",
-    isPlaceholder: true,
-    usesHostDefault: true,
-    handler: { _ in false }
-  )
+  private init(placeholderLabel: String) {
+    isCustom = false
+    snapshotLabel = placeholderLabel
+    isPlaceholder = true
+    usesHostDefault = true
+    stateOwnerScope = nil
+    handler = nil
+  }
+
+  package static let placeholder = Self(placeholderLabel: "OpenLinkAction.default")
 }
 
 private enum OpenLinkActionKey: EnvironmentKey, UnattributedEnvironmentKey {
@@ -137,25 +141,25 @@ private enum OpenLinkActionKey: EnvironmentKey, UnattributedEnvironmentKey {
 /// chain first, then enters its own author's scope. The chain belongs to
 /// this submission, even if an earlier handler replaces the field.
 package struct SubmitAction: Sendable {
-  private let handler: @MainActor @Sendable () -> Void
+  /// A plain closure in the session's table: text input calls it from its
+  /// key handler, on the session that resolved it.
+  private let handler: ConfinedAction<Void>
   let handlerCount: Int
 
-  @MainActor
   package init(
     stateOwnerScope: ImperativeStateOwnerScopeSnapshot?,
-    action: @escaping @MainActor @Sendable () -> Void,
+    action: @escaping () -> Void,
     inherited: SubmitAction?
   ) {
     handlerCount = (inherited?.handlerCount ?? 0) + 1
-    handler = {
+    handler = ConfinedAction(perform: {
       inherited?()
       withImperativeStateOwnerScope(stateOwnerScope) {
         action()
       }
-    }
+    })
   }
 
-  @MainActor
   package func callAsFunction() {
     handler()
   }
@@ -175,11 +179,10 @@ public struct ResetFocusAction: Sendable, CustomStringConvertible, CustomDebugSt
   private let isCustom: Bool
   package let snapshotLabel: String
   package let isPlaceholder: Bool
-  private let handler: @MainActor @Sendable (Namespace.ID) -> Bool
+  private let handler: @Sendable (Namespace.ID) -> Bool
 
-  @MainActor
   public init(
-    _ handler: @escaping @MainActor @Sendable (Namespace.ID) -> Bool
+    _ handler: @escaping @Sendable (Namespace.ID) -> Bool
   ) {
     isCustom = true
     snapshotLabel = "ResetFocusAction.custom"
@@ -188,7 +191,6 @@ public struct ResetFocusAction: Sendable, CustomStringConvertible, CustomDebugSt
   }
 
   @discardableResult
-  @MainActor
   public func callAsFunction(
     in namespace: Namespace.ID
   ) -> Bool {
@@ -196,7 +198,6 @@ public struct ResetFocusAction: Sendable, CustomStringConvertible, CustomDebugSt
   }
 
   @discardableResult
-  @MainActor
   public func callAsFunction(
     _ namespace: Namespace.ID
   ) -> Bool {
@@ -214,7 +215,7 @@ public struct ResetFocusAction: Sendable, CustomStringConvertible, CustomDebugSt
   package init(
     snapshotLabel: String,
     isPlaceholder: Bool,
-    handler: @escaping @MainActor @Sendable (Namespace.ID) -> Bool
+    handler: @escaping @Sendable (Namespace.ID) -> Bool
   ) {
     isCustom = false
     self.snapshotLabel = snapshotLabel
@@ -239,20 +240,26 @@ public struct ClipboardWriteAction: Sendable, CustomStringConvertible, CustomDeb
   private let isCustom: Bool
   package let snapshotLabel: String
   package let isPlaceholder: Bool
-  package let editorOutcome: @MainActor @Sendable (String) -> EditorClipboardOutcome
+  /// The handler, in the session's table; `nil` for the placeholder. Text
+  /// input calls it synchronously from its key handlers, on the session.
+  private let handler: ConfinedValue<(String) -> EditorClipboardOutcome>?
 
-  @MainActor
+  package var editorOutcome: (String) -> EditorClipboardOutcome {
+    { text in handler?.value()?(text) ?? .failed }
+  }
+
   public init(
-    _ handler: @escaping @MainActor @Sendable (String) -> Bool
+    _ handler: @escaping (String) -> Bool
   ) {
     isCustom = true
     snapshotLabel = "ClipboardWriteAction.custom"
     isPlaceholder = false
-    editorOutcome = { handler($0) ? .confirmed : .failed }
+    self.handler = ConfinedValue({ handler($0) ? .confirmed : .failed })
   }
 
+  /// Writes `text`. Call it on the session that resolved the view; off that
+  /// session the action reports `false`.
   @discardableResult
-  @MainActor
   public func callAsFunction(
     _ text: String
   ) -> Bool {
@@ -273,28 +280,31 @@ public struct ClipboardWriteAction: Sendable, CustomStringConvertible, CustomDeb
   package init(
     snapshotLabel: String,
     isPlaceholder: Bool,
-    handler: @escaping @MainActor @Sendable (String) -> Bool
+    handler: @escaping (String) -> Bool
   ) {
     isCustom = false
     self.snapshotLabel = snapshotLabel
     self.isPlaceholder = isPlaceholder
-    editorOutcome = { handler($0) ? .confirmed : .failed }
+    self.handler = ConfinedValue({ handler($0) ? .confirmed : .failed })
   }
 
   package init(
-    editorWrite: @escaping @MainActor @Sendable (String) -> EditorClipboardOutcome
+    editorWrite: @escaping (String) -> EditorClipboardOutcome
   ) {
     isCustom = false
     snapshotLabel = "ClipboardWriteAction.runtime"
     isPlaceholder = false
-    editorOutcome = editorWrite
+    self.handler = ConfinedValue(editorWrite)
   }
 
-  package static let placeholder = Self(
-    snapshotLabel: "ClipboardWriteAction.default",
-    isPlaceholder: true,
-    handler: { _ in false }
-  )
+  private init(placeholderLabel: String) {
+    isCustom = false
+    snapshotLabel = placeholderLabel
+    isPlaceholder = true
+    handler = nil
+  }
+
+  package static let placeholder = Self(placeholderLabel: "ClipboardWriteAction.default")
 }
 
 private enum ClipboardWriteActionKey: EnvironmentKey, UnattributedEnvironmentKey {
@@ -306,10 +316,18 @@ package struct ClipboardReadAction: Sendable, CustomStringConvertible, CustomDeb
   private let isCustom: Bool
   package let snapshotLabel: String
   package let isPlaceholder: Bool
-  package let editorOutcome: @MainActor @Sendable () -> EditorClipboardOutcome
-  package let primary: @MainActor @Sendable () -> String?
+  /// The handlers, in the session's table; `nil` for the placeholder.
+  private let editorOutcomeHandler: ConfinedValue<() -> EditorClipboardOutcome>?
+  private let primaryHandler: ConfinedValue<() -> String?>?
 
-  @MainActor
+  package var editorOutcome: () -> EditorClipboardOutcome {
+    { editorOutcomeHandler?.value()?() ?? .failed }
+  }
+
+  package var primary: () -> String? {
+    { primaryHandler?.value()?() }
+  }
+
   package func callAsFunction() -> String? {
     guard case .text(let text) = editorOutcome() else { return nil }
     return text
@@ -326,8 +344,8 @@ package struct ClipboardReadAction: Sendable, CustomStringConvertible, CustomDeb
   package init(
     snapshotLabel: String,
     isPlaceholder: Bool,
-    primary: @escaping @MainActor @Sendable () -> String? = { nil },
-    handler: @escaping @MainActor @Sendable () -> String?
+    primary: @escaping () -> String? = { nil },
+    handler: @escaping () -> String?
   ) {
     self.init(
       snapshotLabel: snapshotLabel, isPlaceholder: isPlaceholder, primary: primary,
@@ -337,21 +355,25 @@ package struct ClipboardReadAction: Sendable, CustomStringConvertible, CustomDeb
   package init(
     snapshotLabel: String,
     isPlaceholder: Bool,
-    primary: @escaping @MainActor @Sendable () -> String?,
-    editorOutcome: @escaping @MainActor @Sendable () -> EditorClipboardOutcome
+    primary: @escaping () -> String?,
+    editorOutcome: @escaping () -> EditorClipboardOutcome
   ) {
-    self.primary = primary
+    self.primaryHandler = ConfinedValue(primary)
     isCustom = false
     self.snapshotLabel = snapshotLabel
     self.isPlaceholder = isPlaceholder
-    self.editorOutcome = editorOutcome
+    self.editorOutcomeHandler = ConfinedValue(editorOutcome)
   }
 
-  package static let placeholder = Self(
-    snapshotLabel: "ClipboardReadAction.default",
-    isPlaceholder: true,
-    handler: { nil }
-  )
+  private init(placeholderLabel: String) {
+    isCustom = false
+    snapshotLabel = placeholderLabel
+    isPlaceholder = true
+    primaryHandler = nil
+    editorOutcomeHandler = nil
+  }
+
+  package static let placeholder = Self(placeholderLabel: "ClipboardReadAction.default")
 }
 
 private enum ClipboardReadActionKey: EnvironmentKey, UnattributedEnvironmentKey {
@@ -399,8 +421,7 @@ public struct TerminalHandoffAction: Sendable, CustomStringConvertible,
   package let snapshotLabel: String
   package let isPlaceholder: Bool
   private let handler:
-    @MainActor @Sendable (@escaping @MainActor @Sendable () async throws -> Void) async throws
-      -> Void
+    ConfinedValue<(@escaping @Sendable () async throws -> Void) async throws -> Void>
 
   @TaskLocal package static var current: TerminalHandoffAction?
 
@@ -408,24 +429,23 @@ public struct TerminalHandoffAction: Sendable, CustomStringConvertible,
   ///
   /// A custom action owns the complete handoff contract. Prefer the
   /// runtime-injected environment value for terminal applications.
-  @MainActor
   public init(
     _ handler:
-      @escaping @MainActor @Sendable (
-        @escaping @MainActor @Sendable () async throws -> Void
-      ) async throws -> Void
+      @escaping (@escaping @Sendable () async throws -> Void) async throws -> Void
   ) {
     isCustom = true
     snapshotLabel = "TerminalHandoffAction.custom"
     isPlaceholder = false
-    self.handler = handler
+    self.handler = ConfinedValue(handler)
   }
 
   /// Performs `operation` using this action's terminal session.
-  @MainActor
   public func callAsFunction(
-    _ operation: @escaping @MainActor @Sendable () async throws -> Void
+    _ operation: @escaping @Sendable () async throws -> Void
   ) async throws {
+    guard let handler = handler.value() else {
+      throw TerminalHandoffError.unavailable
+    }
     try await handler(operation)
   }
 
@@ -434,9 +454,8 @@ public struct TerminalHandoffAction: Sendable, CustomStringConvertible,
   /// Child tasks inherit the active session. Detached tasks do not inherit it. They throw
   /// ``TerminalHandoffError/unavailable`` rather than consulting process-global
   /// state that can belong to another scene.
-  @MainActor
   public static func perform(
-    _ operation: @escaping @MainActor @Sendable () async throws -> Void
+    _ operation: @escaping @Sendable () async throws -> Void
   ) async throws {
     guard let current else {
       throw TerminalHandoffError.unavailable
@@ -456,14 +475,12 @@ public struct TerminalHandoffAction: Sendable, CustomStringConvertible,
     snapshotLabel: String,
     isPlaceholder: Bool,
     handler:
-      @escaping @MainActor @Sendable (
-        @escaping @MainActor @Sendable () async throws -> Void
-      ) async throws -> Void
+      @escaping (@escaping @Sendable () async throws -> Void) async throws -> Void
   ) {
     isCustom = false
     self.snapshotLabel = snapshotLabel
     self.isPlaceholder = isPlaceholder
-    self.handler = handler
+    self.handler = ConfinedValue(handler)
   }
 
   package static let placeholder = Self(

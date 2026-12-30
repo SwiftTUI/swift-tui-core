@@ -19,7 +19,7 @@ public import SwiftTUICore
 /// `textEditorStyle(_:)`, which stores the style in the environment for
 /// its subtree; the nearest modifier wins.
 ///
-/// A conformance is a `Sendable` value type; a class cannot conform.
+/// A conformance is a value type; a class cannot conform.
 ///
 /// Each control has its own copy of the `State` that a style declares, in the
 /// style or in a view that `makeBody` returns, because the body of a style has
@@ -38,7 +38,7 @@ public import SwiftTUICore
 /// TextEditor(text: $notes)
 ///   .textEditorStyle(GutterTextEditorStyle())
 /// ```
-public protocol TextEditorStyle: Sendable {
+public protocol TextEditorStyle {
   /// The view type ``makeBody(configuration:)`` returns.
   associatedtype Body: View
   /// The label this style reports in snapshots, debug bundles, and style
@@ -59,7 +59,7 @@ public protocol TextEditorStyle: Sendable {
   /// - Parameter configuration: The protected editing slot and the editor's
   ///   enabled and focus state.
   /// - Returns: The replacement body for the editor.
-  @ViewBuilder @MainActor
+  @ViewBuilder
   func makeBody(configuration: TextEditorStyleConfiguration) -> Body
 
   /// Value-type conformance guard; use its default implementation.
@@ -92,7 +92,7 @@ extension TextEditorStyle where Self: AnyObject {
 /// chrome. The remaining members are read-only render state for this resolve.
 /// There is no text binding here and no press state, because an editor is
 /// edited rather than activated.
-public struct TextEditorStyleConfiguration: Sendable {
+public struct TextEditorStyleConfiguration {
   /// The protected editing surface.
   ///
   /// Place it once in the style body. The editor uses the available width
@@ -104,7 +104,7 @@ public struct TextEditorStyleConfiguration: Sendable {
 
     package init<V: View>(
       stateOwnerScope: StateOwnerScope?,
-      @ViewBuilder content: @escaping @MainActor () -> V
+      @ViewBuilder content: @escaping () -> V
     ) {
       payload = CapturedSubviewPayload(stateOwnerScope: stateOwnerScope, content: content)
     }
@@ -184,7 +184,7 @@ public struct TextEditorStyleConfiguration: Sendable {
 
 /// Type-erased storage for a concrete ``TextEditorStyle``, the value the
 /// environment carries.
-public struct AnyTextEditorStyle: Sendable, CustomStringConvertible, CustomDebugStringConvertible {
+public struct AnyTextEditorStyle: CustomStringConvertible, CustomDebugStringConvertible {
   package let snapshotLabel: String
   private let box: any AnyTextEditorStyleBox
 
@@ -219,7 +219,6 @@ public struct AnyTextEditorStyle: Sendable, CustomStringConvertible, CustomDebug
     Self(RoundedBorderTextEditorStyle())
   }
 
-  @MainActor
   package func resolveBody(configuration: TextEditorStyleConfiguration, in context: ResolveContext)
     -> ResolveWork<ResolvedNode>
   {
@@ -250,7 +249,6 @@ public struct AutomaticTextEditorStyle: TextEditorStyle {
   ///
   /// - Parameter configuration: The protected editing slot and the editor's state.
   /// - Returns: The same body ``RoundedBorderTextEditorStyle`` produces.
-  @MainActor
   public func makeBody(configuration: TextEditorStyleConfiguration) -> some View {
     RoundedBorderTextEditorStyleBody(configuration: configuration)
   }
@@ -280,7 +278,6 @@ public struct PlainTextEditorStyle: TextEditorStyle {
   ///
   /// - Parameter configuration: The protected editing slot and the editor's state.
   /// - Returns: The editing surface itself.
-  @MainActor
   public func makeBody(configuration: TextEditorStyleConfiguration) -> some View {
     PlainTextEditorStyleBody(configuration: configuration)
   }
@@ -317,7 +314,6 @@ public struct RoundedBorderTextEditorStyle: TextEditorStyle {
   ///
   /// - Parameter configuration: The protected editing slot and the editor's state.
   /// - Returns: The framed body for the editor.
-  @MainActor
   public func makeBody(configuration: TextEditorStyleConfiguration) -> some View {
     RoundedBorderTextEditorStyleBody(configuration: configuration)
   }
@@ -333,14 +329,12 @@ extension RoundedBorderTextEditorStyle: ReuseTransparentStyle {}
 
 private protocol AnyTextEditorStyleBox: AnyStyleBox {
 
-  @MainActor
   func resolveBody(configuration: TextEditorStyleConfiguration, in context: ResolveContext)
     -> ResolveWork<ResolvedNode>
 }
 
 extension ConcreteStyleBox: AnyTextEditorStyleBox where S: TextEditorStyle {
 
-  @MainActor
   func resolveBody(configuration: TextEditorStyleConfiguration, in context: ResolveContext)
     -> ResolveWork<ResolvedNode>
   {

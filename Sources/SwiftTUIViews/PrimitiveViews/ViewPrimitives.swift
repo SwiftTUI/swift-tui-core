@@ -241,7 +241,6 @@ extension Text {
       return literal
     }
 
-    @MainActor
     package var visibleText: String {
       fragments.map {
         switch $0 {
@@ -379,7 +378,6 @@ public struct Divider: PrimitiveView, ResolvableView {
   }
 }
 
-@MainActor
 func resolveLeafNode(
   kindName: ViewKind,
   intrinsicSize: CellSize? = nil,

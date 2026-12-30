@@ -261,7 +261,6 @@ extension EnvironmentValues {
 
 extension View {
   /// Supplies local dictionaries, command names or a language provider to descendant editors.
-  @MainActor
   public func textEditingServices(_ services: TextEditingServices) -> some View {
     environment(\.textEditingServices, services)
   }

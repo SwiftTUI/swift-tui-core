@@ -76,7 +76,6 @@ public struct NavigationStack<Root: View>: PrimitiveView, Identifiable, Iterativ
   }
 }
 
-@MainActor
 private func implicitNavigationStackID() -> AnyID {
   if let scope = currentStateOwnerScope() {
     return AnyID(scope.structuralPath)
@@ -84,13 +83,12 @@ private func implicitNavigationStackID() -> AnyID {
   return AnyID("NavigationStack")
 }
 
-@MainActor
 private struct NavigationPathBinding {
   var bindingID: AnyID?
   var valueTypeID: ObjectIdentifier
   var valueTypeName: String
-  var values: @MainActor @Sendable () -> [AnyHashableSendable]
-  var popLast: @MainActor @Sendable () -> Void
+  var values: () -> [AnyHashableSendable]
+  var popLast: () -> Void
 
   init<Element: Hashable & Sendable>(_ binding: Binding<[Element]>) {
     let stateOwnerScope = makeLazySubviewStateOwnerScope()
@@ -133,7 +131,7 @@ extension View {
   /// Registers an item-driven destination for the nearest navigation stack.
   public func navigationDestination<Item: Identifiable & Sendable, Destination: View>(
     item: Binding<Item?>,
-    @ViewBuilder destination: @escaping @MainActor (Item) -> Destination
+    @ViewBuilder destination: @escaping (Item) -> Destination
   ) -> some View where Item.ID: Sendable {
     modifier(
       ItemNavigationDestinationModifier(
@@ -149,7 +147,7 @@ extension View {
   /// navigation stack's typed path.
   public func navigationDestination<Data: Hashable & Sendable, Destination: View>(
     for data: Data.Type,
-    @ViewBuilder destination: @escaping @MainActor @Sendable (Data) -> Destination
+    @ViewBuilder destination: @escaping (Data) -> Destination
   ) -> some View {
     modifier(
       ValueNavigationDestinationModifier(
@@ -239,7 +237,7 @@ public struct ItemNavigationDestinationModifier<Item: Identifiable & Sendable, D
   IterativePrimitiveViewModifier
 where Item.ID: Sendable {
   var item: Binding<Item?>
-  var destination: @MainActor (Item) -> Destination
+  var destination: (Item) -> Destination
   var destinationStateOwnerScope: StateOwnerScope?
   var dismissStateOwnerScope: StateOwnerScope?
 
@@ -324,7 +322,7 @@ public struct ValueNavigationDestinationModifier<Data: Hashable & Sendable, Dest
   IterativePrimitiveViewModifier
 {
   var data: Data.Type
-  var destination: @MainActor @Sendable (Data) -> Destination
+  var destination: (Data) -> Destination
   var destinationStateOwnerScope: StateOwnerScope?
 
   package func makeResolveWork<Base: View>(
@@ -373,24 +371,24 @@ public struct ValueNavigationDestinationModifier<Data: Hashable & Sendable, Dest
   }
 }
 
-@MainActor
 package func navigationDestinationPopAction(
   in preferences: NavigationDestinationPopPreferenceValue,
-  along scopePath: [Identity]
-) -> (@MainActor @Sendable () -> Void)? {
+  along scopePath: [Identity],
+  confinedValues: ConfinedValueTable? = nil
+) -> (() -> Void)? {
   let entries = preferences.entries
   guard !entries.isEmpty else {
     return nil
   }
   guard !scopePath.isEmpty else {
-    return entries.last?.dismiss
+    return entries.last?.dismiss.plainAction(preferring: confinedValues)
   }
 
   let scopedEntries = entries.filter { scopeDepth(of: $0.scopeIdentity, in: scopePath) >= 0 }
   return scopedEntries.max { lhs, rhs in
     scopeDepth(of: lhs.scopeIdentity, in: scopePath)
       < scopeDepth(of: rhs.scopeIdentity, in: scopePath)
-  }?.dismiss
+  }?.dismiss.plainAction(preferring: confinedValues)
 }
 
 private let navigationDestinationDepthLimit = 32
@@ -406,11 +404,10 @@ private struct NavigationMount {
   var bindings: [Identity: Push] = [:]
   struct Action {
     let lease: NavigationActionLease
-    let dismiss: @MainActor @Sendable () -> Void
+    let dismiss: () -> Void
   }
   var actions: [Identity: Action] = [:]
 
-  @MainActor
   static func read(from host: ViewNode?) -> Self {
     host?.stateSlotStorage(ordinal: StateSlotOrdinals.navigationMount)?
       .value(as: Self.self) ?? Self()
@@ -440,7 +437,6 @@ private struct NavigationOutput: Sendable {
     ObjectIdentifier(RuntimeIssuePreferenceKey.self),
   ]
 
-  @MainActor
   func fold(into node: inout ResolvedNode) {
     guard let visible = node.children.first else { return }
     var preferences = covered
@@ -470,7 +466,6 @@ private struct NavigationOutput: Sendable {
 /// not pick an eager sibling before a reader earlier in the same surface has
 /// contributed its typed builder. The next pass measures the chosen detail,
 /// never the hidden root or a speculative row of an indexed collection.
-@MainActor
 private struct NavigationChain {
   var path: NavigationPathBinding?
   var values: [AnyHashableSendable]
@@ -498,7 +493,7 @@ private struct NavigationChain {
       }
       context.viewGraph?.reportDetachedResolvedLifetimeResult(surface)
       chain.output.covered.merge(surface.preferenceValues)
-      chain.guardDismissal(of: &instance)
+      chain.guardDismissal(of: &instance, in: context)
       chain.output.pops.append(.init(scopeIdentity: instance.identity, dismiss: instance.dismiss))
       // A declaration captures the builder's owner. Its destination reads
       // the enclosing stack environment, plus the local dismissal action.
@@ -536,7 +531,7 @@ private struct NavigationChain {
       let value = values[depth]
       // The first declaration at the root-most level owns the type.
       if let declaration = builders.first(where: { $0.valueTypeID == path.valueTypeID }),
-        let payload = declaration.makePayload(value)
+        let payload = declaration.makePayload.value(preferring: context.confinedValueTable)?(value)
       {
         return .init(
           identity: declaration.declarationIdentity.child(.init(rawValue: "Path[\(depth)]"))
@@ -564,7 +559,7 @@ private struct NavigationChain {
         !inherited.contains(where: {
           $0.declarationIdentity == previous.instance.payload.declarationIdentity
         }),
-        previous.instance.isActive()
+        previous.instance.isActive.value(preferring: context.confinedValueTable)?() == true
       else { return nil }
       previous.detached = true
       mounted.bindings[parent] = previous
@@ -580,7 +575,8 @@ private struct NavigationChain {
           identity: context.identity))
     }
     if let previous, previous.detached, let id = previous.instance.bindingID,
-      id == winner.bindingID, previous.instance.isActive()
+      id == winner.bindingID,
+      previous.instance.isActive.value(preferring: context.confinedValueTable)?() == true
     {
       // End exactly the detached activation, through the live declaration.
       output.resets.append(NavigationBindingReset(winner))
@@ -590,7 +586,10 @@ private struct NavigationChain {
     return winner
   }
 
-  private mutating func guardDismissal(of instance: inout NavigationDestinationInstance) {
+  private mutating func guardDismissal(
+    of instance: inout NavigationDestinationInstance,
+    in context: ResolveContext
+  ) {
     guard let host = ViewNodeContext.current, let owner = host.stateOwnerHandle else { return }
     let identity = instance.identity
     let prior = NavigationMount.read(from: host).actions[identity]?.lease
@@ -600,21 +599,22 @@ private struct NavigationChain {
     } else {
       lease = NavigationActionLease(instance.bindingID)
     }
+    let table = context.confinedValueTable
     let dismiss = instance.dismiss
     let isActive = instance.isActive
     mounted.actions[identity] = .init(lease: lease) {
-      if isActive() { dismiss() }
+      if isActive.value(preferring: table)?() == true { dismiss(preferring: table) }
     }
-    instance.dismiss = {
-      guard let live = LiveViewGraphRegistry.node(for: owner),
-        let current = NavigationMount.read(from: live).actions[identity], current.lease === lease
-      else { return }
-      current.dismiss()
-    }
+    instance.dismiss = ConfinedAction(
+      perform: {
+        guard let live = LiveViewGraphRegistry.node(for: owner),
+          let current = NavigationMount.read(from: live).actions[identity], current.lease === lease
+        else { return }
+        current.dismiss()
+      }, in: table ?? .current)
   }
 }
 
-@MainActor
 private struct NavigationResolution {
   var chain: NavigationChain
   var visible: ResolvedNode
@@ -624,9 +624,9 @@ private struct NavigationResolution {
     let host = ViewNodeContext.current
     if pending || node.navigationHost != nil {
       let chain = chain
-      let resume: LateNavigationHost.Resume?
+      let resume: ConfinedValue<LateNavigationHost.Resume>?
       if pending {
-        resume = { [weak host] surface, node in
+        resume = ConfinedValue { [weak host] surface, node in
           let run = {
             let current = context.applyingCurrentFrameResolveInputs()
             let result = chain.advance(from: surface, in: current, realized: true).run()
@@ -670,7 +670,9 @@ private struct NavigationResolution {
     for issue in issues[RuntimeIssuePreferenceKey.self] {
       context.viewGraph?.recordFrameRuntimeIssue(issue)
     }
-    if let dismiss = chain.output.pops.last?.dismiss {
+    if let dismiss = chain.output.pops.last?.dismiss.plainAction(
+      preferring: context.confinedValueTable)
+    {
       installAccessibilityFocusActions(on: &node)
       node.semanticMetadata.accessibilityControl = .init(
         actions: [.accessibilityFocus, .accessibilityBlur, .custom], customActions: ["Back"])
@@ -686,9 +688,9 @@ private struct NavigationResolution {
 }
 
 struct LateNavigationHost: Sendable {
-  typealias Resume = @MainActor @Sendable (ResolvedNode, ResolvedNode) -> ResolvedNode
+  typealias Resume = (ResolvedNode, ResolvedNode) -> ResolvedNode
   fileprivate var output: NavigationOutput
-  var resume: Resume?
+  var resume: ConfinedValue<Resume>?
 }
 
 extension ResolvedNode {
@@ -760,7 +762,6 @@ private enum NavigationDestinationActivationKey: Equatable, Hashable, Sendable {
 }
 
 extension Binding {
-  @MainActor
   fileprivate var hasLiveNavigationOwner: Bool {
     guard let bindingSourceOwner else { return true }
     return LiveViewGraphRegistry.node(for: bindingSourceOwner) != nil
@@ -791,7 +792,6 @@ private struct NavigationDestinationActivationState: Equatable, Sendable {
   )
 }
 
-@MainActor
 private func navigationDestinationModifierOrdinal(on node: ResolvedNode) -> Int {
   // Bound and typed destinations share one sequence on the source element.
   // Its preferences also carry declarations from descendants, whose modifiers
@@ -871,7 +871,6 @@ extension EnvironmentValues {
   }
 }
 
-@MainActor
 private func updateNavigationDestinationActivation(
   sourceIdentity: Identity,
   modifierOrdinal: Int,

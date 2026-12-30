@@ -63,7 +63,7 @@ public struct FullScreenCoverStyleConfiguration: Sendable {
 ///
 /// The only built-in, ``AnyFullScreenCoverStyle/automatic``, returns the
 /// baseline unchanged. Apply one with `fullScreenCoverStyle(_:)`; the nearest
-/// modifier wins. Conform with a `Sendable` struct or enum.
+/// modifier wins. Conform with a struct or enum.
 ///
 /// ```swift
 /// struct FramedCoverStyle: FullScreenCoverStyle, Equatable {
@@ -76,7 +76,7 @@ public struct FullScreenCoverStyleConfiguration: Sendable {
 ///   }
 /// }
 /// ```
-public protocol FullScreenCoverStyle: Sendable {
+public protocol FullScreenCoverStyle {
   /// The label reported in snapshots and diagnostics. Defaults to the reflected
   /// type name; the built-in pins `"FullScreenCoverStyle.automatic"`. It is
   /// diagnostic text, not identity.
@@ -92,7 +92,6 @@ public protocol FullScreenCoverStyle: Sendable {
   /// - Parameter configuration: The declaration's baseline and render state.
   /// - Returns: The chrome for this resolve; an invalid value falls back to the
   ///   baseline after reporting.
-  @MainActor
   func resolveStyle(
     for configuration: FullScreenCoverStyleConfiguration
   ) -> ResolvedFullScreenSurfaceStyle
@@ -105,7 +104,6 @@ extension FullScreenCoverStyle {
 
 private protocol AnyFullScreenCoverStyleBox: AnyStyleBox {
   var snapshotLabel: String { get }
-  @MainActor
   func resolveStyle(for configuration: FullScreenCoverStyleConfiguration)
     -> ResolvedFullScreenSurfaceStyle
 }
@@ -113,7 +111,6 @@ private protocol AnyFullScreenCoverStyleBox: AnyStyleBox {
 extension ConcreteStyleBox: AnyFullScreenCoverStyleBox where S: FullScreenCoverStyle {
   var snapshotLabel: String { style.snapshotLabel }
 
-  @MainActor
   func resolveStyle(for configuration: FullScreenCoverStyleConfiguration)
     -> ResolvedFullScreenSurfaceStyle
   {
@@ -130,7 +127,7 @@ extension ConcreteStyleBox: AnyFullScreenCoverStyleBox where S: FullScreenCoverS
 /// only built-in, and ``AnyFullScreenCoverStyle/init(_:)`` wraps a custom
 /// conformance. The built-in compares equal for retained reuse by type; a
 /// custom style compares by value when it is `Equatable`.
-public struct AnyFullScreenCoverStyle: Sendable, CustomStringConvertible,
+public struct AnyFullScreenCoverStyle: CustomStringConvertible,
   CustomDebugStringConvertible
 {
   private let box: any AnyFullScreenCoverStyleBox
@@ -150,7 +147,6 @@ public struct AnyFullScreenCoverStyle: Sendable, CustomStringConvertible,
   /// The wrapped style's `snapshotLabel`.
   public var debugDescription: String { description }
 
-  @MainActor
   package func resolveStyle(for configuration: FullScreenCoverStyleConfiguration)
     -> ResolvedFullScreenSurfaceStyle
   {
@@ -180,7 +176,6 @@ public struct AutomaticFullScreenCoverStyle: FullScreenCoverStyle {
 
   /// Returns ``FullScreenCoverStyleConfiguration/defaultResolvedStyle``
   /// unchanged.
-  @MainActor
   public func resolveStyle(
     for configuration: FullScreenCoverStyleConfiguration
   ) -> ResolvedFullScreenSurfaceStyle {

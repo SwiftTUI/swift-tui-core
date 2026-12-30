@@ -1,6 +1,75 @@
 import SwiftTUICore
+import Synchronization
 
-@MainActor
+private final class WeakPresentationPortalState {
+  weak var state: PresentationPortalState?
+
+  init(_ state: PresentationPortalState) {
+    self.state = state
+  }
+}
+
+private enum PortalCommand: Sendable {
+  case presentAlert(PromptPresentationItem)
+  case dismissAlert(PromptPresentationItem.ID)
+  case presentConfirmationDialog(PromptPresentationItem)
+  case dismissConfirmationDialog(PromptPresentationItem.ID)
+  case presentSheet(PromptPresentationItem)
+  case dismissSheet(PromptPresentationItem.ID)
+  case presentToast(ToastPresentationItem)
+  case dismissToast(ToastPresentationItem.ID)
+  case dismissActiveToast(ToastPresentationItem.ID, fallback: ToastPresentationItem)
+}
+
+/// Thread-safe command mailbox for imperative portal operations issued outside
+/// a bound session turn (for example from a `.task` body after an `await`).
+/// The session drains queued commands on its own turn where its
+/// `ConfinedValueTable` is directly reachable.
+private final class PortalCommandQueue: Sendable {
+  private struct State {
+    var pending: [PortalCommand] = []
+    var weakWake: (any ThreadSafeInvalidating)?
+    var hostIdentity: Identity?
+  }
+
+  private let state = Mutex(State())
+
+  func configure(
+    invalidator: (any Invalidating)?,
+    hostIdentity: Identity?
+  ) {
+    let threadSafe = invalidator as? any ThreadSafeInvalidating
+    state.withLock {
+      $0.weakWake = threadSafe
+      $0.hostIdentity = hostIdentity
+    }
+  }
+
+  func enqueue(_ command: PortalCommand) {
+    let target = state.withLock { state -> (any ThreadSafeInvalidating, Identity?)? in
+      state.pending.append(command)
+      guard let wake = state.weakWake else { return nil }
+      return (wake, state.hostIdentity)
+    }
+    guard let (wake, hostIdentity) = target else { return }
+    if let scheduler = wake as? any FrameScheduling {
+      scheduler.requestExternalWake(reason: "portal-command")
+    } else if let hostIdentity {
+      wake.requestInvalidation(of: [hostIdentity])
+    } else {
+      wake.requestInvalidation(of: [])
+    }
+  }
+
+  func drain() -> [PortalCommand] {
+    state.withLock { state in
+      guard !state.pending.isEmpty else { return [] }
+      defer { state.pending.removeAll(keepingCapacity: true) }
+      return state.pending
+    }
+  }
+}
+
 package final class PresentationPortalState {
   package struct Checkpoint: Sendable {
     fileprivate var registry: PresentationCoordinatorRegistry.Checkpoint
@@ -21,8 +90,9 @@ package final class PresentationPortalState {
   /// makes that window routine, not exotic. `publish` replays the operations
   /// recorded after the committing draft's floor onto the incoming registry
   /// (the same shape as the graph draft's state-mutation overlay).
-  private var pendingImperativeOperations: [@MainActor (PresentationCoordinatorRegistry) -> Void] =
+  private var pendingImperativeOperations: [(PresentationCoordinatorRegistry) -> Void] =
     []
+  private let commandQueue = PortalCommandQueue()
 
   package init() {}
 
@@ -67,36 +137,115 @@ package final class PresentationPortalState {
   ) {
     imperativeHostIdentity = hostIdentity
     imperativeInvalidator = invalidator
+    commandQueue.configure(invalidator: invalidator, hostIdentity: hostIdentity)
+    // When called synchronously inside a bound session turn (button actions,
+    // unit tests), the confined weak handle resolves immediately and mutates
+    // the live registry inline. When called after a suspension where no
+    // registry is bound (for example a toast auto-dismiss `.task`), the
+    // `Sendable` command is queued and drained on the session's next turn.
+    let state = ConfinedValue(WeakPresentationPortalState(self))
+    let queue = commandQueue
     environmentValues.alertPresentationCoordinator = PresentationCoordinatorHandle(
       snapshotLabel: "AlertPresentation",
-      present: { [weak self] item in
-        self?.presentImperatively(item, on: \.alert)
+      present: { [state, queue] item in
+        if let portal = state.value()?.state {
+          portal.presentImperatively(item, on: \.alert)
+        } else {
+          queue.enqueue(.presentAlert(item))
+        }
       },
-      dismiss: { [weak self] itemID in
-        self?.dismissImperatively(id: itemID, on: \.alert)
+      dismiss: { [state, queue] itemID in
+        if let portal = state.value()?.state {
+          portal.dismissImperatively(id: itemID, on: \.alert)
+        } else {
+          queue.enqueue(.dismissAlert(itemID))
+        }
       }
     )
     environmentValues.confirmationDialogPresentationCoordinator = PresentationCoordinatorHandle(
       snapshotLabel: "ConfirmationDialogPresentation",
-      present: { [weak self] item in
-        self?.presentImperatively(item, on: \.confirmationDialog)
+      present: { [state, queue] item in
+        if let portal = state.value()?.state {
+          portal.presentImperatively(item, on: \.confirmationDialog)
+        } else {
+          queue.enqueue(.presentConfirmationDialog(item))
+        }
       },
-      dismiss: { [weak self] itemID in
-        self?.dismissImperatively(id: itemID, on: \.confirmationDialog)
+      dismiss: { [state, queue] itemID in
+        if let portal = state.value()?.state {
+          portal.dismissImperatively(id: itemID, on: \.confirmationDialog)
+        } else {
+          queue.enqueue(.dismissConfirmationDialog(itemID))
+        }
       }
     )
+
     environmentValues.toastPresentationCoordinator = PresentationCoordinatorHandle(
       snapshotLabel: "ToastPresentation",
-      present: { [weak self] item in
-        self?.presentImperatively(item, on: \.toast)
+      present: { [state, queue] item in
+        if let portal = state.value()?.state {
+          portal.presentImperatively(item, on: \.toast)
+        } else {
+          queue.enqueue(.presentToast(item))
+        }
       },
-      dismiss: { [weak self] itemID in
-        self?.dismissImperatively(id: itemID, on: \.toast)
+      dismiss: { [state, queue] itemID in
+        if let portal = state.value()?.state {
+          portal.dismissImperatively(id: itemID, on: \.toast)
+        } else {
+          queue.enqueue(.dismissToast(itemID))
+        }
       },
-      activeItem: { [weak self] itemID in
-        self?.registry.toast.activeItem(id: itemID)
+      dismissActiveItem: { [state, queue] itemID, fallback in
+        if let portal = state.value()?.state {
+          portal.dismissActiveToast(
+            id: itemID,
+            fallback: fallback,
+            confinedValues: ConfinedValueTable.current
+          )
+        } else {
+          queue.enqueue(.dismissActiveToast(itemID, fallback: fallback))
+        }
       }
     )
+  }
+
+  /// Applies commands queued from off-turn callers (for example auto-dismiss
+  /// `.task` bodies) on the session's own turn using `confinedValues`.
+  package func drainPendingCommands(confinedValues: ConfinedValueTable) {
+    let commands = commandQueue.drain()
+    guard !commands.isEmpty else { return }
+    for command in commands {
+      switch command {
+      case .presentAlert(let item):
+        presentImperatively(item, on: \.alert)
+      case .dismissAlert(let itemID):
+        dismissImperatively(id: itemID, on: \.alert)
+      case .presentConfirmationDialog(let item):
+        presentImperatively(item, on: \.confirmationDialog)
+      case .dismissConfirmationDialog(let itemID):
+        dismissImperatively(id: itemID, on: \.confirmationDialog)
+      case .presentSheet(let item):
+        presentImperatively(item, on: \.sheet)
+      case .dismissSheet(let itemID):
+        dismissImperatively(id: itemID, on: \.sheet)
+      case .presentToast(let item):
+        presentImperatively(item, on: \.toast)
+      case .dismissToast(let itemID):
+        dismissImperatively(id: itemID, on: \.toast)
+      case .dismissActiveToast(let itemID, let fallback):
+        dismissActiveToast(id: itemID, fallback: fallback, confinedValues: confinedValues)
+      }
+    }
+  }
+
+  private func dismissActiveToast(
+    id itemID: ToastPresentationItem.ID,
+    fallback: ToastPresentationItem,
+    confinedValues: ConfinedValueTable
+  ) {
+    let target = registry.toast.activeItem(id: itemID) ?? fallback
+    target.dismiss((), preferring: confinedValues)
   }
 
   private func presentImperatively<C: ManagedPresentationCoordinator>(
@@ -118,7 +267,7 @@ package final class PresentationPortalState {
   }
 
   private func applyImperatively(
-    _ operation: @escaping @MainActor (PresentationCoordinatorRegistry) -> Void
+    _ operation: @escaping (PresentationCoordinatorRegistry) -> Void
   ) {
     retargetImperativeInvalidation()
     operation(registry)
@@ -152,12 +301,14 @@ package final class PresentationPortalState {
     registry.sheet.activeItem(id: id, activationOrdinal: activationOrdinal)?.dismiss()
   }
 
-  package func dismissStack(excluding hidden: Set<PortalEntryID> = []) -> DismissStack {
-    registry.dismissStack(excluding: hidden)
+  package func dismissStack(
+    excluding hidden: Set<PortalEntryID> = [],
+    confinedValues: ConfinedValueTable? = nil
+  ) -> DismissStack {
+    registry.dismissStack(excluding: hidden, confinedValues: confinedValues)
   }
 }
 
-@MainActor
 package final class PresentationPortalDraft {
   private let liveState: PresentationPortalState
   fileprivate let registry = PresentationCoordinatorRegistry()
@@ -210,9 +361,9 @@ package final class PresentationPortalDraft {
       // A captured environment action can outlive its draft, even across a
       // close and reopen of the same ID. Resolve it against the live activation.
       let ordinal = entries[index].ordering.activationOrdinal
-      entries[index].dismiss = { [weak liveState] in
+      entries[index].dismiss = ConfinedAction(perform: { [weak liveState] in
         liveState?.dismissPresenter(id: id, activationOrdinal: ordinal)
-      }
+      })
     }
     return entries
   }

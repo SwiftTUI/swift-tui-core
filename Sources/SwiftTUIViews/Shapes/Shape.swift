@@ -20,7 +20,7 @@
 /// During rasterization, it scales the normalized path into the placed frame.
 /// Thus, a custom shape is relative to its frame and stretches to fill it.
 /// The shape does not use the pixel-aspect correction that ``Circle`` uses.
-public protocol Shape: View {
+public protocol Shape: View, Sendable {
   var geometry: ShapeGeometry { get }
   func path(in rect: Rect) -> Path
   var insetAmount: Int { get }
@@ -110,4 +110,4 @@ extension Shape {
   }
 }
 
-@MainActor package protocol WrappedShapeKind { var baseShapeKind: ViewKind { get } }
+package protocol WrappedShapeKind { var baseShapeKind: ViewKind { get } }

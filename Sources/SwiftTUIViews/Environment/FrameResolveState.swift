@@ -221,7 +221,6 @@ package struct FrameResolveInputs {
   /// Freeze just the readers named by this frame's segments. A navigation
   /// destination can resolve twice in a pass, with the first resolve
   /// changing the reader's index entry before the committed evaluation.
-  @MainActor
   package mutating func captureAnimationReaders(in graph: ViewGraph) {
     for segment in animationSegments {
       for identity in segment.identities {
@@ -323,8 +322,6 @@ package final class FrameTransactionEvaluationScope: Sendable {
     self.segment = segment
   }
 }
-
-@MainActor
 package final class FrameResolveInputBox {
   package private(set) var inputs: FrameResolveInputs?
 
@@ -388,7 +385,6 @@ extension FrameResolveInputBox {
 }
 
 /// Previous-frame selector memory used to prepare ``FrameResolveInputs``.
-@MainActor
 package final class FrameResolveState {
   /// A standalone renderer has no enclosing scene session.
   package lazy var sceneStorageStore = SettingsStore()

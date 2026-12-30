@@ -17,17 +17,24 @@ public struct ToolbarItemConfig: Sendable {
   public var position: Position
   public var isEnabled: Bool
   public var systemHint: String?
-  public var action: @MainActor @Sendable () -> Void
+  /// The item's action, held in the session's confined-value table so the
+  /// `Sendable` toolbar preference can carry it.
+  package var actionHandle: ConfinedAction<Void>
   package var sourceIdentity: Identity?
 
-  @MainActor
+  /// The item's action. It runs on the session that built the item.
+  public var action: () -> Void {
+    let handle = actionHandle
+    return handle.plainAction() ?? { handle() }
+  }
+
   public init(
     title: String,
     icon: Image? = nil,
     position: Position = .automatic,
     isEnabled: Bool = true,
     systemHint: String? = nil,
-    action: @escaping @MainActor @Sendable () -> Void
+    action: @escaping () -> Void
   ) {
     let stateOwnerScope = currentImperativeStateOwnerScopeSnapshot()
     self.title = title
@@ -37,13 +44,13 @@ public struct ToolbarItemConfig: Sendable {
     self.systemHint = Button<Text>.normalizeSystemHint(systemHint)
     sourceIdentity = nil
     if let stateOwnerScope {
-      self.action = {
+      actionHandle = ConfinedAction(perform: {
         withImperativeStateOwnerScope(stateOwnerScope) {
           action()
         }
-      }
+      })
     } else {
-      self.action = action
+      actionHandle = ConfinedAction(perform: action)
     }
   }
 }
@@ -183,7 +190,6 @@ extension View {
   ///
   /// Contributions accumulate in declaration order and are delivered
   /// as a single aggregated list to the absorbing scope.
-  @MainActor
   public func toolbarItem(_ config: ToolbarItemConfig) -> ModifiedContent<
     Self, ToolbarItemContributionModifier
   > {
@@ -218,7 +224,10 @@ public struct ToolbarItemContributionModifier: IterativePrimitiveViewModifier, S
       // fallback for configs constructed outside any state owner scope. The
       // attachment itself is authored in the enclosing body, so that captured
       // owner wins over the lower node where this contribution resolves.
-      wrappedConfig.action = intake.wrappingSendable(config.action)
+      let inner = config.actionHandle.plainAction(preferring: context.confinedValueTable)
+      let wrapped = intake.wrapping { () -> Void in inner?() }
+      wrappedConfig.actionHandle = ConfinedAction(
+        perform: wrapped, in: context.confinedValueTable ?? .current)
       node.appendDirectToolbarItemContribution(wrappedConfig)
       node.preferenceValues.merge(
         ToolbarItemsPreferenceKey.self,

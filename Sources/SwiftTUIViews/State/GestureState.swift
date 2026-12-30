@@ -3,13 +3,12 @@ public import SwiftTUICore
 /// The typed location a `GestureStateBox` binds to inside a running
 /// resolve pass. Parallels `DynamicStateLocation` in State.swift and
 /// the private `FocusStateLocation` in FocusState.swift.
-@MainActor
 private struct GestureStateLocation<Value> {
   var owner: StateOwnerHandle? = nil
   var slot: StateSlotIdentifier? = nil
-  var getValue: @MainActor () -> Value
-  var setValue: @MainActor (Value) -> Void
-  var resetToSeed: @MainActor () -> Void
+  var getValue: () -> Value
+  var setValue: (Value) -> Void
+  var resetToSeed: () -> Void
 }
 
 /// Storage for a `@GestureState` cell. Its structure mirrors `StateBox`.
@@ -19,7 +18,6 @@ private struct GestureStateLocation<Value> {
 /// Direct box operations use the explicitly installed authoring scope. Use
 /// the wrapper's projected binding for callbacks that must retain an owner;
 /// a box shared by multiple wrapper copies has no single implicit owner.
-@MainActor
 public final class GestureStateBox<Value> {
   /// A remembered location plus how it was bound; a path-qualified binding
   /// (made by the dynamic-property update pass) wins over access-time
@@ -34,11 +32,31 @@ public final class GestureStateBox<Value> {
   private var localValue: Value
   private var locations: [LocationKey: GestureStateLocation<Value>] = [:]
   private var selectedSlots: [StateOwnerHandle: StateSlotIdentifier] = [:]
+
+  /// Routes to the registries of the graphs this box was bound in, so an
+  /// imperative access reaches its graph without a thread-ambient lookup.
+  private var routes = LiveGraphRouteTable()
+
+  /// Records the registry serving the current resolve for `owner`'s graph
+  /// and returns the route to it.
+  func notedRoute(for owner: StateOwnerHandle) -> LiveGraphRoute {
+    routes.noteCurrent(for: owner.graphScope)
+    return routes.route(for: owner.graphScope)
+  }
+
+  func liveNode(for owner: StateOwnerHandle) -> SwiftTUICore.ViewNode? {
+    routes.node(for: owner)
+  }
+
+  /// Records a capture's route for `owner`'s graph.
+  func noteRoute(_ capture: StateCaptureBinding) {
+    routes.note(capture.route.registry, for: capture.owner.graphScope)
+  }
   /// Builds the transaction governing a genuine end-of-gesture reset from
   /// the value being reset. Nil for the plain initializers — their resets
   /// snap. Resolve-time resets (recognizer teardown, registry drain) never
   /// consult it; see ``resetToSeedApplyingResetTransaction()``.
-  fileprivate let resetTransactionProvider: (@MainActor (Value) -> Transaction)?
+  fileprivate let resetTransactionProvider: ((Value) -> Transaction)?
 
   public init(seed: Value, slotOrdinal: Int) {
     self.seed = seed
@@ -50,7 +68,7 @@ public final class GestureStateBox<Value> {
   package init(
     seed: Value,
     slotOrdinal: Int,
-    resetTransactionProvider: (@MainActor (Value) -> Transaction)?
+    resetTransactionProvider: ((Value) -> Transaction)?
   ) {
     self.seed = seed
     self.localValue = seed
@@ -120,7 +138,7 @@ public final class GestureStateBox<Value> {
     for owner: StateOwnerHandle,
     path: StateSlotPath = .root
   ) {
-    let retired = selectedSlots.keys.filter { LiveViewGraphRegistry.node(for: $0) == nil }
+    let retired = selectedSlots.keys.filter { liveNode(for: $0) == nil }
     if !retired.isEmpty {
       let retired = Set(retired)
       selectedSlots = selectedSlots.filter { !retired.contains($0.key) }
@@ -180,7 +198,6 @@ public final class GestureStateBox<Value> {
 /// recognizer, which writes through it during gesture events. The binding
 /// captures its exact graph-owner location when projected; an attachment on
 /// a child or a callback in another authoring scope cannot redirect it.
-@MainActor
 public struct GestureStateBinding<Value> {
   public let box: GestureStateBox<Value>
   private let location: GestureStateLocation<Value>?
@@ -243,7 +260,6 @@ public struct GestureStateBinding<Value> {
 /// Bound locations are graph-scoped for imperative gesture updates.
 /// Thus, a reused gesture-state box starts from the seed and reset lifecycle of its current render graph.
 @propertyWrapper
-@MainActor
 public struct GestureState<Value> {
   private let box: GestureStateBox<Value>
   private var capturedLocation: GestureStateLocation<Value>?
@@ -310,7 +326,7 @@ public struct GestureState<Value> {
   /// transaction that will govern the seed write.
   public init(
     wrappedValue: Value,
-    reset: @escaping @MainActor (Value, inout Transaction) -> Void,
+    reset: @escaping (Value, inout Transaction) -> Void,
     line: UInt = #line,
     column: UInt = #column
   ) {
@@ -328,7 +344,7 @@ public struct GestureState<Value> {
   /// `init(wrappedValue:reset:)` under its explicit-value label.
   public init(
     initialValue: Value,
-    reset: @escaping @MainActor (Value, inout Transaction) -> Void,
+    reset: @escaping (Value, inout Transaction) -> Void,
     line: UInt = #line,
     column: UInt = #column
   ) {
@@ -357,7 +373,7 @@ public struct GestureState<Value> {
   private func activeLocation() -> GestureStateLocation<Value>? {
     if let capturedLocation {
       #if DEBUG
-        if let owner = capturedLocation.owner, LiveViewGraphRegistry.node(for: owner) == nil {
+        if let owner = capturedLocation.owner, box.liveNode(for: owner) == nil {
           StateCaptureCensus.record(.gestureRetired)
         }
       #endif
@@ -401,9 +417,10 @@ public struct GestureState<Value> {
     // Capture the true initial seed, not the current runtime value,
     // so resetToSeed always targets the construction-time value.
     let trueSeed = box.seedValue
+    let route = box.notedRoute(for: storageOwner)
 
     if let evaluatingNode = ViewNodeContext.current,
-      let viewNode = LiveViewGraphRegistry.node(for: storageOwner)
+      let viewNode = route.node(for: storageOwner)
     {
       // Resolve-time claim bookkeeping (see `ViewNode.recordStateSlotClaim`).
       viewNode.recordStateSlotClaim(
@@ -418,7 +435,7 @@ public struct GestureState<Value> {
       owner: storageOwner,
       slot: slotIdentifier,
       getValue: { [weak box] in
-        guard let liveViewNode = LiveViewGraphRegistry.node(for: storageOwner) else {
+        guard let liveViewNode = route.node(for: storageOwner) else {
           return box?.localFallbackValue() ?? trueSeed
         }
         return withTransientDormantStateSlot {
@@ -426,7 +443,7 @@ public struct GestureState<Value> {
         }
       },
       setValue: { [weak box] newValue in
-        guard let liveViewNode = LiveViewGraphRegistry.node(for: storageOwner) else {
+        guard let liveViewNode = route.node(for: storageOwner) else {
           box?.setLocalFallbackValue(newValue)
           return
         }
@@ -439,7 +456,7 @@ public struct GestureState<Value> {
         }
       },
       resetToSeed: { [weak box] in
-        guard let liveViewNode = LiveViewGraphRegistry.node(for: storageOwner) else {
+        guard let liveViewNode = route.node(for: storageOwner) else {
           box?.setLocalFallbackValue(trueSeed)
           return
         }
@@ -461,6 +478,7 @@ extension GestureState: CaptureBindableDynamicProperty {
       capturedLocation = nil
       return
     }
+    box.noteRoute(slot)
     if let existing = box.rememberedLocation(for: slot.owner, path: slot.path) {
       capturedLocation = existing
     } else {
@@ -497,3 +515,14 @@ extension GestureState: DynamicProperty {
     return .unchanged
   }
 }
+
+// Gesture-state wrappers reach graph-backed storage, so they stay in the
+// isolation domain that declared them.
+@available(*, unavailable)
+extension GestureState: Sendable {}
+
+@available(*, unavailable)
+extension GestureStateBox: Sendable {}
+
+@available(*, unavailable)
+extension GestureStateBinding: Sendable {}

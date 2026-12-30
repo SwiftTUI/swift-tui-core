@@ -5,7 +5,6 @@ public import SwiftTUICore
 /// reader's virtual review cursor. Programmatic requests target the committed,
 /// visible semantic element and never change terminal keyboard focus.
 @propertyWrapper
-@MainActor
 public struct AccessibilityFocusState<Value: Hashable>: DynamicProperty {
   // The wrapper has no storage of its own. It holds a `FocusState` whose
   // `focusDomain` is `.accessibility`, so the state slot, the pending requests
@@ -44,7 +43,6 @@ public struct AccessibilityFocusState<Value: Hashable>: DynamicProperty {
 
   public struct Binding {
     fileprivate let base: FocusState<Value>.Binding
-    @MainActor
     public var wrappedValue: Value {
       get { base.wrappedValue }
       nonmutating set { base.wrappedValue = newValue }

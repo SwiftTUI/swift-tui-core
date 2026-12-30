@@ -23,7 +23,8 @@ public struct Spinner: View {
 
   let stage: Stage
   @State var iteration: UInt64 = 0
-  @Environment(\.indicatorSession) private var session
+  @Environment(\.indicatorSessionHandle) private var sessionHandle
+  private var session: IndicatorSession? { sessionHandle?.value() }
 
   // A Unicode snapshot may also be sent to an ASCII-only terminal after layout.
   private static let asciiFrames = ChromeGlyphs.standard(for: .ascii).spinnerFrames.compactMap(
@@ -74,7 +75,6 @@ public struct Spinner: View {
     return metadata
   }
 
-  @MainActor
   private func resolvedStyle(
     style: AnySpinnerStyle,
     accessibilityReduceMotion: Bool,
@@ -134,7 +134,6 @@ public struct Spinner: View {
 
   /// The slot is materialized only once a report happens, so a spinner with
   /// a valid style hosts no extra state.
-  @MainActor
   private static func reportedInvalidResolution(
     on owner: SwiftTUICore.ViewNode?
   ) -> String? {
@@ -146,7 +145,6 @@ public struct Spinner: View {
 
   /// Silent by design: the record is resolve-time bookkeeping, and an
   /// invalidating write from inside the body would schedule a needless frame.
-  @MainActor
   private static func setReportedInvalidResolution(
     _ message: String?,
     on owner: SwiftTUICore.ViewNode?
@@ -254,6 +252,9 @@ public struct Spinner: View {
 /// Applies the resolved style's paint only when one was resolved, so the
 /// default (`nil`) path inherits the ambient foreground without adding a
 /// styling node.
+extension Spinner {
+}
+
 private struct SpinnerForegroundModifier: ViewModifier, Sendable {
   let foregroundStyle: AnyShapeStyle?
 

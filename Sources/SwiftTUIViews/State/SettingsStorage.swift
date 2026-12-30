@@ -1,13 +1,13 @@
 public import SwiftTUICore
 
 private enum AppStorageStoreKey: EnvironmentKey, UnattributedEnvironmentKey {
-  static let defaultValue: SettingsStore? = nil
+  static let defaultValue: ConfinedValue<SettingsStore>? = nil
 }
 
 extension EnvironmentValues {
   package var appStorageStore: SettingsStore? {
-    get { self[AppStorageStoreKey.self] }
-    set { self[AppStorageStoreKey.self] = newValue }
+    get { self[AppStorageStoreKey.self]?.value() }
+    set { self[AppStorageStoreKey.self] = newValue.map { ConfinedValue($0) } }
   }
 }
 
@@ -33,7 +33,6 @@ extension View {
 /// @AppStorage("recentFile") private var recentFile: String?
 /// ```
 @propertyWrapper
-@MainActor
 public struct AppStorage<Value: Sendable>: DynamicProperty {
   private let setting: StoredSetting<Value>
   private let store: SettingsStore?
@@ -82,7 +81,6 @@ extension AppStorage: CaptureBindableDynamicProperty {
 /// The value stays in memory and is independent of ``View/defaultAppStorage(_:)``.
 /// A standalone renderer acts as one scene.
 @propertyWrapper
-@MainActor
 public struct SceneStorage<Value: Sendable>: DynamicProperty {
   private let setting: StoredSetting<Value>
   private var capturedStore: SettingsStore?
@@ -121,7 +119,6 @@ extension SceneStorage: CaptureBindableDynamicProperty {
 
 /// The default belongs to the declaration, never to the shared cell. An
 /// optional and a nonoptional reader of the same scalar share its type tag.
-@MainActor
 private struct StoredSetting<Value: Sendable> {
   let key: String
   let defaultValue: Value

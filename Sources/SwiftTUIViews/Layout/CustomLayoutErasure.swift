@@ -196,6 +196,23 @@ final class LayoutWorkerProxy<L: Layout>: WorkerCustomLayoutProxy,
   private struct CacheKey: Hashable, Sendable {
     var identity: Identity
     var proposal: ProposedSize
+    /// The pass the entry belongs to: its context and realization rerun. A
+    /// pass discarded for realization stops before placement, which is where
+    /// a pass drops its entries, and its caches were built on placeholders;
+    /// the rerun must not be served them.
+    var pass: ObjectIdentifier?
+    var rerun: Int
+
+    init(identity: Identity, proposal: ProposedSize, passContext: LayoutPassContext?) {
+      self.identity = identity
+      self.proposal = proposal
+      pass = passContext.map(ObjectIdentifier.init)
+      rerun = passContext?.realizationRerunCount ?? 0
+    }
+
+    func isSamePass(as other: CacheKey) -> Bool {
+      pass == other.pass && rerun == other.rerun
+    }
   }
 
   private struct State: Sendable {
@@ -293,7 +310,7 @@ final class LayoutWorkerProxy<L: Layout>: WorkerCustomLayoutProxy,
       subviews: subviews,
       cache: &cache
     )
-    storeCache(cache, for: node, proposal: proposal)
+    storeCache(cache, for: node, proposal: proposal, passContext: passContext)
     #if DEBUG
       // The plan-004 Stage 2 divergence check, size leg: a serve from the
       // persistent store must reproduce the fresh-cache size exactly. DEBUG
@@ -549,7 +566,7 @@ final class LayoutWorkerProxy<L: Layout>: WorkerCustomLayoutProxy,
       subviews: subviews,
       cache: &cache
     )
-    storeCache(cache, for: node, proposal: measured.proposal)
+    storeCache(cache, for: node, proposal: measured.proposal, passContext: passContext)
     #if DEBUG
       // Divergence check, placement leg (plan 2026-08-11-004 Stage 2): a
       // persisted cache served directly at placement (no in-pass measure
@@ -790,7 +807,7 @@ final class LayoutWorkerProxy<L: Layout>: WorkerCustomLayoutProxy,
     subviews: LayoutSubviews,
     passContext: LayoutPassContext?
   ) -> (cache: L.Cache, persisted: Bool) {
-    let key = CacheKey(identity: node.identity, proposal: proposal)
+    let key = CacheKey(identity: node.identity, proposal: proposal, passContext: passContext)
     if var cache = state?.withLock({ $0.cachedStates[key] }) {
       layout.updateCache(&cache, subviews: subviews)
       return (cache, false)
@@ -901,10 +918,19 @@ final class LayoutWorkerProxy<L: Layout>: WorkerCustomLayoutProxy,
   private func storeCache(
     _ cache: L.Cache,
     for node: ResolvedNode,
-    proposal: ProposedSize
+    proposal: ProposedSize,
+    passContext: LayoutPassContext?
   ) {
-    let key = CacheKey(identity: node.identity, proposal: proposal)
+    let key = CacheKey(identity: node.identity, proposal: proposal, passContext: passContext)
     state?.withLock { state in
+      // Entries an earlier, discarded pass left for this container.
+      if state.cachedStates.keys.contains(where: {
+        $0.identity == key.identity && !$0.isSamePass(as: key)
+      }) {
+        state.cachedStates = state.cachedStates.filter {
+          $0.key.identity != key.identity || $0.key.isSamePass(as: key)
+        }
+      }
       state.cachedStates[key] = cache
     }
   }

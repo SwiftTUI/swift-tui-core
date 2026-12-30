@@ -13,11 +13,11 @@ public struct _EndedGesture<Child: Gesture>: Gesture {
   public static var _needsPointerCapture: Bool { Child._needsPointerCapture }
 
   public let child: Child
-  public let action: @MainActor (Child.Value) -> Void
+  public let action: (Child.Value) -> Void
 
   public init(
     child: Child,
-    action: @escaping @MainActor (Child.Value) -> Void
+    action: @escaping (Child.Value) -> Void
   ) {
     self.child = child
     self.action = action
@@ -42,7 +42,7 @@ public struct _EndedGesture<Child: Gesture>: Gesture {
 
 extension Gesture {
   public func onEnded(
-    _ action: @escaping @MainActor (Value) -> Void
+    _ action: @escaping (Value) -> Void
   ) -> _EndedGesture<Self> {
     _EndedGesture(child: self, action: action)
   }
@@ -57,11 +57,11 @@ public struct _ChangedGesture<Child: Gesture>: Gesture where Child.Value: Equata
   public static var _needsPointerCapture: Bool { Child._needsPointerCapture }
 
   public let child: Child
-  public let action: @MainActor (Child.Value) -> Void
+  public let action: (Child.Value) -> Void
 
   public init(
     child: Child,
-    action: @escaping @MainActor (Child.Value) -> Void
+    action: @escaping (Child.Value) -> Void
   ) {
     self.child = child
     self.action = action
@@ -86,7 +86,7 @@ public struct _ChangedGesture<Child: Gesture>: Gesture where Child.Value: Equata
 
 extension Gesture where Value: Equatable {
   public func onChanged(
-    _ action: @escaping @MainActor (Value) -> Void
+    _ action: @escaping (Value) -> Void
   ) -> _ChangedGesture<Self> {
     _ChangedGesture(child: self, action: action)
   }
@@ -101,11 +101,11 @@ public struct _MapGesture<Child: Gesture, NewValue>: Gesture {
   public static var _needsPointerCapture: Bool { Child._needsPointerCapture }
 
   public let child: Child
-  public let transform: @MainActor (Child.Value) -> NewValue
+  public let transform: (Child.Value) -> NewValue
 
   public init(
     child: Child,
-    transform: @escaping @MainActor (Child.Value) -> NewValue
+    transform: @escaping (Child.Value) -> NewValue
   ) {
     self.child = child
     self.transform = transform
@@ -130,7 +130,7 @@ public struct _MapGesture<Child: Gesture, NewValue>: Gesture {
 
 extension Gesture {
   public func map<NewValue>(
-    _ transform: @escaping @MainActor (Value) -> NewValue
+    _ transform: @escaping (Value) -> NewValue
   ) -> _MapGesture<Self, NewValue> {
     _MapGesture(child: self, transform: transform)
   }
@@ -152,12 +152,12 @@ public struct GestureStateGesture<Child: Gesture, State>: Gesture {
 
   public let child: Child
   public let state: GestureStateBinding<State>
-  public let updater: @MainActor (Child.Value, inout State, inout Transaction) -> Void
+  public let updater: (Child.Value, inout State, inout Transaction) -> Void
 
   public init(
     child: Child,
     state: GestureStateBinding<State>,
-    updater: @escaping @MainActor (Child.Value, inout State, inout Transaction) -> Void
+    updater: @escaping (Child.Value, inout State, inout Transaction) -> Void
   ) {
     self.child = child
     self.state = state
@@ -202,7 +202,7 @@ extension Gesture {
   /// `GestureState` reset transaction, when one was authored.
   public func updating<State>(
     _ state: GestureStateBinding<State>,
-    body: @escaping @MainActor (Value, inout State, inout Transaction) -> Void
+    body: @escaping (Value, inout State, inout Transaction) -> Void
   ) -> GestureStateGesture<Self, State> {
     GestureStateGesture(child: self, state: state, updater: body)
   }

@@ -32,13 +32,13 @@ public struct List<SelectionValue: Hashable & Sendable, Content: View>: Primitiv
   IterativeResolvableView
 {
   private var selectionPolicy: CollectionSelectionPolicy<SelectionValue>
-  private var onActivate: (@MainActor (SelectionValue) -> Void)?
+  private var onActivate: ((SelectionValue) -> Void)?
   private var content: Content
 
   @_disfavoredOverload
   public init(
     selection: Binding<SelectionValue>,
-    onActivate: (@MainActor (SelectionValue) -> Void)? = nil,
+    onActivate: ((SelectionValue) -> Void)? = nil,
     @ViewBuilder content: () -> Content
   ) {
     selectionPolicy = .requiredSingle(selection)
@@ -48,7 +48,7 @@ public struct List<SelectionValue: Hashable & Sendable, Content: View>: Primitiv
 
   public init(
     selection: Binding<SelectionValue?>,
-    onActivate: (@MainActor (SelectionValue) -> Void)? = nil,
+    onActivate: ((SelectionValue) -> Void)? = nil,
     @ViewBuilder content: () -> Content
   ) {
     selectionPolicy = .optionalSingle(selection)
@@ -58,7 +58,7 @@ public struct List<SelectionValue: Hashable & Sendable, Content: View>: Primitiv
 
   public init(
     selection: Binding<Set<SelectionValue>>,
-    onActivate: (@MainActor (SelectionValue) -> Void)? = nil,
+    onActivate: ((SelectionValue) -> Void)? = nil,
     @ViewBuilder content: () -> Content
   ) {
     selectionPolicy = .multiple(selection)
@@ -579,7 +579,6 @@ extension ResolvedNode {
   /// Hosted rows draw their own text. Apply an explicit highlight to their
   /// content using the same row indices as the fill, including focus-only rows.
   /// Keep the original node paints when the style leaves the foreground unset.
-  @MainActor
   func retainingHostedRowDecoration(selectedForeground: AnyShapeStyle?) -> Self {
     let payload = selectedForeground == nil ? .none : drawPayload
     @Sendable func painted(_ child: ResolvedNode) -> ResolvedNode {

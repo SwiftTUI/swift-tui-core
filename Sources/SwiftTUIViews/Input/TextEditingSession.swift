@@ -3,7 +3,6 @@ import SwiftTUICore
 /// Ephemeral state of one mounted control. Only the source and directed
 /// selection live in the control's persistent state slot. Effects, document
 /// identity and caches are newly allocated after a dormant tab is restored.
-@MainActor
 final class TextEditingSession: MemoVersionedState {
   /// Only the inactive projection can be served during an ancestor animation.
   /// Its text, selection and decorations come from the document and spelling

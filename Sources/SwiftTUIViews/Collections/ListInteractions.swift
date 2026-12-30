@@ -7,7 +7,6 @@
 /// the instance alive, so a handler that fires after the pass still acts on
 /// the rows, selection policy and scroll currency of the frame that
 /// registered it.
-@MainActor
 final class ListInteractions<SelectionValue: Hashable & Sendable> {
   /// Preserve the lifetime of the resolve pass's registries for as long
   /// as its handlers are installed.
@@ -21,7 +20,7 @@ final class ListInteractions<SelectionValue: Hashable & Sendable> {
   private weak var ownerNode: SwiftTUICore.ViewNode?
   private let rows: HostedCollectionRows<SelectionValue>
   private let policy: CollectionSelectionPolicy<SelectionValue>
-  private let onActivate: (@MainActor (SelectionValue) -> Void)?
+  private let onActivate: ((SelectionValue) -> Void)?
   /// The windowed row source, or `nil` when every row resolved eagerly.
   private let indexedSource: (any IndexedChildSource)?
   /// `nil` for an empty list, which has nothing to scroll.
@@ -34,7 +33,7 @@ final class ListInteractions<SelectionValue: Hashable & Sendable> {
     view: Any,
     rows: HostedCollectionRows<SelectionValue>,
     policy: CollectionSelectionPolicy<SelectionValue>,
-    onActivate: (@MainActor (SelectionValue) -> Void)?,
+    onActivate: ((SelectionValue) -> Void)?,
     ownerNode: SwiftTUICore.ViewNode?,
     indexedSource: (any IndexedChildSource)?,
     scrollCurrency: CollectionScrollCurrency?,

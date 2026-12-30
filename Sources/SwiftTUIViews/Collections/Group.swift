@@ -103,7 +103,7 @@ public struct Group<Content: View>: PrimitiveView, IterativeResolvableView, Decl
     visitor: (
       _ child: Any,
       _ childContext: ResolveContext,
-      _ resolveOne: @escaping @MainActor () -> ResolvedNode
+      _ resolveOne: @escaping () -> ResolvedNode
     ) -> Void
   ) {
     let groupContext = context.indexedChild(

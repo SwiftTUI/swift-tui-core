@@ -85,7 +85,6 @@ public import SwiftTUICore
 /// waits for the removal to end. The removal then draws the view as it was
 /// last drawn, inside the `didDisappear` body. That body is drawn and not
 /// mounted, so a view it adds shows its initial state and runs nothing.
-@MainActor
 public protocol Transition: Sendable {
   /// The type of view that ``body(content:phase:)`` returns.
   associatedtype Body: View
@@ -138,12 +137,11 @@ public protocol Transition: Sendable {
   ///   - content: A stand-in for the view the transition is applied to. Place
   ///     it in the result as you would place any view.
   ///   - phase: The phase to describe.
-  @ViewBuilder @MainActor
+  @ViewBuilder
   func body(content: Content, phase: TransitionPhase) -> Body
 
   /// The properties of this transition type. The default has
   /// ``TransitionProperties/hasMotion`` set to `true`.
-  @MainActor
   static var properties: TransitionProperties { get }
 
   /// Value-type conformance guard; never implement it. The unconstrained

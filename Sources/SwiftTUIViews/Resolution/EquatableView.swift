@@ -51,11 +51,9 @@ public struct EquatableView<Content: View & Equatable>: PrimitiveView, Iterative
   }
 }
 
-// The `Equatable` conformance is isolated to the main actor: `Content` is a
-// `View` value, hence main-actor-isolated, so `==` must read `content` on the
-// main actor. The memo comparator is `@MainActor`, so it can open and call this
-// isolated `==`. (A nonisolated `==` cannot read the non-`Sendable` `content`.)
-extension EquatableView: @MainActor Equatable {
+// The `Equatable` conformance is nonisolated like `View`: the memo comparator
+// runs on the session that resolves the view and calls `==` there.
+extension EquatableView: Equatable {
   public static func == (lhs: Self, rhs: Self) -> Bool {
     lhs.content == rhs.content
   }

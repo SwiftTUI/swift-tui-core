@@ -7,7 +7,7 @@ public import SwiftTUICore
 /// body. There is no `isFocused` flag; focus reaches a style as
 /// ``focusedIndicatorAxes``, which names the indicators that should read as
 /// focused.
-public struct ScrollViewStyleConfiguration: Sendable {
+public struct ScrollViewStyleConfiguration {
   /// The axes the scroll view was declared to scroll along.
   public var axes: Axis.Set
 
@@ -191,7 +191,7 @@ public struct ResolvedScrollViewStyle: Sendable, Equatable {
 /// ``AnyScrollViewStyle/minimal``, also reachable through the leading-dot
 /// accessors ``ScrollViewStyle/automatic`` and ``ScrollViewStyle/minimal``.
 ///
-/// A conforming type must be a value type and `Sendable`, because the
+/// A conforming type must be a value type, because the
 /// environment carries it across resolves. The resolved style it returns is
 /// validated field by field: see ``ResolvedScrollViewStyle``.
 ///
@@ -210,7 +210,7 @@ public struct ResolvedScrollViewStyle: Sendable, Equatable {
 ///   }
 /// }
 /// ```
-public protocol ScrollViewStyle: Sendable {
+public protocol ScrollViewStyle {
   /// The label reported in snapshots and diagnostics.
   ///
   /// Diagnostic text, not identity: do not branch on it. It is reported beside
@@ -225,7 +225,6 @@ public protocol ScrollViewStyle: Sendable {
   ///   indicator axes, host capability, enablement, and style environment.
   /// - Returns: The glyphs, paints, insets, opacity, and track policy to draw
   ///   with.
-  @MainActor
   func resolveStyle(for configuration: ScrollViewStyleConfiguration)
     -> ResolvedScrollViewStyle
 }
@@ -237,13 +236,11 @@ extension ScrollViewStyle {
 
 private protocol AnyScrollViewStyleBox: AnyStyleBox {
   var snapshotLabel: String { get }
-  @MainActor
   func resolveStyle(for configuration: ScrollViewStyleConfiguration) -> ResolvedScrollViewStyle
 }
 
 extension ConcreteStyleBox: AnyScrollViewStyleBox where S: ScrollViewStyle {
   var snapshotLabel: String { style.snapshotLabel }
-  @MainActor
   func resolveStyle(for configuration: ScrollViewStyleConfiguration) -> ResolvedScrollViewStyle {
     style.resolveStyle(for: configuration)
   }
@@ -255,7 +252,7 @@ extension ConcreteStyleBox: AnyScrollViewStyleBox where S: ScrollViewStyle {
 /// passes the resolved style through untouched, so the resolved style keeps
 /// the ``ResolvedScrollViewStyle/snapshotLabel`` the style gave it and a
 /// diagnostic can report both labels.
-public struct AnyScrollViewStyle: Sendable, CustomStringConvertible, CustomDebugStringConvertible {
+public struct AnyScrollViewStyle: CustomStringConvertible, CustomDebugStringConvertible {
   private let box: any AnyScrollViewStyleBox
   /// Wraps a concrete scroll style for storage in the environment.
   ///
@@ -279,7 +276,6 @@ public struct AnyScrollViewStyle: Sendable, CustomStringConvertible, CustomDebug
 
   package var requestsBorder: Bool { box is ConcreteStyleBox<InBorderScrollViewStyle> }
 
-  @MainActor
   package func resolveStyle(for configuration: ScrollViewStyleConfiguration)
     -> ResolvedScrollViewStyle
   {
@@ -314,7 +310,6 @@ public struct AutomaticScrollViewStyle: ScrollViewStyle {
   /// - Parameter configuration: The scroll view's render state; its enablement,
   ///   focus-effect flag, and style environment are read.
   /// - Returns: The default style with a reserved indicator track.
-  @MainActor
   public func resolveStyle(for configuration: ScrollViewStyleConfiguration)
     -> ResolvedScrollViewStyle
   {
@@ -357,7 +352,6 @@ public struct MinimalScrollViewStyle: ScrollViewStyle {
   /// - Parameter configuration: The scroll view's render state, forwarded to
   ///   ``AutomaticScrollViewStyle``.
   /// - Returns: The automatic style with `reservesIndicatorSpace` off.
-  @MainActor
   public func resolveStyle(for configuration: ScrollViewStyleConfiguration)
     -> ResolvedScrollViewStyle
   {
@@ -392,7 +386,6 @@ public struct InBorderScrollViewStyle: ScrollViewStyle, Equatable {
   public var snapshotLabel: String { "ScrollViewStyle.inBorder" }
 
   /// Adopts the automatic paints. The enclosing border shares the track at placement.
-  @MainActor
   public func resolveStyle(for configuration: ScrollViewStyleConfiguration)
     -> ResolvedScrollViewStyle
   {

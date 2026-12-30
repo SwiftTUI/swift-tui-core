@@ -8,10 +8,10 @@ package struct BuiltinItemPopoverPresentationModifier<
   package var attachmentAnchor: PopoverAttachmentAnchor
   package var arrowEdge: Edge?
   package var transition: AnyTransition? = nil
-  package var popoverContent: @MainActor (Item) -> PopoverContent
+  package var popoverContent: (Item) -> PopoverContent
   package var popoverContentStateOwnerScope: StateOwnerScope?
   package var dismissStateOwnerScope: StateOwnerScope?
-  package var onDismiss: (@MainActor @Sendable () -> Void)? = nil
+  package var onDismiss: (() -> Void)? = nil
   package var onDismissStateOwnerScope: StateOwnerScope? = nil
 
   package func makeResolveWork<Base: View>(
@@ -27,7 +27,8 @@ package struct BuiltinItemPopoverPresentationModifier<
     let dismissStateOwnerScope = dismissStateOwnerScope
     let onDismiss = presentationDismissObserver(
       onDismiss,
-      stateOwnerScope: onDismissStateOwnerScope
+      stateOwnerScope: onDismissStateOwnerScope,
+      in: context
     )
     let dismissInvalidator = context.invalidationProxy?.invalidator
     let popoverStyle = context.environmentValues.popoverStyle
@@ -78,10 +79,10 @@ package struct PopoverTipModifier<Tip: PopoverTip>: IterativePrimitiveViewModifi
   package var attachmentAnchor: PopoverAttachmentAnchor
   package var arrowEdge: Edge?
   package var transition: AnyTransition? = nil
-  package var action: @MainActor @Sendable (PopoverTipAction) -> Void
+  package var action: (PopoverTipAction) -> Void
   package var actionStateOwnerScope: StateOwnerScope?
   package var dismissStateOwnerScope: StateOwnerScope?
-  package var onDismiss: (@MainActor @Sendable () -> Void)? = nil
+  package var onDismiss: (() -> Void)? = nil
   package var onDismissStateOwnerScope: StateOwnerScope? = nil
 
   package func makeResolveWork<Base: View>(
@@ -119,13 +120,14 @@ package struct PopoverTipModifier<Tip: PopoverTip>: IterativePrimitiveViewModifi
     let dismissStateOwnerScope = dismissStateOwnerScope
     let onDismiss = presentationDismissObserver(
       onDismiss,
-      stateOwnerScope: onDismissStateOwnerScope
+      stateOwnerScope: onDismissStateOwnerScope,
+      in: context
     )
     let dismissedTipIDs = $dismissedTipIDs
     let dismissInvalidator = context.invalidationProxy?.invalidator
     let popoverStyle = context.environmentValues.popoverStyle
     let styleInputs = PortalStyleResolveInputs(context)
-    let isActive: @MainActor @Sendable () -> Bool
+    let isActive: () -> Bool
     if suppressed {
       isActive = { false }
     } else {
@@ -149,7 +151,7 @@ package struct PopoverTipModifier<Tip: PopoverTip>: IterativePrimitiveViewModifi
         for: background,
         token: .item(.popoverTip, AnyID(tip.id))
       )
-      let dismiss: @MainActor @Sendable () -> Void = {
+      let dismiss: () -> Void = {
         [
           isPresented, dismissStateOwnerScope, dismissInvalidator, triggerIdentity,
           dismissedTipIDs, tip
@@ -166,7 +168,7 @@ package struct PopoverTipModifier<Tip: PopoverTip>: IterativePrimitiveViewModifi
           triggerIdentity: triggerIdentity
         )
       }
-      let performAction: @MainActor @Sendable (PopoverTipAction) -> Void = { tipAction in
+      let performAction: (PopoverTipAction) -> Void = { tipAction in
         withStateOwnerScope(actionStateOwnerScope) {
           action(tipAction)
         }
@@ -205,8 +207,8 @@ private struct PopoverTipContent: View {
   var message: Text?
   var icon: Text?
   var actions: [PopoverTipAction]
-  var action: @MainActor @Sendable (PopoverTipAction) -> Void
-  var dismiss: @MainActor @Sendable () -> Void
+  var action: (PopoverTipAction) -> Void
+  var dismiss: () -> Void
 
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
@@ -224,10 +226,12 @@ private struct PopoverTipContent: View {
       if !actions.isEmpty {
         HStack(spacing: 1) {
           ForEach(actions) { tipAction in
-            Button(tipAction.title) {
-              action(tipAction)
-              dismiss()
-            }
+            Button(
+              tipAction.title,
+              action: { [action, dismiss] in
+                action(tipAction)
+                dismiss()
+              })
           }
         }
         .padding(.top, 1)
@@ -236,7 +240,6 @@ private struct PopoverTipContent: View {
   }
 }
 
-@MainActor
 package struct HostedPopoverPresentation: View {
   package var item: PopoverPresentationItem
 
@@ -305,7 +308,6 @@ private struct PopoverPlacementLayout: Layout {
   }
 }
 
-@MainActor
 func popoverPresentationItem(
   id: PortalEntryID,
   sourceIdentity: Identity,
@@ -315,8 +317,8 @@ func popoverPresentationItem(
   resolvedStyle: ResolvedAnchoredSurfaceStyle,
   transition: AnyTransition? = nil,
   contentPayloads: [PortalAttachmentPayload],
-  dismiss: @escaping @MainActor @Sendable () -> Void,
-  onDismiss: (@MainActor @Sendable () -> Void)? = nil
+  dismiss: @escaping () -> Void,
+  onDismiss: ConfinedAction<Void>? = nil
 ) -> PopoverPresentationItem {
   let surfaceItem = PromptPresentationItem(
     id: id,
@@ -344,7 +346,6 @@ func popoverPresentationItem(
   )
 }
 
-@MainActor
 func popoverDeclarationValue(
   _ item: PopoverPresentationItem,
   backgroundIdentity: Identity

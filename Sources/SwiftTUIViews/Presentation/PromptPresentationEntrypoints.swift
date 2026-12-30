@@ -5,9 +5,9 @@ package struct PromptPresentationSpec: Sendable {
   package var token: PresentationKind
   package var defaultDismissTitle: String
   package var enablementPolicy: PresentationEnablementPolicy
-  package var prepareSurface: @MainActor @Sendable (ResolveContext) -> PreparedPortalSurface
+  package var prepareSurface: @Sendable (ResolveContext) -> PreparedPortalSurface
   package var reconcile:
-    @MainActor @Sendable (PresentationCoordinatorRegistry, Identity, PromptPresentationItem) -> Void
+    @Sendable (PresentationCoordinatorRegistry, Identity, PromptPresentationItem) -> Void
 }
 
 package func alertPromptPresentationSpec() -> PromptPresentationSpec {
@@ -38,7 +38,7 @@ private func promptPresentationSpec(
   defaultDismissTitle: String,
   baseline: ResolvedPromptSurfaceStyle,
   reconcile:
-    @escaping @MainActor @Sendable (
+    @escaping @Sendable (
       PresentationCoordinatorRegistry, Identity, PromptPresentationItem
     ) -> Void
 ) -> PromptPresentationSpec {
@@ -145,7 +145,6 @@ package func palettePromptPresentationSpec(transition: AnyTransition? = nil)
     })
 }
 
-@MainActor
 private func sheetSurfacePresentation(_ resolvedStyle: ResolvedSheetSurfaceStyle)
   -> PortalSurfacePresentation
 {
@@ -184,7 +183,6 @@ package func fullScreenCoverPromptPresentationSpec() -> PromptPresentationSpec {
     })
 }
 
-@MainActor
 package func anchoredSurfacePresentation(
   _ resolvedStyle: ResolvedAnchoredSurfaceStyle,
   accessibilityRole: AccessibilityRole,
@@ -207,7 +205,7 @@ extension View {
   public func alert<S: StringProtocol>(
     _ title: S,
     isPresented: Binding<Bool>,
-    onDismiss: (@MainActor @Sendable () -> Void)? = nil
+    onDismiss: (() -> Void)? = nil
   ) -> some View {
     alert(title, isPresented: isPresented, transition: nil, onDismiss: onDismiss)
   }
@@ -220,7 +218,7 @@ extension View {
     _ title: S,
     isPresented: Binding<Bool>,
     transition: AnyTransition?,
-    onDismiss: (@MainActor @Sendable () -> Void)? = nil
+    onDismiss: (() -> Void)? = nil
   ) -> some View {
     let spec = alertPromptPresentationSpec().withTransition(transition)
     return modifier(
@@ -247,7 +245,7 @@ extension View {
   public func alert<S: StringProtocol, Actions: View, Message: View>(
     _ title: S,
     isPresented: Binding<Bool>,
-    onDismiss: (@MainActor @Sendable () -> Void)? = nil,
+    onDismiss: (() -> Void)? = nil,
     @ViewBuilder actions: () -> Actions,
     @ViewBuilder message: () -> Message
   ) -> some View {
@@ -264,7 +262,7 @@ extension View {
     _ title: S,
     isPresented: Binding<Bool>,
     transition: AnyTransition?,
-    onDismiss: (@MainActor @Sendable () -> Void)? = nil,
+    onDismiss: (() -> Void)? = nil,
     @ViewBuilder actions: () -> Actions,
     @ViewBuilder message: () -> Message
   ) -> some View {
@@ -288,7 +286,7 @@ extension View {
   public func alert<S: StringProtocol, Item: Identifiable & Sendable>(
     _ title: S,
     item: Binding<Item?>,
-    onDismiss: (@MainActor @Sendable () -> Void)? = nil
+    onDismiss: (() -> Void)? = nil
   ) -> some View where Item.ID: Sendable {
     alert(title, item: item, transition: nil, onDismiss: onDismiss)
   }
@@ -301,7 +299,7 @@ extension View {
     _ title: S,
     item: Binding<Item?>,
     transition: AnyTransition?,
-    onDismiss: (@MainActor @Sendable () -> Void)? = nil
+    onDismiss: (() -> Void)? = nil
   ) -> some View where Item.ID: Sendable {
     let spec = alertPromptPresentationSpec().withTransition(transition)
     let dismissStateOwnerScope = makePortalAttachmentStateOwnerScope()
@@ -336,9 +334,9 @@ extension View {
   >(
     _ title: S,
     item: Binding<Item?>,
-    onDismiss: (@MainActor @Sendable () -> Void)? = nil,
-    @ViewBuilder actions: @escaping @MainActor (Item) -> Actions,
-    @ViewBuilder message: @escaping @MainActor (Item) -> Message
+    onDismiss: (() -> Void)? = nil,
+    @ViewBuilder actions: @escaping (Item) -> Actions,
+    @ViewBuilder message: @escaping (Item) -> Message
   ) -> some View where Item.ID: Sendable {
     alert(
       title, item: item, transition: nil, onDismiss: onDismiss, actions: actions, message: message)
@@ -357,9 +355,9 @@ extension View {
     _ title: S,
     item: Binding<Item?>,
     transition: AnyTransition?,
-    onDismiss: (@MainActor @Sendable () -> Void)? = nil,
-    @ViewBuilder actions: @escaping @MainActor (Item) -> Actions,
-    @ViewBuilder message: @escaping @MainActor (Item) -> Message
+    onDismiss: (() -> Void)? = nil,
+    @ViewBuilder actions: @escaping (Item) -> Actions,
+    @ViewBuilder message: @escaping (Item) -> Message
   ) -> some View where Item.ID: Sendable {
     modifier(
       BuiltinItemPromptPresentationModifier(
@@ -381,7 +379,7 @@ extension View {
   public func confirmationDialog<S: StringProtocol>(
     _ title: S,
     isPresented: Binding<Bool>,
-    onDismiss: (@MainActor @Sendable () -> Void)? = nil
+    onDismiss: (() -> Void)? = nil
   ) -> some View {
     confirmationDialog(title, isPresented: isPresented, transition: nil, onDismiss: onDismiss)
   }
@@ -394,7 +392,7 @@ extension View {
     _ title: S,
     isPresented: Binding<Bool>,
     transition: AnyTransition?,
-    onDismiss: (@MainActor @Sendable () -> Void)? = nil
+    onDismiss: (() -> Void)? = nil
   ) -> some View {
     let spec = confirmationDialogPromptPresentationSpec().withTransition(transition)
     return modifier(
@@ -421,7 +419,7 @@ extension View {
   public func confirmationDialog<S: StringProtocol, Actions: View, Message: View>(
     _ title: S,
     isPresented: Binding<Bool>,
-    onDismiss: (@MainActor @Sendable () -> Void)? = nil,
+    onDismiss: (() -> Void)? = nil,
     @ViewBuilder actions: () -> Actions,
     @ViewBuilder message: () -> Message
   ) -> some View {
@@ -438,7 +436,7 @@ extension View {
     _ title: S,
     isPresented: Binding<Bool>,
     transition: AnyTransition?,
-    onDismiss: (@MainActor @Sendable () -> Void)? = nil,
+    onDismiss: (() -> Void)? = nil,
     @ViewBuilder actions: () -> Actions,
     @ViewBuilder message: () -> Message
   ) -> some View {
@@ -462,7 +460,7 @@ extension View {
   public func confirmationDialog<S: StringProtocol, Item: Identifiable & Sendable>(
     _ title: S,
     item: Binding<Item?>,
-    onDismiss: (@MainActor @Sendable () -> Void)? = nil
+    onDismiss: (() -> Void)? = nil
   ) -> some View where Item.ID: Sendable {
     confirmationDialog(title, item: item, transition: nil, onDismiss: onDismiss)
   }
@@ -475,7 +473,7 @@ extension View {
     _ title: S,
     item: Binding<Item?>,
     transition: AnyTransition?,
-    onDismiss: (@MainActor @Sendable () -> Void)? = nil
+    onDismiss: (() -> Void)? = nil
   ) -> some View where Item.ID: Sendable {
     let spec = confirmationDialogPromptPresentationSpec().withTransition(transition)
     let dismissStateOwnerScope = makePortalAttachmentStateOwnerScope()
@@ -510,9 +508,9 @@ extension View {
   >(
     _ title: S,
     item: Binding<Item?>,
-    onDismiss: (@MainActor @Sendable () -> Void)? = nil,
-    @ViewBuilder actions: @escaping @MainActor (Item) -> Actions,
-    @ViewBuilder message: @escaping @MainActor (Item) -> Message
+    onDismiss: (() -> Void)? = nil,
+    @ViewBuilder actions: @escaping (Item) -> Actions,
+    @ViewBuilder message: @escaping (Item) -> Message
   ) -> some View where Item.ID: Sendable {
     confirmationDialog(
       title, item: item, transition: nil, onDismiss: onDismiss, actions: actions, message: message)
@@ -531,9 +529,9 @@ extension View {
     _ title: S,
     item: Binding<Item?>,
     transition: AnyTransition?,
-    onDismiss: (@MainActor @Sendable () -> Void)? = nil,
-    @ViewBuilder actions: @escaping @MainActor (Item) -> Actions,
-    @ViewBuilder message: @escaping @MainActor (Item) -> Message
+    onDismiss: (() -> Void)? = nil,
+    @ViewBuilder actions: @escaping (Item) -> Actions,
+    @ViewBuilder message: @escaping (Item) -> Message
   ) -> some View where Item.ID: Sendable {
     modifier(
       BuiltinItemPromptPresentationModifier(
@@ -554,7 +552,7 @@ extension View {
   /// Presents custom sheet content without a title.
   public func sheet<SheetContent: View>(
     isPresented: Binding<Bool>,
-    onDismiss: (@MainActor @Sendable () -> Void)? = nil,
+    onDismiss: (() -> Void)? = nil,
     @ViewBuilder content sheetContent: () -> SheetContent
   ) -> some View {
     sheet(isPresented: isPresented, transition: nil, onDismiss: onDismiss, content: sheetContent)
@@ -567,7 +565,7 @@ extension View {
   public func sheet<SheetContent: View>(
     isPresented: Binding<Bool>,
     transition: AnyTransition?,
-    onDismiss: (@MainActor @Sendable () -> Void)? = nil,
+    onDismiss: (() -> Void)? = nil,
     @ViewBuilder content sheetContent: () -> SheetContent
   ) -> some View {
     modifier(
@@ -588,7 +586,7 @@ extension View {
   public func sheet<S: StringProtocol, SheetContent: View>(
     _ title: S,
     isPresented: Binding<Bool>,
-    onDismiss: (@MainActor @Sendable () -> Void)? = nil,
+    onDismiss: (() -> Void)? = nil,
     @ViewBuilder content sheetContent: () -> SheetContent
   ) -> some View {
     sheet(
@@ -603,7 +601,7 @@ extension View {
     _ title: S,
     isPresented: Binding<Bool>,
     transition: AnyTransition?,
-    onDismiss: (@MainActor @Sendable () -> Void)? = nil,
+    onDismiss: (() -> Void)? = nil,
     @ViewBuilder content sheetContent: () -> SheetContent
   ) -> some View {
     modifier(
@@ -623,8 +621,8 @@ extension View {
   /// Presents custom sheet content for the current optional item.
   public func sheet<Item: Identifiable & Sendable, SheetContent: View>(
     item: Binding<Item?>,
-    onDismiss: (@MainActor @Sendable () -> Void)? = nil,
-    @ViewBuilder content sheetContent: @escaping @MainActor (Item) -> SheetContent
+    onDismiss: (() -> Void)? = nil,
+    @ViewBuilder content sheetContent: @escaping (Item) -> SheetContent
   ) -> some View where Item.ID: Sendable {
     sheet(item: item, transition: nil, onDismiss: onDismiss, content: sheetContent)
   }
@@ -636,8 +634,8 @@ extension View {
   public func sheet<Item: Identifiable & Sendable, SheetContent: View>(
     item: Binding<Item?>,
     transition: AnyTransition?,
-    onDismiss: (@MainActor @Sendable () -> Void)? = nil,
-    @ViewBuilder content sheetContent: @escaping @MainActor (Item) -> SheetContent
+    onDismiss: (() -> Void)? = nil,
+    @ViewBuilder content sheetContent: @escaping (Item) -> SheetContent
   ) -> some View where Item.ID: Sendable {
     modifier(
       BuiltinItemSheetPresentationModifier(
@@ -661,8 +659,8 @@ extension View {
   >(
     _ title: S,
     item: Binding<Item?>,
-    onDismiss: (@MainActor @Sendable () -> Void)? = nil,
-    @ViewBuilder content sheetContent: @escaping @MainActor (Item) -> SheetContent
+    onDismiss: (() -> Void)? = nil,
+    @ViewBuilder content sheetContent: @escaping (Item) -> SheetContent
   ) -> some View where Item.ID: Sendable {
     sheet(title, item: item, transition: nil, onDismiss: onDismiss, content: sheetContent)
   }
@@ -679,8 +677,8 @@ extension View {
     _ title: S,
     item: Binding<Item?>,
     transition: AnyTransition?,
-    onDismiss: (@MainActor @Sendable () -> Void)? = nil,
-    @ViewBuilder content sheetContent: @escaping @MainActor (Item) -> SheetContent
+    onDismiss: (() -> Void)? = nil,
+    @ViewBuilder content sheetContent: @escaping (Item) -> SheetContent
   ) -> some View where Item.ID: Sendable {
     modifier(
       BuiltinItemSheetPresentationModifier(
@@ -699,7 +697,7 @@ extension View {
   /// Presents content that occupies the full terminal surface.
   public func fullScreenCover<CoverContent: View>(
     isPresented: Binding<Bool>,
-    onDismiss: (@MainActor @Sendable () -> Void)? = nil,
+    onDismiss: (() -> Void)? = nil,
     @ViewBuilder content coverContent: () -> CoverContent
   ) -> some View {
     fullScreenCover(
@@ -713,7 +711,7 @@ extension View {
   public func fullScreenCover<CoverContent: View>(
     isPresented: Binding<Bool>,
     transition: AnyTransition?,
-    onDismiss: (@MainActor @Sendable () -> Void)? = nil,
+    onDismiss: (() -> Void)? = nil,
     @ViewBuilder content coverContent: () -> CoverContent
   ) -> some View {
     modifier(
@@ -736,8 +734,8 @@ extension View {
     CoverContent: View
   >(
     item: Binding<Item?>,
-    onDismiss: (@MainActor @Sendable () -> Void)? = nil,
-    @ViewBuilder content coverContent: @escaping @MainActor (Item) -> CoverContent
+    onDismiss: (() -> Void)? = nil,
+    @ViewBuilder content coverContent: @escaping (Item) -> CoverContent
   ) -> some View where Item.ID: Sendable {
     fullScreenCover(item: item, transition: nil, onDismiss: onDismiss, content: coverContent)
   }
@@ -752,8 +750,8 @@ extension View {
   >(
     item: Binding<Item?>,
     transition: AnyTransition?,
-    onDismiss: (@MainActor @Sendable () -> Void)? = nil,
-    @ViewBuilder content coverContent: @escaping @MainActor (Item) -> CoverContent
+    onDismiss: (() -> Void)? = nil,
+    @ViewBuilder content coverContent: @escaping (Item) -> CoverContent
   ) -> some View where Item.ID: Sendable {
     modifier(
       BuiltinItemSheetPresentationModifier(
@@ -771,7 +769,6 @@ extension View {
 
 }
 
-@MainActor
 private func defaultPresentationActions(
   defaultDismissTitle: String,
   isPresented: Binding<Bool>,
@@ -787,7 +784,6 @@ private func defaultPresentationActions(
   )
 }
 
-@MainActor
 private func defaultItemPresentationActions<Item>(
   defaultDismissTitle: String,
   item: Binding<Item?>,

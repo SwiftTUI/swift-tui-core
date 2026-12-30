@@ -3,14 +3,14 @@ public import SwiftTUICore
 extension View {
   /// Runs `action` as the pointer enters, moves within, and exits this view.
   public func onPointerHover(
-    _ action: @escaping @MainActor @Sendable (HoverPhase) -> Void
+    _ action: @escaping (HoverPhase) -> Void
   ) -> some View {
     onPointerHover(isEnabled: true, action)
   }
 
   func onPointerHover(
     isEnabled: Bool,
-    _ action: @escaping @MainActor @Sendable (HoverPhase) -> Void
+    _ action: @escaping (HoverPhase) -> Void
   ) -> some View {
     modifier(
       PointerHoverModifier(
@@ -21,16 +21,15 @@ extension View {
   }
 }
 
-@MainActor
-public struct PointerHoverModifier: IterativePrimitiveViewModifier, Sendable {
+public struct PointerHoverModifier: IterativePrimitiveViewModifier {
   let stateOwnerScope: ImperativeStateOwnerScopeSnapshot?
   let isEnabled: Bool
-  let action: @MainActor @Sendable (HoverPhase) -> Void
+  let action: (HoverPhase) -> Void
 
   package init(
     stateOwnerScope: ImperativeStateOwnerScopeSnapshot? = nil,
     isEnabled: Bool = true,
-    action: @escaping @MainActor @Sendable (HoverPhase) -> Void
+    action: @escaping (HoverPhase) -> Void
   ) {
     self.stateOwnerScope = stateOwnerScope
     self.isEnabled = isEnabled

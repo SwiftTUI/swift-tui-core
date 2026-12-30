@@ -56,7 +56,6 @@ package final class ResolveWorkMetricsRecorder: Sendable {
 
 /// Weak handle to the runtime invalidator, so resolution can request a
 /// re-render without retaining the run loop.
-@MainActor
 package final class ResolveInvalidationProxy {
   package weak var invalidator: (any Invalidating)?
 

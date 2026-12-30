@@ -5,7 +5,7 @@ import SwiftTUICore
 /// style read and cannot retain a stale style across an environment change.
 package struct PreparedPortalSurface: Sendable {
   package var make:
-    @MainActor @Sendable (_ hasMessage: Bool, _ hasActions: Bool) -> PortalSurfacePresentation
+    @Sendable (_ hasMessage: Bool, _ hasActions: Bool) -> PortalSurfacePresentation
 }
 
 /// Placement and a typed surface resolver selected by the declaration.
@@ -20,7 +20,7 @@ package struct PortalSurfacePresentation: Sendable {
   package var createsFocusScope: Bool
   package var inputPolicy: PresentationInputPolicy?
   private var resolveBody:
-    @MainActor @Sendable (PromptPresentationItem, ResolveContext) -> ResolveWork<ResolvedNode>
+    @Sendable (PromptPresentationItem, ResolveContext) -> ResolveWork<ResolvedNode>
 
   package init<Content: View>(
     alignment: Alignment,
@@ -30,7 +30,7 @@ package struct PortalSurfacePresentation: Sendable {
     accessibilityRole: AccessibilityRole,
     createsFocusScope: Bool = true,
     inputPolicy: PresentationInputPolicy? = nil,
-    @ViewBuilder content: @escaping @MainActor @Sendable (PromptPresentationItem) -> Content
+    @ViewBuilder content: @escaping @Sendable (PromptPresentationItem) -> Content
   ) {
     self.alignment = alignment
     self.backdropOpacity = backdropOpacity
@@ -42,7 +42,6 @@ package struct PortalSurfacePresentation: Sendable {
     self.resolveBody = { item, context in resolveNodeWork(content(item), in: context) }
   }
 
-  @MainActor
   package func resolveWork(_ item: PromptPresentationItem, in context: ResolveContext)
     -> ResolveWork<ResolvedNode>
   {
@@ -67,7 +66,7 @@ package protocol PortalPresentationItem: Identifiable, Sendable where ID == Port
   var portalEntryID: PortalEntryID { get }
   var inputPolicy: PresentationInputPolicy? { get }
   var enablementPolicy: PresentationEnablementPolicy { get }
-  var entryDismissObserver: (@MainActor @Sendable () -> Void)? { get }
+  var entryDismissObserver: ConfinedAction<Void>? { get }
 }
 
 extension PortalPresentationItem {
@@ -85,22 +84,21 @@ package struct PromptPresentationItem: PortalPresentationItem {
   package var actionPayloads: [PortalAttachmentPayload]
   package var messagePayloads: [PortalAttachmentPayload]
   private let declaredContent: [PortalAttachmentPayload]
-  private let itemContent: (@MainActor @Sendable () -> [PortalAttachmentPayload])?
+  private let itemContent: ConfinedValue<() -> [PortalAttachmentPayload]>?
 
   /// The mounted surface reads its item while evaluating its body. Registry
   /// reconciliation and dismissal queries must not run the content builder.
-  @MainActor
   package var contentPayloads: [PortalAttachmentPayload] {
-    itemContent?() ?? declaredContent
+    itemContent?.value()?() ?? declaredContent
   }
 
-  package var dismiss: @MainActor @Sendable () -> Void
-  package var onDismiss: (@MainActor @Sendable () -> Void)?
+  package var dismiss: ConfinedAction<Void>
+  package var onDismiss: ConfinedAction<Void>?
   /// The dismissal an alert's or confirmation dialog's action row applies
   /// after each action runs; `nil` for every other surface.
   package var actionDismissal: PromptActionDismissal?
 
-  package var entryDismissObserver: (@MainActor @Sendable () -> Void)? {
+  package var entryDismissObserver: ConfinedAction<Void>? {
     onDismiss
   }
 
@@ -110,7 +108,6 @@ package struct PromptPresentationItem: PortalPresentationItem {
     return metadata
   }
 
-  @MainActor
   package init(
     id: PortalEntryID,
     enablementPolicy: PresentationEnablementPolicy = .inheritsPresenter,
@@ -119,9 +116,9 @@ package struct PromptPresentationItem: PortalPresentationItem {
     actionPayloads: [PortalAttachmentPayload],
     messagePayloads: [PortalAttachmentPayload],
     contentPayloads: [PortalAttachmentPayload] = [],
-    itemContent: (@MainActor @Sendable () -> [PortalAttachmentPayload])? = nil,
-    dismiss: @escaping @MainActor @Sendable () -> Void,
-    onDismiss: (@MainActor @Sendable () -> Void)? = nil,
+    itemContent: (() -> [PortalAttachmentPayload])? = nil,
+    dismiss: @escaping () -> Void,
+    onDismiss: ConfinedAction<Void>? = nil,
     actionDismissal: PromptActionDismissal? = nil
   ) {
     self.portalEntryID = id
@@ -133,8 +130,8 @@ package struct PromptPresentationItem: PortalPresentationItem {
     self.actionPayloads = actionPayloads
     self.messagePayloads = messagePayloads
     self.declaredContent = contentPayloads
-    self.itemContent = itemContent
-    self.dismiss = dismiss
+    self.itemContent = itemContent.map { ConfinedValue($0) }
+    self.dismiss = ConfinedAction(perform: dismiss)
     self.onDismiss = onDismiss
     self.actionDismissal = actionDismissal
   }
@@ -159,47 +156,76 @@ package struct PromptActionDismissal: Sendable, Equatable {
     var writeIdentity: StateValueIdentity?
   }
 
+  /// The prompt's source reader and dismiss action, held in the session's
+  /// confined-value table: the environment carries only the handle.
+  private struct Actions {
+    var source: () -> Source
+    var dismiss: () -> Void
+  }
+
   private let portalEntryID: PortalEntryID
   private let bindingSourceID: AnyID?
-  private let source: @MainActor @Sendable () -> Source
-  private let dismiss: @MainActor @Sendable () -> Void
+  private let actions: ConfinedValue<Actions>
 
-  @MainActor
   package init(
     isPresented: Binding<Bool>,
     portalEntryID: PortalEntryID,
-    dismiss: @escaping @MainActor @Sendable () -> Void
+    dismiss: @escaping () -> Void
   ) {
     self.portalEntryID = portalEntryID
     bindingSourceID = isPresented.bindingSourceID
-    source = {
-      Source(
-        activation: isPresented.wrappedValue ? AnyID(true) : nil,
-        writeIdentity: presentationWriteIdentity(of: isPresented))
-    }
-    self.dismiss = dismiss
+    actions = ConfinedValue(
+      Actions(
+        source: {
+          Source(
+            activation: isPresented.wrappedValue ? AnyID(true) : nil,
+            writeIdentity: presentationWriteIdentity(of: isPresented))
+        },
+        dismiss: dismiss))
   }
 
-  @MainActor
   package init<Item: Identifiable & Sendable>(
     item: Binding<Item?>,
     portalEntryID: PortalEntryID,
-    dismiss: @escaping @MainActor @Sendable () -> Void
+    dismiss: @escaping () -> Void
   ) where Item.ID: Sendable {
     self.portalEntryID = portalEntryID
     bindingSourceID = item.bindingSourceID
-    source = {
-      Source(
-        activation: item.wrappedValue.map { AnyID($0.id) },
-        writeIdentity: presentationWriteIdentity(of: item))
-    }
-    self.dismiss = dismiss
+    actions = ConfinedValue(
+      Actions(
+        source: {
+          Source(
+            activation: item.wrappedValue.map { AnyID($0.id) },
+            writeIdentity: presentationWriteIdentity(of: item))
+        },
+        dismiss: dismiss))
   }
 
+  /// The dismissal's closures on the session that made it, for a control to
+  /// capture while it resolves; `nil` when `table` cannot reach them.
+  package func resolved(preferring table: ConfinedValueTable?) -> ResolvedPromptActionDismissal? {
+    guard let actions = actions.value(preferring: table) else { return nil }
+    return ResolvedPromptActionDismissal(
+      bindingSourceID: bindingSourceID, source: { actions.source().activation },
+      writeIdentity: { actions.source().writeIdentity }, dismiss: actions.dismiss)
+  }
+
+  package static func == (lhs: Self, rhs: Self) -> Bool {
+    lhs.portalEntryID.hasSameAttachment(as: rhs.portalEntryID)
+  }
+}
+
+/// A ``PromptActionDismissal`` recovered on its session: plain closures a
+/// control captures and runs around its action.
+package struct ResolvedPromptActionDismissal {
+  fileprivate let bindingSourceID: AnyID?
+  fileprivate let source: () -> AnyID?
+  fileprivate let writeIdentity: () -> StateValueIdentity?
+  fileprivate let dismiss: () -> Void
   /// Runs `action`, then dismisses the prompt unless the action changed it.
-  @MainActor
   package func perform(_ action: () -> Void) {
-    let before = source()
+    let beforeActivation = source()
+    let beforeWriteIdentity = writeIdentity()
     if let bindingSourceID, bindingSourceID != bindingSourceID.derivationRoot {
       let root = bindingSourceID.derivationRoot
       var changedPresentation = false
@@ -211,43 +237,40 @@ package struct PromptActionDismissal: Sendable, Equatable {
           } else if written == root {
             // A write through the model can dismiss and re-present within the
             // action. Check the presentation after each store at its owner.
-            changedPresentation = self.source().activation != before.activation
+            changedPresentation = source() != beforeActivation
           }
         }, during: action)
       if changedPresentation { return }
     } else {
       action()
     }
-    guard before.activation != nil else {
+    guard beforeActivation != nil else {
       return
     }
-    let after = source()
     // The action dismissed the prompt or presented a different item.
-    guard after.activation == before.activation else {
+    guard source() == beforeActivation else {
       return
     }
     // The action wrote the binding itself, for instance to re-present.
-    if let original = before.writeIdentity, let written = after.writeIdentity,
+    if let original = beforeWriteIdentity, let written = writeIdentity(),
       written !== original
     {
       return
     }
     dismiss()
   }
-
-  package static func == (lhs: Self, rhs: Self) -> Bool {
-    lhs.portalEntryID.hasSameAttachment(as: rhs.portalEntryID)
-  }
 }
 
 /// Only a whole storage slot can identify a write to this presentation.
 /// An element or member inherits its owner's currency, which also changes
 /// when an action writes a sibling. Its activation is checked directly.
-@MainActor
 func presentationWriteIdentity<Value>(of binding: Binding<Value>) -> StateValueIdentity? {
   guard let source = binding.bindingSourceID, source == source.derivationRoot else { return nil }
   return binding.valueIdentity?()
 }
+
+@available(*, unavailable)
+extension ResolvedPromptActionDismissal: Sendable {}
 
 private enum PromptActionDismissalKey: EnvironmentKey, UnattributedEnvironmentKey {
   static let defaultValue: PromptActionDismissal? = nil
@@ -271,7 +294,7 @@ package struct PopoverPresentationItem: PortalPresentationItem {
   package var enablementPolicy: PresentationEnablementPolicy = .independent
   package var surfaceItem: PromptPresentationItem
 
-  package var entryDismissObserver: (@MainActor @Sendable () -> Void)? {
+  package var entryDismissObserver: ConfinedAction<Void>? {
     surfaceItem.onDismiss
   }
 
@@ -302,17 +325,17 @@ package struct ToastPresentationItem: PortalPresentationItem {
   package var duration: Double?
   package var transition: AnyTransition?
   package var sourceEnvironmentValues: EnvironmentValues?
-  package var dismiss: @MainActor @Sendable () -> Void
-  package var onDismiss: (@MainActor @Sendable () -> Void)?
+  /// Plain and session-confined, like a prompt item's.
+  package var dismiss: ConfinedAction<Void>
+  package var onDismiss: ConfinedAction<Void>?
 
   // A toast overlay can host several independently-lived items. Each toast
   // row registers its own committed disappearance observer instead of using
   // the family overlay entry root.
-  package var entryDismissObserver: (@MainActor @Sendable () -> Void)? {
+  package var entryDismissObserver: ConfinedAction<Void>? {
     nil
   }
 
-  @MainActor
   package init(
     id: PortalEntryID,
     contentPayloads: [PortalAttachmentPayload],
@@ -320,8 +343,8 @@ package struct ToastPresentationItem: PortalPresentationItem {
     duration: Double?,
     transition: AnyTransition? = nil,
     sourceEnvironmentValues: EnvironmentValues? = nil,
-    dismiss: @escaping @MainActor @Sendable () -> Void,
-    onDismiss: (@MainActor @Sendable () -> Void)? = nil
+    dismiss: @escaping () -> Void,
+    onDismiss: ConfinedAction<Void>? = nil
   ) {
     self.portalEntryID = id
     self.contentPayloads = contentPayloads
@@ -329,24 +352,29 @@ package struct ToastPresentationItem: PortalPresentationItem {
     self.duration = duration
     self.transition = transition
     self.sourceEnvironmentValues = sourceEnvironmentValues
-    self.dismiss = dismiss
+    self.dismiss = ConfinedAction(perform: dismiss)
     self.onDismiss = onDismiss
   }
 }
 
-@MainActor
+/// The authored `onDismiss` of a presentation, run under its authoring
+/// context and held by handle in the session's confined-value table so the
+/// `Sendable` presentation item can carry it.
 package func presentationDismissObserver(
-  _ onDismiss: (@MainActor @Sendable () -> Void)?,
-  stateOwnerScope: StateOwnerScope?
-) -> (@MainActor @Sendable () -> Void)? {
+  _ onDismiss: (() -> Void)?,
+  stateOwnerScope: StateOwnerScope?,
+  in context: ResolveContext
+) -> ConfinedAction<Void>? {
   guard let onDismiss else {
     return nil
   }
-  return { [stateOwnerScope] in
-    withStateOwnerScope(stateOwnerScope) {
-      onDismiss()
-    }
-  }
+  return ConfinedAction(
+    perform: { [stateOwnerScope] in
+      withStateOwnerScope(stateOwnerScope) {
+        onDismiss()
+      }
+    },
+    in: context.confinedValueTable ?? .current)
 }
 
 package func presentationAttachment(

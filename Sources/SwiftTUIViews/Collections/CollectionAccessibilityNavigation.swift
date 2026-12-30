@@ -50,7 +50,6 @@ private struct CollectionReviewState: Equatable, Sendable, DormantStateProjectin
 /// Stores two logical bookmarks and one request, independent of dataset size.
 /// Resolve only reconciles identities; scrolling happens in input or the
 /// post-commit preparation of an explicit assistive-focus request.
-@MainActor
 package struct CollectionAccessibilityNavigation {
   package let metadata: AccessibilityCollectionNavigation
   private let reviewedRow: Int

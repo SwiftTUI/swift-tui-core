@@ -158,11 +158,19 @@ private enum EditorBoundaryKey: EnvironmentKey, UnattributedEnvironmentKey {
 
 package struct TextEditorBoundaryAction: Sendable {
   let dispatch: HandlerDescriptorIntake.DeferredDispatch
-  let action: @MainActor @Sendable (TextEditorBoundary) -> KeyPressResult
+  private let storedAction: ConfinedValue<(TextEditorBoundary) -> KeyPressResult>
 
-  @MainActor
+  init(
+    dispatch: HandlerDescriptorIntake.DeferredDispatch,
+    action: @escaping (TextEditorBoundary) -> KeyPressResult
+  ) {
+    self.dispatch = dispatch
+    storedAction = ConfinedValue(action)
+  }
+
   func callAsFunction(_ boundary: TextEditorBoundary) -> KeyPressResult {
-    dispatch { action(boundary) }
+    guard let action = storedAction.value() else { return .ignored }
+    return dispatch { action(boundary) }
   }
 }
 
@@ -187,21 +195,18 @@ extension EnvironmentValues {
 
 extension View {
   /// Sets the editing keymap for the text controls in this subtree.
-  @MainActor
   public func textEditingKeymap(_ keymap: TextEditingKeymap) -> some View {
     environment(\.textEditingKeymap, keymap)
   }
 
   /// Configures behavior such as wrapping, Tab, history limits, and read-only selection.
-  @MainActor
   public func textEditorOptions(_ options: TextEditorOptions) -> some View {
     environment(\.textEditorOptions, options)
   }
 
   /// Handles unmodified Up or Down leaving a multiline editor with a collapsed selection.
-  @MainActor
   public func onTextEditorBoundary(
-    _ action: @escaping @MainActor @Sendable (TextEditorBoundary) -> KeyPressResult
+    _ action: @escaping (TextEditorBoundary) -> KeyPressResult
   ) -> some View {
     environment(
       \.editorBoundaryAction,

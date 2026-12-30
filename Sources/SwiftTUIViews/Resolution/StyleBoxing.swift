@@ -6,20 +6,27 @@ protocol AnyStyleBox: Sendable {
   func isEqualForReuse(to other: any AnyStyleBox) -> Bool
 }
 
-struct ConcreteStyleBox<S: Sendable>: AnyStyleBox {
-  let style: S
+struct ConcreteStyleBox<S>: AnyStyleBox {
+  private let holder: StyleHolder<S>
+
+  init(style: S) {
+    holder = StyleHolder(style)
+  }
+
+  /// The wrapped style. A style that is not a builtin may hold `@State`, so it
+  /// is read on its session only.
+  var style: S { holder.value }
 
   func isEqualForReuse(to other: any AnyStyleBox) -> Bool {
     guard let other = other as? Self else { return false }
-    return styleValuesAreEqualForReuse(style, other.style)
+    return holder.isEqualForReuse(to: other.holder)
   }
 
-  @MainActor
-  func resolveBody<Configuration: Sendable, Body: View>(
+  func resolveBody<Configuration, Body: View>(
     configuration: Configuration,
     styleLabel: String,
     in context: ResolveContext,
-    makeBody: @escaping @MainActor @Sendable (S, Configuration) -> Body
+    makeBody: @escaping (S, Configuration) -> Body
   ) -> ResolveWork<ResolvedNode> {
     if hasDynamicPropertyUpdateSurface(style) {
       return resolveStyleBody(
@@ -35,12 +42,12 @@ struct ConcreteStyleBox<S: Sendable>: AnyStyleBox {
 /// A style carrying wrappers participates in the same preparation and reuse
 /// contract as a composed modifier. Update its concrete working copy before
 /// evaluating the body, under the style body's rebased authoring scope.
-private struct DynamicStyleBody<S: Sendable, Configuration: Sendable, Body: View>: View,
+private struct DynamicStyleBody<S, Configuration, Body: View>: View,
   AdditionalDynamicPropertyUpdating
 {
   var style: S
   let configuration: Configuration
-  let makeBody: @MainActor @Sendable (S, Configuration) -> Body
+  let makeBody: (S, Configuration) -> Body
 
   var body: Body {
     makeBody(bindingForwardedDynamicPropertyCaptures(style), configuration)
@@ -83,7 +90,9 @@ private struct DynamicStyleBody<S: Sendable, Configuration: Sendable, Body: View
 /// Deliberately not `public`: it asserts statelessness, and that can only be
 /// checked inside this module. A third-party style with stored properties that
 /// claimed transparency would reuse silently across its own value changes.
-protocol ReuseTransparentStyle {}
+protocol ReuseTransparentStyle: SendableMetatype {
+  init()
+}
 
 /// Decides whether two values of the *same* concrete style type are
 /// interchangeable for reuse.
@@ -94,14 +103,27 @@ protocol ReuseTransparentStyle {}
 /// A custom style that offers nothing to compare it by counts as changed. The
 /// views below it then resolve again, so the type is reported, once in a
 /// session.
-func styleValuesAreEqualForReuse<S: Sendable>(
+func styleValuesAreEqualForReuse<S>(
   _ lhs: S,
   _ rhs: S
 ) -> Bool {
   if lhs is any ReuseTransparentStyle {
     return true
   }
-  if let equal = typedReuseEquality(lhs, rhs) { return equal }
+  // A style may hold `@State` and so not be `Sendable`; the typed reuse
+  // currency (`typedValuesAreEqualForReuse`) is `Sendable`-only, so the same
+  // three proofs are taken here.
+  if let equatable = lhs as? any Equatable {
+    return styleEquatableValuesAreEqual(equatable, rhs)
+  }
+  if let provider = lhs as? any TypedReuseEqualityProviding,
+    let other = rhs as? any TypedReuseEqualityProviding
+  {
+    return provider.isEqualForReuse(to: other)
+  }
+  if S.self is AnyObject.Type {
+    return (lhs as AnyObject) === (rhs as AnyObject)
+  }
   RuntimeIssueMailbox.record(onceFor: S.self) {
     let name = BodyChangeRecord.name(of: S.self)
     return RuntimeIssue(
@@ -117,6 +139,162 @@ func styleValuesAreEqualForReuse<S: Sendable>(
 /// Why a style denies reuse.
 enum StyleReuseDenial: String, RuntimeIssueReason {
   case notEquatable
+}
+
+private func styleEquatableValuesAreEqual<Value>(_ lhs: any Equatable, _ rhs: Value) -> Bool {
+  func compare<T: Equatable>(_ left: T) -> Bool {
+    guard let right = rhs as? T else { return false }
+    return left == right
+  }
+  return compare(lhs)
+}
+
+/// Stores a style inside a `Sendable` box so it can ride the environment.
+///
+/// A style may hold `@State`, so it is not `Sendable`. A builtin style is
+/// stateless: the holder keeps only its type and rebuilds it anywhere. Every
+/// other style stays in the session's ``ConfinedValueTable`` and is read back
+/// on that session only.
+///
+/// Reuse comparison runs off the session (the layout worker compares
+/// environments), where the table is unreachable. So the comparison happens
+/// on the session when the style is stored: ``StyleReuseInterner`` gives
+/// every comparable style the class of an equal style it has seen, and the
+/// worker compares classes.
+/// Marker for built-in value styles that carry immutable `Sendable`
+/// configuration (such as ``GlyphSpinnerStyle``) and can safely be read from
+/// any session or worker without a session-confined table lookup.
+protocol SendableValueStyle: Sendable {}
+
+struct StyleHolder<S>: Sendable {
+  private enum Storage: Sendable {
+    case stateless(any ReuseTransparentStyle.Type)
+    case sendable(any SendableValueStyle)
+    case confined(ConfinedValue<S>, reuseClass: UInt64?)
+  }
+
+  private let storage: Storage
+
+  init(_ value: S) {
+    if let stateless = value as? any ReuseTransparentStyle {
+      storage = .stateless(type(of: stateless))
+      return
+    }
+    if let sendable = value as? any SendableValueStyle {
+      storage = .sendable(sendable)
+      return
+    }
+    let table = ConfinedValueTable.current
+    let reuseClass = table.attachment(StyleReuseInterner.self) { StyleReuseInterner() }
+      .reuseClass(of: value)
+    storage = .confined(ConfinedValue(value, in: table), reuseClass: reuseClass)
+  }
+
+  /// Whether the two holders store styles that are interchangeable for
+  /// reuse. Safe on any isolation: it compares only what the session settled
+  /// when it stored them.
+  func isEqualForReuse(to other: Self) -> Bool {
+    switch (storage, other.storage) {
+    case (.stateless, .stateless):
+      // Both hold an `S`, so the types match.
+      return true
+    case (.sendable(let lhs), .sendable(let rhs)):
+      return styleValuesAreEqualForReuse(lhs, rhs)
+    case (.confined(_, let lhs?), .confined(_, let rhs?)):
+      return lhs == rhs
+    default:
+      return false
+    }
+  }
+
+  /// The style. A confined style is readable only on the session that
+  /// stored it.
+  var value: S {
+    switch storage {
+    case .stateless(let type):
+      guard let style = type.init() as? S else {
+        preconditionFailure("A stateless style holder lost its type.")
+      }
+      return style
+    case .sendable(let stored):
+      guard let style = stored as? S else {
+        preconditionFailure("A sendable style holder lost its type.")
+      }
+      return style
+    case .confined(let confined, _):
+      guard let style = confined.value() else {
+        preconditionFailure("A style was read off the session that stored it.")
+      }
+      return style
+    }
+  }
+}
+
+/// Assigns reuse classes to stored styles on their session: styles that
+/// compare equal for reuse share a class.
+///
+/// Hashable styles are keyed by value. Other comparable styles are matched
+/// against the few most recent styles of their type; a style that falls out
+/// of that window gets a fresh class, which only denies one reuse.
+final class StyleReuseInterner {
+  private static let recentLimit = 8
+  private static let hashedLimit = 1024
+
+  private var nextClass: UInt64 = 0
+  private var hashed: [AnyHashable: UInt64] = [:]
+  private var recent: [ObjectIdentifier: [(value: Any, reuseClass: UInt64)]] = [:]
+
+  /// The class of `value`, or `nil` when the style has no reuse proof (it
+  /// never compares equal, not even to itself).
+  func reuseClass<S>(of value: S) -> UInt64? {
+    if let hashable = value as? any Hashable {
+      let key = AnyHashable(hashable)
+      if let existing = hashed[key] {
+        return existing
+      }
+      if hashed.count >= Self.hashedLimit {
+        hashed.removeAll(keepingCapacity: true)
+      }
+      let fresh = issue()
+      hashed[key] = fresh
+      return fresh
+    }
+    guard styleHasReuseProof(value) else {
+      return nil
+    }
+    let typeKey = ObjectIdentifier(S.self)
+    var entries = recent[typeKey] ?? []
+    if let index = entries.firstIndex(where: { entry in
+      guard let stored = entry.value as? S else { return false }
+      return styleValuesAreEqualForReuse(stored, value)
+    }) {
+      let entry = entries.remove(at: index)
+      entries.append(entry)
+      recent[typeKey] = entries
+      return entry.reuseClass
+    }
+    let fresh = issue()
+    if entries.count >= Self.recentLimit {
+      entries.removeFirst()
+    }
+    entries.append((value, fresh))
+    recent[typeKey] = entries
+    return fresh
+  }
+
+  private func issue() -> UInt64 {
+    nextClass += 1
+    return nextClass
+  }
+}
+
+@available(*, unavailable)
+extension StyleReuseInterner: Sendable {}
+
+/// Whether ``styleValuesAreEqualForReuse`` can ever answer `true` for `value`.
+private func styleHasReuseProof<S>(_ value: S) -> Bool {
+  value is any Equatable || value is any TypedReuseEqualityProviding
+    || S.self is AnyObject.Type
 }
 
 /// Resolves a style body through its own view node, keeping the enclosing
@@ -145,7 +323,6 @@ enum StyleReuseDenial: String, RuntimeIssueReason {
 /// The resolve also opens the style's route ledger (`StyleRoute.swift`), so a
 /// route wrapper the body installs twice is reported once under
 /// `styleLabel` and the first installation wins.
-@MainActor
 func resolveStyleBody<Body: View>(
   _ body: Body,
   styleLabel: String,

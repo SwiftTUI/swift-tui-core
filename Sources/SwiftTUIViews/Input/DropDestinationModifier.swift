@@ -7,9 +7,8 @@ extension View {
   /// terminal pastes paths without coordinates, the focused view and its
   /// ancestors get the first chance, followed by a single unambiguous chain
   /// of visible destinations. If all decline, normal text paste continues.
-  @MainActor
   public func dropDestination(
-    action: @escaping @MainActor @Sendable ([DroppedPath], DropContext) -> Bool
+    action: @escaping ([DroppedPath], DropContext) -> Bool
   ) -> ModifiedContent<Self, DropDestinationRegistrationModifier> {
     modifier(
       DropDestinationRegistrationModifier(
@@ -20,9 +19,8 @@ extension View {
   }
 
   /// Handles file drops when the action needs only the paths.
-  @MainActor
   public func dropDestination(
-    action: @escaping @MainActor @Sendable ([DroppedPath]) -> Bool
+    action: @escaping ([DroppedPath]) -> Bool
   ) -> ModifiedContent<Self, DropDestinationRegistrationModifier> {
     dropDestination { paths, _ in
       action(paths)
@@ -30,13 +28,13 @@ extension View {
   }
 }
 
-public struct DropDestinationRegistrationModifier: IterativePrimitiveViewModifier, Sendable {
+public struct DropDestinationRegistrationModifier: IterativePrimitiveViewModifier {
   package let stateOwnerScope: ImperativeStateOwnerScopeSnapshot?
-  package let action: @MainActor @Sendable ([DroppedPath], DropContext) -> Bool
+  package let action: ([DroppedPath], DropContext) -> Bool
 
   package init(
     stateOwnerScope: ImperativeStateOwnerScopeSnapshot?,
-    action: @escaping @MainActor @Sendable ([DroppedPath], DropContext) -> Bool
+    action: @escaping ([DroppedPath], DropContext) -> Bool
   ) {
     self.stateOwnerScope = stateOwnerScope
     self.action = action

@@ -15,7 +15,6 @@ package struct PortalStyleResolveInputs: Sendable {
   package var styleEnvironment: StyleEnvironmentSnapshot
   package var identity: Identity
 
-  @MainActor
   package init(_ context: ResolveContext) {
     terminalSize = context.environmentValues.terminalSize
     controlProminence = context.environmentValues.controlProminence
@@ -23,7 +22,6 @@ package struct PortalStyleResolveInputs: Sendable {
     identity = context.identity
   }
 
-  @MainActor
   package func resolvedSheetStyle(
     style: AnySheetStyle, baseline: ResolvedSheetSurfaceStyle
   ) -> ResolvedSheetSurfaceStyle {
@@ -35,7 +33,6 @@ package struct PortalStyleResolveInputs: Sendable {
     }
   }
 
-  @MainActor
   package func resolvedPromptStyle(
     style: AnyPromptStyle, baseline: ResolvedPromptSurfaceStyle,
     hasMessage: Bool, hasActions: Bool
@@ -49,7 +46,6 @@ package struct PortalStyleResolveInputs: Sendable {
     }
   }
 
-  @MainActor
   package func resolvedFullScreenCoverStyle(
     style: AnyFullScreenCoverStyle, baseline: ResolvedFullScreenSurfaceStyle
   ) -> ResolvedFullScreenSurfaceStyle {
@@ -61,7 +57,6 @@ package struct PortalStyleResolveInputs: Sendable {
     }
   }
 
-  @MainActor
   package func resolvedPopoverStyle(
     style: AnyPopoverStyle
   ) -> ResolvedAnchoredSurfaceStyle {
@@ -77,7 +72,6 @@ package struct PortalStyleResolveInputs: Sendable {
   /// The rule every portal family shares: an invalid resolved style reports
   /// once through the misuse channel and the declaration's baseline renders
   /// for this resolve.
-  @MainActor
   private func validated<Presentation: ResolvedPortalStyle>(
     family: String, style: some CustomStringConvertible, baseline: Presentation,
     resolve: () -> Presentation

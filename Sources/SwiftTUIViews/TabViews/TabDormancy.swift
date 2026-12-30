@@ -79,7 +79,6 @@ package struct DormantTabArchiveRefreshRequest: Sendable {
   }
 }
 
-@MainActor
 package struct DormantTabArchiveCommitRefresh {
   package var owner: StateOwnerHandle
   package var key: TabDormantKey
@@ -110,7 +109,6 @@ package enum DormantTabArchiveRefreshPreferenceKey: PreferenceKey {
   }
 }
 
-@MainActor
 private struct TabDormantRegistry: HotReloadArchiveProjecting {
   func hotReloadArchives() -> [DormantStateArchive] { entries.map(\.archive) }
   struct Entry {
@@ -194,7 +192,6 @@ private struct TabDormantLocatorState {
 /// while the suspended committed graph is still materialized, before the
 /// prepared checkpoint replaces outgoing owners. Nothing is written here, so
 /// a subsequently aborted candidate cannot mutate the committed registry.
-@MainActor
 package func captureDormantTabArchiveCommitRefreshes(
   in viewGraph: ViewGraph,
   requests: [DormantTabArchiveRefreshRequest]
@@ -218,7 +215,6 @@ package func captureDormantTabArchiveCommitRefreshes(
 /// materialized and immediately before frame finalization tears down outgoing
 /// payload nodes. The archive contains no task, registration, observation, or
 /// node references.
-@MainActor
 package func applyDormantTabArchiveCommitRefreshes(
   _ refreshes: [DormantTabArchiveCommitRefresh],
   in viewGraph: ViewGraph
@@ -244,11 +240,10 @@ package func applyDormantTabArchiveCommitRefreshes(
   }
 }
 
-@MainActor
 private func makeDormantArchiveLocatorSink(
   ownerNode: SwiftTUICore.ViewNode?,
   key: TabDormantKey?
-) -> (@MainActor @Sendable (DormantStateArchiveLocator) -> Void)? {
+) -> ((DormantStateArchiveLocator) -> Void)? {
   guard let ownerNode, let key else {
     return nil
   }
@@ -267,7 +262,6 @@ private func makeDormantArchiveLocatorSink(
   }
 }
 
-@MainActor
 private func loadTabDormantRegistry(
   from ownerNode: SwiftTUICore.ViewNode
 ) -> TabDormantRegistry {
@@ -279,7 +273,6 @@ private func loadTabDormantRegistry(
   }
 }
 
-@MainActor
 private func storeTabDormantRegistry(
   _ registry: TabDormantRegistry,
   in ownerNode: SwiftTUICore.ViewNode
@@ -292,7 +285,6 @@ private func storeTabDormantRegistry(
   }
 }
 
-@MainActor
 private func loadTabDormantLocatorState(
   from ownerNode: SwiftTUICore.ViewNode
 ) -> TabDormantLocatorState {
@@ -304,7 +296,6 @@ private func loadTabDormantLocatorState(
   }
 }
 
-@MainActor
 private func storeTabDormantLocatorState(
   _ locatorState: TabDormantLocatorState,
   in ownerNode: SwiftTUICore.ViewNode
@@ -317,14 +308,12 @@ private func storeTabDormantLocatorState(
   }
 }
 
-@MainActor
 package struct TabDormantRegistrySnapshot: Equatable, Sendable {
   package var archivedTabCount: Int
   package var archivedNodeCount: Int
   package var persistentSlotCount: Int
 }
 
-@MainActor
 package func tabDormantRegistrySnapshot(
   in ownerNode: SwiftTUICore.ViewNode?
 ) -> TabDormantRegistrySnapshot {
@@ -344,13 +333,12 @@ package func tabDormantRegistrySnapshot(
 /// Owns tab archive transitions, generation identity and locator intake.
 /// The persistent registry and transient locator remain distinct checkpointed
 /// slots; lowering never accesses their representation.
-@MainActor
 enum TabDormancy {
   struct Selection {
     var entityIdentity: EntityIdentity?
     var structuralIdentity: TabDormantPayloadStructuralIdentity?
     var refreshRequest: DormantTabArchiveRefreshRequest?
-    var restoreActiveContent: (@MainActor @Sendable () -> Void)?
+    var restoreActiveContent: (() -> Void)?
   }
 
   static func prepare(
@@ -360,7 +348,7 @@ enum TabDormancy {
     var selectedContentEntityIdentity: EntityIdentity?
     var selectedContentStructuralIdentity: TabDormantPayloadStructuralIdentity?
     var dormantArchiveRefreshRequest: DormantTabArchiveRefreshRequest?
-    var restoreActiveContent: (@MainActor @Sendable () -> Void)?
+    var restoreActiveContent: (() -> Void)?
 
     if let ownerNode {
       let enclosingEntity = ResolveEntityRouteStorage.current?.identity
@@ -447,13 +435,12 @@ enum TabDormancy {
   }
 
   static func makeLocatorSink(ownerNode: SwiftTUICore.ViewNode?, key: TabDormantKey?)
-    -> (@MainActor @Sendable (DormantStateArchiveLocator) -> Void)?
+    -> ((DormantStateArchiveLocator) -> Void)?
   {
     makeDormantArchiveLocatorSink(ownerNode: ownerNode, key: key)
   }
 }
 
-@MainActor
 private final class TabStyleStateHandoff {
   private var state: DormantStateArchive?
   init(_ state: DormantStateArchive) { self.state = state }

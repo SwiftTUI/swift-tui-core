@@ -16,7 +16,6 @@ import SwiftTUICore
 /// The log lives on ``PresentationPortalState`` (stable across frames) so
 /// evaluator closures captured on earlier frames keep reporting into the
 /// current frame's log; the frame head resets it at every head attempt.
-@MainActor
 package final class PresentationTriggerObservationLog {
   package struct Observation: Sendable {
     package var sourceIdentity: Identity

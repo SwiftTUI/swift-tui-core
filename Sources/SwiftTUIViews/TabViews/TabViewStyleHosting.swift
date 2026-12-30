@@ -3,12 +3,10 @@
 protocol AnyTabViewStyleBox: AnyStyleBox {
   var confinesFocusToRoutes: Bool { get }
 
-  @MainActor
   func resolveStyle(
     for configuration: TabViewStyleConfiguration
   ) -> ResolvedTabViewStyle
 
-  @MainActor
   func resolveBody(
     configuration: TabViewStyleBodyConfiguration,
     in context: ResolveContext
@@ -18,14 +16,12 @@ protocol AnyTabViewStyleBox: AnyStyleBox {
 extension ConcreteStyleBox: AnyTabViewStyleBox where S: TabViewStyle {
   var confinesFocusToRoutes: Bool { style is any RoutedTabFocusStyle }
 
-  @MainActor
   func resolveStyle(
     for configuration: TabViewStyleConfiguration
   ) -> ResolvedTabViewStyle {
     style.resolveStyle(for: configuration)
   }
 
-  @MainActor
   func resolveBody(
     configuration: TabViewStyleBodyConfiguration,
     in context: ResolveContext

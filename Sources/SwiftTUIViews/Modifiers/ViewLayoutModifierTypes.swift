@@ -476,7 +476,6 @@ public struct OverlayModifier<OverlayContent: View>: IterativePrimitiveViewModif
 }
 
 @inline(never)
-@MainActor
 private func resolveModifierContent<Base: View>(
   _ content: ModifierResolveInputs<Base>,
   in context: ResolveContext
@@ -485,7 +484,6 @@ private func resolveModifierContent<Base: View>(
 }
 
 @inline(never)
-@MainActor
 private func resolveStoredModifierView<Content: View>(
   _ content: Content,
   authoringScope: CapturedSubviewScope,

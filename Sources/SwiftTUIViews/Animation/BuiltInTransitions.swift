@@ -201,7 +201,6 @@ package struct TransitionPhaseEffectModifier: IterativePrimitiveViewModifier, Se
   /// resolve the issue rides the frame the graph is resolving. A phase that
   /// is evaluated outside the graph has no frame of its own, so the issue
   /// goes to the queue the next frame tail drains.
-  @MainActor
   private func reportPlacedOnlyEffect(in context: ResolveContext) {
     let effect = modifiers.moveEdges.isEmpty ? "a scale" : "a move relative to an edge"
     let name = transitionTypeName.isEmpty ? "A built-in transition" : transitionTypeName
@@ -227,7 +226,6 @@ package struct TransitionPhaseEffectModifier: IterativePrimitiveViewModifier, Se
 extension Transition where Self: ErasableTransition {
   /// The body of a built-in transition: the content with the effect values
   /// its erased form holds for `phase`.
-  @MainActor
   func effectBody(content: Content, phase: TransitionPhase) -> some View {
     content.modifier(
       TransitionPhaseEffectModifier(
@@ -246,7 +244,6 @@ nonisolated public struct OpacityTransition: Transition, ErasableTransition {
   public init() {}
 
   /// The content with this transition's effect for `phase`.
-  @MainActor
   public func body(content: Content, phase: TransitionPhase) -> some View {
     effectBody(content: content, phase: phase)
   }
@@ -264,7 +261,6 @@ nonisolated public struct IdentityTransition: Transition, ErasableTransition {
   public init() {}
 
   /// The content, unchanged in every phase.
-  @MainActor
   public func body(content: Content, phase: TransitionPhase) -> Content {
     content
   }
@@ -289,7 +285,6 @@ nonisolated public struct MoveTransition: Transition, ErasableTransition {
   }
 
   /// The content with this transition's effect for `phase`.
-  @MainActor
   public func body(content: Content, phase: TransitionPhase) -> some View {
     effectBody(content: content, phase: phase)
   }
@@ -312,7 +307,6 @@ nonisolated public struct OffsetTransition: Transition, ErasableTransition {
   }
 
   /// The content with this transition's effect for `phase`.
-  @MainActor
   public func body(content: Content, phase: TransitionPhase) -> some View {
     effectBody(content: content, phase: phase)
   }
@@ -337,7 +331,6 @@ nonisolated public struct PushTransition: Transition, ErasableTransition {
   }
 
   /// The content with this transition's effect for `phase`.
-  @MainActor
   public func body(content: Content, phase: TransitionPhase) -> some View {
     effectBody(content: content, phase: phase)
   }
@@ -363,7 +356,6 @@ nonisolated public struct ScaleTransition: Transition, ErasableTransition {
   }
 
   /// The content with this transition's effect for `phase`.
-  @MainActor
   public func body(content: Content, phase: TransitionPhase) -> some View {
     effectBody(content: content, phase: phase)
   }
@@ -382,7 +374,6 @@ nonisolated public struct SlideTransition: Transition, ErasableTransition {
   public init() {}
 
   /// The content with this transition's effect for `phase`.
-  @MainActor
   public func body(content: Content, phase: TransitionPhase) -> some View {
     effectBody(content: content, phase: phase)
   }
@@ -413,7 +404,6 @@ nonisolated public struct AsymmetricTransition<Insertion: Transition, Removal: T
   }
 
   /// The content inside the insertion body, inside the removal body.
-  @MainActor
   public func body(content: Content, phase: TransitionPhase) -> some View {
     removal.apply(
       content: insertion.apply(
@@ -425,7 +415,6 @@ nonisolated public struct AsymmetricTransition<Insertion: Transition, Removal: T
   }
 
   /// The pair has motion when either part has motion.
-  @MainActor
   public static var properties: TransitionProperties {
     TransitionProperties(
       hasMotion: Insertion.properties.hasMotion || Removal.properties.hasMotion
@@ -446,12 +435,10 @@ nonisolated struct CombinedTransition<First: Transition, Second: Transition>:
   var first: First
   var second: Second
 
-  @MainActor
   func body(content: Content, phase: TransitionPhase) -> some View {
     second.apply(content: first.apply(content: content, phase: phase), phase: phase)
   }
 
-  @MainActor
   static var properties: TransitionProperties {
     TransitionProperties(
       hasMotion: First.properties.hasMotion || Second.properties.hasMotion
@@ -470,12 +457,10 @@ nonisolated struct AnimatedTransition<Base: Transition>: Transition, ErasableTra
 
   // The attached animation belongs to the erased form, where the animation
   // engine reads it. The body is the base body.
-  @MainActor
   func body(content: Content, phase: TransitionPhase) -> some View {
     base.apply(content: content, phase: phase)
   }
 
-  @MainActor
   static var properties: TransitionProperties {
     Base.properties
   }
@@ -490,7 +475,6 @@ nonisolated struct ModifierTransition<Modifier: ViewModifier & Sendable>: Transi
   var active: Modifier
   var identity: Modifier
 
-  @MainActor
   func body(content: Content, phase: TransitionPhase) -> some View {
     content.modifier(phase.isIdentity ? identity : active)
   }

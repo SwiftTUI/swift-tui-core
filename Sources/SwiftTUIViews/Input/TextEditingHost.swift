@@ -257,12 +257,19 @@ extension TextInputController {
     applyMutation(reducer.reconcile(value, with: result))
   }
 
+  private static func deliverOnOwner(
+    _ finish: ConfinedAction<Void>,
+    on owner: isolated any Actor
+  ) {
+    finish()
+  }
+
   func finalizeCompositionAfterFocusLoss() {
     guard let marked = session.marked else { return }
     let generation = session.focusGeneration
     // Focus may change during layout. Publish after the frame and recheck
     // the owner so a newer host commit cannot be applied a second time.
-    Task { @MainActor [weak session] in
+    let finish = ConfinedAction<Void>(perform: { [weak session] in
       guard let session, let controller = session.controller,
         generation == session.focusGeneration, !controller.focused,
         session.marked?.revision == marked.revision, controller.revision == marked.revision,
@@ -271,6 +278,16 @@ extension TextInputController {
       controller.dispatch {
         guard !controller.synchronize() else { return }
         controller.commitComposition(marked.value)
+      }
+    })
+    let owner = LiveViewGraphRegistry.currentSessionOwner
+    Task {
+      if let owner {
+        await Self.deliverOnOwner(finish, on: owner)
+      } else {
+        await MainActor.run {
+          finish(preferring: LiveViewGraphRegistry.mainActor.confinedValues)
+        }
       }
     }
   }

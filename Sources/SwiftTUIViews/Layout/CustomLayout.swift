@@ -441,7 +441,6 @@ extension Layout {
     nil
   }
 
-  @MainActor
   public func callAsFunction<Content: View>(
     @ViewBuilder content: () -> Content
   ) -> some View {
@@ -503,7 +502,6 @@ public struct AnyLayout: Layout {
   }
 
   /// Erases a concrete layout type.
-  @MainActor
   public init<L: Layout>(_ layout: L) {
     let box = ConcreteAnyLayoutBox(layout: layout)
     self.box = box
@@ -668,7 +666,6 @@ public struct AnyLayout: Layout {
 }
 
 extension AnyLayout {
-  @MainActor
   public func callAsFunction<Content: View>(
     @ViewBuilder content: () -> Content
   ) -> some View {

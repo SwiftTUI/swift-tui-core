@@ -1,3 +1,4 @@
+import Synchronization
 package import SwiftTUIGraph
 
 // The dynamic-property update pass — discovery and execution.
@@ -89,13 +90,13 @@ package struct DynamicPropertyFieldUpdateInputs {
   /// ordinal nested wrappers key their state identity on.
   package let index: Int
   package let apply:
-    @MainActor (UnsafeMutableRawPointer, DynamicPropertyFieldUpdateInputs) ->
+    @Sendable (UnsafeMutableRawPointer, DynamicPropertyFieldUpdateInputs) ->
       DynamicPropertyUpdateResult
 
   package init(
     index: Int,
     apply:
-      @escaping @MainActor (
+      @escaping @Sendable (
         UnsafeMutableRawPointer, DynamicPropertyFieldUpdateInputs
       ) -> DynamicPropertyUpdateResult
   ) {
@@ -135,20 +136,19 @@ package enum DynamicPropertyPlanKind: String, Sendable {
 /// is enum-shaped, so this is a correctness backstop, not a hot path.
 /// Computed properties are invisible to `Mirror` and to the runtime field
 /// metadata — discovery sees stored properties only, matching SwiftUI.
-@MainActor
 package enum DynamicPropertyDescriptorCache {
-  private static var plansByType: [ObjectIdentifier: DynamicPropertyUpdatePlan] = unsafe [:]
+  private static let plansByType = unsafe Mutex<[ObjectIdentifier: DynamicPropertyUpdatePlan]>([:])
 
   /// Lookup-only fast path, keyed by the container's concrete type so warm
   /// evaluations never box the container into `Any`.
   package static func cachedUpdatePlan(for type: Any.Type) -> DynamicPropertyUpdatePlan? {
-    unsafe plansByType[ObjectIdentifier(type)]
+    unsafe plansByType.withLock { unsafe $0[ObjectIdentifier(type)] }
   }
 
   /// Build-if-missing (cold per type; per value for enum containers).
   package static func updatePlan(reflecting value: Any) -> DynamicPropertyUpdatePlan {
     let key = ObjectIdentifier(type(of: value))
-    if let cached = unsafe plansByType[key] {
+    if let cached = unsafe plansByType.withLock({ unsafe $0[key] }) {
       return unsafe cached
     }
     let mirror = Mirror(reflecting: value)
@@ -187,7 +187,7 @@ package enum DynamicPropertyDescriptorCache {
     _ plan: DynamicPropertyUpdatePlan,
     key: ObjectIdentifier
   ) -> DynamicPropertyUpdatePlan {
-    unsafe plansByType[key] = plan
+    unsafe plansByType.withLock { unsafe $0[key] = plan }
     return unsafe plan
   }
 
@@ -317,7 +317,6 @@ package enum DynamicPropertyDescriptorCache {
 
 /// Rebinds the shim's generic parameter to `fieldType` so the conditional
 /// conformance (`where T: DynamicProperty`) can be tested at runtime.
-@MainActor
 private func openedFieldShim(boundTo fieldType: Any.Type) -> Any.Type {
   func open<F>(_ concrete: F.Type) -> Any.Type {
     DynamicPropertyFieldShim<F>.self
@@ -325,7 +324,6 @@ private func openedFieldShim(boundTo fieldType: Any.Type) -> Any.Type {
   return _openExistential(fieldType, do: open)
 }
 
-@MainActor
 package protocol AdditionalDynamicPropertyUpdating {
   /// True when this transparent container forwards the stored field itself.
   /// Outer discovery must not also traverse that field under the container's
@@ -346,7 +344,6 @@ package protocol AdditionalDynamicPropertyUpdating {
   func hasAdditionalDynamicPropertyUpdateSurface() -> Bool
 }
 
-@MainActor
 package struct AdditionalDynamicPropertyUpdateContext {
   package let resolveContext: ResolveContext
   package let graphNode: SwiftTUICore.ViewNode?
@@ -365,7 +362,6 @@ package struct AdditionalDynamicPropertyUpdateContext {
 /// the exact graph node, resolve identity/path, value type, producer
 /// generation, and LIFO occurrence. Unconsumed entries disappear with the
 /// producer frame on memo service, early return, or abort.
-@MainActor
 package enum ForwardedDynamicPropertyPreparationScope {
   private final class Frame {
     let generation: UInt64
@@ -397,20 +393,34 @@ package enum ForwardedDynamicPropertyPreparationScope {
     fileprivate let generation: UInt64
   }
 
-  private static var frames: [Frame] = []
-  private static var nextGeneration: UInt64 = 0
-  private static var nextOccurrence: UInt64 = 0
+  // The producer/consumer frames hold non-`Sendable` resolve contexts, so the
+  // stack is a per-thread object instead of a lock-guarded static: frames
+  // form a strict synchronous stack, which never spans threads.
+  private final class State {
+    var frames: [Frame] = []
+    var nextGeneration: UInt64 = 0
+    var nextOccurrence: UInt64 = 0
+
+    func access<Result>(_ body: (State) -> Result) -> Result { body(self) }
+  }
+
+  private static let perThreadState = PerThreadInstance { State() }
+  private static var state: State { perThreadState.instance }
 
   package static func begin() -> Token {
-    nextGeneration &+= 1
-    let frame = Frame(generation: nextGeneration)
-    frames.append(frame)
-    return Token(generation: frame.generation)
+    state.access { state in
+      state.nextGeneration &+= 1
+      let frame = Frame(generation: state.nextGeneration)
+      state.frames.append(frame)
+      return Token(generation: frame.generation)
+    }
   }
 
   package static func end(_ token: Token) {
-    precondition(frames.last?.generation == token.generation)
-    _ = frames.popLast()
+    state.access { state in
+      precondition(state.frames.last?.generation == token.generation)
+      _ = state.frames.popLast()
+    }
   }
 
   package static func record<V>(
@@ -419,22 +429,28 @@ package enum ForwardedDynamicPropertyPreparationScope {
     graphNode: SwiftTUICore.ViewNode?,
     result: DynamicPropertyUpdateResult
   ) {
-    guard let frame = frames.last else { return }
-    nextOccurrence &+= 1
-    frame.entries.append(
-      Entry(
-        producerGeneration: frame.generation,
-        occurrence: nextOccurrence,
-        graphID: context.viewGraph.map(ObjectIdentifier.init),
-        graphNodeID: graphNode?.viewNodeID,
-        identity: context.identity,
-        structuralPath: context.structuralPath,
-        valueType: ObjectIdentifier(type(of: value)),
-        context: context,
-        result: result,
-        preparedValue: carriesPreparation(value) ? value : nil
+    let preparedValue: Any? = carriesPreparation(value) ? value : nil
+    let graphID = context.viewGraph.map(ObjectIdentifier.init)
+    let graphNodeID = graphNode?.viewNodeID
+    let valueType = ObjectIdentifier(type(of: value))
+    state.access { state in
+      guard let frame = state.frames.last else { return }
+      state.nextOccurrence &+= 1
+      frame.entries.append(
+        Entry(
+          producerGeneration: frame.generation,
+          occurrence: state.nextOccurrence,
+          graphID: graphID,
+          graphNodeID: graphNodeID,
+          identity: context.identity,
+          structuralPath: context.structuralPath,
+          valueType: valueType,
+          context: context,
+          result: result,
+          preparedValue: preparedValue
+        )
       )
-    )
+    }
   }
 
   /// A cheap *sufficient* condition for "the producer may have mutated this
@@ -445,7 +461,6 @@ package enum ForwardedDynamicPropertyPreparationScope {
   /// Deliberately not `hasDynamicPropertyUpdateSurface`, whose recursive answer
   /// would walk a whole modifier chain once per chain edge — quadratic in the
   /// chain length, for a question this only needs a conservative `true` for.
-  @MainActor
   private static func carriesPreparation<V>(_ value: V) -> Bool {
     if value is any AdditionalDynamicPropertyUpdating {
       return true
@@ -466,11 +481,14 @@ package enum ForwardedDynamicPropertyPreparationScope {
     fallback: ResolveContext,
     graphNode: SwiftTUICore.ViewNode?
   ) -> ResolveContext? {
-    matchingProducerEntry(
-      value,
-      context: fallback,
-      graphNode: graphNode
-    )?.context
+    state.access { state in
+      guard
+        let index = matchingFrameIndex(
+          value, context: fallback, graphNode: graphNode,
+          includesCurrentFrame: true, in: state)
+      else { return nil }
+      return state.frames[index].entries.last?.context
+    }
   }
 
   /// Consumes the nearest matching ancestor preparation, substituting the
@@ -482,45 +500,30 @@ package enum ForwardedDynamicPropertyPreparationScope {
     context: ResolveContext,
     graphNode: SwiftTUICore.ViewNode?
   ) -> DynamicPropertyUpdateResult? {
-    guard
-      let index = matchingFrameIndex(
-        value,
-        context: context,
-        graphNode: graphNode
-      )
-    else { return nil }
-    // Strict LIFO is the occurrence proof for nested same-identity/same-type
-    // transparent layers. Never search past a mismatching latest entry.
-    let entry = frames[index].entries.removeLast()
+    let taken: Entry? = state.access { state in
+      guard
+        let index = matchingFrameIndex(
+          value, context: context, graphNode: graphNode, in: state)
+      else { return nil }
+      // Strict LIFO is the occurrence proof for nested same-identity/same-type
+      // transparent layers. Never search past a mismatching latest entry.
+      return state.frames[index].entries.removeLast()
+    }
+    guard let entry = taken else { return nil }
     if let prepared = entry.preparedValue as? V {
       value = prepared
     }
     return entry.result
   }
 
-  private static func matchingProducerEntry<V>(
-    _ value: V,
-    context: ResolveContext,
-    graphNode: SwiftTUICore.ViewNode?
-  ) -> Entry? {
-    guard
-      let index = matchingFrameIndex(
-        value,
-        context: context,
-        graphNode: graphNode,
-        includesCurrentFrame: true
-      )
-    else { return nil }
-    return frames[index].entries.last
-  }
-
   private static func matchingFrameIndex<V>(
     _ value: V,
     context: ResolveContext,
     graphNode: SwiftTUICore.ViewNode?,
-    includesCurrentFrame: Bool = false
+    includesCurrentFrame: Bool = false,
+    in state: State
   ) -> Int? {
-    let start = frames.count - (includesCurrentFrame ? 1 : 2)
+    let start = state.frames.count - (includesCurrentFrame ? 1 : 2)
     guard start >= 0 else { return nil }
     let graphID = context.viewGraph.map(ObjectIdentifier.init)
     let valueType = ObjectIdentifier(type(of: value))
@@ -528,9 +531,9 @@ package enum ForwardedDynamicPropertyPreparationScope {
     // prepared it, and the nearest ancestor with pending work owns the next
     // occurrence.
     for index in stride(from: start, through: 0, by: -1) {
-      guard let entry = frames[index].entries.last else { continue }
-      guard entry.producerGeneration == frames[index].generation,
-        entry.occurrence <= nextOccurrence,
+      guard let entry = state.frames[index].entries.last else { continue }
+      guard entry.producerGeneration == state.frames[index].generation,
+        entry.occurrence <= state.nextOccurrence,
         entry.graphID == graphID,
         entry.graphNodeID == graphNode?.viewNodeID,
         entry.identity == context.identity,
@@ -552,7 +555,6 @@ package enum ForwardedDynamicPropertyPreparationScope {
 /// and therefore to the body. The *authored* value stays untouched at the
 /// caller — memo comparison, value-verified reuse, the stored evaluator, and
 /// deferred descent all keep using it.
-@MainActor
 package func prepareDynamicProperties<V>(
   of view: inout V,
   in context: ResolveContext,
@@ -615,7 +617,6 @@ package func prepareDynamicProperties<V>(
 /// Runs every update source carried directly by `value`: discovered stored
 /// properties plus a transparent container's explicitly forwarded payload.
 /// Callers own graph preparation and the authoring scope.
-@MainActor
 package func runDynamicPropertyUpdates<V>(
   on value: inout V,
   in context: AdditionalDynamicPropertyUpdateContext
@@ -640,7 +641,6 @@ package func runDynamicPropertyUpdates<V>(
 /// memory. The conformance is bound once per container type by a shim, so the
 /// mutating call costs no existential box — `ModifiedContent` is on the warm
 /// path of every modified view.
-@MainActor
 private func updateAdditionalDynamicPropertiesInPlace<V>(
   of value: inout V,
   in context: AdditionalDynamicPropertyUpdateContext
@@ -661,7 +661,6 @@ private func updateAdditionalDynamicPropertiesInPlace<V>(
 /// Containers use this before conservatively denying an enclosing reuse door.
 /// Wrapper-free values must not turn a local fail-closed traversal policy into
 /// a global reuse shutdown.
-@MainActor
 package func hasDynamicPropertyUpdateSurface<V>(_ value: V) -> Bool {
   if value is any DynamicProperty {
     return true
@@ -683,7 +682,6 @@ package func hasDynamicPropertyUpdateSurface<V>(_ value: V) -> Bool {
 /// Runs a transparent payload as its own root value. Its stored properties use
 /// root-relative paths, and a payload that is itself DynamicProperty receives
 /// its own update after those nested properties.
-@MainActor
 package func runForwardedDynamicPropertyUpdates<V>(
   on value: inout V,
   in context: AdditionalDynamicPropertyUpdateContext
@@ -711,19 +709,19 @@ package func runForwardedDynamicPropertyUpdates<V>(
 /// `update(in:)` is callable through a pointer.
 private protocol DynamicPropertyFieldUpdating {
   /// The offset-bound applicator the `.offsets` plan stores.
-  @MainActor static func applicator(atOffset offset: Int, index: Int)
+  static func applicator(atOffset offset: Int, index: Int)
     -> DynamicPropertyFieldApplicator
 
   /// A transparently forwarded payload that is itself a dynamic property:
   /// its own `update(in:)` at root paths, after its nested walk.
-  @MainActor static func updateRootValue(
+  static func updateRootValue(
     atBase base: UnsafeMutableRawPointer,
     containerType: Any.Type
   ) -> DynamicPropertyUpdateResult
 
   /// The `Mirror` tier's write-back-less path: update an extracted copy and
   /// report whether the wrapper mutated itself, so the discard is loud.
-  @MainActor static func updateExtracted(
+  static func updateExtracted(
     _ property: any DynamicProperty,
     index: Int,
     inputs: DynamicPropertyFieldUpdateInputs
@@ -793,7 +791,7 @@ extension DynamicPropertyFieldShim: DynamicPropertyFieldUpdating where T: Dynami
 /// container's mutating forwarded update is reachable through its value memory
 /// without boxing the container into an existential.
 private protocol AdditionalDynamicPropertyForwarding {
-  @MainActor static func forwardUpdate(
+  static func forwardUpdate(
     atBase base: UnsafeMutableRawPointer,
     in context: AdditionalDynamicPropertyUpdateContext
   ) -> DynamicPropertyUpdateResult
@@ -815,7 +813,6 @@ where T: AdditionalDynamicPropertyUpdating {
 /// Rebinds the shim's generic parameter to `containerType` so the conditional
 /// conformance (`where T: AdditionalDynamicPropertyUpdating`) can be tested at
 /// runtime.
-@MainActor
 private func openedAdditionalShim(boundTo containerType: Any.Type) -> Any.Type {
   func open<C>(_ concrete: C.Type) -> Any.Type {
     AdditionalDynamicPropertyShim<C>.self
@@ -829,7 +826,6 @@ private func openedAdditionalShim(boundTo containerType: Any.Type) -> Any.Type {
 /// `SoundnessProbeConfiguration.isEnabled` the way the hot-path oracles are:
 /// this tier is a rare correctness backstop, and a test that switches the probe
 /// off for tracing reasons would otherwise make the discard silent again.
-@MainActor
 private var discardDetectionEnabled: Bool {
   #if DEBUG
     return true
@@ -844,7 +840,6 @@ private var discardDetectionEnabled: Bool {
 /// itself. For an existential `V` the boxed value is opened into a local,
 /// mutated, and written back: a pointer to `value` would address the box, not
 /// the value a plan's offsets describe.
-@MainActor
 private func withMutableConcreteValue<V>(
   _ value: inout V,
   _ body: (UnsafeMutableRawPointer, Any.Type) -> DynamicPropertyUpdateResult
@@ -874,9 +869,16 @@ private func withMutableConcreteValue<V>(
   /// with the container type hosting the property and the property's own type.
   /// Production behavior is unchanged; tests install the hook to pin pass
   /// coverage on every body-evaluation surface.
-  @MainActor
   package enum DynamicPropertyUpdatePassProbe {
-    package static var onUpdate: ((_ containerType: Any.Type, _ propertyType: Any.Type) -> Void)?
+    // A test seam that holds non-`Sendable` closures: one box per thread, so a
+    // hook a test installs observes only passes on the installing thread.
+    private final class Box { var hook: ((_ containerType: Any.Type, _ propertyType: Any.Type) -> Void)? }
+    private static let perThreadBox = PerThreadInstance { Box() }
+    private static var box: Box { perThreadBox.instance }
+    package static var onUpdate: ((_ containerType: Any.Type, _ propertyType: Any.Type) -> Void)? {
+      get { box.hook }
+      set { box.hook = newValue }
+    }
   }
 #endif
 
@@ -887,18 +889,16 @@ private func withMutableConcreteValue<V>(
 /// (and for top-level properties, whose identity must stay the legacy
 /// ordinal-only key). A plain save/restore slot, not a task-local: the pass
 /// is synchronous main-actor work with no suspension points.
-@MainActor
 package enum DynamicPropertyPathScope {
-  package private(set) static var current: StateSlotPath = .root
+  private static let slot = ThreadScopedValue<StateSlotPath>()
+
+  package static var current: StateSlotPath { slot.current ?? .root }
 
   package static func withPath<Result>(
     _ path: StateSlotPath,
     _ apply: () -> Result
   ) -> Result {
-    let saved = current
-    current = path
-    defer { current = saved }
-    return apply()
+    slot.withValue(path, apply)
   }
 }
 
@@ -906,13 +906,11 @@ package enum DynamicPropertyPathScope {
 /// properties. Call under the ambient state owner scope the body will
 /// observe — the pass must see exactly the scope the body's own wrapper
 /// accesses will bind against (the ambient-wins rule).
-@MainActor
 @discardableResult
 package func runDynamicPropertyUpdatePass<V>(on view: inout V) -> DynamicPropertyUpdateResult {
   runDynamicPropertyUpdatePass(on: &view, excludingFieldsOwnedBy: nil)
 }
 
-@MainActor
 private func runDynamicPropertyUpdatePass<V>(
   on view: inout V,
   excludingFieldsOwnedBy owner: (any AdditionalDynamicPropertyUpdating)?
@@ -953,7 +951,6 @@ private func runDynamicPropertyUpdatePass<V>(
 /// that build their own scopes via `dynamicPropertyStateOwnerScope(for:)`
 /// route through this so the pass runs under the exact context their stored
 /// wrappers bind against.
-@MainActor
 package func withDynamicPropertyUpdateScope<V, Result>(
   _ view: V,
   for context: ResolveContext,
@@ -965,7 +962,6 @@ package func withDynamicPropertyUpdateScope<V, Result>(
   }
 }
 
-@MainActor
 private func updatePlannedDynamicProperties(
   atBase base: UnsafeMutableRawPointer,
   containerType: Any.Type,
@@ -1000,7 +996,6 @@ private func updatePlannedDynamicProperties(
 /// what gives two instances of one composed wrapper distinct nested slots. The
 /// field's own `update(in:)` runs under the CONTAINER's path: a top-level
 /// built-in must bind the legacy empty-path identity.
-@MainActor
 private func applyDynamicPropertyField<T: DynamicProperty>(
   at pointer: UnsafeMutablePointer<T>,
   index: Int,
@@ -1037,7 +1032,6 @@ private func applyDynamicPropertyField<T: DynamicProperty>(
   return nestedResult.merging(ownResult)
 }
 
-@MainActor
 private func updateDynamicPropertyValue<T: DynamicProperty>(
   at pointer: UnsafeMutablePointer<T>,
   containerType: Any.Type,
@@ -1069,7 +1063,6 @@ private func updateDynamicPropertyValue<T: DynamicProperty>(
 /// pass did before plan 2026-08-30-001. Discovery semantics are identical to
 /// the offsets tier; only the write-back is missing, and
 /// `updateExtractedDynamicProperty` makes a dropped write loud.
-@MainActor
 private func updateDiscoveredDynamicProperties(
   of container: Any,
   descriptor: DynamicPropertyDescriptor,
@@ -1110,7 +1103,6 @@ private func updateDiscoveredDynamicProperties(
   return result
 }
 
-@MainActor
 private func updateExtractedDynamicProperty(
   _ property: any DynamicProperty,
   index: Int,

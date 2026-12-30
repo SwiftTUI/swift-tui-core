@@ -113,7 +113,6 @@ extension FocusStateStorage: Decodable where Value: Decodable {
   }
 }
 
-@MainActor
 private final class FocusStateStorageCell<Value: Equatable> {
   private var storage: FocusStateStorage<Value>
 
@@ -141,7 +140,6 @@ private final class FocusStateStorageCell<Value: Equatable> {
   }
 }
 
-@MainActor
 private struct FocusStateLocation<Value: Equatable> {
   var bindingKey: FocusBindingKey
   /// Ensures the backing slot storage exists (seeded from the local box)
@@ -168,7 +166,6 @@ private struct FocusStateLocation<Value: Equatable> {
     (Value, _ observedRequestGeneration: UInt64, _ registrationIdentity: Identity?) -> Bool
 }
 
-@MainActor
 private final class FocusStateBox<Value: Equatable> {
   private let slotOrdinal: Int
   let clearValue: Value
@@ -182,6 +179,26 @@ private final class FocusStateBox<Value: Equatable> {
   private var locations: [FallbackKey: FocusStateLocation<Value>] = [:]
   private var selectedSlots: [StateOwnerHandle: StateSlotIdentifier] = [:]
   private var fallbackStorageByOwnerAndSlot: [FallbackKey: FocusStateStorageCell<Value>] = [:]
+
+  /// Routes to the registries of the graphs this box was bound in, so an
+  /// imperative access reaches its graph without a thread-ambient lookup.
+  private var routes = LiveGraphRouteTable()
+
+  /// Records the registry serving the current resolve for `owner`'s graph
+  /// and returns the route to it.
+  func notedRoute(for owner: StateOwnerHandle) -> LiveGraphRoute {
+    routes.noteCurrent(for: owner.graphScope)
+    return routes.route(for: owner.graphScope)
+  }
+
+  func liveNode(for owner: StateOwnerHandle) -> SwiftTUICore.ViewNode? {
+    routes.node(for: owner)
+  }
+
+  /// Records a capture's route for `owner`'s graph.
+  func noteRoute(_ capture: StateCaptureBinding) {
+    routes.note(capture.route.registry, for: capture.owner.graphScope)
+  }
 
   init(
     seedValue: Value,
@@ -211,7 +228,7 @@ private final class FocusStateBox<Value: Equatable> {
   ) {
     // Prepared copies and retained Bindings own their resolver locations.
     // The shared box caches only live owners, never retired graph nodes.
-    let retired = selectedSlots.keys.filter { LiveViewGraphRegistry.node(for: $0) == nil }
+    let retired = selectedSlots.keys.filter { liveNode(for: $0) == nil }
     if !retired.isEmpty {
       let retired = Set(retired)
       selectedSlots = selectedSlots.filter { !retired.contains($0.key) }
@@ -263,7 +280,6 @@ private final class FocusStateBox<Value: Equatable> {
 }
 
 @propertyWrapper
-@MainActor
 /// A focus-owned value synchronized with the runtime focus system.
 public struct FocusState<Value: Equatable> {
   /// A projection used by `.focused(...)` modifiers.
@@ -277,7 +293,6 @@ public struct FocusState<Value: Equatable> {
     }
 
     /// The current authored focus value.
-    @MainActor
     public var wrappedValue: Value {
       get { location.snapshot().value }
       nonmutating set { location.requestValue(newValue) }
@@ -363,7 +378,7 @@ public struct FocusState<Value: Equatable> {
     if let capturedLocation {
       #if DEBUG
         if let owner = capturedLocation.bindingKey.owner,
-          LiveViewGraphRegistry.node(for: owner) == nil
+          box.liveNode(for: owner) == nil
         {
           StateCaptureCensus.record(.focusRetired)
         }
@@ -435,8 +450,9 @@ public struct FocusState<Value: Equatable> {
       seed: seedStorage
     )
 
-    let liveStorage: @MainActor () -> (SwiftTUICore.ViewNode, FocusStateStorage<Value>)? = {
-      guard let node = LiveViewGraphRegistry.node(for: owner) else {
+    let route = box.notedRoute(for: owner)
+    let liveStorage: () -> (SwiftTUICore.ViewNode, FocusStateStorage<Value>)? = {
+      guard let node = route.node(for: owner) else {
         return nil
       }
       let storage = withPersistentDormantStateSlot {
@@ -445,7 +461,7 @@ public struct FocusState<Value: Equatable> {
       return (node, storage)
     }
     let storeAuthoredLiveStorage:
-      @MainActor (
+      (
         SwiftTUICore.ViewNode,
         FocusStateStorage<Value>
       ) -> Void = { node, storage in
@@ -458,7 +474,7 @@ public struct FocusState<Value: Equatable> {
         }
       }
     let storeRuntimeLiveStorage:
-      @MainActor (
+      (
         SwiftTUICore.ViewNode,
         FocusStateStorage<Value>
       ) -> Void = { node, storage in
@@ -554,7 +570,6 @@ public struct FocusState<Value: Equatable> {
   }
 }
 
-@MainActor
 extension FocusState.Binding {
   package var bindingKey: FocusBindingKey {
     location.bindingKey
@@ -603,6 +618,7 @@ extension FocusState: CaptureBindableDynamicProperty {
       capturedLocation = nil
       return
     }
+    box.noteRoute(slot)
     if let existing = box.location(for: slot.owner, path: slot.path) {
       capturedLocation = existing
     } else {
@@ -633,19 +649,22 @@ extension FocusState: DynamicProperty {
     let snapshot = location.bookkeepingSnapshot()
     let clearValue = box.clearValue
     let identity = declaration.identity
+    let requestGeneration = snapshot.requestGeneration
+    // The focus pass calls these in the session's isolation, where the
+    // location lives; the registration is node-confined, not `Sendable`.
     ViewNodeContext.current?.recordFocusBindingSource(
       .init(
         identity: identity, bindingKey: location.bindingKey, domain: focusDomain,
-        requestGeneration: snapshot.requestGeneration,
+        requestGeneration: requestGeneration,
         hasPendingRequest: snapshot.hasPendingRequest,
         requestsClear: snapshot.value == clearValue,
         isCurrentRequest: {
           let current = location.bookkeepingSnapshot()
           return current.hasPendingRequest
-            && current.requestGeneration == snapshot.requestGeneration
+            && current.requestGeneration == requestGeneration
         },
         clearRuntimeValue: {
-          location.applyRuntimeValue(clearValue, snapshot.requestGeneration, nil)
+          location.applyRuntimeValue(clearValue, requestGeneration, nil)
         }))
     return .unchanged
   }
@@ -671,7 +690,6 @@ extension View {
   }
 }
 
-@MainActor
 public struct BoolFocusBindingModifier: IterativePrimitiveViewModifier {
   var binding: FocusState<Bool>.Binding
 
@@ -707,7 +725,6 @@ public struct BoolFocusBindingModifier: IterativePrimitiveViewModifier {
   }
 }
 
-@MainActor
 public struct OptionalFocusBindingModifier<Value: Hashable>: IterativePrimitiveViewModifier {
   var binding: FocusState<Value?>.Binding
   var value: Value
@@ -753,3 +770,8 @@ public struct OptionalFocusBindingModifier<Value: Hashable>: IterativePrimitiveV
     }
   }
 }
+
+// Focus wrappers reach graph-backed storage, so they stay in the isolation
+// domain that declared them.
+@available(*, unavailable)
+extension FocusState: Sendable {}

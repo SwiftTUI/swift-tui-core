@@ -23,7 +23,7 @@ public import SwiftTUICore
 /// not an alias of another built-in: it is a fixed dense, filled treatment of
 /// its own.
 ///
-/// A conforming type must be a value type (a struct or an enum) and `Sendable`;
+/// A conforming type must be a value type (a struct or an enum);
 /// a class conformance does not compile.
 ///
 /// Each control has its own copy of the `State` that a style declares, in the
@@ -41,7 +41,9 @@ public import SwiftTUICore
 ///   }
 /// }
 /// ```
-public protocol ButtonStyle: Sendable {
+///
+/// See <doc:Style-System> and <doc:Authoring-Styles>.
+public protocol ButtonStyle {
   /// The view type this style returns for a button.
   associatedtype Body: View
 
@@ -62,7 +64,6 @@ public protocol ButtonStyle: Sendable {
   ///
   /// - Parameter base: The prominence inherited from the environment.
   /// - Returns: The prominence reported to the style and to the chrome helpers.
-  @MainActor
   func resolvedProminence(
     base: ControlProminence
   ) -> ControlProminence
@@ -72,7 +73,7 @@ public protocol ButtonStyle: Sendable {
   /// - Parameter configuration: The captured label and render state of this
   ///   button.
   /// - Returns: The replacement body for the control.
-  @ViewBuilder @MainActor
+  @ViewBuilder
   func makeBody(
     configuration: ButtonStyleConfiguration
   ) -> Body
@@ -111,7 +112,6 @@ extension ButtonStyle {
   ///
   /// - Parameter base: The prominence inherited from the environment.
   /// - Returns: `base`.
-  @MainActor
   public func resolvedProminence(
     base: ControlProminence
   ) -> ControlProminence {
@@ -128,7 +128,9 @@ extension ButtonStyle {
 /// primitive resolved for this pass; the properties are `var` so a style can
 /// copy and adjust a configuration for a nested style, but writing to a copy
 /// never changes the control.
-public struct ButtonStyleConfiguration: Sendable {
+///
+/// See <doc:Style-System> and <doc:Authoring-Styles>.
+public struct ButtonStyleConfiguration {
   /// The authored label of the button, captured with its authoring scope.
   ///
   /// Place it in the body to render the title. Because the content keeps the
@@ -144,7 +146,7 @@ public struct ButtonStyleConfiguration: Sendable {
     package init<V: View>(
       stateOwnerScope: StateOwnerScope?,
       accessibilityContext: ResolveContext? = nil,
-      @ViewBuilder content: @escaping @MainActor () -> V
+      @ViewBuilder content: @escaping () -> V
     ) {
       payload = CapturedSubviewPayload(
         stateOwnerScope: stateOwnerScope,
@@ -156,7 +158,7 @@ public struct ButtonStyleConfiguration: Sendable {
     /// configuration.
     @_spi(StyleFixtures)
     public init<V: View>(
-      @ViewBuilder content: @escaping @MainActor () -> V
+      @ViewBuilder content: @escaping () -> V
     ) {
       payload = CapturedSubviewPayload(content: content)
     }
@@ -247,7 +249,7 @@ public struct ButtonStyleConfiguration: Sendable {
 /// `buttonStyle(_:)` wraps a concrete style in this type before storing it for
 /// the subtree. The built-ins are exposed as statics here, which is what lets a
 /// call site write `.bordered` where an `AnyButtonStyle` is expected.
-public struct AnyButtonStyle: Sendable, CustomStringConvertible, CustomDebugStringConvertible {
+public struct AnyButtonStyle: CustomStringConvertible, CustomDebugStringConvertible {
   package let snapshotLabel: String
   private let box: any AnyButtonStyleBox
 
@@ -314,14 +316,12 @@ public struct AnyButtonStyle: Sendable, CustomStringConvertible, CustomDebugStri
     Self(LinkButtonStyle())
   }
 
-  @MainActor
   package func resolvedProminence(
     base: ControlProminence
   ) -> ControlProminence {
     box.resolvedProminence(base: base)
   }
 
-  @MainActor
   package func resolveBody(
     configuration: ButtonStyleConfiguration,
     in context: ResolveContext
@@ -345,7 +345,6 @@ extension AnyButtonStyle: TypedReuseEqualityProviding {
 extension ButtonStyleConfiguration {
   /// Keep the author's label identity stable as focus, hover and press change. Every
   /// treatment uses the same cue, including a filled button with no focus rail.
-  @MainActor
   fileprivate var builtInLabel: Label {
     let cue = ControlStateCue(
       styleEnvironment, showsFocus: isFocused && showsFocusEffect,
@@ -394,7 +393,6 @@ public struct AutomaticButtonStyle: Sendable, ButtonStyle {
   ///
   /// - Parameter configuration: The captured label and render state.
   /// - Returns: The filled button body.
-  @MainActor
   public func makeBody(
     configuration: ButtonStyleConfiguration
   ) -> some View {
@@ -436,7 +434,6 @@ public struct PlainButtonStyle: Sendable, ButtonStyle {
   ///
   /// - Parameter configuration: The captured label and render state.
   /// - Returns: The borderless button body.
-  @MainActor
   public func makeBody(
     configuration: ButtonStyleConfiguration
   ) -> some View {
@@ -473,7 +470,6 @@ public struct BorderedButtonStyle: Sendable, ButtonStyle {
   ///
   /// - Parameter configuration: The captured label and render state.
   /// - Returns: The bordered button body.
-  @MainActor
   public func makeBody(
     configuration: ButtonStyleConfiguration
   ) -> some View {
@@ -515,7 +511,6 @@ public struct BorderedProminentButtonStyle: Sendable, ButtonStyle {
   ///
   /// - Parameter base: The inherited prominence, ignored.
   /// - Returns: `.increased`.
-  @MainActor
   public func resolvedProminence(
     base _: ControlProminence
   ) -> ControlProminence {
@@ -527,7 +522,6 @@ public struct BorderedProminentButtonStyle: Sendable, ButtonStyle {
   ///
   /// - Parameter configuration: The captured label and render state.
   /// - Returns: The prominent button body.
-  @MainActor
   public func makeBody(
     configuration: ButtonStyleConfiguration
   ) -> some View {
@@ -569,7 +563,6 @@ public struct LinkButtonStyle: Sendable, ButtonStyle {
   ///
   /// - Parameter configuration: The captured label and render state.
   /// - Returns: The link-shaped button body.
-  @MainActor
   public func makeBody(
     configuration: ButtonStyleConfiguration
   ) -> some View {
@@ -587,12 +580,10 @@ public struct LinkButtonStyle: Sendable, ButtonStyle {
 
 private protocol AnyButtonStyleBox: AnyStyleBox {
 
-  @MainActor
   func resolvedProminence(
     base: ControlProminence
   ) -> ControlProminence
 
-  @MainActor
   func resolveBody(
     configuration: ButtonStyleConfiguration,
     in context: ResolveContext
@@ -601,14 +592,12 @@ private protocol AnyButtonStyleBox: AnyStyleBox {
 
 extension ConcreteStyleBox: AnyButtonStyleBox where S: ButtonStyle {
 
-  @MainActor
   func resolvedProminence(
     base: ControlProminence
   ) -> ControlProminence {
     style.resolvedProminence(base: base)
   }
 
-  @MainActor
   func resolveBody(
     configuration: ButtonStyleConfiguration,
     in context: ResolveContext

@@ -1,11 +1,13 @@
 public import SwiftTUICore
 
 /// Sends app-triggered messages to assistive-technology announcement targets.
-@MainActor
 public enum AccessibilityAnnouncer {
   /// Announces a message through the active runtime accessibility target.
   ///
-  /// Calls made outside a running SwiftTUI runtime are ignored.
+  /// The call runs synchronously in the caller's isolation. It reaches the
+  /// session of the view whose body, action or lifecycle handler is running,
+  /// else the session the current task works for. Calls made outside a
+  /// running SwiftTUI runtime are ignored.
   public static func announce(
     _ message: String,
     politeness: AccessibilityPoliteness = .polite
@@ -16,38 +18,46 @@ public enum AccessibilityAnnouncer {
   }
 }
 
-@MainActor
-package protocol AccessibilityAnnouncementSink: AnyObject, Sendable {
+package protocol AccessibilityAnnouncementSink: AnyObject {
   func announceAccessibility(_ announcement: AccessibilityAnnouncement)
 }
 
-@MainActor
+/// A synchronous override of the session's announcement sink on this thread
+/// (see ``SessionSinkLookup``).
 package enum AccessibilityAnnouncementStorage {
-  @TaskLocal package static var currentTaskSink: (any AccessibilityAnnouncementSink)?
-  package static weak var currentSink: (any AccessibilityAnnouncementSink)?
+  private static let slot = ThreadScopedValue<any AccessibilityAnnouncementSink>()
 
+  package static var isBound: Bool {
+    slot.isBound
+  }
+
+  package static var boundSink: (any AccessibilityAnnouncementSink)? {
+    slot.current
+  }
+
+  /// The bound override, else the sink of the graph the node context names:
+  /// the node resolving now, or the view whose action is running (its
+  /// authoring scope). Elsewhere, the session the current task works for.
   package static var effectiveSink: (any AccessibilityAnnouncementSink)? {
-    currentTaskSink ?? currentSink
-  }
-
-  package static func withSink<Result>(
-    _ sink: any AccessibilityAnnouncementSink,
-    operation: () async throws -> Result
-  ) async rethrows -> Result {
-    try await $currentTaskSink.withValue(sink) {
-      try await operation()
+    if isBound, let sink = boundSink {
+      return sink
     }
+    if let sink = SessionSinkLookup.nodeContextGraph?.sessionSinks.accessibilityAnnouncement
+      as? any AccessibilityAnnouncementSink
+    {
+      return sink
+    }
+    return SessionSinkLookup.accessibilityAnnouncement
   }
 
-  /// Synchronous companion, so a host that re-enters the run loop off its own
-  /// task (`RunLoop.withRuntimeRegistrationScope`) can re-establish this sink
-  /// alongside the animation family's.
+  /// Binds `sink` for the synchronous `operation` on this thread, so a host
+  /// that re-enters the run loop off its own task
+  /// (`RunLoop.withRuntimeRegistrationScope`) can route announcements to a
+  /// sink of its own.
   package static func withSink<Result>(
     _ sink: any AccessibilityAnnouncementSink,
     operation: () throws -> Result
   ) rethrows -> Result {
-    try $currentTaskSink.withValue(sink) {
-      try operation()
-    }
+    try slot.withValue(sink, operation)
   }
 }

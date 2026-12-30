@@ -17,7 +17,6 @@ extension PickerStyleConfiguration {
 /// Intrinsic row width used so every inline/menu option row occupies the
 /// same cell width — the selected-row highlight then covers the full row
 /// instead of wrapping to the label and leaving a jagged right edge.
-@MainActor
 func inlineRowIntrinsicLineWidth(
   for options: [PickerStyleConfiguration.Option], glyphs: ChromeGlyphs
 ) -> Int {
@@ -29,7 +28,6 @@ func inlineRowIntrinsicLineWidth(
   return maxLabelWidth + cellWidth(of: glyphs.focusRail) + 1
 }
 
-@MainActor
 @ViewBuilder
 func pickerRow(
   label: String,

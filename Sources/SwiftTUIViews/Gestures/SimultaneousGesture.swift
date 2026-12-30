@@ -57,7 +57,6 @@ extension Gesture {
   }
 }
 
-@MainActor
 final class SimultaneousGestureRecognizer<First: Gesture, Second: Gesture>: GestureRecognizer {
   typealias Value = SimultaneousGesture<First, Second>.Value
 

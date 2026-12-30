@@ -26,6 +26,13 @@ package final class ExecutorConfined<Value>: @unchecked Sendable {
     self.storage = value
   }
 
+  package var ownerActor: any Actor {
+    switch owner {
+    case .mainActor: MainActor.shared
+    case .custom(let actor): actor
+    }
+  }
+
   /// Returns the confined value after confirming execution on `owner`'s
   /// serial executor.
   @inline(__always)

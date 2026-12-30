@@ -34,10 +34,9 @@ extension ForEach {
   /// the explicit `id:` overload with a concrete stored-property key path.
   /// Row bindings preserve collection value currency; computed-ID currency
   /// additionally validates the current ID sequence before reusing a token.
-  @MainActor
   public init<C>(
     _ data: Binding<C>,
-    @ViewBuilder content: @escaping @MainActor (Binding<C.Element>) -> Content
+    @ViewBuilder content: @escaping (Binding<C.Element>) -> Content
   )
   where
     C: MutableCollection & RandomAccessCollection,
@@ -53,11 +52,10 @@ extension ForEach {
   /// State-backed standard arrays with stored POD or String IDs share an index
   /// per stored value. Arbitrary bindings, custom collections, and computed
   /// IDs scan current data on each row access.
-  @MainActor
   public init<C>(
     _ data: Binding<C>,
     id: KeyPath<C.Element, ID>,
-    @ViewBuilder content: @escaping @MainActor (Binding<C.Element>) -> Content
+    @ViewBuilder content: @escaping (Binding<C.Element>) -> Content
   )
   where
     C: MutableCollection & RandomAccessCollection,
@@ -87,7 +85,6 @@ extension ForEach {
   }
 }
 
-@MainActor
 private func projectedElementBinding<C, ID: Hashable & Sendable>(
   collection: Binding<C>,
   lookup: ForEachBindingLookup<C, ID>,
@@ -172,17 +169,16 @@ extension Array: ForEachBindingValueCollection {}
 extension ArraySlice: ForEachBindingValueCollection {}
 extension ContiguousArray: ForEachBindingValueCollection {}
 
-@MainActor
 private final class ForEachBindingLookup<C, ID: Hashable & Sendable>
 where C: MutableCollection & RandomAccessCollection {
-  private let valueIdentity: (@MainActor @Sendable () -> StateValueIdentity?)?
+  private let valueIdentity: (() -> StateValueIdentity?)?
   private let collectionBinding: Binding<C>
   private let canCertifyRow: Bool
   private var certifiedSourceIdentity: StateValueIdentity?
   private var certifiedRowIdentity: StateValueIdentity?
   private var certifiedIDs: [ID] = []
 
-  var rowValueIdentity: (@MainActor @Sendable () -> StateValueIdentity?)? {
+  var rowValueIdentity: (() -> StateValueIdentity?)? {
     if let valueIdentity { return valueIdentity }
     guard canCertifyRow, collectionBinding.valueIdentity != nil else { return nil }
     return { self.currentRowValueIdentity() }

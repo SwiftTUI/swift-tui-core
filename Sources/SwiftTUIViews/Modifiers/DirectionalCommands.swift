@@ -19,9 +19,8 @@ extension View {
   /// it or `.ignored` to let handlers nearer the focus and default navigation try it.
   /// Handlers at the same view identity follow `onKeyPress` stacking order
   /// (outermost modifier first). Disabled views do not install a handler.
-  @MainActor
   public func onMoveCommand(
-    perform action: @escaping @MainActor @Sendable (MoveCommandDirection) -> KeyPressResult
+    perform action: @escaping (MoveCommandDirection) -> KeyPressResult
   ) -> ModifiedContent<Self, KeyPressModifier> {
     onKeyPress { key in
       guard key.modifiers.isEmpty else { return .ignored }
@@ -44,9 +43,8 @@ extension View {
   /// consumed. Sibling focus scopes do not receive the command, and disabled
   /// views do not install a handler. This modifier does not handle configured
   /// scene exit chords such as Control-C.
-  @MainActor
   public func onExitCommand(
-    perform action: @escaping @MainActor @Sendable () -> KeyPressResult
+    perform action: @escaping () -> KeyPressResult
   ) -> ModifiedContent<Self, KeyPressModifier> {
     onKeyPress(.escape) { _ in action() }
   }

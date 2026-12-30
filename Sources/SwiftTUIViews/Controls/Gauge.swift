@@ -140,7 +140,7 @@ public struct GaugeStyleConfiguration: Sendable {
 public protocol GaugeStyle: Sendable {
   typealias Configuration = GaugeStyleConfiguration
   associatedtype Body: View
-  @ViewBuilder @MainActor func makeBody(configuration: Configuration) -> Body
+  @ViewBuilder func makeBody(configuration: Configuration) -> Body
   @_documentation(visibility: internal)
   static var _gaugeStyleValueTypeWitness: Void { get }
 }
@@ -160,12 +160,11 @@ extension GaugeStyle where Self: AnyObject {
 }
 
 protocol GaugeStyleBox: AnyStyleBox {
-  @MainActor func resolveGauge(_ configuration: GaugeStyleConfiguration, in context: ResolveContext)
+  func resolveGauge(_ configuration: GaugeStyleConfiguration, in context: ResolveContext)
     -> ResolveWork<ResolvedNode>
 }
 
 extension ConcreteStyleBox: GaugeStyleBox where S: GaugeStyle {
-  @MainActor
   func resolveGauge(_ configuration: GaugeStyleConfiguration, in context: ResolveContext)
     -> ResolveWork<ResolvedNode>
   {
@@ -205,7 +204,6 @@ extension View {
 /// A horizontal capacity bar flanked by optional bounds.
 public struct LinearCapacityGaugeStyle: GaugeStyle, ReuseTransparentStyle {
   public init() {}
-  @MainActor
   public func makeBody(configuration: Configuration) -> some View {
     let environment = configuration.styleEnvironment
     let fill = SubcellFill(length: configuration.value * 12, tier: environment.glyphTier)
@@ -230,7 +228,6 @@ public struct LinearCapacityGaugeStyle: GaugeStyle, ReuseTransparentStyle {
 /// A one-row gauge with a five-step ring, name and optional current value.
 public struct AccessoryCircularGaugeStyle: GaugeStyle, ReuseTransparentStyle {
   public init() {}
-  @MainActor
   public func makeBody(configuration: Configuration) -> some View {
     HStack(spacing: 1) {
       Text(configuration.styleEnvironment.progressRing(fraction: configuration.value))

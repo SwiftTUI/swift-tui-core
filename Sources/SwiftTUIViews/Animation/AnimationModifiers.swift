@@ -41,7 +41,7 @@ extension View {
 // MARK: - Transaction public shim
 
 /// A mutable view of the current transaction used with ``View/transaction(_:)``.
-public struct Transaction: Sendable {
+public struct Transaction {
   /// The animation associated with the current transaction, if any.
   ///
   /// Setting this to `nil` is equivalent to `.disabled`: it suppresses
@@ -139,15 +139,15 @@ public struct Transaction: Sendable {
   /// transaction finish, at the barrier `criteria` selects.
   ///
   /// Several completions can be added to one transaction; each fires at its
-  /// own barrier. The closure is main-actor isolated and can write view
-  /// state directly. Completions are consumed when the transaction opens a
-  /// scope: through ``withTransaction(_:_:)``, or through a write made via a
+  /// own barrier. The closure runs in the isolation of the scope that opens
+  /// the transaction and can write view state directly. Completions are
+  /// consumed when the transaction opens a scope: through ``withTransaction(_:_:)``, or through a write made via a
   /// ``Binding/transaction(_:)`` projection outside any enclosing
   /// `withAnimation`/`withTransaction` scope (a write inside such a scope
   /// never sees the stored transaction, so its completions do not fire).
   public mutating func addAnimationCompletion(
     criteria: AnimationCompletionCriteria = .logicallyComplete,
-    _ completion: @escaping @MainActor @Sendable () -> Void
+    _ completion: @escaping () -> Void
   ) {
     pendingCompletions.append(
       TransactionCompletion(barrier: criteria.barrier, closure: completion)
@@ -176,13 +176,13 @@ public struct Transaction: Sendable {
 }
 
 /// One completion added to a ``Transaction`` and the barrier it fires at.
-package struct TransactionCompletion: Sendable {
+package struct TransactionCompletion {
   package var barrier: AnimationCompletionBarrier
-  package var closure: @MainActor @Sendable () -> Void
+  package var closure: () -> Void
 
   package init(
     barrier: AnimationCompletionBarrier,
-    closure: @escaping @MainActor @Sendable () -> Void
+    closure: @escaping () -> Void
   ) {
     self.barrier = barrier
     self.closure = closure

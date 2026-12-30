@@ -43,7 +43,6 @@ private enum StateOwnerRegistration: Sendable {
   }
 }
 
-@MainActor
 package struct StateOwnerScope {
   /// Owner identity — used for invalidation routing, `@State` ownership,
   /// and follow-up identity captured by control action closures. Stable
@@ -124,36 +123,39 @@ package struct StateOwnerScope {
   }
 }
 
-package enum StateOwnerScopeStorage {
-  @TaskLocal static var taskLocalCurrent: StateOwnerScope?
-  /// Stack-lean ambient slot; see ``stackLeanResolveProfile``.
-  @MainActor static var leanCurrent: StateOwnerScope?
+@available(*, unavailable)
+extension StateOwnerScope: Sendable {}
 
-  @MainActor
+package enum StateOwnerScopeStorage {
+  /// Async scopes bind the `Sendable` snapshot an imperative dispatch carries;
+  /// the confined ``StateOwnerScope`` it rebuilds never crosses a task.
+  @TaskLocal static var taskLocalSnapshot: ImperativeStateOwnerScopeSnapshot?
+  /// Synchronous scopes bind the context itself on the current thread.
+  static let slot = ThreadScopedValue<StateOwnerScope>()
+
   static var current: StateOwnerScope? {
-    // Lean reads fall back to the task-local: async scopes (task-closure
+    // Reads fall back to the task-local: async scopes (task-closure
     // dispatch, async frame protocol) always bind task-locally — a plain
     // slot would leak across interleaved jobs at suspension points — and a
     // slot-only read would leave their binding invisible, degrading every
     // state write inside a `.task` closure to a detached seed box (no
     // invalidation — the WASI Game-of-Life freeze). Sync binds always
-    // restore on exit, so a non-nil slot is genuinely the innermost scope.
-    stackLeanResolveProfile ? (leanCurrent ?? taskLocalCurrent) : taskLocalCurrent
+    // restore on exit, so a bound slot (even a nil one) is genuinely the
+    // innermost scope.
+    slot.isBound ? slot.current : taskLocalSnapshot?.stateOwnerScope
   }
 }
 
-@MainActor
 package func currentStateOwnerScope() -> StateOwnerScope? {
   StateOwnerScopeStorage.current
 }
 
-@MainActor
 func graphScopeID(for context: StateOwnerScope?) -> StateGraphScopeID? {
-  context?.stateGraphScope
+  context?.stateOwnerHandle?.graphScope ?? context?.stateGraphScope
     ?? context?.viewNode?.ownerGraph.map(StateGraphScopeID.init)
 }
 
-@MainActor
+package typealias StateStorageOwner = StateOwnerHandle
 package func stateStorageOwner(
   for context: StateOwnerScope
 ) -> StateOwnerHandle? {
@@ -188,7 +190,6 @@ package struct DeclarationStorageOwner {
 ///
 /// Both passes that bind a declaration read this: the update pass, which
 /// binds the wrapper's box, and the capture-bind pass, which binds the copy.
-@MainActor
 package func declarationStorageOwner(
   for context: StateOwnerScope
 ) -> DeclarationStorageOwner? {
@@ -203,7 +204,6 @@ package func declarationStorageOwner(
 /// ``declarationStorageOwner(for:)`` without the refresh identity, for the
 /// wrappers that bind a slot and need nothing else. It runs for every
 /// wrapper of every view, so it avoids copying an identity it would drop.
-@MainActor
 package func declarationStorageOwnerHandle(
   for context: StateOwnerScope
 ) -> StateOwnerHandle? {
@@ -214,7 +214,6 @@ package func declarationStorageOwnerHandle(
 /// names. The common case is that the scope names the evaluating node, so
 /// the node IDs are compared before the node is asked for its handle, which
 /// costs a graph lookup.
-@MainActor
 private func hostedDeclaringNode(
   for context: StateOwnerScope
 ) -> (node: SwiftTUICore.ViewNode, handle: StateOwnerHandle)? {
@@ -235,7 +234,6 @@ private func hostedDeclaringNode(
 /// resolve pass the live graph is recovered from the captured scope via
 /// `LiveViewGraphRegistry` — weak, so a retired graph yields nil and the
 /// caller falls back to its seed storage.
-@MainActor
 package func liveAuthoringOwnerNode(
   stateOwnerHandle: StateOwnerHandle?
 ) -> SwiftTUICore.ViewNode? {
@@ -259,13 +257,12 @@ package struct CapturedStateOwnerScopeSnapshot: Sendable {
   package let viewIdentity: Identity
   package let structuralIdentity: Identity
   package let structuralPath: StructuralPath
-  package let focusedValues: FocusedValues
+  package let focusedValuesIsEmpty: Bool
   package let authoringNodeID: SwiftTUICore.ViewNodeID?
   private let registration: StateOwnerRegistration
   package var stateOwnerHandle: StateOwnerHandle? { registration.handle }
   package var stateGraphScope: StateGraphScopeID? { registration.graphScope }
 
-  @MainActor
   package init?(_ context: StateOwnerScope? = currentStateOwnerScope()) {
     guard let context else {
       return nil
@@ -273,12 +270,11 @@ package struct CapturedStateOwnerScopeSnapshot: Sendable {
     viewIdentity = context.viewIdentity
     structuralIdentity = context.structuralIdentity
     structuralPath = context.structuralPath
-    focusedValues = context.focusedValues
+    focusedValuesIsEmpty = context.focusedValues.isEmpty
     authoringNodeID = context.authoringNodeID
     registration = .init(handle: context.stateOwnerHandle, graphScope: graphScopeID(for: context))
   }
 
-  @MainActor
   package var stateOwnerScope: StateOwnerScope {
     let defaultFocusOrdinalTracker = DefaultFocusOrdinalTracker()
     defaultFocusOrdinalTracker.freeze()
@@ -286,7 +282,9 @@ package struct CapturedStateOwnerScopeSnapshot: Sendable {
       viewIdentity: viewIdentity,
       structuralIdentity: structuralIdentity,
       structuralPath: structuralPath,
-      focusedValues: focusedValues,
+      focusedValues: stateGraphScope.flatMap {
+        LiveFocusedValuesRegistry.currentFocusedValues(for: $0)
+      } ?? FocusedValues(),
       viewNode: nil,
       authoringNodeID: authoringNodeID,
       stateOwnerHandle: stateOwnerHandle,
@@ -299,14 +297,12 @@ package struct CapturedStateOwnerScopeSnapshot: Sendable {
 package struct CapturedSubviewScope: Sendable {
   private let snapshot: CapturedStateOwnerScopeSnapshot?
 
-  @MainActor
   package init(
     from context: StateOwnerScope? = currentStateOwnerScope()
   ) {
     snapshot = CapturedStateOwnerScopeSnapshot(context)
   }
 
-  @MainActor
   package var stateOwnerScope: StateOwnerScope? {
     snapshot?.stateOwnerScope
   }
@@ -325,20 +321,18 @@ package struct CapturedSubviewScope: Sendable {
         && lhs.viewIdentity == rhs.viewIdentity
         && lhs.structuralIdentity == rhs.structuralIdentity
         && lhs.structuralPath == rhs.structuralPath
-        && lhs.focusedValues.isEmpty && rhs.focusedValues.isEmpty
+        && lhs.focusedValuesIsEmpty && rhs.focusedValuesIsEmpty
     default: return false
     }
   }
 }
 
-@MainActor
 package func makeCapturedSubviewScope(
   from context: StateOwnerScope? = currentStateOwnerScope()
 ) -> CapturedSubviewScope {
   CapturedSubviewScope(from: context)
 }
 
-@MainActor
 package func makeStateOwnerScope(
   for context: ResolveContext,
   viewNode: SwiftTUICore.ViewNode? = ViewNodeContext.current
@@ -352,7 +346,6 @@ package func makeStateOwnerScope(
   )
 }
 
-@MainActor
 package func dynamicPropertyStateOwnerScope(
   for context: ResolveContext,
   current: StateOwnerScope? = currentStateOwnerScope(),
@@ -378,58 +371,35 @@ package func dynamicPropertyStateOwnerScope(
   )
 }
 
-@MainActor
 package func makeCapturedStateOwnerScope(
   from context: StateOwnerScope? = currentStateOwnerScope()
 ) -> StateOwnerScope? {
   CapturedStateOwnerScopeSnapshot(context)?.stateOwnerScope
 }
 
-@MainActor
 package func makePortalAttachmentStateOwnerScope(
   from context: StateOwnerScope? = currentStateOwnerScope()
 ) -> StateOwnerScope? {
   makeCapturedStateOwnerScope(from: context)
 }
 
-@MainActor
 package func makeLazySubviewStateOwnerScope(
   from context: StateOwnerScope? = currentStateOwnerScope()
 ) -> StateOwnerScope? {
   makeCapturedStateOwnerScope(from: context)
 }
 
-@MainActor
 package func makeLayoutRealizedStateOwnerScope(
   from context: StateOwnerScope? = currentStateOwnerScope()
 ) -> StateOwnerScope? {
   makeCapturedStateOwnerScope(from: context)
 }
 
-@MainActor
 package func withStateOwnerScope<Result>(
   _ context: StateOwnerScope?,
   _ apply: () -> Result
 ) -> Result {
-  if stackLeanResolveProfile {
-    let saved = StateOwnerScopeStorage.leanCurrent
-    StateOwnerScopeStorage.leanCurrent = context
-    defer { StateOwnerScopeStorage.leanCurrent = saved }
-    return apply()
-  }
-  return StateOwnerScopeStorage.$taskLocalCurrent.withValue(context) {
-    apply()
-  }
-}
-
-@MainActor
-package func withStateOwnerScope<Result>(
-  _ context: StateOwnerScope?,
-  _ apply: () async -> Result
-) async -> Result {
-  await StateOwnerScopeStorage.$taskLocalCurrent.withValue(context) {
-    await apply()
-  }
+  StateOwnerScopeStorage.slot.withValue(context, apply)
 }
 
 /// A sendable snapshot of the graph-scoped authoring identity an imperative
@@ -440,7 +410,6 @@ package func withStateOwnerScope<Result>(
 /// retained for invalidation/registration metadata, never as successor proof.
 package struct ImperativeStateOwnerScopeSnapshot: Sendable {
   package let viewIdentity: Identity
-  package let focusedValues: FocusedValues
   package let authoringNodeID: SwiftTUICore.ViewNodeID?
   private let registration: StateOwnerRegistration
   package var stateOwnerHandle: StateOwnerHandle? { registration.handle }
@@ -451,13 +420,11 @@ package struct ImperativeStateOwnerScopeSnapshot: Sendable {
   package private(set) var environmentValues: EnvironmentValues?
   private var registrationSite: (graph: StateGraphScopeID, identity: Identity)?
 
-  @MainActor
   package init?(_ context: StateOwnerScope? = currentStateOwnerScope()) {
     guard let context else {
       return nil
     }
     viewIdentity = context.viewIdentity
-    focusedValues = context.focusedValues
     authoringNodeID = context.authoringNodeID
     registration = .init(handle: context.stateOwnerHandle, graphScope: graphScopeID(for: context))
     environmentValues = EnvironmentValuesStorage.current
@@ -471,14 +438,12 @@ package struct ImperativeStateOwnerScopeSnapshot: Sendable {
     return snapshot
   }
 
-  @MainActor
   package func withRegistrationEnvironment(_ context: ResolveContext) -> Self {
     var snapshot = withEnvironmentValues(context.environmentValues)
     snapshot.registrationSite = context.viewGraph.map { ($0.stateGraphScopeID, context.identity) }
     return snapshot
   }
 
-  @MainActor
   fileprivate var dispatchEnvironment: EnvironmentValues? {
     guard let environmentValues, let registrationSite,
       let graph = LiveViewGraphRegistry.graph(for: registrationSite.graph),
@@ -489,19 +454,19 @@ package struct ImperativeStateOwnerScopeSnapshot: Sendable {
     return drift.isEmpty ? environmentValues : environmentValues.applyingEnvironmentDrift(drift)
   }
 
-  @MainActor
   fileprivate var stateOwnerScope: StateOwnerScope {
     // Focused values are runtime state, not registration state: prefer the
     // graph scope's live set at fire time so `@FocusedValue`/`@FocusedBinding`
     // reads inside imperative callbacks track focus moves that happened after
-    // this snapshot was captured. The captured set remains the fallback for
-    // scopes without a live provider (snapshot rendering, retired graphs).
+    // this snapshot was captured. Focused values are not `Sendable`, so the
+    // snapshot keeps none of its own: scopes without a live set (snapshot
+    // rendering, retired graphs) read an empty set.
     let liveFocusedValues = stateGraphScope.flatMap {
       LiveFocusedValuesRegistry.currentFocusedValues(for: $0)
     }
     return StateOwnerScope(
       viewIdentity: viewIdentity,
-      focusedValues: liveFocusedValues ?? focusedValues,
+      focusedValues: liveFocusedValues ?? FocusedValues(),
       authoringNodeID: authoringNodeID,
       stateOwnerHandle: stateOwnerHandle,
       stateGraphScope: stateGraphScope
@@ -509,7 +474,6 @@ package struct ImperativeStateOwnerScopeSnapshot: Sendable {
   }
 }
 
-@MainActor
 package func currentImperativeStateOwnerScopeSnapshot() -> ImperativeStateOwnerScopeSnapshot? {
   ImperativeStateOwnerScopeSnapshot()
 }
@@ -523,15 +487,13 @@ package func currentImperativeStateOwnerScopeSnapshot() -> ImperativeStateOwnerS
 /// writes, which never reach the authored seed or another mount, so they
 /// cannot seed a later mount (STUI-1173). A main-actor flag rather than a task
 /// local, so tasks a handler starts do not inherit it.
-@MainActor
 package enum CommittedOwnerHandlerScope {
-  package private(set) static var isActive = false
+  private static let slot = ThreadScopedValue<Bool>()
+
+  package static var isActive: Bool { slot.current ?? false }
 
   package static func run(_ body: () -> Void) {
-    let enclosing = isActive
-    isActive = true
-    defer { isActive = enclosing }
-    body()
+    slot.withValue(true, body)
   }
 }
 
@@ -546,14 +508,12 @@ package enum HandlerInvocationScope {
   @TaskLocal package static var current: Context?
 
   /// Resolve work nested inside a handler establishes a new evaluation.
-  @MainActor
   package static func evaluating<Result>(_ body: () -> Result) -> Result {
     guard current != nil else { return body() }
     return $current.withValue(nil) { body() }
   }
 }
 
-@MainActor
 package func withImperativeStateOwnerScope<Result>(
   _ snapshot: ImperativeStateOwnerScopeSnapshot?,
   _ apply: () -> Result
@@ -578,7 +538,6 @@ package func withImperativeStateOwnerScope<Result>(
   }
 }
 
-@MainActor
 package func withImperativeStateOwnerScope<Result>(
   _ snapshot: ImperativeStateOwnerScopeSnapshot?,
   _ apply: () async -> Result
@@ -589,11 +548,12 @@ package func withImperativeStateOwnerScope<Result>(
   let environment = snapshot.dispatchEnvironment
   let invocation = HandlerInvocationScope.Context(
     environment: environment ?? HandlerInvocationScope.current?.environment)
+  // The invocation carries the registration environment across suspension
+  // points; `@Environment` reads it first. The ambient environment slot is
+  // synchronous-only, so it is not bound here.
   return await HandlerInvocationScope.$current.withValue(invocation) {
-    await withStateOwnerScope(snapshot.stateOwnerScope) {
-      await withRegistrationEnvironment(environment) {
-        await apply()
-      }
+    await StateOwnerScopeStorage.$taskLocalSnapshot.withValue(snapshot) {
+      await apply()
     }
   }
 }
@@ -601,7 +561,6 @@ package func withImperativeStateOwnerScope<Result>(
 /// Establishes the registration-time environment for an imperative dispatch
 /// (see ``ImperativeStateOwnerScopeSnapshot/environmentValues``). Snapshots
 /// captured without ambient environment leave dispatch behavior unchanged.
-@MainActor
 private func withRegistrationEnvironment<Result>(
   _ environmentValues: EnvironmentValues?,
   _ apply: () -> Result
@@ -611,18 +570,5 @@ private func withRegistrationEnvironment<Result>(
   }
   return EnvironmentValuesStorage.binding(environmentValues) {
     apply()
-  }
-}
-
-@MainActor
-private func withRegistrationEnvironment<Result>(
-  _ environmentValues: EnvironmentValues?,
-  _ apply: () async -> Result
-) async -> Result {
-  guard let environmentValues else {
-    return await apply()
-  }
-  return await EnvironmentValuesStorage.asyncBinding(environmentValues) {
-    await apply()
   }
 }

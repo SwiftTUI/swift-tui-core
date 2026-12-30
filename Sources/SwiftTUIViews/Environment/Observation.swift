@@ -32,11 +32,11 @@ private struct PendingObservationChange: Sendable {
   /// Only a published write submitted in the completion scope claims its batch.
   /// A draft fire has no published reader until its frame commits.
   func submitTransaction(
-    to invalidator: (any Invalidating)?, completion: AnimationCompletionScope? = nil
+    to invalidator: (any Invalidating)?, completion: PendingAnimationCompletionBatch? = nil
   ) -> Bool {
     guard let transaction, let invalidator = invalidator as? any AnimationAwareInvalidating
     else { return false }
-    completion?.didSubmitInvalidation = true
+    completion?.noteSubmittedWrite(to: nil)
     invalidator.requestInvalidation(
       of: transaction.identities, animation: transaction.animationRequest,
       batchID: transaction.animationBatchID, isContinuous: transaction.isContinuous,
@@ -83,27 +83,57 @@ private struct ObservationMailbox {
   }
 }
 
-@MainActor
+/// The `Sendable` half of an ``ObservationBridge``: what an Observation
+/// change callback reaches, on whatever executor mutated the model.
+///
+/// It holds only the synchronized mailbox and a thread-safe invalidator that
+/// wakes the session. The session drains the mailbox at its next frame head.
+private final class ObservationChangeSink: Sendable {
+  let mailbox = Mutex(ObservationMailbox())
+  let wakeInvalidator = Mutex<WeakSendableInvalidator>(.init())
+
+  // Observation invokes this on the mutating executor. Only the synchronized
+  // mailbox and a thread-safe invalidator are touched until the session drain.
+  func enqueueChange(
+    registration: ObservationRegistration,
+    pass: UInt64
+  ) {
+    let change = PendingObservationChange(registration: registration, pass: pass)
+    guard mailbox.withLock({ $0.enqueue(change) }) else { return }
+    let invalidator = wakeInvalidator.withLock { $0.value }
+    if !change.submitTransaction(
+      to: invalidator, completion: AnimationContextStorage.currentCompletionBatch)
+    {
+      invalidator?.requestInvalidation(of: [registration.identity])
+    }
+  }
+
+  func discardDraftWindowChanges(forPass pass: UInt64) {
+    _ = mailbox.withLock { $0.drafts.removeValue(forKey: pass) }
+  }
+}
+
+/// Bridges Observation reads during resolve to graph invalidation. Confined
+/// to its session; change callbacks reach only its ``ObservationChangeSink``.
 package final class ObservationBridge: Equatable {
   private var currentPass: UInt64 = 0
   // Pass identities are lifetime currency, not checkpoint state. Never rewind
   // when a speculative frame is discarded or a checkpoint is restored.
   private var nextPass: UInt64 = 0
-  private nonisolated let mailbox = Mutex(ObservationMailbox())
+  private let sink = ObservationChangeSink()
   private weak var invalidator: (any Invalidating)?
   private weak var viewGraph: ViewGraph?
   private weak var activeDraft: ObservationBridgeDraft?
-  private nonisolated let wakeInvalidator = Mutex<WeakSendableInvalidator>(.init())
 
   package init() {}
 
-  nonisolated package static func == (lhs: ObservationBridge, rhs: ObservationBridge) -> Bool {
+  package static func == (lhs: ObservationBridge, rhs: ObservationBridge) -> Bool {
     lhs === rhs
   }
 
   package func attachInvalidator(_ invalidator: (any Invalidating)?) {
     self.invalidator = invalidator
-    wakeInvalidator.withLock { $0.value = invalidator as? any ThreadSafeInvalidating }
+    sink.wakeInvalidator.withLock { $0.value = invalidator as? any ThreadSafeInvalidating }
   }
 
   package func attachViewGraph(_ viewGraph: ViewGraph?) {
@@ -122,9 +152,11 @@ package final class ObservationBridge: Equatable {
 
   package func makeDraft(attaching viewGraph: ViewGraph?) -> ObservationBridgeDraft {
     drainPendingChanges()
+    // Lease fires of the graph wake the session through the same invalidator.
+    viewGraph?.dynamicPropertyLeaseInbox.attachWake(sink.wakeInvalidator.withLock { $0.value })
     precondition(activeDraft == nil)
     let pass = issuePass()
-    mailbox.withLock { $0.drafts[pass] = .init() }
+    sink.mailbox.withLock { $0.drafts[pass] = .init() }
     let draft = ObservationBridgeDraft(bridge: self, viewGraph: viewGraph, pass: pass)
     activeDraft = draft
     return draft
@@ -146,7 +178,7 @@ package final class ObservationBridge: Equatable {
       if let owner = record.viewNodeID, self.viewGraph?.nodeForViewNodeID(owner) == nil {
         return false
       }
-      return self.mailbox.withLock { mailbox in
+      return self.sink.mailbox.withLock { mailbox in
         mailbox.published[registration] == record
           || mailbox.drafts[pass]?.records[registration] == record
       }
@@ -157,55 +189,38 @@ package final class ObservationBridge: Equatable {
         if let owner = record.viewNodeID, self.viewGraph?.nodeForViewNodeID(owner) == nil {
           return false
         }
-        return self.mailbox.withLock { mailbox in
+        return self.sink.mailbox.withLock { mailbox in
           mailbox.published[registration] == record
             || mailbox.drafts[pass]?.records[registration] == record
         }
       }
     #endif
     if draft != nil {
-      mailbox.withLock { mailbox in
+      sink.mailbox.withLock { mailbox in
         precondition(mailbox.drafts[pass] != nil)
         mailbox.drafts[pass]?.records[registration] = record
       }
     } else {
-      mailbox.withLock { $0.published[registration] = record }
+      sink.mailbox.withLock { $0.published[registration] = record }
     }
 
     // Collapsed custom bodies can record several dependency sets at the same
     // identity. Every read in this pass remains live until a newer pass replaces
     // it; per-call replacement would silently drop enclosing bodies' reads.
     ViewNodeContext.current?.recordObservationCertificate(certificate)
-    return MemoObservationCertificateScope.$current.withValue(certificate) {
+    return MemoObservationCertificateScope.withValue(certificate) {
       withObservationTracking {
         apply()
-      } onChange: { [weak self] in
+      } onChange: { [weak sink] in
         currency.invalidate()
-        self?.enqueueChange(registration: registration, pass: pass)
+        sink?.enqueueChange(registration: registration, pass: pass)
       }
     }
   }
-
-  // Observation invokes this on the mutating executor. Only the synchronized
-  // mailbox and a thread-safe invalidator are touched until the main-actor drain.
-  private nonisolated func enqueueChange(
-    registration: ObservationRegistration,
-    pass: UInt64
-  ) {
-    let change = PendingObservationChange(registration: registration, pass: pass)
-    guard mailbox.withLock({ $0.enqueue(change) }) else { return }
-    let invalidator = wakeInvalidator.withLock { $0.value }
-    if !change.submitTransaction(
-      to: invalidator, completion: AnimationContextStorage.currentCompletionScope)
-    {
-      invalidator?.requestInvalidation(of: [registration.identity])
-    }
-  }
-
   /// Marks the graph at frame head, discarding fires already absorbed by a
   /// newer evaluation and coalescing all remaining fires for each identity.
   package func drainPendingChanges() {
-    let identities = mailbox.withLock { mailbox -> [Identity] in
+    let identities = sink.mailbox.withLock { mailbox -> [Identity] in
       let identities = mailbox.pendingChanges.values.compactMap { change in
         mailbox.published[change.registration]?.pass == change.pass
           ? change.registration.identity : nil
@@ -227,7 +242,7 @@ package final class ObservationBridge: Equatable {
   }
 
   private func prune(keepingIdentities identities: Set<Identity>?, liveNodeIDs: Set<ViewNodeID>?) {
-    mailbox.withLock { mailbox in
+    sink.mailbox.withLock { mailbox in
       var stale: [ObservationRegistration] = []
       for (registration, record) in mailbox.published {
         let isLive: Bool
@@ -264,7 +279,7 @@ package final class ObservationBridge: Equatable {
     finishRecording(draft)
     currentPass = draft.pass
     viewGraph = draft.viewGraph
-    let promoted = mailbox.withLock { mailbox -> [PendingObservationChange] in
+    let promoted = sink.mailbox.withLock { mailbox -> [PendingObservationChange] in
       guard let pendingDraft = mailbox.drafts.removeValue(forKey: draft.pass) else {
         preconditionFailure("Cannot publish a retired observation draft")
       }
@@ -286,12 +301,14 @@ package final class ObservationBridge: Equatable {
     if !plain.isEmpty { invalidator?.requestInvalidation(of: plain) }
   }
 
-  fileprivate nonisolated func discardDraftWindowChanges(forPass pass: UInt64) {
-    _ = mailbox.withLock { $0.drafts.removeValue(forKey: pass) }
+  fileprivate func discardDraftWindowChanges(forPass pass: UInt64) {
+    sink.discardDraftWindowChanges(forPass: pass)
   }
 }
 
-@MainActor
+@available(*, unavailable)
+extension ObservationBridge: Sendable {}
+
 package final class ObservationBridgeDraft {
   private let bridge: ObservationBridge
   fileprivate weak var viewGraph: ViewGraph?
@@ -333,6 +350,9 @@ package final class ObservationBridgeDraft {
   }
 }
 
+@available(*, unavailable)
+extension ObservationBridgeDraft: Sendable {}
+
 extension ObservationBridge {
   package struct Checkpoint {
     package var currentPass: UInt64
@@ -344,7 +364,7 @@ extension ObservationBridge {
   package func makeCheckpoint() -> Checkpoint {
     Checkpoint(
       currentPass: currentPass,
-      observedPasses: mailbox.withLock { $0.published },
+      observedPasses: sink.mailbox.withLock { $0.published },
       invalidator: invalidator,
       viewGraph: viewGraph
     )
@@ -357,7 +377,7 @@ extension ObservationBridge {
       activeDraft == nil, "Cannot restore observation checkpoint while recording a draft")
     currentPass = checkpoint.currentPass
     nextPass = max(nextPass, currentPass)
-    mailbox.withLock { mailbox in
+    sink.mailbox.withLock { mailbox in
       mailbox.published = checkpoint.observedPasses
       mailbox.drafts.removeAll()
       mailbox.pendingChanges = mailbox.pendingChanges.filter { registration, change in

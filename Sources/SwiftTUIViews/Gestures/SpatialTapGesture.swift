@@ -52,7 +52,6 @@ public struct SpatialTapGesture: Gesture {
   }
 }
 
-@MainActor
 final class SpatialTapGestureRecognizer: GestureRecognizer {
   typealias Value = SpatialTapGesture.Value
 
@@ -69,8 +68,8 @@ final class SpatialTapGestureRecognizer: GestureRecognizer {
   init(
     count: Int,
     coordinateSpace: CoordinateSpace,
-    requestDeadline: @escaping @MainActor @Sendable (MonotonicInstant) -> Void = { _ in },
-    cancelDeadline: @escaping @MainActor @Sendable () -> Void = {}
+    requestDeadline: @escaping (MonotonicInstant) -> Void = { _ in },
+    cancelDeadline: @escaping () -> Void = {}
   ) {
     tap = TapGestureRecognizer(
       count: count,

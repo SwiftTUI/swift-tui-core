@@ -163,7 +163,7 @@ public struct ConditionalContent<TrueContent: View, FalseContent: View>: Primiti
     visitor: (
       _ child: Any,
       _ childContext: ResolveContext,
-      _ resolveOne: @escaping @MainActor () -> ResolvedNode
+      _ resolveOne: @escaping () -> ResolvedNode
     ) -> Void
   ) {
     let slotContext = context.indexedChild(

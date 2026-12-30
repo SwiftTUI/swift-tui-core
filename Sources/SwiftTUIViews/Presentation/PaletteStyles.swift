@@ -22,7 +22,7 @@ public import SwiftTUICore
 /// one with `paletteStyle(_:)` outside the `paletteSheet(...)` declaration: the
 /// palette reads the nearest style from the environment where the sheet is
 /// declared, so a modifier applied to the sheet's own content is not read.
-/// Conform with a `Sendable` struct or enum; a class cannot conform.
+/// Conform with a struct or enum; a class cannot conform.
 ///
 /// Each control has its own copy of the `State` that a style declares, in the
 /// style or in a view that `makeBody` returns, because the body of a style has
@@ -44,7 +44,7 @@ public import SwiftTUICore
 ///   }
 /// }
 /// ```
-public protocol PaletteStyle: Sendable {
+public protocol PaletteStyle {
   /// The view type ``makeBody(configuration:)`` returns, normally inferred from
   /// the body.
   associatedtype Body: View
@@ -62,7 +62,7 @@ public protocol PaletteStyle: Sendable {
   /// - Parameter configuration: The palette's title, its commands, and the
   ///   render state.
   /// - Returns: The view the presented palette renders.
-  @ViewBuilder @MainActor
+  @ViewBuilder
   func makeBody(configuration: PaletteStyleConfiguration) -> Body
 
   /// Value-type conformance guard; use its default implementation.
@@ -94,7 +94,7 @@ extension PaletteStyle where Self: AnyObject {
 /// ``Command/route(content:)`` and ``Command/perform()``. The remaining members
 /// are read-only render state captured where the palette was declared, plus
 /// ``dismiss()`` for closing the palette without running anything.
-public struct PaletteStyleConfiguration: Sendable {
+public struct PaletteStyleConfiguration {
   /// One command contributed to the presented palette.
   ///
   /// The display strings, the enabled flag, and an opaque identity are data;
@@ -102,7 +102,7 @@ public struct PaletteStyleConfiguration: Sendable {
   /// command's pointer target, and ``perform()``, which runs it. A style may
   /// filter, reorder, and re-render commands freely, but the contribution
   /// itself belongs to the `paletteCommand(...)` declaration that supplied it.
-  public struct Command: Identifiable, Sendable {
+  public struct Command: Identifiable {
     /// Opaque contribution identity, independent of its displayed strings.
     public var id: AnyID
     /// The command's display name. ``DefaultPaletteStyle`` filters on this
@@ -116,7 +116,7 @@ public struct PaletteStyleConfiguration: Sendable {
     /// the copy, so a disabled command stays inert.
     public var isEnabled: Bool
     private var routeIdentity: Identity?
-    private var activation: (@MainActor @Sendable () -> Void)?
+    private var activation: (() -> Void)?
 
     /// Constructs command data with an inert route and activation method.
     ///
@@ -135,7 +135,7 @@ public struct PaletteStyleConfiguration: Sendable {
 
     package init(
       contribution: ActivePaletteCommand, routeIdentity: Identity,
-      activation: @escaping @MainActor @Sendable () -> Void
+      activation: @escaping () -> Void
     ) {
       id = AnyID(contribution.identity)
       name = contribution.name
@@ -157,7 +157,7 @@ public struct PaletteStyleConfiguration: Sendable {
     ///
     /// - Parameter content: The row to make clickable.
     /// - Returns: `content` carrying this command's pointer route.
-    @ViewBuilder @MainActor
+    @ViewBuilder
     public func route<Content: View>(@ViewBuilder content: () -> Content) -> some View {
       styleRoute(
         target: routeIdentity.map { routeIdentity in
@@ -171,8 +171,9 @@ public struct PaletteStyleConfiguration: Sendable {
     /// declaration's coordinator, so a style does not call
     /// ``PaletteStyleConfiguration/dismiss()`` as well. A disabled command does
     /// nothing, and changing displayed command data cannot enable a disabled
-    /// contribution. Inert on a fixture-built command.
-    @MainActor public func perform() {
+    /// contribution. Inert on a fixture-built command. Runs synchronously in
+    /// the caller's isolation (the session's).
+    public func perform() {
       guard isEnabled else { return }
       activation?()
     }
@@ -192,7 +193,7 @@ public struct PaletteStyleConfiguration: Sendable {
   /// detected appearance, the active theme, the ambient paints, and the enabled
   /// state, from which a style derives its colors.
   public var styleEnvironment: StyleEnvironmentSnapshot
-  private var dismissal: (@MainActor @Sendable () -> Void)?
+  private var dismissal: (() -> Void)?
 
   /// Constructs an inert palette fixture without a presentation binding.
   ///
@@ -218,10 +219,10 @@ public struct PaletteStyleConfiguration: Sendable {
   /// affordance in the body should call; the declaration's binding stays the
   /// source of truth for whether the palette is open. Running a command through
   /// ``Command/perform()`` already dismisses, so the two are not combined.
-  /// Inert on a fixture.
-  @MainActor public func dismiss() { dismissal?() }
+  /// Inert on a fixture. Runs synchronously in the caller's isolation.
+  public func dismiss() { dismissal?() }
 
-  package mutating func bindDismissal(_ dismissal: @escaping @MainActor @Sendable () -> Void) {
+  package mutating func bindDismissal(_ dismissal: @escaping () -> Void) {
     self.dismissal = dismissal
   }
 }
@@ -233,7 +234,7 @@ public struct PaletteStyleConfiguration: Sendable {
 /// and ``AnyPaletteStyle/init(_:)`` wraps a custom conformance. The built-in
 /// compares equal for retained reuse by type; a custom style compares by value
 /// when it is `Equatable`.
-public struct AnyPaletteStyle: Sendable, CustomStringConvertible, CustomDebugStringConvertible {
+public struct AnyPaletteStyle: CustomStringConvertible, CustomDebugStringConvertible {
   package let snapshotLabel: String
   private let box: any AnyPaletteStyleBox
 
@@ -252,7 +253,6 @@ public struct AnyPaletteStyle: Sendable, CustomStringConvertible, CustomDebugStr
   /// twelve visible rows (``DefaultPaletteStyle``).
   public static var automatic: Self { Self(DefaultPaletteStyle()) }
 
-  @MainActor
   package func resolveBody(configuration: PaletteStyleConfiguration, in context: ResolveContext)
     -> ResolveWork<ResolvedNode>
   {
@@ -268,12 +268,11 @@ extension AnyPaletteStyle: TypedReuseEqualityProviding {
 }
 
 private protocol AnyPaletteStyleBox: AnyStyleBox {
-  @MainActor func resolveBody(configuration: PaletteStyleConfiguration, in context: ResolveContext)
+  func resolveBody(configuration: PaletteStyleConfiguration, in context: ResolveContext)
     -> ResolveWork<ResolvedNode>
 }
 
 extension ConcreteStyleBox: AnyPaletteStyleBox where S: PaletteStyle {
-  @MainActor
   func resolveBody(configuration: PaletteStyleConfiguration, in context: ResolveContext)
     -> ResolveWork<ResolvedNode>
   {

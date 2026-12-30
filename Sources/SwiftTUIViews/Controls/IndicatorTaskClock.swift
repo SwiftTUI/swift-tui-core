@@ -2,10 +2,9 @@ import SwiftTUICore
 
 /// A virtual driver installs the first deadline before it acknowledges the
 /// indicator. The view task remains suspended until its owner cancels it.
-@MainActor
 package protocol IndicatorTickDriver: Sendable {
   var now: MonotonicInstant { get }
-  func run(every interval: Duration, tick: @escaping @MainActor () -> Void) async
+  func run(every interval: Duration, tick: @escaping () -> Void) async
 }
 
 /// Task-scoped cadence dependency; production uses the continuous clock.
@@ -21,7 +20,6 @@ package enum IndicatorTaskClock {
     return (UInt64(truncatingIfNeeded: time / step), Duration(attosecondCount: step - time % step))
   }
 
-  @MainActor
   static func phase(every interval: Duration, session: IndicatorSession?, fallback: UInt64)
     -> UInt64
   {
@@ -31,10 +29,9 @@ package enum IndicatorTaskClock {
 
   /// Harnesses supply a virtual frame clock or individual controlled sleeps.
   /// In a live scene, aligned deadlines publish one phase to every subscriber.
-  @MainActor
   static func run(
     every interval: Duration, session: IndicatorSession?,
-    tick: @escaping @MainActor (UInt64) -> Void
+    tick: @escaping (UInt64) -> Void
   ) async {
     let dispatch = HandlerDescriptorIntake.DeferredDispatch.authored()
     if let driver {
@@ -86,21 +83,20 @@ package enum IndicatorTaskClock {
 
 /// One timeline per run loop. Broadcasting before the actor yields ensures
 /// selective evaluation cannot present siblings on opposite sides of a tick.
-@MainActor
 package final class IndicatorSession: Equatable {
   private let origin = MonotonicInstant.now()
-  private var subscribers: [Duration: [ObjectIdentifier: @MainActor (UInt64) -> Void]] = [:]
+  private var subscribers: [Duration: [ObjectIdentifier: (UInt64) -> Void]] = [:]
   private(set) var currentPhase: [Duration: UInt64] = [:]
 
   package init() {}
 
-  nonisolated package static func == (lhs: IndicatorSession, rhs: IndicatorSession) -> Bool {
+  package static func == (lhs: IndicatorSession, rhs: IndicatorSession) -> Bool {
     lhs === rhs
   }
 
   private final class Registration {}
 
-  func run(every interval: Duration, tick: @escaping @MainActor (UInt64) -> Void) async {
+  func run(every interval: Duration, tick: @escaping (UInt64) -> Void) async {
     let registration = Registration()
     let id = ObjectIdentifier(registration)
     subscribers[interval, default: [:]][id] = tick
@@ -128,12 +124,16 @@ package final class IndicatorSession: Equatable {
 }
 
 private enum IndicatorSessionKey: EnvironmentKey, ReaderAttributedEnvironmentKey {
-  static let defaultValue: IndicatorSession? = nil
+  static let defaultValue: ConfinedValue<IndicatorSession>? = nil
 }
 
 extension EnvironmentValues {
   package var indicatorSession: IndicatorSession? {
-    get { self[IndicatorSessionKey.self] }
-    set { self[IndicatorSessionKey.self] = newValue }
+    get { self[IndicatorSessionKey.self]?.value() }
+    set { self[IndicatorSessionKey.self] = newValue.map { ConfinedValue($0) } }
+  }
+
+  package var indicatorSessionHandle: ConfinedValue<IndicatorSession>? {
+    self[IndicatorSessionKey.self]
   }
 }

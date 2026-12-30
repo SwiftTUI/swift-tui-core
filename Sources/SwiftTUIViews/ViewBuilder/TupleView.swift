@@ -97,7 +97,7 @@ public struct TupleView<each Content: View>: PrimitiveView, IterativeResolvableV
     visitor: (
       _ child: Any,
       _ childContext: ResolveContext,
-      _ resolveOne: @escaping @MainActor () -> ResolvedNode
+      _ resolveOne: @escaping () -> ResolvedNode
     ) -> Void
   ) {
     for child in repeat each value {

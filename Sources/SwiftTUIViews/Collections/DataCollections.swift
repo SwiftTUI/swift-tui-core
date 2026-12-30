@@ -8,7 +8,7 @@ extension List {
   public init<Data, ID, RowContent>(
     _ data: Data,
     id: KeyPath<Data.Element, ID>,
-    @ViewBuilder rowContent: @escaping @MainActor (Data.Element) -> RowContent
+    @ViewBuilder rowContent: @escaping (Data.Element) -> RowContent
   )
   where
     Data: RandomAccessCollection,
@@ -26,8 +26,8 @@ extension List {
     _ data: Data,
     id: KeyPath<Data.Element, SelectionValue>,
     selection: Binding<SelectionValue?>,
-    onActivate: (@MainActor (SelectionValue) -> Void)? = nil,
-    @ViewBuilder rowContent: @escaping @MainActor (Data.Element) -> RowContent
+    onActivate: ((SelectionValue) -> Void)? = nil,
+    @ViewBuilder rowContent: @escaping (Data.Element) -> RowContent
   )
   where
     Data: RandomAccessCollection,
@@ -43,8 +43,8 @@ extension List {
     _ data: Data,
     id: KeyPath<Data.Element, SelectionValue>,
     selection: Binding<Set<SelectionValue>>,
-    onActivate: (@MainActor (SelectionValue) -> Void)? = nil,
-    @ViewBuilder rowContent: @escaping @MainActor (Data.Element) -> RowContent
+    onActivate: ((SelectionValue) -> Void)? = nil,
+    @ViewBuilder rowContent: @escaping (Data.Element) -> RowContent
   )
   where
     Data: RandomAccessCollection,
@@ -60,7 +60,7 @@ extension List {
 extension List {
   public init<Data, RowContent>(
     _ data: Data,
-    @ViewBuilder rowContent: @escaping @MainActor (Data.Element) -> RowContent
+    @ViewBuilder rowContent: @escaping (Data.Element) -> RowContent
   )
   where
     Data: RandomAccessCollection,
@@ -76,8 +76,8 @@ extension List {
   public init<Data, RowContent>(
     _ data: Data,
     selection: Binding<Data.Element.ID?>,
-    onActivate: (@MainActor (Data.Element.ID) -> Void)? = nil,
-    @ViewBuilder rowContent: @escaping @MainActor (Data.Element) -> RowContent
+    onActivate: ((Data.Element.ID) -> Void)? = nil,
+    @ViewBuilder rowContent: @escaping (Data.Element) -> RowContent
   )
   where
     Data: RandomAccessCollection,
@@ -99,8 +99,8 @@ extension List {
   public init<Data, RowContent>(
     _ data: Data,
     selection: Binding<Set<Data.Element.ID>>,
-    onActivate: (@MainActor (Data.Element.ID) -> Void)? = nil,
-    @ViewBuilder rowContent: @escaping @MainActor (Data.Element) -> RowContent
+    onActivate: ((Data.Element.ID) -> Void)? = nil,
+    @ViewBuilder rowContent: @escaping (Data.Element) -> RowContent
   )
   where
     Data: RandomAccessCollection,
@@ -125,7 +125,7 @@ extension Table {
     _ data: Data,
     id: KeyPath<Data.Element, ID>,
     columns: [TableColumn],
-    @ViewBuilder cells: @escaping @MainActor (Data.Element) -> CellContent
+    @ViewBuilder cells: @escaping (Data.Element) -> CellContent
   )
   where
     Data: RandomAccessCollection,
@@ -148,7 +148,7 @@ extension Table {
     id: KeyPath<Data.Element, SelectionValue>,
     selection: Binding<SelectionValue?>,
     columns: [TableColumn],
-    @ViewBuilder cells: @escaping @MainActor (Data.Element) -> CellContent
+    @ViewBuilder cells: @escaping (Data.Element) -> CellContent
   )
   where
     Data: RandomAccessCollection,
@@ -169,7 +169,7 @@ extension Table {
     id: KeyPath<Data.Element, SelectionValue>,
     selection: Binding<Set<SelectionValue>>,
     columns: [TableColumn],
-    @ViewBuilder cells: @escaping @MainActor (Data.Element) -> CellContent
+    @ViewBuilder cells: @escaping (Data.Element) -> CellContent
   )
   where
     Data: RandomAccessCollection,
@@ -190,7 +190,7 @@ extension Table {
   public init<Data, CellContent>(
     _ data: Data,
     columns: [TableColumn],
-    @ViewBuilder cells: @escaping @MainActor (Data.Element) -> CellContent
+    @ViewBuilder cells: @escaping (Data.Element) -> CellContent
   )
   where
     Data: RandomAccessCollection,
@@ -207,7 +207,7 @@ extension Table {
     _ data: Data,
     selection: Binding<Data.Element.ID?>,
     columns: [TableColumn],
-    @ViewBuilder cells: @escaping @MainActor (Data.Element) -> CellContent
+    @ViewBuilder cells: @escaping (Data.Element) -> CellContent
   )
   where
     Data: RandomAccessCollection,
@@ -224,7 +224,7 @@ extension Table {
     _ data: Data,
     selection: Binding<Set<Data.Element.ID>>,
     columns: [TableColumn],
-    @ViewBuilder cells: @escaping @MainActor (Data.Element) -> CellContent
+    @ViewBuilder cells: @escaping (Data.Element) -> CellContent
   )
   where
     Data: RandomAccessCollection,
