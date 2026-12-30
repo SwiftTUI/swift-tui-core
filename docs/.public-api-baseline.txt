@@ -3496,6 +3496,9 @@ SwiftTUIRuntime.TerminalKeyboardProtocol.classic
 SwiftTUIRuntime.TerminalKeyboardProtocol.init(rawValue:)
 SwiftTUIRuntime.TerminalKeyboardProtocol.kitty
 SwiftTUIRuntime.TerminalKeyboardProtocol.xterm
+SwiftTUIRuntime.TerminalPlacement
+SwiftTUIRuntime.TerminalPlacement.bottom(rows:)
+SwiftTUIRuntime.TerminalPlacement.fullScreen
 SwiftTUIRuntime.TerminalSurfaceRenderer
 SwiftTUIRuntime.TerminalSurfaceRenderer.capabilityProfile
 SwiftTUIRuntime.TerminalSurfaceRenderer.init(capabilityProfile:)
@@ -3515,6 +3518,7 @@ SwiftTUIRuntime.WindowGroup.exitOnKeys(_:)
 SwiftTUIRuntime.WindowGroup.id
 SwiftTUIRuntime.WindowGroup.init(_:id:content:)
 SwiftTUIRuntime.WindowGroup.init(id:content:)
+SwiftTUIRuntime.WindowGroup.terminalPlacement(_:)
 SwiftTUIRuntime.WindowIdentifier
 SwiftTUITerminalHost.SignalReader
 SwiftTUITerminalHost.SignalReader.events()

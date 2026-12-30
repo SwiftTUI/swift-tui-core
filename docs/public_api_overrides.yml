@@ -258,6 +258,7 @@ classifications:
     - SwiftTUIRuntime.TerminalHostError
     - SwiftTUIRuntime.TerminalInputParser
     - SwiftTUIRuntime.TerminalInputReading
+    - SwiftTUIRuntime.TerminalPlacement
     - SwiftTUIRuntime.TerminalSurfaceRenderer
     - SwiftTUIRuntime.TupleScene
     - SwiftTUIRuntime.VariadicScene

@@ -53,7 +53,8 @@ final class TerminalSceneSupervisor {
     if let suppliedResources {
       device = suppliedResources
     } else if scene.isFirst {
-      device = PrimaryTerminal.makeResources(configuration: configuration)
+      device = PrimaryTerminal.makeResources(
+        configuration: configuration, selection: scene.selection)
     } else if terminalAttachments {
       #if os(macOS) || os(iOS) || os(Linux)
         let pair = try ScenePty()

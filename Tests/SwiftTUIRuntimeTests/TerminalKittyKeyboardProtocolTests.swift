@@ -923,6 +923,7 @@ private enum KittyMockFailure: Error { case failure }
 final class ProtocolMockTerminalController: TerminalControlling {
   private let queuedReadResponsesStorage: LockedBox<[[UInt8]]>
   let readTimeouts = LockedBox<[Int]>([])
+  let size = LockedBox(CellSize(width: 80, height: 24))
   let failNextPush = LockedBox(false)
   let failNextFrame = LockedBox(false)
   let failNextRestore = LockedBox(false)
@@ -955,9 +956,7 @@ final class ProtocolMockTerminalController: TerminalControlling {
     }
   }
 
-  func windowSize(of _: Int32) throws -> CellSize {
-    .init(width: 80, height: 24)
-  }
+  func windowSize(of _: Int32) throws -> CellSize { size.value }
 
   func cellPixelSize(of _: Int32) throws -> PixelSize? {
     nil

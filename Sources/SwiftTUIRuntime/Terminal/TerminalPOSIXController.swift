@@ -33,6 +33,7 @@ import Synchronization
   package protocol TerminalControlling: Sendable {
     func isATTY(_ fileDescriptor: Int32) -> Bool
     func windowSize(of fileDescriptor: Int32) throws -> CellSize
+    func measuredWindowSize(of fileDescriptor: Int32) throws -> CellSize
     func cellPixelSize(of fileDescriptor: Int32) throws -> PixelSize?
 
     /// Captures the current terminal mode, switches to raw, and returns the
@@ -65,6 +66,10 @@ import Synchronization
   }
 
   extension TerminalControlling {
+    func measuredWindowSize(of fileDescriptor: Int32) throws -> CellSize {
+      try windowSize(of: fileDescriptor)
+    }
+
     func forRawSession(output _: Int32) -> any TerminalControlling { self }
 
     func write(_ output: String, to fileDescriptor: Int32, budget: TerminalWriteBudget) throws {
@@ -167,15 +172,17 @@ import Synchronization
     }
 
     func windowSize(of fileDescriptor: Int32) throws -> CellSize {
+      let size = try measuredWindowSize(of: fileDescriptor)
+      return CellSize(width: max(1, size.width), height: max(1, size.height))
+    }
+
+    func measuredWindowSize(of fileDescriptor: Int32) throws -> CellSize {
       var windowSize = winsize()
       guard unsafe ioctl(fileDescriptor, UInt(TIOCGWINSZ), &windowSize) == 0 else {
         throw TerminalHostError.failedToReadWindowSize(errno: errno)
       }
 
-      return CellSize(
-        width: max(1, Int(windowSize.ws_col)),
-        height: max(1, Int(windowSize.ws_row))
-      )
+      return CellSize(width: Int(windowSize.ws_col), height: Int(windowSize.ws_row))
     }
 
     func cellPixelSize(of fileDescriptor: Int32) throws -> PixelSize? {

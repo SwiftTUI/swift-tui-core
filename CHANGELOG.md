@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+- The primary `WindowGroup` can use `.terminalPlacement(.bottom(rows: 6))`
+  for an interactive prompt on macOS and Linux. A physical resize can leave
+  earlier frames visible to protect shell history. See
+  [bottom terminal rows](docs/HOSTS-AND-PLATFORMS.md#bottom-terminal-rows).
+
 ## [1.0.0-alpha.9] - 2026-12-29
 
 - See [Drawing with terminal glyphs](docs/GLYPHS.md) for frame presets,

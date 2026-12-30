@@ -138,6 +138,9 @@ extension RunLoop {
         // `OffscreenFrameElisionRuntimeTests` on slow/loaded machines.
         let hostConfiguration = host.hostLayoutConfiguration()
         reconcileHostGeometry(hostConfiguration.geometry)
+        #if !canImport(WASILibc)
+          host.bottomRegionForInput?.rendering = observedTerminalGeneration
+        #endif
         geometry = hostConfiguration.geometry
         let renderedArtifacts = renderer.renderArtifacts(
           viewBuilder(

@@ -21,6 +21,67 @@
   @Suite(.serialized)
   @MainActor
   struct TerminalSceneSupervisorTests {
+    @Test(
+      "Placement survives command wrapping and both exit modifier orders without changing identity")
+    func windowPlacement() throws {
+      let base = WindowGroup("Prompt", id: "prompt") { Text("Prompt") }
+      let original = try #require(collectWindowSceneSelections(from: base).first)
+      #expect(original.placement == .fullScreen)
+      let first = base.terminalPlacement(.bottom(rows: 6)).exitOnKey(.escape)
+      let second = base.exitOnKey(.escape).terminalPlacement(.bottom(rows: 6))
+      for scene in [first, second] {
+        let group = SceneBuilder.buildArray([
+          AnyScene(EmptyScene()),
+          AnyScene(
+            scene.keyCommands {
+              KeyCommand("Run", key: .character("r"), modifiers: .ctrl) {}
+            }),
+          AnyScene(WindowGroup(id: "other") { Text("Other") }),
+        ])
+        let selections = collectWindowSceneSelections(from: group)
+        #expect(selections.map(\.placement) == [.bottom(rows: 6), .fullScreen])
+        let selected = try #require(selections.first)
+        #expect(selected.descriptor == original.descriptor)
+        #expect(selected.rootIdentity == original.rootIdentity)
+        #expect(
+          scene.windowSceneConfiguration().exitKeyBindings == ExitKeyBindings([.init(.escape)]))
+      }
+      #expect(
+        first.terminalPlacement(.fullScreen).windowSceneConfiguration().placement == .fullScreen)
+    }
+
+    @Test("Invalid placement fails before the first terminal, PTY or companion is created")
+    func placementPreflight() async throws {
+      let services = TerminalLaunchServices(
+        terminalAttachments: true, companion: nil,
+        makeTerminal: { _, _ in
+          Issue.record("Acquired a terminal before validating the windows")
+          throw LaunchFailure.acquire
+        })
+      let first = WindowGroup(id: "first") { Text("First") }
+      let second = WindowGroup(id: "second") { Text("Second") }
+      for (scene, name) in [
+        (AnyScene(first.terminalPlacement(.bottom(rows: 0))), "first"),
+        (AnyScene(first.terminalPlacement(.bottom(rows: .min))), "first"),
+        (
+          AnyScene(
+            SceneBuilder.buildArray([
+              AnyScene(first), AnyScene(second.terminalPlacement(.bottom(rows: 1))),
+            ])), "second"
+        ),
+      ] {
+        var configuration = RuntimeConfiguration.default
+        configuration.companion = .on
+        let error = await #expect(throws: TerminalPlacementError.self) {
+          try await TerminalLaunch.launchApp(
+            selections: collectWindowSceneSelections(from: scene), sessionName: "Placement",
+            appName: "Placement", instanceName: nil, configuration: configuration,
+            services: services)
+        }
+        #expect(error?.description.contains(name) == true)
+      }
+    }
+
     @Test("the CLI diagnostics table is private and refuses a symlink")
     func privateFrameDiagnostics() throws {
       let fm = FileManager.default

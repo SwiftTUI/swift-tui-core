@@ -40,6 +40,8 @@ package struct RuntimeEvent: Sendable {
   /// When the event pump queued the event, and how many raw arrivals it
   /// stands for. `nil` for an event that did not pass through the pump.
   package var arrival: InputArrival?
+  /// A positioned terminal drop belongs to the grid visible at admission.
+  var terminalDropGeneration: UInt64?
 
   package init(
     _ payload: Payload,

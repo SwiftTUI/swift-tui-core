@@ -126,6 +126,7 @@ public final class RunLoop<State: Equatable & Sendable, Content: View>:
   package var pointerInteraction = PointerInteractionState()
   package var currentInputOrigin: InputOrigin? { InputDispatchContext.origin }
   package var pointerInputOrigin: InputOrigin?
+  var observedTerminalGeneration: UInt64?
   /// The newest geometry that the run loop has read from the host. The run loop
   /// reads it before it dispatches a pointer event and before it renders, so it
   /// can change before any frame uses it. A change cancels a pointer interaction

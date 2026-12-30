@@ -18,7 +18,7 @@ For products, supported imports, and re-export reachability, see [PUBLIC_MODULE_
 
 | Module | Top-level | All public |
 |---|---:|---:|
-| `SwiftTUIRuntime` | 57 | 541 |
+| `SwiftTUIRuntime` | 58 | 545 |
 | `SwiftTUIProfiling` | 9 | 52 |
 | `SwiftTUIViews` | 486 | 3120 |
 | `SwiftTUIAnimatedImage` | 6 | 46 |
@@ -36,7 +36,7 @@ For products, supported imports, and re-export reachability, see [PUBLIC_MODULE_
 
 ## SwiftTUIRuntime
 
-### Canonical surface (57)
+### Canonical surface (58)
 
 - `AnyScene` — struct — 3 members
 - `App` — protocol — 3 members
@@ -90,10 +90,11 @@ For products, supported imports, and re-export reachability, see [PUBLIC_MODULE_
 - `TerminalInputParser` — struct — 4 members
 - `TerminalInputReading` — protocol — 1 member
 - `TerminalKeyboardProtocol` — enum — 4 members
+- `TerminalPlacement` — struct — 2 members
 - `TerminalSurfaceRenderer` — struct — 3 members
 - `TupleScene` — struct — 2 members
 - `VariadicScene` — struct — 2 members
-- `WindowGroup` — struct — 8 members
+- `WindowGroup` — struct — 9 members
 - `WindowIdentifier` — typealias
 
 ## SwiftTUIProfiling

@@ -75,6 +75,45 @@ an unrecognized value and keeps its default. `SWIFTTUI_ASCII=1` and the
 `ViewTestContext(glyphTier: .basic)` to `ViewTestRenderer.render` to exercise
 the basic repertoire independently of the test process's terminal.
 
+## Bottom terminal rows
+
+Use a fixed row request for a prompt, picker or progress control that stays
+interactive on the normal terminal screen.
+
+```swift
+WindowGroup(id: "prompt") { Prompt() }
+  .terminalPlacement(.bottom(rows: 6))
+  .exitOnKey(.escape)
+```
+
+The last placement wins. Use `.fullScreen` to restore the default. Apply
+window modifiers before scene wrappers such as `.keyCommands`. A visual
+launch needs a positive count, the primary window, an interactive macOS or
+Linux terminal with a recognized cursor-addressable `TERM`, and a valid
+window size. An unsupported request fails before the launch opens a device.
+Standalone web, JSON, test and one-shot renderers keep their own sizes.
+
+The host reserves at most the available rows and applies the normal raster
+limits. Layout and `@Environment(\.terminalSize)` see the resulting grid.
+A 60×4 companion reduces an 80×6 offer to 60×4. Those four rows sit at the
+physical bottom, starting in column one. Disconnecting restores the local
+offer. Only the active grid takes pointer input. The host skips width
+samples, draws images as cells and never clears the display or history.
+
+The app needs exclusive output, absolute addressing and ordinary full-screen
+scrolling margins. On entry the host scrolls in the reserved rows from the
+bottom. Redraws replace those rows in place. After a physical resize the
+emulator may have reflowed shell text into the old coordinates. The host
+leaves them alone and scrolls in a fresh reservation. **Older frames can
+remain visible or in scrollback.** Finite history can evict older lines.
+Avoid displaying secrets. An unavailable size suspends drawing and hits.
+
+On orderly exit the host clears the current reservation and returns the
+cursor to its first row. If ownership is uncertain it advances to a new line
+without erasing. F12 releases the grid for the sequential reader. Returning
+to grid mode or resuming after suspension reserves fresh rows for the same
+scene. Fatal cleanup restores modes without trying to repaint the screen.
+
 ## Interactive terminal negotiation
 
 A live terminal session sends XTVERSION, the XTGETTCAP RGB query, mode and
@@ -82,7 +121,7 @@ pixel-size queries and cursor-position samples in one exchange ending with
 primary device attributes. The host
 records the name, version and observed advance of a middle dot, a variation
 sequence and a joined emoji on `TerminalCapabilityProfile`. A terminal
-smaller than six columns by four rows skips the samples. A silent terminal
+smaller than six columns by four rows or using bottom placement skips the samples. A silent terminal
 keeps its startup defaults. Ghostty reporting 1.2 or later can select
 `legacy` unless the launch has an explicit tier.
 
@@ -101,7 +140,7 @@ multiplexers. `PointerPrecisionPolicy.useHostSubCellWhenAvailable` requires a
 positive mode report. A button can still receive clicks and drags when the
 terminal declines passive motion.
 
-The first frame containing an image queries Kitty graphics and Sixel support.
+In full screen the first frame containing an image queries Kitty graphics and Sixel support.
 If the terminal offers both, the host prefers Kitty. An image that exceeds
 the reported Sixel dimensions falls back to cells without changing how the
 host draws other images. Startup and image probes use bounded reads. Pasted

@@ -72,6 +72,9 @@ extension RunLoop {
   ) async -> FrameAcquisitionOutcome {
     let hostConfiguration = host.hostLayoutConfiguration()
     reconcileHostGeometry(hostConfiguration.geometry)
+    #if !canImport(WASILibc)
+      host.bottomRegionForInput?.rendering = observedTerminalGeneration
+    #endif
     if renderMode == .sync {
       switch renderer.renderEliding(
         viewBuilder(

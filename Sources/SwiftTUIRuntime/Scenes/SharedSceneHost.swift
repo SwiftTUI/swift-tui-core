@@ -90,6 +90,9 @@ package final class SharedSceneHost: LayoutConfigurationHost, BrowserEditingHost
       size = .init(
         width: min(size.width, remote.size.width), height: min(size.height, remote.size.height))
     }
+    #if !canImport(WASILibc)
+      bottomRegionForInput?.setGrid(size, pixels: local.cellPixelSize)
+    #endif
     if let lastGrid, lastGrid != size {
       viewportRevision += 1
       repaintTerminal = true

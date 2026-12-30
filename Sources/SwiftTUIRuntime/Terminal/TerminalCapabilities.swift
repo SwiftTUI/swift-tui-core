@@ -10,6 +10,11 @@ import SwiftTUICore
   }
 
   extension POSIXTerminalHost {
+    var capabilityGrid: CellSize {
+      guard let region = bottomRegion else { return surfaceSize }
+      return region.measure(controller: controller, output: outputFileDescriptor)?.physical ?? .zero
+    }
+
     func resolvedGraphicsCapabilities(
       probingProtocols: Bool
     ) -> TerminalGraphicsCapabilities {
@@ -110,7 +115,7 @@ import SwiftTUICore
         } else if let textAreaPixels = parseWindowSizeResponse(
           from: graphicsReply(to: .textAreaPixels), expectedCode: 4)
         {
-          capabilities.cellPixelSize = cellSizeFromTextArea(textAreaPixels, grid: surfaceSize)
+          capabilities.cellPixelSize = cellSizeFromTextArea(textAreaPixels, grid: capabilityGrid)
         }
       }
 

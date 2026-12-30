@@ -66,6 +66,22 @@ extension Never: Scene {
   }
 }
 
+/// Where the primary interactive terminal presents a window.
+public struct TerminalPlacement: Hashable, Sendable {
+  package let rows: Int?
+  /// Use the entire alternate screen. This is the default.
+  public static let fullScreen = Self(rows: nil)
+
+  /// Reserve up to `rows` at the physical bottom of the normal screen.
+  ///
+  /// The primary window on an interactive macOS or Linux terminal can request
+  /// a positive row count. The host clamps it to the available space on each
+  /// resize. A resize reserves fresh rows to protect shell output, so older
+  /// frames may remain visible or in scrollback. Give the app exclusive use
+  /// of the terminal while it runs.
+  public static func bottom(rows: Int) -> Self { Self(rows: rows) }
+}
+
 /// Declares a top-level terminal window scene.
 public struct WindowGroup<Content: View>: Scene {
   /// `WindowGroup` is a primitive scene.
@@ -77,7 +93,8 @@ public struct WindowGroup<Content: View>: Scene {
   public let id: WindowIdentifier
 
   private let contentBuilder: ScopedBuilder<Content>
-  private let exitKeyBindings: ExitKeyBindings
+  private var exitKeyBindings: ExitKeyBindings
+  private var placement = TerminalPlacement.fullScreen
   package var keyCommandBuilders: [SceneKeyCommandBuilder] = []
   package var appStorageStore: SettingsStore?
 
@@ -112,16 +129,15 @@ public struct WindowGroup<Content: View>: Scene {
     }
   }
 
-  private init(
-    title: String?,
-    id: WindowIdentifier,
-    contentBuilder: ScopedBuilder<Content>,
-    exitKeyBindings: ExitKeyBindings
-  ) {
-    self.title = title
-    self.id = id
-    self.contentBuilder = contentBuilder
-    self.exitKeyBindings = exitKeyBindings
+  /// Sets the placement for this launch. The last request wins.
+  ///
+  /// Apply this before scene-wide modifiers such as `keyCommands`. A bounded
+  /// placement on a secondary window fails at terminal launch. Other hosts
+  /// keep their own sizing policies.
+  public func terminalPlacement(_ value: TerminalPlacement) -> Self {
+    var copy = self
+    copy.placement = value
+    return copy
   }
 
   /// Returns a copy of this `WindowGroup` whose exit bindings are set
@@ -138,12 +154,9 @@ public struct WindowGroup<Content: View>: Scene {
   /// before these bindings and can consume a key conditionally. Native
   /// text-edit focus retains exit-key precedence.
   public func exitOnKeys(_ keys: [KeyPress]) -> WindowGroup<Content> {
-    WindowGroup(
-      title: title,
-      id: id,
-      contentBuilder: contentBuilder,
-      exitKeyBindings: ExitKeyBindings(keys)
-    )
+    var copy = self
+    copy.exitKeyBindings = ExitKeyBindings(keys)
+    return copy
   }
 
   /// Convenience for a single-binding exit configuration. Equivalent
@@ -165,6 +178,7 @@ public struct WindowGroup<Content: View>: Scene {
       identifier: id,
       title: title,
       rootIdentity: rootIdentity,
+      placement: placement,
       exitKeyBindings: exitKeyBindings,
       keyCommandBuilders: keyCommandBuilders,
       appStorageStore: appStorageStore,

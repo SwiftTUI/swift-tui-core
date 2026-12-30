@@ -4,6 +4,13 @@ extension RunLoop {
   /// Cancels a coordinate stream without synthesizing a release/activation.
   /// Called before dispatch and before rendering, including deadline renders.
   func reconcileHostGeometry(_ geometry: HostGeometryStamp?) {
+    #if !canImport(WASILibc)
+      let generation = host.bottomRegionForInput?.generation
+      if generation != observedTerminalGeneration {
+        observedTerminalGeneration = generation
+        if pointerInputOrigin == .terminal { cancelPointerInteraction() }
+      }
+    #endif
     guard observedHostGeometry != geometry else { return }
     if observedHostGeometry?.session != geometry?.session {
       // A new host session (a reconnected WebHost page) numbers its

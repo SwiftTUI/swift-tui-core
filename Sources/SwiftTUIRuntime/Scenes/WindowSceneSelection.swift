@@ -11,6 +11,7 @@ import SwiftTUIViews
   @_spi(Launch) public let descriptor: SceneDescriptor
   @_spi(Launch) public let rootIdentity: Identity
 
+  package let placement: TerminalPlacement
   private let runSceneClosure:
     @MainActor (
       String,
@@ -23,6 +24,7 @@ import SwiftTUIViews
     descriptor: SceneDescriptor,
     configuration: WindowSceneConfiguration<Content>
   ) {
+    placement = configuration.placement
     self.descriptor = descriptor
     rootIdentity = configuration.rootIdentity
     runSceneClosure = { sessionName, resources, sceneStateStore, focusTracker in

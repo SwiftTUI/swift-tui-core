@@ -6,6 +6,8 @@ public struct TerminalInputParser: Sendable {
   private var bufferedBytes: [UInt8] = []
   private var mouseCoordinateMode: MouseCoordinateMode
   private var keyboardProtocol: TerminalKeyboardProtocol
+  var terminalGeneration: UInt64?
+  private var envelopeGeneration: UInt64?
   private var envelopeProtocol: TerminalKeyboardProtocol?
   private(set) var windowsConsole = false
   private var discardingCSI = false
@@ -102,6 +104,7 @@ public struct TerminalInputParser: Sendable {
         case .unsupported, .dropped:
           break
         case .incomplete:
+          if envelopeProtocol == nil { envelopeGeneration = terminalGeneration }
           envelopeProtocol = activeKeyboardProtocol
           break parsing
         }
@@ -112,6 +115,10 @@ public struct TerminalInputParser: Sendable {
   }
 
   private func withSource(_ event: InputEvent) -> InputEvent {
+    if case .mouse(var mouse) = event {
+      mouse.terminalGeneration = envelopeProtocol == nil ? terminalGeneration : envelopeGeneration
+      return .mouse(mouse)
+    }
     guard case .key(var press) = event else { return event }
     if windowsConsole {
       press.metadata.convention = .desktop
