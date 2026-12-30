@@ -2,10 +2,17 @@
 
 ## [Unreleased]
 
+## [1.0.0-alpha.10] - 2026-12-30
+
 - The primary `WindowGroup` can use `.terminalPlacement(.bottom(rows: 6))`
   for an interactive prompt on macOS and Linux. A physical resize can leave
   earlier frames visible to protect shell history. See
   [bottom terminal rows](docs/HOSTS-AND-PLATFORMS.md#bottom-terminal-rows).
+- Button styles can read `isHovered`. Enabled buttons highlight on pointer
+  hover when the terminal supports motion reporting.
+- The host negotiates color, mouse coordinates and image capabilities with
+  the active terminal. Use launcher and companion packages `1.0.0-alpha.9`
+  with this Core version.
 
 ## [1.0.0-alpha.9] - 2026-12-29
 

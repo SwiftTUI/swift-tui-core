@@ -18,7 +18,7 @@ The 1.0.0 alpha requires Swift 6.4. Pin this version exactly. Package boundaries
 and APIs can change between alphas.
 
 ```swift
-.package(url: "https://github.com/SwiftTUI/swift-tui-core.git", exact: "1.0.0-alpha.9")
+.package(url: "https://github.com/SwiftTUI/swift-tui-core.git", exact: "1.0.0-alpha.10")
 ```
 
 Add the appropriate product to the target.
@@ -39,10 +39,14 @@ Add the appropriate product to the target.
 | `SwiftTUITestSupport` | Drive rendering and virtual time in tests |
 
 `SwiftTUITerminalHost` connects the launcher to terminal sessions. Its Launch SPI
-is for the launcher. For application startup, launcher `1.0.0-alpha.8`
-selects Core `1.0.0-alpha.9` automatically.
+is for the launcher. For application startup, launcher `1.0.0-alpha.9`
+selects Core `1.0.0-alpha.10` automatically.
 The runtime depends on Swift Collections 1.7.5. The library graph has no dependency on
 Swift Argument Parser.
+
+For interactive prompts, add `.terminalPlacement(.bottom(rows: 6))` to the
+primary `WindowGroup`. See [bottom terminal rows](docs/HOSTS-AND-PLATFORMS.md#bottom-terminal-rows)
+for resize behavior and terminal requirements.
 
 ## Development
 
