@@ -1,7 +1,7 @@
 /// Framework-owned inactive containers expose state archives for immediate
 /// value encoding. The resulting replay snapshot retains none of these objects.
 package protocol HotReloadArchiveProjecting {
-  @MainActor func hotReloadArchives() -> [DormantStateArchive]
+  func hotReloadArchives() -> [DormantStateArchive]
 }
 
 extension Optional: HotReloadArchiveProjecting where Wrapped: HotReloadArchiveProjecting {

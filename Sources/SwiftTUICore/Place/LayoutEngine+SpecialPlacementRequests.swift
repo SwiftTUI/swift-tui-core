@@ -210,14 +210,11 @@ extension LayoutEngine {
       pointerInputCapabilities: boundary.pointerInputCapabilities,
       placedFrameTable: passContext?.placedFrameTable ?? .init()
     )
+    // Realization evaluates authored content on the frame head. Until the
+    // head has realized this boundary at this geometry the pass places
+    // nothing here; it has recorded a request and is run again.
     let realizedChildren =
-      passContext?.realizeLayoutDependentContent(
-        in: realizationContext,
-        handle: boundary.handle,
-        using: {
-          boundary.handle.realize(in: realizationContext)
-        }
-      ) ?? boundary.handle.realize(in: realizationContext)
+      passContext?.layoutDependentContent(for: boundary, in: realizationContext) ?? []
     let childProposal = ProposedSize(
       width: .finite(bounds.size.width),
       height: .finite(bounds.size.height)

@@ -1,6 +1,8 @@
 // State slots: the storage of a view's dynamic properties on its node, the claim
 // of a slot by its wrapper, and the invalidation that a write requests.
 
+import Synchronization
+
 extension ViewNode {
   package func hasStateSlot(
     ordinal: Int
@@ -199,20 +201,20 @@ extension ViewNode {
         certified: certifiedInvalidationIdentities
       )
       InvalidationSourceTrace.note("state-write", invalidationIdentities)
-      let animationRequest = AnimationContextStorage.currentRequest
-      let batchID = AnimationContextStorage.currentBatchID
-      let tracksVelocity = AnimationContextStorage.currentTracksVelocity
-      if animationRequest != .inherit || batchID != nil || tracksVelocity,
+      let transaction = AnimationContextStorage.current
+      if transaction.request != .inherit || transaction.batchID != nil
+        || transaction.tracksVelocity,
         let animationAware = invalidator as? any AnimationAwareInvalidating
       {
-        AnimationContextStorage.currentCompletionScope?.didSubmitInvalidation = true
+        AnimationContextStorage.noteSubmittedWrite(
+          to: ownerGraph?.sessionSinks.animationCompletion)
         animationAware.requestInvalidation(
           of: invalidationIdentities,
-          animation: animationRequest,
-          batchID: batchID,
-          isContinuous: AnimationContextStorage.currentIsContinuous,
-          customValues: AnimationContextStorage.currentCustomValues,
-          tracksVelocity: tracksVelocity
+          animation: transaction.request,
+          batchID: transaction.batchID,
+          isContinuous: transaction.isContinuous,
+          customValues: transaction.customValues,
+          tracksVelocity: transaction.tracksVelocity
         )
       } else {
         // A continuity-only scope takes this branch on purpose: with no
@@ -377,19 +379,19 @@ extension ViewNode {
   /// runtime-applied `@FocusState` value lands exactly once per genuine
   /// change — a re-fire means a re-hosted slot re-seeded from its authored
   /// default and treated the unchanged runtime value as a change.
-  @MainActor
   package enum RuntimeStateFlipProbe {
     // Test instrumentation only (F118): the per-flip increment compiles out
     // of release, so the probe costs nothing where no test reads it.
-    package private(set) static var count = 0
+    private static let storage = Atomic<Int>(0)
+    package static var count: Int { storage.load(ordering: .relaxed) }
     package static func record() {
       #if DEBUG
-        count += 1
+        _ = storage.wrappingAdd(1, ordering: .relaxed)
       #endif
     }
     package static func reset() {
       #if DEBUG
-        count = 0
+        storage.store(0, ordering: .relaxed)
       #endif
     }
   }

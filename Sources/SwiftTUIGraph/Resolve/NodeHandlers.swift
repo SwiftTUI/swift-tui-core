@@ -64,7 +64,6 @@ package struct ActionNodeRecord: RuntimeNodeRecord {
     rehomeAdoptedOwnerKeys(&owners, from: departing, to: adopter)
   }
 
-  @MainActor
   package mutating func record(
     identity: Identity,
     handler: @escaping ActionRegistry.Handler,
@@ -113,7 +112,6 @@ package struct ContributedHandlerNodeRecord<Handler>: RuntimeNodeRecord {
     rehomeAdoptedOwnerKeys(&owners, from: departing, to: adopter)
   }
 
-  @MainActor
   package mutating func record(
     identity: Identity,
     ordinal: UInt64,
@@ -176,7 +174,6 @@ package struct TerminationNodeRecord: RuntimeNodeRecord {
     rehomeAdoptedOwnerKeys(&owners, from: departing, to: adopter)
   }
 
-  @MainActor
   package mutating func record(
     identity: Identity,
     handler: @escaping TerminationRegistry.Handler
@@ -263,7 +260,6 @@ package struct PointerNodeRecord: RuntimeNodeRecord {
     rehomeAdoptedOwnerKeys(&wheelOwners, from: departing, to: adopter)
   }
 
-  @MainActor
   package mutating func record(
     route: OwnedRoute,
     structuralKey: Identity? = nil,
@@ -280,7 +276,6 @@ package struct PointerNodeRecord: RuntimeNodeRecord {
     handlers[route] = handler
   }
 
-  @MainActor
   package mutating func recordHover(
     route: OwnedRoute,
     structuralKey: Identity? = nil,
@@ -300,7 +295,6 @@ package struct PointerNodeRecord: RuntimeNodeRecord {
     hoverOwners[route] = .current(identity: structuralKey ?? route.identity)
     hoverHandlers[route, default: []].append(handler)
   }
-  @MainActor
   package mutating func recordWheel(
     route: OwnedRoute,
     structuralKey: Identity? = nil,
@@ -363,7 +357,6 @@ package struct GestureNodeRecord: RuntimeNodeRecord {
     structuralKeys.merge(departing.structuralKeys, uniquingKeysWith: mergeKeepingCurrent)
   }
 
-  @MainActor
   package mutating func record(
     identity: Identity,
     structuralKey: Identity? = nil,
@@ -403,7 +396,6 @@ package struct GestureStateNodeRecord: RuntimeNodeRecord {
     rehomeAdoptedOwnerKeys(&owners, from: departing, to: adopter)
   }
 
-  @MainActor
   package mutating func record(
     identity: Identity,
     binding: AnyGestureStateBinding
@@ -430,7 +422,6 @@ package struct FocusBindingNodeRecord: RuntimeNodeRecord {
     sources.append(contentsOf: departing.sources)
   }
 
-  @MainActor
   package mutating func record(_ registration: FocusBindingRegistrationSnapshot) {
     registrations.append(registration)
   }
@@ -449,7 +440,6 @@ package struct FocusedValuesNodeRecord: RuntimeNodeRecord {
     registrations.append(contentsOf: departing.registrations)
   }
 
-  @MainActor
   package mutating func record(_ registration: FocusedValuesRegistrationSnapshot) {
     if let existingIndex = registrations.firstIndex(where: {
       $0.identity == registration.identity && $0.isSceneValue == registration.isSceneValue
@@ -483,7 +473,6 @@ package struct ScrollPositionNodeRecord: RuntimeNodeRecord {
     }
   }
 
-  @MainActor
   package mutating func record(_ registration: ScrollPositionRegistration) {
     if let existingIndex = registrations.firstIndex(where: {
       $0.identity == registration.identity
@@ -525,7 +514,6 @@ package struct TaskNodeRecord: RuntimeNodeRecord {
     rehomeAdoptedOwnerKeys(&owners, from: departing, to: adopter)
   }
 
-  @MainActor
   package mutating func record(
     identity: Identity,
     registration: TaskRegistration
@@ -556,7 +544,6 @@ package struct PreferenceObservationNodeRecord: RuntimeNodeRecord {
     registrations.append(contentsOf: departing.registrations)
   }
 
-  @MainActor
   package mutating func record(_ registration: PreferenceObservationRegistrationSnapshot) {
     registrations.append(registration)
   }
@@ -576,7 +563,6 @@ extension DefaultFocusRegistrationSnapshot: RuntimeNodeRecord {
     candidates.append(contentsOf: departing.candidates)
   }
 
-  @MainActor
   package mutating func record(_ registration: DefaultFocusScopeRegistrationSnapshot) {
     if !scopes.contains(where: {
       $0.namespace == registration.namespace && $0.identity == registration.identity
@@ -585,7 +571,6 @@ extension DefaultFocusRegistrationSnapshot: RuntimeNodeRecord {
     }
   }
 
-  @MainActor
   package mutating func record(_ registration: DefaultFocusCandidateRegistrationSnapshot) {
     if !candidates.contains(where: {
       $0.namespace == registration.namespace && $0.identity == registration.identity
@@ -618,7 +603,6 @@ extension DropDestinationRegistrySnapshot: RuntimeNodeRecord {
     rehomeAdoptedOwnerKeys(&ownersByScope, from: departing, to: adopter)
   }
 
-  @MainActor
   package mutating func record(_ registration: DropDestinationRegistrySnapshot) {
     for (identity, handler) in registration.handlersByScope {
       handlersByScope[identity] = handler
@@ -628,7 +612,6 @@ extension DropDestinationRegistrySnapshot: RuntimeNodeRecord {
   }
 }
 
-@MainActor
 package struct NodeHandlers {
   package var action = ActionNodeRecord()
   package var keyHandler = KeyHandlerNodeRecord()
@@ -653,13 +636,13 @@ package struct NodeHandlers {
   /// totality suite's absorb-adoption and round-trip tests fail on a missing
   /// entry.
   private struct RecordField {
-    let isEmpty: @MainActor (NodeHandlers) -> Bool
-    let absorb: @MainActor (inout NodeHandlers, NodeHandlers) -> Void
+    let isEmpty: @Sendable (NodeHandlers) -> Bool
+    let absorb: @Sendable (inout NodeHandlers, NodeHandlers) -> Void
     /// Re-points this family's adopted owner keys from the departing node to
     /// the adopter, or `nil` for a family that keeps no owner keys. Nil is a
     /// declaration, not an omission: a family that grows an owner map without
     /// filling this in loses the F04 ownership invariant silently.
-    let rehomeOwners: (@MainActor (inout NodeHandlers, ViewNodeID, ViewNodeID) -> Void)?
+    let rehomeOwners: (@Sendable (inout NodeHandlers, ViewNodeID, ViewNodeID) -> Void)?
   }
 
   private static let allRecordFields: [RecordField] = [

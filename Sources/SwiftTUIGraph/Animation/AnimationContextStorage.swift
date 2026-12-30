@@ -1,49 +1,191 @@
-import Synchronization
-
-/// Task-local storage for the current animation request.
-///
-/// `withAnimation` (View module) sets this before executing the user's
-/// mutation closure.  State writes read it and forward the request through
-/// the invalidation path.
-package enum AnimationContextStorage {
-  @TaskLocal package static var currentRequest: AnimationRequest = .inherit
+/// The transaction a synchronous `withAnimation` / `withTransaction` scope
+/// binds for its body: the animation intent and metadata each state write
+/// inside the body threads onto its invalidation.
+package struct AnimationTransactionContext: Sendable {
+  package var request: AnimationRequest = .inherit
   /// Explicit transaction scopes also exist when every field is default.
   /// Binding-stored intent must yield to those scopes without inspecting
   /// metadata values as a proxy for whether a scope was opened.
-  @TaskLocal package static var isExplicitTransactionScope = false
-  /// The batch ID associated with the innermost enclosing
-  /// `withAnimation` scope, or `nil` at the root.  State writes thread
-  /// it alongside the animation request so every animation in the same
-  /// batch can be resolved to a single completion closure.
-  @TaskLocal package static var currentBatchID: AnimationBatchID? = nil
-  @TaskLocal package static var currentCompletionScope: AnimationCompletionScope?
-  /// Continuity metadata scoped by `withTransaction` (View module).
-  /// State writes thread it onto their invalidation segment so
+  package var isExplicitTransactionScope = false
+  /// The batch ID of the innermost enclosing completion-bearing scope, or
+  /// `nil` at the root. State writes thread it alongside the animation
+  /// request so every animation in the batch resolves to its completions.
+  package var batchID: AnimationBatchID?
+  /// Continuity metadata, threaded onto invalidation segments so
   /// resolve-time transforms below the written subtree can observe it.
-  @TaskLocal package static var currentIsContinuous: Bool = false
-  /// Custom `TransactionKey` values scoped by `withTransaction` (View
-  /// module), threaded onto invalidation segments like `currentIsContinuous`.
-  @TaskLocal package static var currentCustomValues: [ObjectIdentifier: AnyHashableSendable] = [:]
-  /// `Transaction.tracksVelocity` scoped by `withTransaction` (View module).
-  /// Unlike continuity it is animation-explicit: a write under it must reach
-  /// the animation controller so the value can be sampled into the velocity
-  /// channel, so the write branches take the animation-aware path for it.
-  @TaskLocal package static var currentTracksVelocity: Bool = false
-}
-
-/// Tracks only synchronous writes submitted by one completion-bearing scope.
-/// Nested scopes replace this task local, so their writes do not claim an
-/// otherwise empty outer batch.
-package final class AnimationCompletionScope: Sendable {
-  private let submitted = Atomic(false)
-
-  package var didSubmitInvalidation: Bool {
-    get { submitted.load(ordering: .relaxed) }
-    set { submitted.store(newValue, ordering: .relaxed) }
-  }
+  package var isContinuous = false
+  /// Custom `TransactionKey` values, threaded like `isContinuous`.
+  package var customValues: [ObjectIdentifier: AnyHashableSendable] = [:]
+  /// `Transaction.tracksVelocity`. Unlike continuity it is
+  /// animation-explicit: a write under it must reach the animation controller
+  /// so the value can be sampled into the velocity channel.
+  package var tracksVelocity = false
 
   package init() {}
 }
+
+/// The transaction of the innermost synchronous `withAnimation` /
+/// `withTransaction` scope on this thread (SwiftUI's model).
+///
+/// The scope is synchronous and caller-isolated, so a thread-scoped binding
+/// covers exactly its body: no registry lookup, and a `Task` the body starts
+/// does not inherit the transaction. Each state write reads the transaction
+/// here and forwards it to its own graph (its carried route), and hands the
+/// scope's pending completions to that graph's sink
+/// (``PendingAnimationCompletionBatch``).
+package enum AnimationContextStorage {
+  private static let slot = ThreadScopedValue<AnimationTransactionContext>()
+  private static let completionSlot = ThreadScopedReference<PendingAnimationCompletionBatch>()
+
+  package static var current: AnimationTransactionContext {
+    slot.current ?? AnimationTransactionContext()
+  }
+
+  package static var currentRequest: AnimationRequest { current.request }
+  package static var isExplicitTransactionScope: Bool { current.isExplicitTransactionScope }
+  package static var currentBatchID: AnimationBatchID? { current.batchID }
+  package static var currentIsContinuous: Bool { current.isContinuous }
+  package static var currentCustomValues: [ObjectIdentifier: AnyHashableSendable] {
+    current.customValues
+  }
+  package static var currentTracksVelocity: Bool { current.tracksVelocity }
+
+  /// The completion batch of the innermost completion-bearing scope on this
+  /// thread, or `nil`.
+  package static var currentCompletionBatch: PendingAnimationCompletionBatch? {
+    completionSlot.current
+  }
+
+  /// Runs `body` with the current transaction changed by `update`.
+  package static func withContext<Result>(
+    _ update: (inout AnimationTransactionContext) -> Void,
+    _ body: () throws -> Result
+  ) rethrows -> Result {
+    var context = current
+    update(&context)
+    return try slot.withValue(context, body)
+  }
+
+  /// Runs `body` with `batch` as the innermost completion batch and its ID
+  /// threaded onto every write.
+  package static func withCompletionBatch<Result>(
+    _ batch: PendingAnimationCompletionBatch,
+    _ body: () throws -> Result
+  ) rethrows -> Result {
+    try completionSlot.withValue(batch) {
+      try withContext({ $0.batchID = batch.batchID }, body)
+    }
+  }
+
+  /// Hands the innermost completion batch to the sink of the graph a write
+  /// was just submitted to. `sink` is the frame-scoped override when one is
+  /// bound, else that graph's session sink; `nil` when the write has no
+  /// graph-side sink in reach (an observation fire, a runtime container).
+  package static func noteSubmittedWrite(to sink: (any AnimationCompletionSink)?) {
+    completionSlot.current?.noteSubmittedWrite(to: sink)
+  }
+
+  /// The completion sink for a write to `graph`: the frame-scoped override
+  /// when one is bound on this thread, else the graph's session sink, else
+  /// the sink of the session the current task works for, found in the
+  /// written graph's own registry (a host that drives a graph without binding
+  /// its sinks).
+  package static func completionSink(for graph: ViewGraph?) -> (any AnimationCompletionSink)? {
+    if AnimationCompletionStorage.isBound {
+      return AnimationCompletionStorage.boundSink
+    }
+    guard let graph else {
+      return nil
+    }
+    if let sink = graph.sessionSinks.animationCompletion {
+      return sink
+    }
+    return SessionGraphScope.current
+      .flatMap { graph.liveGraphs.graph(for: $0) }?
+      .sessionSinks.animationCompletion
+  }
+}
+
+/// One completion-bearing scope's completions, waiting for the first write
+/// that names a graph.
+///
+/// The closures are caller-isolated and non-`Sendable`: they stay in the
+/// scope's isolation domain, and reach the sink of the graph the scope's
+/// first write targets (the writer's own graph, through its carried route),
+/// which fires them in that same domain. A scope whose writes reach no sink
+/// hands them to `fallback` at ``finish(fallback:)``, or runs them right
+/// after the body when there is none.
+package final class PendingAnimationCompletionBatch {
+  package struct Entry {
+    package var barrier: AnimationCompletionBarrier
+    package var closure: () -> Void
+
+    package init(barrier: AnimationCompletionBarrier, closure: @escaping () -> Void) {
+      self.barrier = barrier
+      self.closure = closure
+    }
+  }
+
+  package let batchID: AnimationBatchID
+  private var entries: [Entry]
+  private var deliveredSink: (any AnimationCompletionSink)?
+  /// Whether a write inside the scope submitted an animation-aware
+  /// invalidation carrying this batch.
+  package private(set) var didSubmitInvalidation = false
+
+  package init(batchID: AnimationBatchID, entries: [Entry]) {
+    self.batchID = batchID
+    self.entries = entries
+  }
+
+  package func noteSubmittedWrite(to sink: (any AnimationCompletionSink)?) {
+    didSubmitInvalidation = true
+    guard deliveredSink == nil, let sink else {
+      return
+    }
+    deliver(to: sink)
+  }
+
+  private func deliver(to sink: any AnimationCompletionSink) {
+    deliveredSink = sink
+    let entries = self.entries
+    self.entries = []
+    for entry in entries {
+      sink.registerCompletion(batchID: batchID, barrier: entry.barrier, closure: entry.closure)
+    }
+  }
+
+  /// Ends the scope. Completions no write delivered go to `fallback` (the
+  /// frame-scoped or session sink in reach), which finishes the batch at
+  /// once when nothing was submitted. With no sink, a scope that submitted
+  /// nothing runs them now, after the body; one whose writes reached only a
+  /// sink-less invalidator (no running session) drops them, as nothing can
+  /// tell when its animations end.
+  package func finish(fallback: @autoclosure () -> (any AnimationCompletionSink)?) {
+    if deliveredSink != nil {
+      return
+    }
+    if let sink = fallback() {
+      deliver(to: sink)
+      if !didSubmitInvalidation {
+        sink.finishEmptyCompletionScope(batchID: batchID)
+      }
+      return
+    }
+    guard !didSubmitInvalidation else {
+      entries = []
+      return
+    }
+    let entries = self.entries
+    self.entries = []
+    for entry in entries {
+      entry.closure()
+    }
+  }
+}
+
+@available(*, unavailable)
+extension PendingAnimationCompletionBatch: Sendable {}
 
 /// Internal completion barrier carried across the graph/runtime boundary.
 package enum AnimationCompletionBarrier: Sendable, Equatable {
@@ -55,12 +197,11 @@ package enum AnimationCompletionBarrier: Sendable, Equatable {
 /// closures with the animation controller.  The controller fires the
 /// closure once every animation and every removal overlay tagged with
 /// the batch ID has drained.
-@MainActor
-package protocol AnimationCompletionSink: AnyObject, Sendable {
+package protocol AnimationCompletionSink: AnyObject {
   func registerCompletion(
     batchID: AnimationBatchID,
     barrier: AnimationCompletionBarrier,
-    closure: @escaping @MainActor @Sendable () -> Void
+    closure: @escaping () -> Void
   )
   func finishEmptyCompletionScope(batchID: AnimationBatchID)
 }
@@ -69,35 +210,32 @@ extension AnimationCompletionSink {
   package func finishEmptyCompletionScope(batchID: AnimationBatchID) {}
 }
 
-@MainActor
 package enum AnimationCompletionStorage {
-  @TaskLocal package static var currentTaskSink: (any AnimationCompletionSink)?
+  // A frame-scoped override, bound only by synchronous scopes (a frame
+  // head's draft, a transition body evaluated outside the graph). Outside
+  // one, the sink is the session's: ``ViewGraphSessionSinks`` on the graph
+  // that ``SessionGraphScope`` names.
+  private static let slot = ThreadScopedValue<any AnimationCompletionSink>()
 
-  /// The task-local sink, exclusively (F116): the `static weak var` fallback
-  /// this used to fall through to was assigned only from tests — the
-  /// "last-bound global" anti-pattern, and a cross-test interference hazard
-  /// once suites toggled it across suspension points — and was deleted.
-  /// Bind sinks with `withSink`.
-  package static var effectiveSink: (any AnimationCompletionSink)? {
-    currentTaskSink
+  /// Whether a synchronous ``withSink(_:operation:)`` scope on this thread
+  /// bound a sink, even a `nil` one. A bound `nil` hides the session's sink.
+  package static var isBound: Bool {
+    slot.isBound
   }
 
-  package static func withSink<Result>(
-    _ sink: any AnimationCompletionSink,
-    operation: () async throws -> Result
-  ) async rethrows -> Result {
-    try await $currentTaskSink.withValue(sink) {
-      try await operation()
-    }
+  /// The sink the innermost ``withSink(_:operation:)`` scope on this thread
+  /// bound, or `nil`.
+  package static var boundSink: (any AnimationCompletionSink)? {
+    slot.current
   }
 
+  /// Binds `sink` for the synchronous `operation` on this thread. A `nil`
+  /// sink hides the session's sink for the scope.
   package static func withSink<Result>(
-    _ sink: any AnimationCompletionSink,
+    _ sink: (any AnimationCompletionSink)?,
     operation: () throws -> Result
   ) rethrows -> Result {
-    try $currentTaskSink.withValue(sink) {
-      try operation()
-    }
+    try slot.withValue(sink, operation)
   }
 }
 
@@ -105,49 +243,44 @@ package enum AnimationCompletionStorage {
 /// `Animation` values to the renderer's animation controller without
 /// introducing a direct module dependency.
 ///
-/// SwiftTUI installs a concrete sink on the ``RunLoop`` using task-local
-/// storage so concurrent scenes keep their animation registrations isolated.
-@MainActor
-package protocol AnimationRegistrationSink: AnyObject, Sendable {
+/// SwiftTUI stores the session's sink on its graph (``ViewGraphSessionSinks``)
+/// so concurrent scenes keep their animation registrations isolated.
+package protocol AnimationRegistrationSink: AnyObject {
   func registerAnimationBox(_ box: AnimationBox, payload: any Sendable)
 }
 
-@MainActor
 package enum AnimationRegistrationStorage {
-  @TaskLocal package static var currentTaskSink: (any AnimationRegistrationSink)?
+  // A frame-scoped override, bound only by synchronous scopes (a frame
+  // head's draft, a transition body evaluated outside the graph). Outside
+  // one, the sink is the session's: ``ViewGraphSessionSinks`` on the graph
+  // that ``SessionGraphScope`` names.
+  private static let slot = ThreadScopedValue<any AnimationRegistrationSink>()
 
-  /// The task-local sink, exclusively (F116): the `static weak var` fallback
-  /// this used to fall through to was assigned only from tests — the
-  /// "last-bound global" anti-pattern, and a cross-test interference hazard
-  /// once suites toggled it across suspension points — and was deleted.
-  /// Bind sinks with `withSink`.
-  package static var effectiveSink: (any AnimationRegistrationSink)? {
-    currentTaskSink
+  /// Whether a synchronous ``withSink(_:operation:)`` scope on this thread
+  /// bound a sink, even a `nil` one. A bound `nil` hides the session's sink.
+  package static var isBound: Bool {
+    slot.isBound
   }
 
-  package static func withSink<Result>(
-    _ sink: any AnimationRegistrationSink,
-    operation: () async throws -> Result
-  ) async rethrows -> Result {
-    try await $currentTaskSink.withValue(sink) {
-      try await operation()
-    }
+  /// The sink the innermost ``withSink(_:operation:)`` scope on this thread
+  /// bound, or `nil`.
+  package static var boundSink: (any AnimationRegistrationSink)? {
+    slot.current
   }
 
+  /// Binds `sink` for the synchronous `operation` on this thread. A `nil`
+  /// sink hides the session's sink for the scope.
   package static func withSink<Result>(
-    _ sink: any AnimationRegistrationSink,
+    _ sink: (any AnimationRegistrationSink)?,
     operation: () throws -> Result
   ) rethrows -> Result {
-    try $currentTaskSink.withValue(sink) {
-      try operation()
-    }
+    try slot.withValue(sink, operation)
   }
 }
 
 /// Sink used by the View-layer `.transition()` modifier to register
 /// per-node transitions with the renderer's animation controller.
-@MainActor
-package protocol TransitionRegistrationSink: AnyObject, Sendable {
+package protocol TransitionRegistrationSink: AnyObject {
   func registerTransition(for identity: Identity, transition: any Sendable)
   func registerTransition(
     for identity: Identity,
@@ -190,35 +323,32 @@ extension TransitionRegistrationSink {
   }
 }
 
-@MainActor
 package enum TransitionRegistrationStorage {
-  @TaskLocal package static var currentTaskSink: (any TransitionRegistrationSink)?
+  // A frame-scoped override, bound only by synchronous scopes (a frame
+  // head's draft, a transition body evaluated outside the graph). Outside
+  // one, the sink is the session's: ``ViewGraphSessionSinks`` on the graph
+  // that ``SessionGraphScope`` names.
+  private static let slot = ThreadScopedValue<any TransitionRegistrationSink>()
 
-  /// The task-local sink, exclusively (F116): the `static weak var` fallback
-  /// this used to fall through to was assigned only from tests — the
-  /// "last-bound global" anti-pattern, and a cross-test interference hazard
-  /// once suites toggled it across suspension points — and was deleted.
-  /// Bind sinks with `withSink`.
-  package static var effectiveSink: (any TransitionRegistrationSink)? {
-    currentTaskSink
+  /// Whether a synchronous ``withSink(_:operation:)`` scope on this thread
+  /// bound a sink, even a `nil` one. A bound `nil` hides the session's sink.
+  package static var isBound: Bool {
+    slot.isBound
   }
 
-  package static func withSink<Result>(
-    _ sink: any TransitionRegistrationSink,
-    operation: () async throws -> Result
-  ) async rethrows -> Result {
-    try await $currentTaskSink.withValue(sink) {
-      try await operation()
-    }
+  /// The sink the innermost ``withSink(_:operation:)`` scope on this thread
+  /// bound, or `nil`.
+  package static var boundSink: (any TransitionRegistrationSink)? {
+    slot.current
   }
 
+  /// Binds `sink` for the synchronous `operation` on this thread. A `nil`
+  /// sink hides the session's sink for the scope.
   package static func withSink<Result>(
-    _ sink: any TransitionRegistrationSink,
+    _ sink: (any TransitionRegistrationSink)?,
     operation: () throws -> Result
   ) rethrows -> Result {
-    try $currentTaskSink.withValue(sink) {
-      try operation()
-    }
+    try slot.withValue(sink, operation)
   }
 }
 
@@ -259,8 +389,7 @@ package struct AnimatableValueSite: Hashable, Sendable {
 /// conditional or a lone `Group` commits its branch's node in its place. The
 /// node tells the sink that such a site is still there, and which identity
 /// to invalidate for it.
-@MainActor
-package protocol AnimatableValueSink: AnyObject, Sendable {
+package protocol AnimatableValueSink: AnyObject {
   /// Whether this frame advances a sample the body presented last frame.
   /// This includes the tick that delivers the target and ends the animation.
   func advancesSample(at site: AnimatableValueSite) -> Bool
@@ -295,30 +424,31 @@ extension AnimatableValueSink {
   }
 }
 
-@MainActor
 package enum AnimatableValueStorage {
-  @TaskLocal package static var currentTaskSink: (any AnimatableValueSink)?
+  // A frame-scoped override, bound only by synchronous scopes (a frame
+  // head's draft, a transition body evaluated outside the graph). Outside
+  // one, the sink is the session's: ``ViewGraphSessionSinks`` on the graph
+  // that ``SessionGraphScope`` names.
+  private static let slot = ThreadScopedValue<any AnimatableValueSink>()
 
-  /// The task-local sink, exclusively, as for the other animation sinks.
-  package static var effectiveSink: (any AnimatableValueSink)? {
-    currentTaskSink
+  /// Whether a synchronous ``withSink(_:operation:)`` scope on this thread
+  /// bound a sink, even a `nil` one. A bound `nil` hides the session's sink.
+  package static var isBound: Bool {
+    slot.isBound
   }
 
-  package static func withSink<Result>(
-    _ sink: (any AnimatableValueSink)?,
-    operation: () async throws -> Result
-  ) async rethrows -> Result {
-    try await $currentTaskSink.withValue(sink) {
-      try await operation()
-    }
+  /// The sink the innermost ``withSink(_:operation:)`` scope on this thread
+  /// bound, or `nil`.
+  package static var boundSink: (any AnimatableValueSink)? {
+    slot.current
   }
 
+  /// Binds `sink` for the synchronous `operation` on this thread. A `nil`
+  /// sink hides the session's sink for the scope.
   package static func withSink<Result>(
     _ sink: (any AnimatableValueSink)?,
     operation: () throws -> Result
   ) rethrows -> Result {
-    try $currentTaskSink.withValue(sink) {
-      try operation()
-    }
+    try slot.withValue(sink, operation)
   }
 }

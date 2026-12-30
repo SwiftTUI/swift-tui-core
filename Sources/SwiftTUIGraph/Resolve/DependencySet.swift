@@ -1,3 +1,5 @@
+import Synchronization
+
 /// The address of one state slot in the whole graph: the ID of the node that
 /// owns the slot, and the slot's identifier within that node.
 ///
@@ -26,12 +28,20 @@ package struct GraphStateSlotKey: Hashable, Sendable {
   }
 }
 
+/// Process-unique lifetime identity of one ``ViewGraph``.
+///
+/// A plain `Sendable` value: it names a graph but holds no reference to it,
+/// so it can cross isolation domains inside callback-facing handles. The
+/// isolation domain that owns the graph recovers it through its
+/// ``LiveViewGraphRegistry``. A scope built from a raw value alone resolves
+/// only if that graph is still registered there.
 package struct StateGraphScopeID: Hashable, Sendable {
   package let rawValue: UInt64
 
-  @MainActor private static var nextRawValue: UInt64 = 0
+  /// Process-wide so two graphs never share a scope, whatever isolation
+  /// domain creates them.
+  private static let nextRawValue = Atomic<UInt64>(0)
 
-  @MainActor
   package init(_ viewGraph: ViewGraph) {
     self = viewGraph.stateGraphScopeID
   }
@@ -40,11 +50,9 @@ package struct StateGraphScopeID: Hashable, Sendable {
     self.rawValue = rawValue
   }
 
-  @MainActor
+  /// Issues a fresh scope. Safe from any isolation domain; traps on overflow.
   package static func issue() -> Self {
-    precondition(nextRawValue < .max, "StateGraphScopeID exhausted")
-    nextRawValue += 1
-    return Self(rawValue: nextRawValue)
+    Self(rawValue: nextRawValue.add(1, ordering: .relaxed).newValue)
   }
 }
 

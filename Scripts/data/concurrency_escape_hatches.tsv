@@ -3,6 +3,7 @@
 # and the reason. The list is exact: a row that excuses nothing fails the
 # check. Columns are separated by tabs.
 path	declaration	reason
+Sources/SwiftTUIGraph/Resolve/ExecutorConfined.swift	ExecutorConfined	single audited carrier binding a session's LiveViewGraphRegistry to its task tree; every read enforces preconditionIsolated on the owning actor
 Vendor/UnixSignals/Sources/UnixSignals/CrashSignalHandler.swift	crashResetFD	the signal handler reads it: a C function pointer captures nothing, and a handler must not take a lock
 Vendor/UnixSignals/Sources/UnixSignals/CrashSignalHandler.swift	crashInputFlags	the signal handler reads it: a C function pointer captures nothing, and a handler must not take a lock
 Vendor/UnixSignals/Sources/UnixSignals/CrashSignalHandler.swift	crashOutputFlags	the signal handler reads it: a C function pointer captures nothing, and a handler must not take a lock

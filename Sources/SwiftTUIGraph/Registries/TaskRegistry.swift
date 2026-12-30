@@ -1,23 +1,82 @@
-@MainActor
 package final class TaskRegistration: Sendable {
+  package typealias MainActorOperation = @MainActor @Sendable () async -> Void
+
+  private enum Operation: Sendable {
+    case mainActor(MainActorOperation)
+    case session(
+      onSession: @Sendable () async -> Void,
+      onMainActor: MainActorOperation
+    )
+  }
+
   package let descriptor: TaskDescriptor
-  private let operationClosure: @MainActor @Sendable () async -> Void
+  private let operationClosure: Operation
 
   package init(
     descriptor: TaskDescriptor,
-    operation: @escaping @MainActor @Sendable () async -> Void
+    operation: @escaping MainActorOperation
   ) {
     self.descriptor = descriptor
-    operationClosure = operation
+    operationClosure = .mainActor {
+      // Re-check cancellation on the main actor's turn so a task cancelled
+      // before its first turn never enters user code.
+      guard !Task.isCancelled else { return }
+      await operation()
+    }
   }
 
-  package func run() async {
-    await operationClosure()
+  private init(
+    descriptor: TaskDescriptor,
+    _operation: Operation
+  ) {
+    self.descriptor = descriptor
+    operationClosure = _operation
+  }
+
+  /// Creates a task registration that runs on the owning session's isolation
+  /// when the session has a non-`MainActor` actor, and on `MainActor`
+  /// otherwise (including direct synchronous `@MainActor` test harnesses with
+  /// no `withTaskScope`).
+  package static func session(
+    descriptor: TaskDescriptor,
+    operation: @escaping @Sendable () async -> Void,
+    mainActorFallback: MainActorOperation? = nil
+  ) -> TaskRegistration {
+    TaskRegistration(
+      descriptor: descriptor,
+      _operation: .session(
+        onSession: {
+          guard !Task.isCancelled else { return }
+          await operation()
+        },
+        onMainActor: {
+          guard !Task.isCancelled else { return }
+          if let mainActorFallback {
+            await mainActorFallback()
+          } else {
+            await operation()
+          }
+        }
+      )
+    )
+  }
+
+  package func run(on isolation: isolated (any Actor)? = #isolation) async {
+    switch operationClosure {
+    case .mainActor(let operation):
+      await operation()
+    case .session(let onSession, let onMainActor):
+      if isolation == nil || isolation === MainActor.shared {
+        await onMainActor()
+      } else {
+        await onSession()
+      }
+    }
   }
 }
 
-@MainActor
 package final class TaskRegistry: Equatable {
+  package let registryIdentityToken = RuntimeRegistryIdentityToken.issue()
   private var store = IdentityKeyedRegistryStorage<[TaskRegistration]>()
 
   package init() {}
@@ -123,3 +182,7 @@ package final class TaskRegistry: Equatable {
     }
   }
 }
+
+// Confined to the isolation domain that owns it, not to an actor.
+@available(*, unavailable)
+extension TaskRegistry: Sendable {}

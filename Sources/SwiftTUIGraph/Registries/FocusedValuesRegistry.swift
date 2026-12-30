@@ -1,4 +1,4 @@
-package struct FocusedValuesRegistrationSnapshot: Sendable {
+package struct FocusedValuesRegistrationSnapshot {
   package var identity: Identity
   package var descendantIdentities: Set<Identity>
   package var values: FocusedValues
@@ -21,8 +21,8 @@ package struct FocusedValuesRegistrationSnapshot: Sendable {
   }
 }
 
-@MainActor
 package final class FocusedValuesRegistry: Equatable {
+  package let registryIdentityToken = RuntimeRegistryIdentityToken.issue()
   private var registrations: [FocusedValuesRegistrationSnapshot] = []
 
   package init() {}
@@ -205,3 +205,7 @@ package final class FocusedValuesRegistry: Equatable {
     }
   }
 }
+
+// Confined to the isolation domain that owns it, not to an actor.
+@available(*, unavailable)
+extension FocusedValuesRegistry: Sendable {}

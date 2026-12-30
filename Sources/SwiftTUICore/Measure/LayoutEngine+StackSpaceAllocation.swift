@@ -592,3 +592,6 @@ extension LayoutEngine {
     }
   }
 }
+
+@available(*, unavailable)
+extension StackSequentialAllocationState: Sendable {}

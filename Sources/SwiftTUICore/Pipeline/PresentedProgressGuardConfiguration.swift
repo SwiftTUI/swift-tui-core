@@ -1,3 +1,5 @@
+import Synchronization
+
 /// Process-level switch for the Presented-Progress Guard
 /// (`SWIFTTUI_PRESENTED_PROGRESS_GUARD`, opt-in).
 ///
@@ -17,7 +19,6 @@
 ///
 /// The process default latches on first access. Tests can override it in
 /// the task running a session without changing the policy of other runs.
-@MainActor
 package enum PresentedProgressGuardConfiguration {
   package static let environmentVariableName =
     FeatureGate.presentedProgressGuard.environmentVariableName

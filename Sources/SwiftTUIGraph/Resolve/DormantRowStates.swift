@@ -7,7 +7,6 @@
 ///
 /// Only the state stays. The tasks, the handlers, the focus and the
 /// `onDisappear` of a row follow the window.
-@MainActor
 package struct DormantRowStates {
   /// The rows by element, under the identity root of the `ForEach` that
   /// declares them.

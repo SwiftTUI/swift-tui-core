@@ -10,7 +10,6 @@ package struct RuntimeRegistrationOwnerKey: Hashable, Comparable, Sendable {
     self.identity = identity
   }
 
-  @MainActor
   package static func current(identity: Identity) -> Self {
     guard let node = ViewNodeContext.current else {
       return Self(identity: identity)

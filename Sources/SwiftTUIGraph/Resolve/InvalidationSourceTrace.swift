@@ -1,3 +1,4 @@
+import Synchronization
 import SwiftTUIPrimitives
 
 /// Diagnostic-only trace of **how each frame's invalidation set was assembled**,
@@ -13,21 +14,29 @@ import SwiftTUIPrimitives
 /// One `[INVAL-TRACE]` line per resolved frame, written through
 /// ``DebugLogRouter``: to the file that `SWIFTTUI_INVAL_TRACE_FILE` names, else
 /// to `inval.log` in the debug bundle or in the run's directory.
-/// Process-global by design (F119): this subsystem's state is `@MainActor`
-/// statics keyed by per-`ViewGraph` frame IDs, so two live graphs in one
-/// process would interleave counters and misattribute trace lines. Note-only
-/// until multi-scene hosting is real; the fix shape is scoping to the
-/// `ViewGraph` instance (or task-locals, the animation-sink storages' shape).
-@MainActor
+/// Process-global by design (F119): this subsystem's state is `Atomic`/`Mutex`
+/// statics, safe to record from any isolation domain, but keyed by per-graph
+/// frame IDs, so two concurrently rendering graphs interleave counters and
+/// trace lines. The fix shape, if multi-session tracing needs it, is scoping
+/// to the `ViewGraph` instance.
 package enum InvalidationSourceTrace {
-  package static var isEnabled: Bool = DebugTraceSelection.current.isArmed(
-    .inval, switch: .invalTrace, file: .invalTraceFile)
+  private static let _isEnabled = Atomic<Bool>(
+    DebugTraceSelection.current.isArmed(.inval, switch: .invalTrace, file: .invalTraceFile))
+  package static var isEnabled: Bool {
+    get { _isEnabled.load(ordering: .relaxed) }
+    set { _isEnabled.store(newValue, ordering: .relaxed) }
+  }
 
   /// File sink path; `nil` ⇒ debug bundle or run directory. Resolved once on first
   /// use; settable for tests. See ``ReuseDenialTrace/outputFilePath``.
-  package static var outputFilePath: String? = FeatureFlags.environmentValue(.invalTraceFile)
+  private static let _outputFilePath = Mutex<String?>(
+    FeatureFlags.environmentValue(.invalTraceFile))
+  package static var outputFilePath: String? {
+    get { _outputFilePath.withLock { $0 } }
+    set { _outputFilePath.withLock { $0 = newValue } }
+  }
 
-  private static var sequence: UInt64 = 0
+  private static let sequence = Atomic<UInt64>(0)
 
   /// Emits one line decomposing a frame's invalidation-set assembly: the `raw`
   /// scheduler set, the post-portal-translation `xlated` set (only when it
@@ -40,8 +49,8 @@ package enum InvalidationSourceTrace {
     disabledReasons: [String]
   ) {
     guard isEnabled else { return }
-    var line = "[INVAL-TRACE] seq=\(sequence)"
-    sequence &+= 1
+    let seq = sequence.wrappingAdd(1, ordering: .relaxed).oldValue
+    var line = "[INVAL-TRACE] seq=\(seq)"
     line += " raw={\(joined(raw))}"
     if translated != raw {
       line += " xlated={\(joined(translated))}"
@@ -70,7 +79,7 @@ package enum InvalidationSourceTrace {
 
   /// Resets the sequence counter (test seam).
   package static func reset() {
-    sequence = 0
+    sequence.store(0, ordering: .relaxed)
   }
 
   private static func joined(_ identities: Set<Identity>) -> String {

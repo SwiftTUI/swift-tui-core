@@ -224,17 +224,17 @@ package func portalOrderingPrecedes(
 }
 
 /// Dismiss route for an overlay entry.
-package struct DismissStackEntry<ID: Hashable & Sendable>: Sendable {
+package struct DismissStackEntry<ID: Hashable & Sendable> {
   package var id: ID
   package var ordering: PortalOrdering
   package var acceptsEscape: Bool
-  package var dismiss: @MainActor @Sendable () -> Void
+  package var dismiss: () -> Void
 
   package init(
     id: ID,
     ordering: PortalOrdering,
     acceptsEscape: Bool,
-    dismiss: @escaping @MainActor @Sendable () -> Void
+    dismiss: @escaping () -> Void
   ) {
     self.id = id
     self.ordering = ordering

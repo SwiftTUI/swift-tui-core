@@ -125,3 +125,6 @@ final class RasterPaintLayerRecorder {
     return nextOrder
   }
 }
+
+@available(*, unavailable)
+extension RasterPaintLayerRecorder: Sendable {}

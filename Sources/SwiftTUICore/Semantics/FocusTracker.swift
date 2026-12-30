@@ -563,3 +563,6 @@ extension FocusTracker {
     return true
   }
 }
+
+@available(*, unavailable)
+extension FocusTracker: Sendable {}

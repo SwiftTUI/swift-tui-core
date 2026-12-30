@@ -9,7 +9,12 @@ extension LayoutEngine {
     verticalAlignment: VerticalAlignment,
     passContext: LayoutPassContext? = nil
   ) -> [PlacementRequest] {
-    let stackChildren = stackChildren(for: resolved)
+    let stackChildren = stackChildren(for: resolved, passContext: passContext)
+    // Unrealized elements are requested, not returned, so the children may
+    // not line up with the measurements; the incomplete pass is discarded.
+    if passContext?.hasRealizationRequests == true {
+      return []
+    }
     let stackSpacings = resolvedStackSpacings(
       for: stackChildren,
       axis: axis,
@@ -163,8 +168,11 @@ extension LayoutEngine {
               visibleStart, mainDimension(of: viewportContext.viewportRect.size, for: axis))
             if end <= visibleStart || start >= visibleEnd { return nil }
           }
-          let children = source.childElements(at: fragment.elementIndex)
-          guard children.indices.contains(fragment.fragmentIndex) else { return nil }
+          guard
+            let children = source.layoutChildElements(
+              at: fragment.elementIndex, passContext: passContext),
+            children.indices.contains(fragment.fragmentIndex)
+          else { return nil }
           let child = children[fragment.fragmentIndex]
           let dimensions = viewDimensions(
             for: child, measured: fragment.measurement,
@@ -192,7 +200,13 @@ extension LayoutEngine {
       // verify against the realized flattened count exactly as before.
       // Only an unwindowed stack (`nil` range) places every row; a stack
       // wholly outside its viewport gets an empty range and places none.
-      let flattenedChildren = stackChildren(for: resolved)
+      let flattenedChildren = stackChildren(for: resolved, passContext: passContext)
+      // Rows the frame head has not realized are missing from the children
+      // (requested instead), so they no longer line up with the measured
+      // allocation. The pass is incomplete and will be discarded.
+      if passContext?.hasRealizationRequests == true {
+        return []
+      }
       if snapshot.measuredWindow == nil, allocation.childSizes.count == flattenedChildren.count {
         let visibleRange =
           viewportContext.flatMap {
@@ -230,7 +244,10 @@ extension LayoutEngine {
       )
     }
 
-    let stackChildren = stackChildren(for: resolved)
+    let stackChildren = stackChildren(for: resolved, passContext: passContext)
+    if passContext?.hasRealizationRequests == true {
+      return []
+    }
     guard let viewportContext,
       let snapshot = measured.containerAllocationSnapshot?.lazyStack,
       let visibleRange = lazyStackVisibleChildRange(

@@ -103,8 +103,8 @@ package struct DefaultFocusRegistrationSnapshot: Equatable, Sendable {
   }
 }
 
-@MainActor
 package final class DefaultFocusRegistry: Equatable {
+  package let registryIdentityToken = RuntimeRegistryIdentityToken.issue()
   private var scopes: [DefaultFocusScopeRegistrationSnapshot] = []
   private var candidates: [DefaultFocusCandidateRegistrationSnapshot] = []
   private var pendingResetNamespace: MatchedGeometryNamespace?
@@ -310,7 +310,7 @@ package final class DefaultFocusRegistry: Equatable {
 /// default claimed the frame. One-frame one-shot: deliberately excluded from
 /// `snapshot()`/`restore()` so a retained-subtree restore can never replay a
 /// consumed arrival and re-steal focus.
-package struct DefaultFocusArrivalSnapshot: Sendable {
+package struct DefaultFocusArrivalSnapshot {
   package var bindingKey: FocusBindingKey
   /// Identity of the authoring view node — inside the arriving subtree, so a
   /// mid-frame subtree removal prunes the arrival before it can arm. `nil`
@@ -325,15 +325,15 @@ package struct DefaultFocusArrivalSnapshot: Sendable {
   package var contextIdentity: Identity
   /// Arms the default via an authored-request write. Returns false when a
   /// live authored request already supersedes the default.
-  package var armDefault: @MainActor @Sendable () -> Bool
-  package var isLive: @MainActor @Sendable () -> Bool
+  package var armDefault: () -> Bool
+  package var isLive: () -> Bool
 
   package init(
     bindingKey: FocusBindingKey,
     ownerIdentity: Identity?,
     contextIdentity: Identity,
-    isLive: @escaping @MainActor @Sendable () -> Bool = { true },
-    armDefault: @escaping @MainActor @Sendable () -> Bool
+    isLive: @escaping () -> Bool = { true },
+    armDefault: @escaping () -> Bool
   ) {
     self.bindingKey = bindingKey
     self.ownerIdentity = ownerIdentity
@@ -347,10 +347,10 @@ package enum FocusBindingDomain: Hashable, Sendable {
   case keyboard, accessibility
 }
 
-package struct FocusBindingRegistrationSnapshot: Sendable {
+package struct FocusBindingRegistrationSnapshot {
   /// An explicit assistive request may first reveal a lazy target. Called at
   /// most once for that request, after commit, never during layout.
-  package var prepareFocus: (@MainActor @Sendable () -> Bool)?
+  package var prepareFocus: (() -> Bool)?
   /// A committed semantic owner that must be in the active scope before reveal.
   package var preparationIdentity: Identity?
   package var domain: FocusBindingDomain
@@ -359,9 +359,9 @@ package struct FocusBindingRegistrationSnapshot: Sendable {
   package var bindingKey: FocusBindingKey
   package var hasPendingRequest: Bool
   package var requestsClear: Bool
-  package var isCurrentRequest: (@MainActor @Sendable () -> Bool)?
+  package var isCurrentRequest: (() -> Bool)?
   package var isSelected: Bool
-  package var applyRuntimeFocus: @MainActor @Sendable (Bool) -> Bool
+  package var applyRuntimeFocus: (Bool) -> Bool
   /// See ``DefaultFocusScopeRegistrationSnapshot/ownerIdentity``.
   package var ownerIdentity: Identity?
 
@@ -374,10 +374,10 @@ package struct FocusBindingRegistrationSnapshot: Sendable {
     domain: FocusBindingDomain = .keyboard,
     requestGeneration: UInt64 = 0,
     requestsClear: Bool? = nil,
-    isCurrentRequest: (@MainActor @Sendable () -> Bool)? = nil,
-    prepareFocus: (@MainActor @Sendable () -> Bool)? = nil,
+    isCurrentRequest: (() -> Bool)? = nil,
+    prepareFocus: (() -> Bool)? = nil,
     preparationIdentity: Identity? = nil,
-    applyRuntimeFocus: @escaping @MainActor @Sendable (Bool) -> Bool
+    applyRuntimeFocus: @escaping (Bool) -> Bool
   ) {
     self.domain = domain
     self.prepareFocus = prepareFocus
@@ -395,8 +395,8 @@ package struct FocusBindingRegistrationSnapshot: Sendable {
 
 }
 
-@MainActor
 package final class FocusBindingRegistry: Equatable {
+  package let registryIdentityToken = RuntimeRegistryIdentityToken.issue()
   private struct RegisteredTarget: Hashable {
     var key: FocusBindingKey
     var identity: Identity
@@ -408,12 +408,19 @@ package final class FocusBindingRegistry: Equatable {
 
   private var registrations: [FocusBindingRegistrationSnapshot] = []
   private var sources: [FocusBindingSourceRegistration] = []
+
+  /// The registrations as recorded, without asking the authoring layer
+  /// whether each pending request is still current. Lifecycle bookkeeping
+  /// (fingerprints, frame-drop blockers) reads only identities and counts,
+  /// which do not depend on that answer.
+  package var recordedRegistrations: [FocusBindingRegistrationSnapshot] { registrations }
+  package var recordedSources: [FocusBindingSourceRegistration] { sources }
   private var previousBindings: [FocusBindingDomain: [FocusBindingRegistrationSnapshot]] = [:]
   private var pendingArrivalDefaults: [DefaultFocusArrivalSnapshot] = []
   /// Owner-less modifier positions have no seed slot. Retain their one-shot
   /// only while the declaration's resolved owner is live; republication is
   /// not an owner transition, while removal/remounting is.
-  private var seenOwnerlessArrivalContexts: [Identity: @MainActor @Sendable () -> Bool] = [:]
+  private var seenOwnerlessArrivalContexts: [Identity: () -> Bool] = [:]
 
   package init() {}
 
@@ -432,10 +439,10 @@ package final class FocusBindingRegistry: Equatable {
     domain: FocusBindingDomain = .keyboard,
     requestGeneration: UInt64 = 0,
     requestsClear: Bool? = nil,
-    isCurrentRequest: (@MainActor @Sendable () -> Bool)? = nil,
-    prepareFocus: (@MainActor @Sendable () -> Bool)? = nil,
+    isCurrentRequest: (() -> Bool)? = nil,
+    prepareFocus: (() -> Bool)? = nil,
     preparationIdentity: Identity? = nil,
-    applyRuntimeFocus: @escaping @MainActor @Sendable (Bool) -> Bool
+    applyRuntimeFocus: @escaping (Bool) -> Bool
   ) {
     let registration = FocusBindingRegistrationSnapshot(
       identity: identity,
@@ -693,3 +700,11 @@ package final class FocusBindingRegistry: Equatable {
     return orderedBindingKeys.compactMap { grouped[$0] }
   }
 }
+
+// Confined to the isolation domain that owns it, not to an actor.
+@available(*, unavailable)
+extension DefaultFocusRegistry: Sendable {}
+
+// Confined to the isolation domain that owns it, not to an actor.
+@available(*, unavailable)
+extension FocusBindingRegistry: Sendable {}

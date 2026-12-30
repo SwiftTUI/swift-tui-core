@@ -109,9 +109,18 @@ package final class LayoutPassContext: Sendable {
       [:]
     var workMetrics: LayoutWorkMetrics
     var workerCustomLayoutCacheUpdates: [WorkerCustomLayoutCacheUpdate]
+    /// Realizations this pass placed, in first-use order.
     var layoutDependentRealizations: [LayoutDependentContentRealization]
     var reconciledBoundaries:
       [Identity: (LayoutDependentContentHandle, LayoutDependentContentRealization)] = [:]
+    /// Realizations the pass may place from before this frame's layout: the
+    /// seeded ones (late-preference reruns, the shadow oracle's production
+    /// records). Serving one counts as a realization cache hit.
+    var availableLayoutRealizations: [LayoutDependentContentRealization]
+    /// Realizations the frame head produced for this frame's own requests.
+    var fulfilledLayoutRealizations: [LayoutDependentContentRealization] = []
+    /// Content this pass needed and the frame head has not realized yet.
+    var realizationRequests = LayoutRealizationRequests()
     var deniedLayoutRealizationBoundaries: Set<Identity>
     var patchedMeasureSession: LayoutReuseSession?
     var placedFrameTable: PlacedFrameTable
@@ -172,6 +181,12 @@ package final class LayoutPassContext: Sendable {
   /// consume the production pass's realizations instead of realizing anew.
   private let allowsLiveLayoutRealization: Bool
   private let state: Mutex<MutableState>
+  /// Mirrors `!realizationRequests.isEmpty`, read on every scheduled
+  /// measurement (see ``abandonsRemainingMeasurement``).
+  private let recordedRealizationRequest = Atomic<Bool>(false)
+  /// Set for a pass that is committed with placeholders after the pass
+  /// limit, which must measure everything it can.
+  private let measuresPastRealizationRequests = Atomic<Bool>(false)
   package let retainedValidationRecorder: RetainedValidationRecorder?
 
   package init(
@@ -192,22 +207,127 @@ package final class LayoutPassContext: Sendable {
     self.invalidatedIdentities = invalidatedIdentities
     self.measurementSeedSession = measurementSeedSession
     allowsLiveLayoutRealization = seededLayoutRealizations == nil
-    let geometryDiagnosticsRecorder = GeometryResolutionDiagnosticsRecorder()
-    state = .init(
-      .init(
-        scrollViewportContext: scrollViewportContext,
-        measureViewportHints: [],
-        workMetrics: .init(),
-        workerCustomLayoutCacheUpdates: [],
-        layoutDependentRealizations: seededLayoutRealizations ?? [],
-        deniedLayoutRealizationBoundaries: [],
-        patchedMeasureSession: nil,
-        placedFrameTable: .init(diagnosticsRecorder: geometryDiagnosticsRecorder),
-        customLayoutCompatibilityDepth: 0,
-        customLayoutCompatibilityDepthLimit: customLayoutCompatibilityDepthLimit,
-        runtimeIssues: []
-      )
+    var initial = Self.freshState(
+      scrollViewportContext: scrollViewportContext,
+      customLayoutCompatibilityDepthLimit: customLayoutCompatibilityDepthLimit
     )
+    initial.layoutDependentRealizations = seededLayoutRealizations ?? []
+    initial.availableLayoutRealizations = seededLayoutRealizations ?? []
+    state = .init(initial)
+  }
+
+  private static func freshState(
+    scrollViewportContext: ScrollViewportContext?,
+    customLayoutCompatibilityDepthLimit: Int
+  ) -> MutableState {
+    MutableState(
+      scrollViewportContext: scrollViewportContext,
+      measureViewportHints: [],
+      workMetrics: .init(),
+      workerCustomLayoutCacheUpdates: [],
+      layoutDependentRealizations: [],
+      availableLayoutRealizations: [],
+      deniedLayoutRealizationBoundaries: [],
+      patchedMeasureSession: nil,
+      placedFrameTable: .init(diagnosticsRecorder: GeometryResolutionDiagnosticsRecorder()),
+      customLayoutCompatibilityDepth: 0,
+      customLayoutCompatibilityDepthLimit: customLayoutCompatibilityDepthLimit,
+      runtimeIssues: []
+    )
+  }
+
+  /// Content this pass needed and the frame head has not realized yet. A
+  /// pass with requests is incomplete: its products are built on
+  /// placeholders and must be discarded.
+  package var realizationRequests: LayoutRealizationRequests {
+    state.withLock { $0.realizationRequests }
+  }
+
+  /// How many times this frame's layout has been rerun for realization.
+  package var realizationRerunCount: Int {
+    state.withLock { $0.workMetrics.layoutRealizationReruns }
+  }
+
+  package var hasRealizationRequests: Bool {
+    recordedRealizationRequest.load(ordering: .relaxed)
+  }
+
+  /// Whether measurement should stop computing and answer placeholders: a
+  /// pass that has recorded a request is discarded, so whatever it would
+  /// still measure is wasted. The requests recorded so far are fulfilled
+  /// and the rerun continues from there.
+  package var abandonsRemainingMeasurement: Bool {
+    recordedRealizationRequest.load(ordering: .relaxed)
+      && !measuresPastRealizationRequests.load(ordering: .relaxed)
+  }
+
+  /// For the pass committed after the pass limit: keep measuring past
+  /// requests so the frame shows everything that is realized.
+  package func measurePastRealizationRequests() {
+    measuresPastRealizationRequests.store(true, ordering: .relaxed)
+  }
+
+  package func recordIndexedChildRealizationRequest(_ request: IndexedChildRealizationRequest) {
+    state.withLock { $0.realizationRequests.append(request) }
+    recordedRealizationRequest.store(true, ordering: .relaxed)
+  }
+
+  /// What a frame's layout had recorded before its first pass: the state a
+  /// realization rerun returns to.
+  package struct RealizationBaseline: Sendable {
+    fileprivate var runtimeIssueCount: Int
+    fileprivate var workMetrics: LayoutWorkMetrics
+  }
+
+  /// Captured before a frame's first layout pass, for
+  /// ``prepareForRealizationRerun(fulfilled:restoring:)``.
+  package var realizationBaseline: RealizationBaseline {
+    state.withLock {
+      RealizationBaseline(runtimeIssueCount: $0.runtimeIssues.count, workMetrics: $0.workMetrics)
+    }
+  }
+
+  /// Resets this context for another pass of the same frame after the frame
+  /// head fulfilled `realizationRequests`. Everything a pass accumulates is
+  /// dropped, except the realizations available to the next pass (now
+  /// including `fulfilled`), what was recorded before the first pass
+  /// (`baseline`), the realization counters, and the caller's scroll context
+  /// and pushed measure hints (balanced passes leave those as they were
+  /// before the pass). The other work metrics describe the committed pass;
+  /// `layoutRealizationDiscardedMeasures` keeps the discarded passes' cost.
+  package func prepareForRealizationRerun(
+    fulfilled: [LayoutDependentContentRealization],
+    restoring baseline: RealizationBaseline
+  ) {
+    state.withLock { state in
+      var next = Self.freshState(
+        scrollViewportContext: state.scrollViewportContext,
+        customLayoutCompatibilityDepthLimit: state.customLayoutCompatibilityDepthLimit
+      )
+      // Between the frame tail's passes no hint is pushed; a caller that
+      // drives passes inside its own pushed hint keeps it, unclaimed.
+      next.measureViewportHints = state.measureViewportHints.map {
+        MeasureViewportHintEntry(hint: $0.hint)
+      }
+      next.availableLayoutRealizations = state.availableLayoutRealizations
+      next.fulfilledLayoutRealizations = state.fulfilledLayoutRealizations + fulfilled
+      next.placedFrameTable = .init(
+        diagnosticsRecorder: GeometryResolutionDiagnosticsRecorder(
+          carryingContentResolutionFrom: state.placedFrameTable.diagnosticsRecorder))
+      next.runtimeIssues = Array(state.runtimeIssues.prefix(baseline.runtimeIssueCount))
+      let discarded = state.workMetrics
+      next.workMetrics = baseline.workMetrics
+      next.workMetrics.layoutRealizationReruns = discarded.layoutRealizationReruns + 1
+      next.workMetrics.layoutRealizationRequestsFulfilled =
+        discarded.layoutRealizationRequestsFulfilled + state.realizationRequests.count
+      next.workMetrics.layoutDependentRealizations =
+        discarded.layoutDependentRealizations + fulfilled.count
+      next.workMetrics.layoutRealizationDiscardedMeasures =
+        discarded.layoutRealizationDiscardedMeasures
+        + max(0, discarded.measuredNodesComputed - baseline.workMetrics.measuredNodesComputed)
+      state = next
+    }
+    recordedRealizationRequest.store(false, ordering: .relaxed)
   }
 
   /// Counts approximate serves, including author sizing probes whose products
@@ -632,47 +752,64 @@ package final class LayoutPassContext: Sendable {
     state.withLock { $0.reconciledBoundaries = reconciled }
   }
 
-  package func realizeLayoutDependentContent(
-    in context: LayoutRealizationContext,
-    handle: LayoutDependentContentHandle,
-    using realize: () -> [ResolvedNode]
-  ) -> [ResolvedNode] {
+  /// The realized children of a layout-dependent boundary at `context`.
+  ///
+  /// `nil` means the frame head has not realized this content at this
+  /// geometry: the request is recorded and this pass is incomplete. An
+  /// observe-only pass records a denial instead and places no children.
+  package func layoutDependentContent(
+    for boundary: LayoutRealizedContentBoundary,
+    in context: LayoutRealizationContext
+  ) -> [ResolvedNode]? {
     let signature = LayoutDependentContentSignature(context)
-    if let cached = state.withLock({ state -> LayoutDependentContentRealization? in
-      if let result = state.layoutDependentRealizations.first(where: { $0.signature == signature })
+    return state.withLock { state -> [ResolvedNode]? in
+      if let seeded = state.availableLayoutRealizations.first(where: {
+        $0.signature == signature
+      }) {
+        state.workMetrics.layoutDependentRealizationCacheHits += 1
+        if !state.layoutDependentRealizations.contains(where: { $0.signature == signature }) {
+          state.layoutDependentRealizations.append(seeded)
+        }
+        return seeded.children
+      }
+      if let (source, item) = state.reconciledBoundaries[signature.boundaryIdentity],
+        source === boundary.handle, item.signature == signature
       {
-        return result
+        state.workMetrics.layoutDependentRealizationCacheHits += 1
+        if !state.layoutDependentRealizations.contains(where: { $0.signature == signature }) {
+          state.layoutDependentRealizations.append(item)
+        }
+        return item.children
       }
-      guard let (source, item) = state.reconciledBoundaries[signature.boundaryIdentity],
-        source === handle, item.signature == signature
-      else { return nil }
-      state.layoutDependentRealizations.append(item)
-      return item
-    }) {
-      updateWorkMetrics {
-        $0.layoutDependentRealizationCacheHits += 1
+      if let fulfilled = state.fulfilledLayoutRealizations.first(where: {
+        $0.signature == signature
+      }) {
+        if !state.layoutDependentRealizations.contains(where: { $0.signature == signature }) {
+          state.layoutDependentRealizations.append(fulfilled)
+        }
+        return fulfilled.children
       }
-      return cached.children
-    }
-
-    guard allowsLiveLayoutRealization else {
-      state.withLock {
-        _ = $0.deniedLayoutRealizationBoundaries.insert(signature.boundaryIdentity)
+      guard allowsLiveLayoutRealization else {
+        state.deniedLayoutRealizationBoundaries.insert(signature.boundaryIdentity)
+        return []
       }
-      return []
+      // A boundary placed after one this pass left as a placeholder sees a
+      // frame table (part of its signature) without the placeholder's
+      // content, so content realized for it would be superseded next pass.
+      // Defer it: one layout-dependent realization per pass, in placement
+      // order, each at the geometry the committed layout gives it. Past
+      // `sequentialLayoutRealizationPasses` reruns, batch the rest instead so
+      // many independent readers still converge within the pass limit.
+      if !state.realizationRequests.layoutDependentContent.isEmpty,
+        state.workMetrics.layoutRealizationReruns < Self.sequentialLayoutRealizationPasses
+      {
+        return nil
+      }
+      state.realizationRequests.append(
+        LayoutDependentContentRealizationRequest(handle: boundary.handle, context: context))
+      recordedRealizationRequest.store(true, ordering: .relaxed)
+      return nil
     }
-
-    let children = realize()
-    state.withLock { state in
-      state.layoutDependentRealizations.append(
-        .init(
-          signature: signature,
-          children: children
-        )
-      )
-      state.workMetrics.layoutDependentRealizations += 1
-    }
-    return children
   }
 }
 
@@ -701,17 +838,16 @@ package struct CustomLayoutAlignmentMemoKey: Hashable, Sendable {
 
 package struct WorkerCustomLayoutCacheUpdate: Sendable {
   package var identity: Identity
-  private let applyHandler: @MainActor @Sendable () -> Void
+  private let applyHandler: @Sendable () -> Void
 
   package init(
     identity: Identity,
-    apply: @escaping @MainActor @Sendable () -> Void
+    apply: @escaping @Sendable () -> Void
   ) {
     self.identity = identity
     applyHandler = apply
   }
 
-  @MainActor
   package func apply() {
     applyHandler()
   }

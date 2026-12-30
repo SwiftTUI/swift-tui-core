@@ -4,7 +4,7 @@
 extension ViewGraph {
   package func setRootEvaluator(
     rootIdentity: Identity,
-    _ evaluate: @escaping @MainActor () -> Void
+    _ evaluate: @escaping () -> Void
   ) {
     // A new root has no surviving parent to diff the old root out. Retire its
     // subtree in the frame draft before the new evaluator adopts any identities.
@@ -21,7 +21,7 @@ extension ViewGraph {
 
   package func setEvaluator(
     for identity: Identity,
-    _ evaluate: @escaping @MainActor () -> Void
+    _ evaluate: @escaping () -> Void
   ) {
     findOrCreateNode(for: identity).setEvaluator(evaluate)
   }

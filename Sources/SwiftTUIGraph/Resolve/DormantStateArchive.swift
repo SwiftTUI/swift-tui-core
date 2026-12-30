@@ -8,7 +8,6 @@
 /// routing anchors: they preserve just enough owner topology for descendant
 /// state records to rejoin the same lifetime after the live nodes are torn
 /// down; they do not retain a node or any of its runtime fields.
-@MainActor
 package struct DormantStateArchive {
   package struct NodeRecord {
     package var identity: Identity
@@ -30,7 +29,6 @@ package struct DormantStateArchive {
 
 /// A transient lookup recipe for the nodes stamped into the currently active
 /// lazy payload. It retains IDs only, never graph nodes or runtime effects.
-@MainActor
 package struct DormantStateArchiveLocator: Sendable {
   package var nodeIDs: [ViewNodeID]
 

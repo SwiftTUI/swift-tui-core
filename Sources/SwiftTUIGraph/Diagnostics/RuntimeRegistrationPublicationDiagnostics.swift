@@ -1,3 +1,4 @@
+import Synchronization
 import SwiftTUIPrimitives
 
 package struct RuntimeRegistrationPublicationDiagnostics: Equatable, Sendable {
@@ -86,11 +87,14 @@ package struct RuntimeRegistrationPublicationDiagnostics: Equatable, Sendable {
   }
 }
 
-@MainActor
 package enum RuntimeRegistrationPublicationDiagnosticsConfiguration {
   package static let environmentVariableName = SwiftTUIEnvironmentVariable.publicationDiagnostics
     .rawValue
-  package static var isEnabled: Bool = environmentDefault()
+  private static let _isEnabled = Atomic<Bool>(environmentDefault())
+  package static var isEnabled: Bool {
+    get { _isEnabled.load(ordering: .relaxed) }
+    set { _isEnabled.store(newValue, ordering: .relaxed) }
+  }
 
   private static func environmentDefault() -> Bool {
     guard FeatureFlags.environmentValue(named: environmentVariableName) != nil else {

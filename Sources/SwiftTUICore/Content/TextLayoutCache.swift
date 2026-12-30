@@ -1,4 +1,5 @@
 import DequeModule
+import Synchronization
 
 package final class TextLayoutCache: Sendable {
   /// What the cached layout was computed from.
@@ -65,7 +66,7 @@ package final class TextLayoutCache: Sendable {
     }
   }
 
-  private struct Storage {
+  private struct Storage: Sendable {
     var entries: [Key: CacheEntry] = [:]
     var order: Deque<AccessRecord> = []
     var lookups = 0

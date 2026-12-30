@@ -70,7 +70,7 @@ extension LayoutEngine {
       isEstimateDerived: childMeasurements.contains { $0.isEstimateDerived }
         || estimatesBeforeSizing.map { sizingContext.estimatedMeasurementCount != $0 } == true
     )
-    cache?.store(measured, for: node)
+    storeInMeasurementCache(measured, for: node, passContext: passContext)
     return measured
   }
 
@@ -95,7 +95,7 @@ extension LayoutEngine {
       chosenChildIndex = nil
     }
 
-    let stackChildren = stackChildren(for: resolved)
+    let stackChildren = stackChildren(for: resolved, passContext: passContext)
 
     let lazyStackSnapshot: LazyStackAllocationSnapshot?
     switch resolved.layoutBehavior {

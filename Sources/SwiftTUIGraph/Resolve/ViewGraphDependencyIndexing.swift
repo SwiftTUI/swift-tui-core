@@ -1,4 +1,3 @@
-@MainActor
 package enum ViewGraphDependencyIndex {
   // The whole `DependencyIndex` group crosses as ONE `inout` value: the caller's
   // stored group property is a single class ivar, and passing its four fields as

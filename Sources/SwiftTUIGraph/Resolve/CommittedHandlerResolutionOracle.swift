@@ -25,7 +25,6 @@ package enum InteractiveHandlerResolutionFamily: String, CaseIterable, Sendable 
 /// evidence. An absent optional registry means that family is outside the
 /// caller's publication target; present registries are checked without any
 /// liveness or activity excuse.
-@MainActor
 package enum CommittedHandlerResolutionOracle {
   private static let maximumFindingsPerFamily = 4
 
@@ -176,7 +175,6 @@ package enum CommittedHandlerResolutionOracle {
     }
   }
 
-  @MainActor
   private struct Findings {
     var lifecycle: [String] = []
     var action: [String] = []

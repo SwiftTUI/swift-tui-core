@@ -40,7 +40,6 @@ package func primaryRoute(
   OwnedRoute(identity: identity, ownerNodeID: ownerNodeID)
 }
 
-@MainActor
 package func runtimePrimaryRoute(
   for identity: Identity
 ) -> OwnedRoute {

@@ -1,8 +1,7 @@
-/// Main-actor store for the state value that one scene's run loop carries.
+/// Store for the state value that one scene's run loop carries.
 ///
 /// A change to the value requests an invalidation. The view graph holds the
 /// `@State` values of the views; they are not in this store.
-@MainActor
 public final class SceneStateStore<State: Equatable & Sendable> {
   private var storage: State
   public weak var invalidator: (any Invalidating)?
@@ -45,23 +44,28 @@ public final class SceneStateStore<State: Equatable & Sendable> {
   }
 
   private func requestInvalidation() {
-    let animationRequest = AnimationContextStorage.currentRequest
-    let batchID = AnimationContextStorage.currentBatchID
-    let tracksVelocity = AnimationContextStorage.currentTracksVelocity
-    if animationRequest != .inherit || batchID != nil || tracksVelocity,
+    let transaction = AnimationContextStorage.current
+    if transaction.request != .inherit || transaction.batchID != nil
+      || transaction.tracksVelocity,
       let animationAware = invalidator as? any AnimationAwareInvalidating
     {
-      AnimationContextStorage.currentCompletionScope?.didSubmitInvalidation = true
+      // A runtime container names no graph: the scope's completions go to
+      // the sink in reach when the scope ends.
+      AnimationContextStorage.noteSubmittedWrite(to: nil)
       animationAware.requestInvalidation(
         of: invalidationIdentities,
-        animation: animationRequest,
-        batchID: batchID,
-        isContinuous: AnimationContextStorage.currentIsContinuous,
-        customValues: AnimationContextStorage.currentCustomValues,
-        tracksVelocity: tracksVelocity
+        animation: transaction.request,
+        batchID: transaction.batchID,
+        isContinuous: transaction.isContinuous,
+        customValues: transaction.customValues,
+        tracksVelocity: transaction.tracksVelocity
       )
     } else {
       invalidator?.requestInvalidation(of: invalidationIdentities)
     }
   }
 }
+
+// Confined to the isolation domain that owns it, not to an actor.
+@available(*, unavailable)
+extension SceneStateStore: Sendable {}

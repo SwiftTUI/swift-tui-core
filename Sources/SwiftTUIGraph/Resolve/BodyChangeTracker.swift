@@ -1,7 +1,6 @@
 #if DEBUG
   /// Diagnostic state is graph-local and checkpointed independently of production
   /// dependencies. The attempt allocator is lifetime currency and never rewinds.
-  @MainActor
   package final class BodyChangeTracker {
     package static let maximumCauses = 64
     package static let maximumBodies = 4_096
@@ -196,10 +195,20 @@
   }
 
   /// A synchronous getter scope, deliberately not task-local: tasks must not
-  /// inherit a completed body's attribution. Nested scopes restore with defer.
-  @MainActor
+  /// inherit a completed body's attribution. Nested scopes restore on exit.
+  /// The ambient slot is thread-confined (``ThreadScopedReference``), so
+  /// concurrent sessions never see each other's scope.
   package final class BodyChangeScope {
-    package static var current: BodyChangeScope?
+    private static let slot = ThreadScopedReference<BodyChangeScope>()
+
+    package static var current: BodyChangeScope? { slot.current }
+
+    /// Runs `body` with `scope` (or no scope) as the current one.
+    package static func withCurrent<Result>(
+      _ scope: BodyChangeScope?, _ body: () throws -> Result
+    ) rethrows -> Result {
+      try slot.withValue(scope, body)
+    }
     package let tracker: BodyChangeTracker
     package let key: BodyChangeTracker.Key
     package let type: Any.Type
@@ -232,13 +241,8 @@
     }
 
     package func run<Result>(_ apply: () throws -> Result) rethrows -> Result {
-      let saved = Self.current
-      Self.current = self
-      defer {
-        Self.current = saved
-        tracker.finish(self)
-      }
-      return try apply()
+      defer { tracker.finish(self) }
+      return try Self.slot.withValue(self, apply)
     }
 
     package func stateRead(_ key: GraphStateSlotKey) {
@@ -332,13 +336,12 @@
 
     /// A sink for the current task. A test binds it to read the lines without
     /// a process-wide debug bundle.
-    @TaskLocal package static var sink: (@MainActor @Sendable (String) -> Void)?
+    @TaskLocal package static var sink: (@Sendable (String) -> Void)?
 
     /// Writes the label of `node` when it is news.
     ///
     /// Call when the evaluation of `node` finishes. The destination is read
     /// first, so an unarmed session does no formatting and remembers nothing.
-    @MainActor
     static func report(
       _ bodies: BodyChangeTracker.NodeBodies,
       on node: ViewNode,
@@ -363,7 +366,6 @@
 
     /// One physical line. The path comes last because an identity component
     /// can hold any text an application gave to `id(_:)`.
-    @MainActor
     package static func line(
       _ bodies: BodyChangeTracker.NodeBodies, on node: ViewNode, graph: UInt64
     ) -> String {
@@ -386,4 +388,11 @@
       return result
     }
   }
+
+  // Confined to the isolation domain that owns them, not to an actor.
+  @available(*, unavailable)
+  extension BodyChangeTracker: Sendable {}
+
+  @available(*, unavailable)
+  extension BodyChangeScope: Sendable {}
 #endif

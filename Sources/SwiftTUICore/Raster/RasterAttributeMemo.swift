@@ -154,3 +154,6 @@ struct RasterTextStyleMemo {
     self.resolved = resolved
   }
 }
+
+@available(*, unavailable)
+extension RasterAttributeMemo: Sendable {}

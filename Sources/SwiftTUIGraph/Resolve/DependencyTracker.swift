@@ -1,4 +1,3 @@
-@MainActor
 package final class DependencyTracker {
   package private(set) var currentDependencies = DependencySet()
 
@@ -56,3 +55,7 @@ extension DependencyTracker {
     currentDependencies = checkpoint.currentDependencies
   }
 }
+
+// Confined to the isolation domain that owns it, not to an actor.
+@available(*, unavailable)
+extension DependencyTracker: Sendable {}

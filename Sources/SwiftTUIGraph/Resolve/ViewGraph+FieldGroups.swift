@@ -57,7 +57,7 @@ extension ViewGraph {
 
   /// The root evaluator closure and the identity it re-roots from.
   package struct RootEvaluation {
-    package var rootEvaluator: (@MainActor () -> Void)?
+    package var rootEvaluator: (() -> Void)?
     package var evaluationRootIdentity: Identity?
   }
 

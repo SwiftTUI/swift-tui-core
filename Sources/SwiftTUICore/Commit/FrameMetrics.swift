@@ -175,6 +175,16 @@ package struct LayoutWorkMetrics: Equatable, Sendable {
   package var layoutDependentRealizations: Int
   package var layoutDependentRealizationCacheHits: Int
   package var layoutDependentMainActorFallbacks: Int
+  /// Layout passes this frame discarded because they reached content only
+  /// the frame head can realize (lazy rows, layout-dependent content). The
+  /// head realized the requested content and ran the pass again; the other
+  /// counters describe the final pass only.
+  package var layoutRealizationReruns: Int = 0
+  /// Elements and layout-dependent boundaries the head realized on request.
+  package var layoutRealizationRequestsFulfilled: Int = 0
+  /// Nodes the discarded passes measured: the cost of the reruns, which the
+  /// final pass's `measuredNodesComputed` does not include.
+  package var layoutRealizationDiscardedMeasures: Int = 0
   package var preMeasureCutoff: PreMeasureCutoffMetrics
   package var branching: LayoutBranchingMetrics
   package var geometryResolutionDiagnostics: GeometryResolutionDiagnostics
@@ -220,6 +230,9 @@ package struct LayoutWorkMetrics: Equatable, Sendable {
     layoutDependentRealizations += other.layoutDependentRealizations
     layoutDependentRealizationCacheHits += other.layoutDependentRealizationCacheHits
     layoutDependentMainActorFallbacks += other.layoutDependentMainActorFallbacks
+    layoutRealizationReruns += other.layoutRealizationReruns
+    layoutRealizationRequestsFulfilled += other.layoutRealizationRequestsFulfilled
+    layoutRealizationDiscardedMeasures += other.layoutRealizationDiscardedMeasures
     preMeasureCutoff.merge(other.preMeasureCutoff)
     branching.merge(other.branching)
     if let work = other.retainedValidation {

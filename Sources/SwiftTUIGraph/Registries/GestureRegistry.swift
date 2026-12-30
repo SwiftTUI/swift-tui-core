@@ -7,14 +7,13 @@ package enum GestureAttachmentRole: Equatable, Sendable {
   case simultaneous
 }
 
-@MainActor
 private struct GestureRegistration {
   var recognizer: AnyGestureRecognizer
   var role: GestureAttachmentRole
 }
 
-@MainActor
 package final class GestureRegistry: Equatable {
+  package let registryIdentityToken = RuntimeRegistryIdentityToken.issue()
   private var recognizers: [Identity: AnyGestureRecognizer] = [:]
   private var ownersByIdentity: [Identity: RuntimeRegistrationOwnerKey] = [:]
 
@@ -459,7 +458,6 @@ package final class GestureRegistry: Equatable {
   }
 }
 
-@MainActor
 private final class StackedGestureRecognizer: GestureRecognizer, RoleAwarePointerDispatching {
   typealias Value = Never
 
@@ -656,3 +654,7 @@ private final class StackedGestureRecognizer: GestureRecognizer, RoleAwarePointe
     }
   }
 }
+
+// Confined to the isolation domain that owns it, not to an actor.
+@available(*, unavailable)
+extension GestureRegistry: Sendable {}

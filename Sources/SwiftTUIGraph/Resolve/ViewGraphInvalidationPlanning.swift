@@ -1,4 +1,3 @@
-@MainActor
 enum ViewGraphInvalidationPlanner {
   static func stateChangeDirtyNodeIDs(
     for key: GraphStateSlotKey,

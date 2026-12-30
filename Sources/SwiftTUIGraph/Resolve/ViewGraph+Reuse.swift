@@ -111,7 +111,6 @@ extension ViewGraph {
   /// frame, categorizing into suppressed / no-node / invalidated-empty / a
   /// `canReuse` sub-reason / invalidation-conflict. Inert unless the trace is on.
   /// Called from `resolveNode` on the recompute path.
-  @MainActor
   package func recordReuseDenialIfTracing(
     for identity: Identity,
     suppressed: Bool,

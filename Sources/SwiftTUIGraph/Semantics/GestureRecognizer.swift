@@ -1,3 +1,5 @@
+import Synchronization
+
 /// Lifecycle phases of a gesture recognizer, matching UIKit's
 /// `UIGestureRecognizer.State` and SwiftUI's internal state model.
 public enum GestureRecognizerPhase: Equatable, Sendable {
@@ -42,18 +44,18 @@ public enum GestureRecognizerEventDisposition: Equatable, Sendable {
 /// Only the SwiftTUI runtime creates this value.
 /// External gesture authors receive it as a parameter and pass it to child gestures.
 /// They do not create it directly.
-public struct GestureRecognizerBuildContext: Sendable {
+public struct GestureRecognizerBuildContext {
   public let attachingIdentity: Identity
   package let gestureStateRegistry: GestureStateRegistry?
-  public let requestDeadline: @MainActor @Sendable (MonotonicInstant) -> Void
+  public let requestDeadline: (MonotonicInstant) -> Void
 
-  package let makeDeadline: @MainActor @Sendable () -> FrameDeadlineHandle
+  package let makeDeadline: () -> FrameDeadlineHandle
 
   package init(
     attachingIdentity: Identity,
     gestureStateRegistry: GestureStateRegistry?,
-    requestDeadline: @escaping @MainActor @Sendable (MonotonicInstant) -> Void,
-    makeDeadline: (@MainActor @Sendable () -> FrameDeadlineHandle)? = nil
+    requestDeadline: @escaping (MonotonicInstant) -> Void,
+    makeDeadline: (() -> FrameDeadlineHandle)? = nil
   ) {
     self.attachingIdentity = attachingIdentity
     self.gestureStateRegistry = gestureStateRegistry
@@ -69,8 +71,9 @@ public struct GestureRecognizerBuildContext: Sendable {
 }
 
 /// Core recognizer protocol. Implementations own a state machine and
-/// optionally a deadline timer. All calls happen on the main actor.
-@MainActor
+/// optionally a deadline timer. All calls happen in the isolation domain of
+/// the session that owns the recognizer (today the main actor; the authored
+/// recognizers in the Views layer conform with `@MainActor`).
 package protocol GestureRecognizer: AnyObject {
   associatedtype Value
 
@@ -179,7 +182,6 @@ extension GestureRecognizer {
 
 /// Type-erasing wrapper so the `Gesture` protocol can be used without
 /// exposing Value at the registry level.
-@MainActor
 public final class AnyGestureRecognizer {
   private let _phase: () -> GestureRecognizerPhase
   private let _isActive: () -> Bool
@@ -204,7 +206,7 @@ public final class AnyGestureRecognizer {
   /// record being re-installed over it: authored callbacks are adopted only
   /// from a strictly fresher record, never from a stale one re-published on
   /// a cache-hit frame (which would regress callbacks backward).
-  private static var authoredMintCounter: UInt64 = 0
+  private static let authoredMintCounter = Atomic<UInt64>(0)
 
   /// The freshest authoring mint whose user callbacks this recognizer
   /// carries: its own construction mint, advanced when a restore or pass
@@ -225,8 +227,8 @@ public final class AnyGestureRecognizer {
     self.valueType = R.Value.self
     // 64-bit wraparound is deliberately unguarded (F122): unreachable in
     // practice, and the freshness comparisons assume no value reuse.
-    Self.authoredMintCounter &+= 1
-    self.carriedAuthoredMintGeneration = Self.authoredMintCounter
+    self.carriedAuthoredMintGeneration =
+      Self.authoredMintCounter.wrappingAdd(1, ordering: .relaxed).newValue
   }
 
   /// Records that this recognizer's callbacks now reflect the authoring
@@ -305,3 +307,7 @@ public final class AnyGestureRecognizer {
     return _adoptAuthoredCallbacks(replacement.base)
   }
 }
+
+// Confined to the isolation domain that owns it, not to an actor.
+@available(*, unavailable)
+extension AnyGestureRecognizer: Sendable {}

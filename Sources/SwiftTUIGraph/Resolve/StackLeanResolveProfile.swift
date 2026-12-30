@@ -29,7 +29,6 @@ import SwiftTUIPrimitives
 /// IN with `SWIFTTUI_STACK_LEAN_PROFILE=1`, which runs the exact WASI resolve
 /// shape (lean ambient slots, reuse/memo/selective off, iterative descent) for
 /// composed-runtime debugging and profile-shaped gate lanes.
-@MainActor
 package let stackLeanResolveProfile: Bool = {
   if let explicit = stackLeanExplicitEnvironmentChoice {
     return explicit
@@ -60,7 +59,6 @@ package let fullEngineStackReserveFloor = 8 << 20
 /// profile (as opposed to WASI's default or an explicit environment choice).
 /// The session launch path reads this to emit the loud debug diagnostic
 /// naming the `/STACK:16777216` remedy.
-@MainActor
 package let stackLeanArmedByWindowsStackFloor: Bool = {
   #if os(Windows)
     return stackLeanExplicitEnvironmentChoice == nil
@@ -73,10 +71,11 @@ package let stackLeanArmedByWindowsStackFloor: Bool = {
 #if os(Windows)
   /// The calling thread's full stack reserve in bytes
   /// (`GetCurrentThreadStackLimits`, Windows 8+ — inside the declared
-  /// Windows 10 1809 platform floor). `@MainActor` so the lazy globals above
-  /// measure the main thread, whose reserve is the one the resolve descent
-  /// runs against.
-  @MainActor
+  /// Windows 10 1809 platform floor). The lazy globals above measure the
+  /// thread that first reads them. Today that is the main thread, whose
+  /// reserve is the one the resolve descent runs against; a session that
+  /// resolves on another thread must read them there first or carry its own
+  /// measurement.
   package func windowsMainThreadStackReserve() -> Int {
     var lowLimit: ULONG_PTR = 0
     var highLimit: ULONG_PTR = 0
@@ -98,5 +97,4 @@ package let stackLeanArmedByWindowsStackFloor: Bool = {
 /// reuse and selective evaluation remain off under lean regardless of this
 /// flag. Ignored when the lean profile itself is off (the gate short-circuits
 /// on `!stackLeanResolveProfile`).
-@MainActor
 package let leanRetainedReuse = FeatureFlags.isEnabled(.leanRetainedReuse, default: false)

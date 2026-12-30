@@ -17,7 +17,7 @@ import Synchronization
 /// refresh when subviews change. Writes never land from inside a pass:
 /// placement records the final value through the
 /// `WorkerCustomLayoutCacheUpdate` channel and the renderer applies it on
-/// the main actor only when the frame commits, so abandoned frame
+/// the frame head only when the frame commits, so abandoned frame
 /// candidates and probe passes never mutate the store.
 package final class CustomLayoutCacheStore: Sendable {
   private struct CachedValue: Sendable {

@@ -140,6 +140,22 @@ package final class GeometryResolutionDiagnosticsRecorder: Sendable {
 
   package init() {}
 
+  /// A recorder for a layout pass rerun after realization: it keeps what
+  /// realized content recorded while the frame head evaluated it (anchor and
+  /// named-space resolution), which the rerun does not evaluate again, and
+  /// drops what placement records, which the rerun records again.
+  package init(carryingContentResolutionFrom previous: GeometryResolutionDiagnosticsRecorder?) {
+    guard let previous = previous?.snapshot else {
+      return
+    }
+    state.withLock {
+      $0.anchorResolutionMissCount = previous.anchorResolutionMissCount
+      $0.firstAnchorResolutionMissIdentity = previous.firstAnchorResolutionMissIdentity
+      $0.missingNamedCoordinateSpaceCount = previous.missingNamedCoordinateSpaceCount
+      $0.firstMissingNamedCoordinateSpaceName = previous.firstMissingNamedCoordinateSpaceName
+    }
+  }
+
   package var snapshot: GeometryResolutionDiagnostics {
     state.withLock { $0 }
   }

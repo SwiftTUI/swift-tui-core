@@ -1,8 +1,11 @@
 /// A synchronous rehearsal's complete state declarations, including unread @State.
-@MainActor
+///
+/// The ambient capture is thread-confined (``ThreadScopedReference``): it is
+/// bound only for the synchronous `collect` scope of the session that runs it.
 package final class HotReloadSchemaCapture {
   package init() {}
-  package static var current: HotReloadSchemaCapture?
+  private static let slot = ThreadScopedReference<HotReloadSchemaCapture>()
+  package static var current: HotReloadSchemaCapture? { slot.current }
   private var slots: [ViewNodeID: [StateSlotIdentifier: String]] = [:]
 
   package func record<Value>(_ node: ViewNode, slot: StateSlotIdentifier, type: Value.Type) {
@@ -10,10 +13,7 @@ package final class HotReloadSchemaCapture {
   }
 
   package func collect<Result>(_ body: () throws -> Result) rethrows -> Result {
-    let prior = Self.current
-    Self.current = self
-    defer { Self.current = prior }
-    return try body()
+    try Self.slot.withValue(self, body)
   }
 
   package func schemas(in graph: ViewGraph, rootedAt root: Identity) -> [HotReloadOwnerSchema] {
@@ -105,3 +105,7 @@ extension ViewGraph {
     hotReloadReplay = replay
   }
 }
+
+// Confined to the isolation domain that owns it, not to an actor.
+@available(*, unavailable)
+extension HotReloadSchemaCapture: Sendable {}

@@ -21,7 +21,6 @@ package struct LifetimeAnchorProjectionTallies: Equatable, Sendable {
   package init() {}
 }
 
-@MainActor
 package final class ViewGraphResolveDiagnostics {
   package private(set) var lifetimeAnchorTallies = LifetimeAnchorProjectionTallies()
 
@@ -44,3 +43,7 @@ package final class ViewGraphResolveDiagnostics {
     return lifetimeAnchorTallies
   }
 }
+
+// Confined to the isolation domain that owns it, not to an actor.
+@available(*, unavailable)
+extension ViewGraphResolveDiagnostics: Sendable {}

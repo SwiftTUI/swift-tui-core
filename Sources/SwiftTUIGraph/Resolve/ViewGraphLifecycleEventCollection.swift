@@ -21,7 +21,6 @@ package struct TaskCancelEventKey: Hashable {
   let task: TaskStartEventKey
 }
 
-@MainActor
 enum ViewGraphLifecycleEventCollector {
   // The stable and structural cancel buffers cross as ONE `inout` group value:
   // they live in the caller's single stored `LifecycleEventBuffers` property,

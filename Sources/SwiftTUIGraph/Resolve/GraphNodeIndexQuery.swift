@@ -9,7 +9,6 @@
 /// state. Only the **pure reads** move here; the index *mutators* (node
 /// creation, `reindexIdentity`/`reindexStructuralPath`, `applyResolvedNode`)
 /// stay on `ViewGraph`, where they own the writes.
-@MainActor
 package enum GraphNodeIndexQuery {
   /// The live node for `identity`, or `nil` if it is not in the graph.
   package static func node(

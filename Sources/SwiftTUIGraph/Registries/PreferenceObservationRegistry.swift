@@ -29,7 +29,7 @@ package struct PreferenceObservationKeySuffix: Hashable, Sendable,
 package typealias PreferenceObservationKey =
   ViewNodeRuntimeKey<PreferenceObservationKeySuffix>
 
-package struct PreferenceObservationRegistrationSnapshot: Sendable {
+package struct PreferenceObservationRegistrationSnapshot {
   package var identity: Identity
   package var key: PreferenceObservationKey
   package var handlerID: String { "\(identity)#\(key.suffix)" }
@@ -48,19 +48,19 @@ package struct PreferenceObservationRegistrationSnapshot: Sendable {
   }
 }
 
-private protocol PreferenceObservationBox: Sendable {
+private protocol PreferenceObservationBox {
   func value<Value>(as type: Value.Type) -> Value?
   func changed(
     from previous: (any PreferenceObservationBox)?
   ) -> Bool
   func reading(_ preferences: PreferenceValues) -> any PreferenceObservationBox
-  @MainActor func apply()
+  func apply()
 }
 
 private struct TypedPreferenceObservationBox<Key: PreferenceKey>: PreferenceObservationBox
 where Key.Value: Equatable {
   let value: Key.Value
-  let action: @MainActor (Key.Value) -> Void
+  let action: (Key.Value) -> Void
 
   func value<Value>(as type: Value.Type) -> Value? {
     value as? Value
@@ -82,14 +82,13 @@ where Key.Value: Equatable {
     Self(value: preferences[Key.self], action: action)
   }
 
-  @MainActor
   func apply() {
     action(value)
   }
 }
 
-@MainActor
 package final class PreferenceObservationRegistry: Equatable {
+  package let registryIdentityToken = RuntimeRegistryIdentityToken.issue()
   private var registrations: [PreferenceObservationKey: PreferenceObservationRegistrationSnapshot] =
     [:]
 
@@ -108,7 +107,7 @@ package final class PreferenceObservationRegistry: Equatable {
     key: K.Type,
     value: K.Value,
     observesLayout: Bool = false,
-    action: @escaping @MainActor (K.Value) -> Void
+    action: @escaping (K.Value) -> Void
   ) -> PreferenceObservationKey where K.Value: Equatable {
     let keyID = ObjectIdentifier(key)
     // A selective evaluation can be followed by a root evaluation in the
@@ -227,3 +226,7 @@ package final class PreferenceObservationRegistry: Equatable {
     }
   }
 }
+
+// Confined to the isolation domain that owns it, not to an actor.
+@available(*, unavailable)
+extension PreferenceObservationRegistry: Sendable {}

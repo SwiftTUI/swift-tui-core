@@ -1,3 +1,5 @@
+import Synchronization
+
 /// A view or modifier type of the application, as the author of the values
 /// that its `body` makes.
 ///
@@ -9,35 +11,39 @@
 package struct AuthoredBodyType: Hashable, Sendable {
   private let id: ObjectIdentifier
 
+  private struct Cache {
+    var authors: [ObjectIdentifier: AuthoredBodyType?] = [:]
+    var names: [AuthoredBodyType: String] = [:]
+  }
+
   /// The answer for each type whose body was evaluated. Every body evaluation
   /// asks, so after the first one the answer is one dictionary lookup.
-  @MainActor private static var authors: [ObjectIdentifier: AuthoredBodyType?] = [:]
-  @MainActor private static var names: [AuthoredBodyType: String] = [:]
+  private static let cache = Mutex(Cache())
 
   /// The author of the body of `type`, or `nil` when the framework declares it.
   ///
   /// - Parameter declared: The type to name for `type`, asked for once. A view
   ///   that a modifier's body makes is declared by the modifier.
-  @MainActor
   package static func author(
     ofBodyOf type: Any.Type, declaredBy declared: () -> Any.Type
   ) -> AuthoredBodyType? {
     let key = ObjectIdentifier(type)
-    if let known = authors[key] {
+    if let known = cache.withLock({ $0.authors[key] }) {
       return known
     }
     let declared = declared()
     let name = BodyChangeRecord.name(of: declared)
     let author =
       isFrameworkDeclaration(name) ? nil : AuthoredBodyType(id: ObjectIdentifier(declared))
-    if let author { names[author] = name }
-    authors[key] = author
+    cache.withLock { state in
+      if let author { state.names[author] = name }
+      state.authors[key] = author
+    }
     return author
   }
 
   /// The qualified name of the type.
-  @MainActor
-  package var name: String { Self.names[self] ?? "" }
+  package var name: String { Self.cache.withLock { $0.names[self] ?? "" } }
 
   /// The modules of this package that declare views.
   private static let frameworkModules: Set<String> = [

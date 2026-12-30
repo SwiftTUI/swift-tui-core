@@ -22,21 +22,18 @@ package enum DormantStateSlotPolicyScope {
   @TaskLocal package static var current: DormantStateSlotPolicy = .transient
 }
 
-@MainActor
 package func withPersistentDormantStateSlot<Result>(
   _ body: () throws -> Result
 ) rethrows -> Result {
   try DormantStateSlotPolicyScope.$current.withValue(.persistent, operation: body)
 }
 
-@MainActor
 package func withTransientDormantStateSlot<Result>(
   _ body: () throws -> Result
 ) rethrows -> Result {
   try DormantStateSlotPolicyScope.$current.withValue(.transient, operation: body)
 }
 
-@MainActor
 package func withOwnedDormantStateSlot<Result>(
   _ body: () throws -> Result
 ) rethrows -> Result {
@@ -54,7 +51,7 @@ package struct ArchivedStateSlot {
 
 /// Framework containers project live storage into detached state envelopes.
 package protocol DormantStateProjecting {
-  @MainActor func dormantStateProjection() -> Self?
+  func dormantStateProjection() -> Self?
 }
 
 /// A persistent value that carries runtime intent and must re-arm it when a
@@ -63,13 +60,13 @@ package protocol DormantStateProjecting {
 /// request is overwritten by focus sync, because runtime focus left with the
 /// departing content (STUI-1308).
 package protocol DormantStateReactivating {
-  @MainActor func reactivatedAfterDormancy() -> Self
+  func reactivatedAfterDormancy() -> Self
 }
 
 extension ArchivedStateSlot {
   /// The slot that a dormant restore installs: a reactivating value re-arms
   /// its intent, every other value is restored as archived.
-  @MainActor package func reactivatedAfterDormancy() -> Self {
+  package func reactivatedAfterDormancy() -> Self {
     guard let reactivating = value as? any DormantStateReactivating else {
       return self
     }
@@ -105,7 +102,6 @@ package protocol MemoReplacementValue: Sendable {}
 /// An opt-in witness for framework-owned, transient reference state. A
 /// conformer must change its token on every mutation that can affect a
 /// resolved view, or return nil while the value cannot be certified.
-@MainActor
 package protocol MemoVersionedState: AnyObject {
   var memoReadVersion: StateValueIdentity? { get }
 }
@@ -124,7 +120,6 @@ package struct AnyStateSlot {
   /// Built-in scalars and audited framework values have replacement semantics
   /// independent of author-supplied equality. A transient reference must
   /// certify its own reads and may decline reuse at any time.
-  @MainActor
   package var memoReadVersion: StateValueIdentity? {
     if supportsMemoRead { return valueIdentity }
     guard dormantPolicy == .transient, case .value(let value, let type, _) = storage,
@@ -249,7 +244,7 @@ package struct AnyStateSlot {
     return try SnapshotCoding.encode(encodable, limits: .hotReload)
   }
 
-  @MainActor package func hotReloadNestedArchives() -> [DormantStateArchive] {
+  package func hotReloadNestedArchives() -> [DormantStateArchive] {
     guard case .value(let value, _, _) = storage,
       let projecting = value as? any HotReloadArchiveProjecting
     else { return [] }
@@ -259,7 +254,7 @@ package struct AnyStateSlot {
   /// Returns a detached reconstruction payload. Authored ownership permits
   /// model references; framework persistence requires value-only storage.
   /// Direct task handles, bindings and other runtime handles remain excluded.
-  @MainActor package func archivedSlot() -> ArchivedStateSlot? {
+  package func archivedSlot() -> ArchivedStateSlot? {
     guard dormantPolicy.survivesDormancy,
       case .value(let storedValue, let valueType, _) = storage
     else {

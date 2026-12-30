@@ -130,6 +130,14 @@ package enum LayoutShadowOracle {
       var excluded = LayoutShadowComparisonSummary()
       excluded.depthExclusionCount = 1
       summary = excluded
+    } else if scratchContext.hasRealizationRequests {
+      // The cold shadow pass reached lazy content the production pass never
+      // needed. Observe-only passes cannot ask the frame head to realize it,
+      // so the shadow measured placeholders there: exclude the frame whole,
+      // on the same terms as a windowed subtree.
+      var excluded = LayoutShadowComparisonSummary()
+      excluded.windowedExclusionCount = 1
+      summary = excluded
     } else {
       summary = compare(
         productionMeasured: productionMeasured,

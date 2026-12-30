@@ -311,7 +311,7 @@ extension FocusBindingRegistry: RuntimeRegistry {
   package static var kind: RuntimeRegistrationKind { .focusBinding }
 
   package var activeFrameDropEligibilityBlocker: FrameDropBlocker? {
-    snapshot().isEmpty && sourceSnapshot().isEmpty ? nil : .focusBindingSync
+    recordedRegistrations.isEmpty && recordedSources.isEmpty ? nil : .focusBindingSync
   }
 
   package func reset(context: RuntimeRegistrationLifetimeContext) {
@@ -334,11 +334,11 @@ extension FocusBindingRegistry: RuntimeRegistry {
   }
 
   package func fingerprint(into builder: inout RuntimeRegistrationFingerprintBuilder) {
-    for source in sourceSnapshot() {
+    for source in recordedSources {
       builder.add(
         .focusBindingSource, .focus(source.domain, source.identity, source.bindingKey))
     }
-    for registration in snapshot() {
+    for registration in recordedRegistrations {
       builder.add(
         .focusBinding, .focus(registration.domain, registration.identity, registration.bindingKey)
       )

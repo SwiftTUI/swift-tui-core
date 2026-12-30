@@ -83,7 +83,7 @@ extension LayoutEngine {
       axis: .vertical, let spacing, let horizontalAlignment,
       verticalAlignment: _
     ):
-      let stackChildren = stackChildren(for: resolved)
+      let stackChildren = stackChildren(for: resolved, passContext: passContext)
       let stackSpacings = resolvedStackSpacings(
         for: stackChildren,
         axis: .vertical,
@@ -109,7 +109,7 @@ extension LayoutEngine {
       axis: .vertical, let spacing, let horizontalAlignment,
       verticalAlignment: _
     ):
-      let stackChildren = stackChildren(for: resolved)
+      let stackChildren = stackChildren(for: resolved, passContext: passContext)
       let stackSpacings = resolvedStackSpacings(
         for: stackChildren,
         axis: .vertical,
@@ -135,7 +135,7 @@ extension LayoutEngine {
       axis: .horizontal, let spacing,
       horizontalAlignment: _, let verticalAlignment
     ):
-      let stackChildren = stackChildren(for: resolved)
+      let stackChildren = stackChildren(for: resolved, passContext: passContext)
       let stackSpacings = resolvedStackSpacings(
         for: stackChildren,
         axis: .horizontal,
@@ -160,7 +160,7 @@ extension LayoutEngine {
       axis: .horizontal, let spacing,
       horizontalAlignment: _, let verticalAlignment
     ):
-      let stackChildren = stackChildren(for: resolved)
+      let stackChildren = stackChildren(for: resolved, passContext: passContext)
       let stackSpacings = resolvedStackSpacings(
         for: stackChildren,
         axis: .horizontal,

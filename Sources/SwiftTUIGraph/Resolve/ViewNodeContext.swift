@@ -1,27 +1,26 @@
-@MainActor
+/// The view node whose evaluation is running on the current thread.
+///
+/// Bound only by synchronous scopes (``withValue(_:_:)``,
+/// ``withCurrentValue(_:_:)``), so it lives in a thread-confined slot rather
+/// than a process-wide static or a task local: each session's resolve sees
+/// only its own node, and a child task created during an evaluation does not
+/// inherit it. See ``ThreadScopedReference``.
 package enum ViewNodeContext {
-  @TaskLocal private static var taskLocalCurrent: ViewNode?
-  /// Stack-lean ambient slot; see ``stackLeanResolveProfile``.
-  private static var leanCurrent: ViewNode?
+  private static let slot = ThreadScopedReference<ViewNode>()
 
   package static var current: ViewNode? {
-    // Lean reads fall back to the task-local so any async-scope binding
-    // (always task-local — a plain slot would leak across interleaved jobs
-    // at suspension points) stays visible under the lean profile. Sync
-    // binds always restore on exit, so a non-nil slot is the innermost
-    // scope.
-    stackLeanResolveProfile ? (leanCurrent ?? taskLocalCurrent) : taskLocalCurrent
+    slot.current
   }
 
+  /// Runs `body` with the node under evaluation on this thread, or returns
+  /// `nil` outside any evaluation.
   @discardableResult
-  nonisolated package static func withEvaluatingNode<Result: Sendable>(
-    _ body: @MainActor (ViewNode) -> Result
+  package static func withEvaluatingNode<Result>(
+    _ body: (ViewNode) -> Result
   ) -> Result? {
-    guard ViewEvaluationThreadScope.isActive else { return nil }
-    return MainActor.assumeIsolated { current.map(body) }
+    current.map(body)
   }
 
-  @MainActor
   package static func withValue<Result>(
     _ node: ViewNode?,
     _ apply: () -> Result
@@ -33,23 +32,11 @@ package enum ViewNodeContext {
     return withCurrentValue(node, apply)
   }
 
-  @MainActor
   package static func withCurrentValue<Result>(
     _ node: ViewNode?,
     _ apply: () -> Result
   ) -> Result {
-    let isOutermost = !ViewEvaluationThreadScope.isActive
-    if isOutermost { ViewEvaluationThreadScope.setActive(true) }
-    defer { if isOutermost { ViewEvaluationThreadScope.setActive(false) } }
     node?.openStateSlotClaimWindowIfIdle()
-    if stackLeanResolveProfile {
-      let saved = leanCurrent
-      leanCurrent = node
-      defer { leanCurrent = saved }
-      return apply()
-    }
-    return $taskLocalCurrent.withValue(node) {
-      apply()
-    }
+    return slot.withValue(node, apply)
   }
 }

@@ -167,3 +167,6 @@ extension Rasterizer {
     return plan.placements.contains { !$0.projected.isEmpty } ? plan : nil
   }
 }
+
+@available(*, unavailable)
+extension RasterBackdropImages: Sendable {}
