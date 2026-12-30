@@ -1,6 +1,9 @@
 public import SwiftTUICore
 
 /// A focusable control that triggers an action when activated.
+///
+/// On hosts with hover support, the built-in styles highlight the label under
+/// the pointer. Use `hoverEffect(_:isEnabled:)` to replace or disable the effect.
 public struct Button<Label: View>: PrimitiveView, IterativeResolvableView {
   public var role: ButtonRole?
   package var systemHintText: String?
@@ -74,6 +77,30 @@ public struct Button<Label: View>: PrimitiveView, IterativeResolvableView {
 }
 
 extension Button {
+  private func resolveHover(in context: ResolveContext) -> Bool {
+    guard let node = ViewNodeContext.current else { return false }
+    let slot = StateSlotOrdinals.buttonHover
+    guard context.environmentValues.isEnabled,
+      context.environmentValues.pointerInputCapabilities.supportsHover,
+      !context.environmentValues.hasExplicitHoverEffect
+    else {
+      // Another handler on this route can outlive the button's subscription,
+      // so there may be no exit callback to discard the previous highlight.
+      if node.hasStateSlot(ordinal: slot) {
+        node.setStateSlotSilently(ordinal: slot, value: false)
+      }
+      return false
+    }
+    guard let owner = node.stateOwnerHandle else { return false }
+    let identity = context.identity
+    let intake = HandlerDescriptorIntake(context: context)
+    intake.registerPointerHoverHandler(route: runtimePrimaryRoute(for: identity)) { phase in
+      guard let current = LiveViewGraphRegistry.node(for: owner) else { return }
+      current.setStateSlot(ordinal: slot, value: phase != .exited, invalidationIdentity: identity)
+    }
+    return node.stateSlot(ordinal: slot, seed: false)
+  }
+
   private func resolvedNode(
     in context: ResolveContext
   ) -> ResolveWork<ResolvedNode> {
@@ -110,7 +137,7 @@ extension Button {
     )
     let resolvedHint = systemHintText
     let originalLabel = label
-    let configuration = ButtonStyleConfiguration(
+    var configuration = ButtonStyleConfiguration(
       label: .init(
         stateOwnerScope: authoringScope,
         accessibilityContext: label is Text ? nil : context
@@ -134,6 +161,7 @@ extension Button {
       buttonBorderShape: context.environmentValues.buttonBorderShape,
       styleEnvironment: styleEnvironment
     )
+    configuration.isHovered = resolveHover(in: context)
     return buttonStyle.resolveBody(
       configuration: configuration,
       in: context.child(component: .named("ButtonBody"))

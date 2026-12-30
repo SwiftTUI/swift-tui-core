@@ -23,6 +23,7 @@ package enum StateSlotOrdinals {
   package static let collectionAccessibilityReview = -15_000_000
   package static let preparedCellEffects = -16_000_000
   package static let navigationMount = -18_000_000
+  package static let buttonHover = -19_000_000
   package static let dormantRowStates = StateSlotIdentifier.dormantRowStates.ordinal
 
   package static func authored(

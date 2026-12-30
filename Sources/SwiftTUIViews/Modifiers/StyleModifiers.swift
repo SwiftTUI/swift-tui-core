@@ -493,7 +493,7 @@ extension View {
   /// ``AnyButtonStyle/link``.
   ///
   /// The style composes the authored label with the button's render state:
-  /// role, enabled, focused, pressed, and the ambient control prominence and
+  /// role, enabled, focused, hovered, pressed, and the ambient control prominence and
   /// button border shape. Activation, the focus stop, keyboard handling, and
   /// accessibility semantics stay with the ``Button`` primitive.
   ///

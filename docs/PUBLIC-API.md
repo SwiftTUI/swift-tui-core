@@ -373,6 +373,16 @@ effect uses bold text. Pass a shared `HoverEffect(emphasis:)` for a custom
 combination. The effect stays inactive until the host reports pointer motion
 over the view. Use `onPointerHover` for callbacks with local coordinates.
 
+On a host that reports hover support, enabled buttons request pointer motion
+and the built-in styles highlight the label in reverse video while the pointer
+is inside the button. Hover leaves keyboard focus and activation alone. Custom
+styles can read `ButtonStyleConfiguration.isHovered` alongside `isFocused` and
+`isPressed`. Applying `hoverEffect(.lift)` takes over the treatment for the
+enclosed buttons. Use `hoverEffect(isEnabled: false)` to opt out. In both cases
+the enclosed buttons leave tracking to that modifier and report `isHovered`
+as false. The terminal returns to button and drag reporting when the last
+hover subscriber leaves.
+
 `CellContent` holds a character (a space by default) and optional foreground
 and background colors. Pass it to `CanvasContext.setCell(_:at:)` for a direct
 write or to `TileStyle.Pattern(cells:)` for a repeating fill. `CellContent` is

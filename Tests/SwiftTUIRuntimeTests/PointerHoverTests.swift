@@ -8,6 +8,136 @@ import Testing
 @MainActor
 @Suite
 struct PointerHoverTests {
+  @Test(
+    "built-in buttons highlight the label across the whole hit area without moving focus",
+    arguments: [AnyButtonStyle.automatic, .plain, .bordered, .borderedProminent, .link])
+  func buttonHoverPaint(style: AnyButtonStyle) throws {
+    let terminal = HoverTerminalHost(surfaceSizeProvider: { CellSize(width: 20, height: 5) })
+    let runLoop = makeHoverRunLoop(terminal: terminal) {
+      Button(action: {}) { Text("Run").italic() }.buttonStyle(style)
+    }
+    try renderInitial(runLoop)
+    let initial = try #require(terminal.surface)
+    let row = try #require(initial.cells.firstIndex { $0.contains { $0.character == "R" } })
+    let column = try #require(initial.cells[row].firstIndex { $0.character == "R" })
+    let region = try #require(runLoop.focusTracker.focusRegions.first)
+    let focus = runLoop.focusTracker.currentFocusIdentity
+    var frames = 0
+    func move(to point: CellPoint) throws -> RasterSurface {
+      runLoop.handle(.input(.mouse(.init(kind: .moved, location: Point(point)))))
+      try runLoop.renderPendingFramesSync(acquiredFrames: &frames)
+      return try #require(terminal.surface)
+    }
+    let hovered = try move(to: region.rect.origin)
+    try #require(hovered.lines == initial.lines)
+    #expect(runLoop.focusTracker.currentFocusIdentity == focus)
+    #expect(runLoop.focusTracker.focusRegions.first?.rect == region.rect)
+    let original = try #require(initial.cells[row][column].style)
+    #expect(!original.emphasis.contains(.reverse))
+    #expect(hovered.cells[row][column].style?.emphasis == original.emphasis.union(.reverse))
+    let outside = try move(to: .init(x: 19, y: 4))
+    #expect(outside.cells == initial.cells)
+    #expect(terminal.pointerHoverEnabledChanges == [true])
+  }
+
+  @Test("a button style sees hover independently of focus, press and activation")
+  func customButtonHover() throws {
+    let taps = CounterBox()
+    let harness = try StressRuntimeHarness(
+      rootIdentity: testIdentity("CustomButtonHover"), size: .init(width: 24, height: 4),
+      pointerInputCapabilities: .init(supportsHover: true)
+    ) {
+      VStack(spacing: 0) {
+        Button("First") {}
+        Button("Second") { taps.increment() }.buttonStyle(HoverReportingButtonStyle())
+      }
+    }
+    defer { harness.shutdown() }
+    try harness.focusText("First")
+    let second = try #require(harness.point(forText: "Second"))
+    #expect(harness.frame.contains("---Second"))
+    try harness.movePointer(to: second)
+    #expect(harness.frame.contains("H--Second"))
+    #expect(taps.value == 0)
+    try harness.sendMouse(.down(.primary), at: second)
+    #expect(harness.frame.contains("HFPSecond"))
+    try harness.sendMouse(.up(.primary), at: second)
+    #expect(harness.frame.contains("HF-Second"))
+    #expect(taps.value == 1)
+    try harness.movePointer(to: .init(x: 23, y: 3))
+    #expect(harness.frame.contains("-F-Second"))
+    try harness.pressKey(.init(.return))
+    #expect(taps.value == 2)
+  }
+
+  @Test("button tracking ends on disablement and departure and an explicit opt-out stays quiet")
+  func buttonHoverLifetime() throws {
+    let state = CounterBox()
+    let terminal = HoverTerminalHost(surfaceSizeProvider: { CellSize(width: 20, height: 5) })
+    let runLoop = makeHoverRunLoop(terminal: terminal) {
+      VStack(spacing: 0) {
+        if state.value < 3 {
+          Button("Run") {}.disabled(state.value == 1)
+        }
+        Button("Quiet") {}.hoverEffect(isEnabled: false)
+        Button("Disabled") {}.disabled(true)
+      }
+    }
+    try renderInitial(runLoop)
+    let region = try #require(runLoop.focusTracker.focusRegions.first)
+    runLoop.handle(.input(.mouse(.init(kind: .moved, location: Point(region.rect.origin)))))
+    var frames = 0
+    try runLoop.renderPendingFramesSync(acquiredFrames: &frames)
+    func highlighted() throws -> Bool {
+      let surface = try #require(terminal.surface)
+      return surface.cells.joined().contains { $0.style?.emphasis.contains(.reverse) == true }
+    }
+    #expect(try highlighted())
+    for _ in 1...3 {
+      state.increment()
+      try renderInitial(runLoop)
+      #expect(try !highlighted())
+    }
+    #expect(terminal.pointerHoverEnabledChanges == [true, false, true, false])
+  }
+
+  @Test("a keyboard-only host keeps button focus and activation without requesting motion")
+  func keyboardOnlyButtons() throws {
+    let taps = CounterBox()
+    let harness = try StressRuntimeHarness(
+      rootIdentity: testIdentity("KeyboardOnlyButtons"), size: .init(width: 16, height: 2)
+    ) {
+      Button("Run") { taps.increment() }.buttonStyle(HoverReportingButtonStyle())
+    }
+    defer { harness.shutdown() }
+    #expect(harness.pointerHoverHandlerCount == 0)
+    try harness.focusText("Run")
+    try harness.pressKey(.init(.space))
+    #expect(harness.frame.contains("-F-Run"))
+    #expect(taps.value == 1)
+  }
+
+  @Test("default button feedback preserves an authored hover callback")
+  func buttonHoverCallback() throws {
+    let phases = HoverPhaseBox()
+    let harness = try StressRuntimeHarness(
+      rootIdentity: testIdentity("ButtonHoverCallback"), size: .init(width: 16, height: 2),
+      pointerInputCapabilities: .init(supportsHover: true)
+    ) {
+      Button("Run") {}.onPointerHover { phases.append($0) }
+    }
+    defer { harness.shutdown() }
+    let location = try #require(harness.point(forText: "Run"))
+    try harness.movePointer(to: location)
+    try harness.movePointer(to: .init(x: 15, y: 1))
+    try #require(phases.values.count == 2)
+    guard case .entered = phases.values[0] else {
+      Issue.record("Missing button hover entry")
+      return
+    }
+    #expect(phases.values[1] == .exited)
+  }
+
   @Test("hover effects preserve existing styling and restore it on exit")
   func hoverEffectPaint() throws {
     let terminal = HoverTerminalHost(surfaceSizeProvider: { CellSize(width: 20, height: 5) })
@@ -66,6 +196,7 @@ struct PointerHoverTests {
       let surface = try #require(terminal.surface)
       try #require(surface.lines == original.lines)
       let cell = surface.cells[Int(point.y)][Int(point.x)]
+      #expect(cell.style?.emphasis.contains(.reverse) != true)
       return cell.style?.emphasis.contains([.bold, .italic]) == true
     }
     try send(.moved, at: first)
@@ -205,6 +336,17 @@ struct PointerHoverTests {
 
     #expect(!hoverPhases.values.isEmpty)
     #expect(tapCount.value == 1)
+  }
+}
+
+private struct HoverReportingButtonStyle: ButtonStyle, Equatable {
+  func makeBody(configuration: ButtonStyleConfiguration) -> some View {
+    HStack(spacing: 0) {
+      Text(configuration.isHovered ? "H" : "-")
+      Text(configuration.isFocused ? "F" : "-")
+      Text(configuration.isPressed ? "P" : "-")
+      configuration.label
+    }
   }
 }
 
@@ -503,6 +645,7 @@ private func renderInitial<State, V: View>(_ runLoop: RunLoop<State, V>) throws 
 }
 
 private final class HoverTerminalHost: TerminalHost {
+  let pointerInputCapabilities = PointerInputCapabilities(supportsHover: true)
   var surfaceSize: CellSize { surfaceSizeProvider() }
   let capabilityProfile: TerminalCapabilityProfile = .previewUnicode
   let appearance: TerminalAppearance = .fallback

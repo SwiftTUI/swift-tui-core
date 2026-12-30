@@ -25,12 +25,24 @@ public struct HoverEffect: Equatable, Sendable {
 extension View {
   /// Applies a visual effect while the pointer is over the view.
   ///
-  /// For example, use `Button("Open") { open() }.hoverEffect(.highlight)`.
+  /// For example, use `Button("Open") { open() }.hoverEffect(.lift)`.
+  /// An explicit effect replaces the default highlight of enclosed buttons.
   /// Keyboard focus and activation do not trigger the effect. When disabled,
   /// this modifier requests no pointer tracking. Use `onPointerHover` to
   /// observe pointer phases directly.
   public func hoverEffect(_ effect: HoverEffect = .automatic, isEnabled: Bool = true) -> some View {
     modifier(HoverEffectModifier(effect: effect, isEnabled: isEnabled))
+  }
+}
+
+private enum ExplicitHoverEffectKey: EnvironmentKey, UnattributedEnvironmentKey {
+  static let defaultValue = false
+}
+
+extension EnvironmentValues {
+  var hasExplicitHoverEffect: Bool {
+    get { self[ExplicitHoverEffectKey.self] }
+    set { self[ExplicitHoverEffectKey.self] = newValue }
   }
 }
 
@@ -41,6 +53,7 @@ private struct HoverEffectModifier: ViewModifier {
 
   func body(content: Content) -> some View {
     content
+      .environment(\.hasExplicitHoverEffect, true)
       .layerEffect(
         CellLayerShader(HoverKernel(effect: effect)), maxSampleOffset: .zero,
         isEnabled: isEnabled && hovering

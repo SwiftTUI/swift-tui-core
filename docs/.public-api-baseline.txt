@@ -4074,6 +4074,7 @@ SwiftTUIViews.ButtonStyleConfiguration.buttonBorderShape
 SwiftTUIViews.ButtonStyleConfiguration.controlProminence
 SwiftTUIViews.ButtonStyleConfiguration.isEnabled
 SwiftTUIViews.ButtonStyleConfiguration.isFocused
+SwiftTUIViews.ButtonStyleConfiguration.isHovered
 SwiftTUIViews.ButtonStyleConfiguration.isPressed
 SwiftTUIViews.ButtonStyleConfiguration.label
 SwiftTUIViews.ButtonStyleConfiguration.role

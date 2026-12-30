@@ -6,7 +6,7 @@ public import SwiftTUICore
 /// ``ButtonStyleConfiguration`` and calls ``ButtonStyle/makeBody(configuration:)``,
 /// and the returned view stands in for the button. The configuration carries the
 /// captured authored label plus read-only render state: the role, enablement,
-/// focus, press state, the resolved control prominence, the requested border
+/// focus, hover, press state, the resolved control prominence, the requested border
 /// shape, and a snapshot of the resolved style environment.
 ///
 /// The style owns appearance only. The focus stop, the action dispatch, key and
@@ -190,6 +190,10 @@ public struct ButtonStyleConfiguration: Sendable {
   /// Whether a pointer press is currently held on the button. A keyboard
   /// activation does not set it.
   public var isPressed: Bool
+  /// Whether this enabled button is under a hovering pointer. Keyboard focus
+  /// and a held press are independent. This stays false on hosts without hover
+  /// and when an explicit `hoverEffect` manages the feedback instead.
+  public var isHovered = false
   /// The prominence the button renders with.
   ///
   /// The primitive has already passed the inherited value through
@@ -212,8 +216,8 @@ public struct ButtonStyleConfiguration: Sendable {
   /// live render.
   ///
   /// This is also the framework's own construction path, exposed to test
-  /// targets through `@_spi(StyleFixtures)`; the parameters mirror the stored
-  /// properties in declaration order.
+  /// targets through `@_spi(StyleFixtures)`. To test a hovered button, set
+  /// ``isHovered`` on the resulting value.
   @_spi(StyleFixtures)
   public init(
     label: Label,
@@ -339,19 +343,28 @@ extension AnyButtonStyle: TypedReuseEqualityProviding {
 }
 
 extension ButtonStyleConfiguration {
-  /// Keep the author's label identity stable as focus and press change. Every
+  /// Keep the author's label identity stable as focus, hover and press change. Every
   /// treatment uses the same cue, including a filled button with no focus rail.
   @MainActor
   fileprivate var builtInLabel: Label {
     let cue = ControlStateCue(
       styleEnvironment, showsFocus: isFocused && showsFocusEffect,
       isPressed: isPressed, isEnabled: isEnabled)
-    guard cue != .none else { return label }
+    let highlight = isEnabled && isHovered
+    guard cue != .none || highlight else { return label }
     // Apply the decoration where the captured slot already resolves. A
     // modifier around the label would add a graph node to every button.
     let original = label.payload
     let decorated = ScopedContentPayload(resolveElementsWork: { context, _ in
-      original.resolveElementsWork(in: cue.applying(to: context))
+      let work = original.resolveElementsWork(in: cue.applying(to: context))
+      guard highlight else { return work }
+      return work.map { elements in
+        elements.map { element in
+          var element = element
+          element.drawMetadata.emphasis.formUnion(HoverEffect.highlight.emphasis)
+          return element
+        }
+      }
     })
     return Label(payload: CapturedSubviewPayload(decorated))
   }
