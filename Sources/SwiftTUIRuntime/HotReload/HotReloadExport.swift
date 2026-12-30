@@ -7,14 +7,13 @@
   /// function driven by `swifttui-dev`. The loader consumes the retain after
   /// checking the image's scalar ABI and toolchain entries. Release builds and
   /// non-native hosts do not expose this development API.
-  @MainActor
   public enum HotReloadExport {
     /// Creates the payload for one independently compiled root factory.
     ///
     /// Return the pointer directly from the C export. Do not release or retain
     /// it yourself; ownership transfers to the debug loader exactly once.
     public static func retainedRoot<Content: View>(
-      @ViewBuilder _ content: @escaping @MainActor () -> Content
+      @ViewBuilder _ content: @escaping () -> Content
     ) -> UnsafeMutableRawPointer {
       unsafe Unmanaged.passRetained(HotReloadGeneration(content: content)).toOpaque()
     }

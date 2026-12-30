@@ -1,4 +1,5 @@
 import SwiftTUICore
+import Synchronization
 
 /// Frame-time translation of focus-tracker move notifications
 /// (plan 2026-08-12-001 Stage 2), gated by `SWIFTTUI_FOCUS_MOVE_NARROWING`.
@@ -13,11 +14,15 @@ import SwiftTUICore
 /// its unmappable identity into the dismissal frame and the reuse door's
 /// conservative remap conflict-denied the entire background (the measured
 /// palette-close cone).
-@MainActor
 package enum FocusMoveInvalidationNarrowing {
-  /// Latched from the environment once; settable for tests.
-  package static var isEnabled: Bool =
+  private static let storage = Atomic<Bool>(
     FeatureGate.focusMoveInvalidationNarrowing.initialIsEnabled()
+  )
+  /// Latched from the environment once; settable for tests.
+  package static var isEnabled: Bool {
+    get { storage.load(ordering: .relaxed) }
+    set { storage.store(newValue, ordering: .relaxed) }
+  }
 }
 
 /// Filters the focus tracker's move notifications before they reach the
@@ -49,10 +54,9 @@ package enum FocusMoveInvalidationNarrowing {
 /// stays exact — the scheduler's identity sets then hold only non-focus
 /// sources, so the frame-time re-validation can never drop a state write's
 /// cone.
-@MainActor
 final class FocusIndicatorInvalidationFilter: Invalidating {
   private let base: any Invalidating
-  private let scopeCoversMoveInvalidation: @MainActor (Identity) -> Bool
+  private let scopeCoversMoveInvalidation: (Identity) -> Bool
 
   /// Raw focus-move endpoints notified since the last *committed* frame
   /// (narrowing mode only). Not consumed per pass: a superseded async frame
@@ -63,7 +67,7 @@ final class FocusIndicatorInvalidationFilter: Invalidating {
 
   init(
     base: any Invalidating,
-    scopeCoversMoveInvalidation: @escaping @MainActor (Identity) -> Bool
+    scopeCoversMoveInvalidation: @escaping (Identity) -> Bool
   ) {
     self.base = base
     self.scopeCoversMoveInvalidation = scopeCoversMoveInvalidation
@@ -85,29 +89,25 @@ final class FocusIndicatorInvalidationFilter: Invalidating {
     }
   }
 
-  nonisolated func requestInvalidation(of identities: Set<Identity>) {
-    // Tracker notifications are driven from the run loop's main-actor event
-    // and focus-sync paths (mirrors the `Environment` read-attribution seam).
-    MainActor.assumeIsolated {
-      if FocusMoveInvalidationNarrowing.isEnabled {
-        pendingMoveEndpointsSinceLastCommit.formUnion(identities)
-        if ReuseDenialTrace.isEnabled, !identities.isEmpty {
-          ReuseDenialTrace.recordSuppressionScopeDescription(
-            "focus-inval-deferred(\(identities.count))"
-          )
-        }
-        base.requestInvalidation(of: [])
-        return
-      }
-      let filtered = identities.filter { identity in
-        !scopeCoversMoveInvalidation(identity)
-      }
-      if ReuseDenialTrace.isEnabled, filtered.count != identities.count {
+  func requestInvalidation(of identities: Set<Identity>) {
+    if FocusMoveInvalidationNarrowing.isEnabled {
+      pendingMoveEndpointsSinceLastCommit.formUnion(identities)
+      if ReuseDenialTrace.isEnabled, !identities.isEmpty {
         ReuseDenialTrace.recordSuppressionScopeDescription(
-          "focus-inval-filtered(\(identities.count - filtered.count))"
+          "focus-inval-deferred(\(identities.count))"
         )
       }
-      base.requestInvalidation(of: filtered)
+      base.requestInvalidation(of: [])
+      return
     }
+    let filtered = identities.filter { identity in
+      !scopeCoversMoveInvalidation(identity)
+    }
+    if ReuseDenialTrace.isEnabled, filtered.count != identities.count {
+      ReuseDenialTrace.recordSuppressionScopeDescription(
+        "focus-inval-filtered(\(identities.count - filtered.count))"
+      )
+    }
+    base.requestInvalidation(of: filtered)
   }
 }

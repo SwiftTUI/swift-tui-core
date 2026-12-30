@@ -134,7 +134,6 @@ struct RealizedRowTransitions: Sendable {
   /// Compare the old and new placements *and* their sources. A row can leave
   /// the screen without leaving the data. Within a row present in both
   /// placements, the presence of each conditional child is independent.
-  @MainActor
   mutating func reconcile(
     placed live: Set<Identity>, entries next: [Identity: Entry]
   ) -> Changes {

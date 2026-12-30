@@ -16,6 +16,7 @@ extension RunLoop {
     runtimeConfiguration: RuntimeConfiguration = .default,
     proposal: ProposedSize? = nil,
     exitKeyBindings: ExitKeyBindings = .default,
+    liveGraphs: LiveViewGraphRegistry = .init(),
     viewBuilder: DeferredStateBodyBuilder<State, Content>
   ) {
     self.init(
@@ -23,7 +24,8 @@ extension RunLoop {
       renderer: DefaultRenderer(
         semanticExtractor: SemanticExtractor(
           extractsAccessibilityWarnings: runtimeConfiguration.output != .tui
-        )
+        ),
+        liveGraphs: liveGraphs
       ),
       host: host,
       terminalInputReader: terminalInputReader,
@@ -92,6 +94,7 @@ extension RunLoop {
     runtimeConfiguration: RuntimeConfiguration = .default,
     proposal: ProposedSize? = nil,
     exitKeyBindings: ExitKeyBindings = .default,
+    liveGraphs: LiveViewGraphRegistry = .init(),
     viewBuilder: DeferredStateBodyBuilder<State, Content>
   ) {
     let metricsHost: any HostMetricsProvider = host
@@ -109,6 +112,7 @@ extension RunLoop {
       runtimeConfiguration: runtimeConfiguration,
       proposal: proposal,
       exitKeyBindings: exitKeyBindings,
+      liveGraphs: liveGraphs,
       viewBuilder: viewBuilder
     )
   }
@@ -127,6 +131,7 @@ extension RunLoop {
     runtimeConfiguration: RuntimeConfiguration = .default,
     proposal: ProposedSize? = nil,
     exitKeyBindings: ExitKeyBindings = .default,
+    liveGraphs: LiveViewGraphRegistry = .init(),
     viewBuilder: DeferredStateBodyBuilder<State, Content>
   ) {
     self.init(
@@ -143,6 +148,7 @@ extension RunLoop {
       runtimeConfiguration: runtimeConfiguration,
       proposal: proposal,
       exitKeyBindings: exitKeyBindings,
+      liveGraphs: liveGraphs,
       viewBuilder: viewBuilder
     )
   }
@@ -161,6 +167,7 @@ extension RunLoop {
     runtimeConfiguration: RuntimeConfiguration = .default,
     proposal: ProposedSize? = nil,
     exitKeyBindings: ExitKeyBindings = .default,
+    liveGraphs: LiveViewGraphRegistry = .init(),
     viewBuilder: DeferredStateBodyBuilder<State, Content>
   ) {
     let metricsHost: any HostMetricsProvider = host
@@ -178,6 +185,7 @@ extension RunLoop {
       runtimeConfiguration: runtimeConfiguration,
       proposal: proposal,
       exitKeyBindings: exitKeyBindings,
+      liveGraphs: liveGraphs,
       viewBuilder: viewBuilder
     )
   }

@@ -11,7 +11,7 @@ import SwiftTUICore
 /// code path mis-routes the *next* gesture. Mutation is therefore restricted to
 /// the transitions (`private(set)`): call sites read the fields freely but can
 /// only change them coherently.
-package struct PointerInteractionState: Equatable, Sendable {
+package struct PointerInteractionState: Equatable {
   /// Route armed to *activate on release* — a tapped button, an
   /// `onTapGesture`. Unlike a captured route, an armed route can still yield to
   /// an ancestor scroll view if the press grows into a pan.

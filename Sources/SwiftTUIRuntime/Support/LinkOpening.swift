@@ -19,7 +19,7 @@ import SwiftTUIViews
 package protocol LinkOpeningHost: AnyObject {
   /// Hands `destination` to the host. The result reports whether the host
   /// accepted the request, which need not mean a destination opened.
-  @MainActor func openLinkInHost(_ destination: LinkDestination) -> Bool
+  func openLinkInHost(_ destination: LinkDestination) -> Bool
 }
 
 /// Why a link was not opened.
@@ -71,10 +71,9 @@ package struct LinkOpeningFailure: Error, Equatable {
 /// Other hosts use the system opener. A custom `OpenLinkAction` replaces either.
 ///
 /// A link that is not opened answers `false` and goes to `report`.
-@MainActor
 package func systemOpenLinkAction(
   presentingOn host: any HostMetricsProvider,
-  report: @escaping @MainActor @Sendable (RuntimeIssue) -> Void
+  report: @escaping (RuntimeIssue) -> Void
 ) -> OpenLinkAction {
   // Capture the choice separately so a released host can never cause an
   // outstanding action to fall back to launching the system opener.

@@ -115,7 +115,6 @@ enum AnimationTransitionBodyInsertion {
   ///
   /// `evaluated` is the phase when the caller has evaluated it already, with
   /// a sink of its own. Without it the phase is evaluated here.
-  @MainActor
   static func willAppearRoots(
     of registration: TransitionBodyRegistration,
     evaluated: TransitionPhaseTree? = nil,
@@ -141,7 +140,6 @@ enum AnimationTransitionBodyInsertion {
   /// `Animatable` views and modifiers starts
   /// (``willAppearRoots(of:evaluated:root:parents:)``). The phase is then not
   /// evaluated a second time.
-  @MainActor
   static func origin(
     of registration: TransitionBodyRegistration,
     in frame: Frame,
@@ -173,7 +171,6 @@ enum AnimationTransitionBodyInsertion {
   /// nodes of `origin` inside that subtree whose slots differ from the live
   /// tree's, and the content views that inherit a foreground style or a tint
   /// the body changed.
-  @MainActor
   static func changes(
     from origin: Origin,
     insertedIdentity: Identity,

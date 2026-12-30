@@ -18,11 +18,17 @@ struct FrameTailInlineStageRenderer: Sendable {
   var drawExtractor: DrawExtractor
   var rasterizer: Rasterizer
 
+  /// One layout pass. With `allowsIncompleteLayout` false, a pass that
+  /// records realization requests stops at the end of the phase that
+  /// recorded them and reports `.needsRealization`; placement after an
+  /// incomplete measure would only place placeholders (and could request
+  /// layout-dependent content at placeholder geometry).
   func renderInlineLayoutStage(
     _ input: FrameTailInput,
     clock: ContinuousClock?,
-    beforeLayout: (@Sendable () -> Void)?
-  ) -> FrameTailLayoutOutput {
+    beforeLayout: (@Sendable () -> Void)?,
+    allowsIncompleteLayout: Bool = false
+  ) -> FrameTailLayoutPassResult {
     beforeLayout?()
     if Self.measureCutoffEnabled,
       let prePass = layoutEngine.preMeasureCutoffPrePass(
@@ -69,12 +75,18 @@ struct FrameTailInlineStageRenderer: Sendable {
         passContext: input.layoutPassContext
       )
     }
+    if !allowsIncompleteLayout, input.layoutPassContext.hasRealizationRequests {
+      return .needsRealization(input.layoutPassContext.realizationRequests)
+    }
     let (placed, placeDuration) = measurePhase(clock: clock) {
       layoutEngine.place(
         input.sampledResolved,
         measured: measured,
         passContext: input.layoutPassContext
       )
+    }
+    if !allowsIncompleteLayout, input.layoutPassContext.hasRealizationRequests {
+      return .needsRealization(input.layoutPassContext.realizationRequests)
     }
     // The layout shadow oracle (`layout-shadow-divergence`): on a sampled
     // frame, re-run measure/place with every reuse tier disabled and compare
@@ -96,19 +108,20 @@ struct FrameTailInlineStageRenderer: Sendable {
         productionLayoutRealizations: input.layoutPassContext.layoutDependentRealizations
       )
       : nil
-    return FrameTailLayoutOutput(
-      generation: input.generation,
-      measured: measured,
-      baselinePlaced: placed,
-      measureDuration: measureDuration,
-      placeDuration: placeDuration,
-      layoutWork: input.layoutPassContext.workMetrics,
-      workerCustomLayoutCacheUpdates: input.layoutPassContext.workerCustomLayoutCacheUpdates,
-      workerEnqueueToStart: .zero,
-      workerCompute: .zero,
-      ranOffMain: false,
-      layoutShadow: layoutShadow
-    )
+    return .complete(
+      FrameTailLayoutOutput(
+        generation: input.generation,
+        measured: measured,
+        baselinePlaced: placed,
+        measureDuration: measureDuration,
+        placeDuration: placeDuration,
+        layoutWork: input.layoutPassContext.workMetrics,
+        workerCustomLayoutCacheUpdates: input.layoutPassContext.workerCustomLayoutCacheUpdates,
+        workerEnqueueToStart: .zero,
+        workerCompute: .zero,
+        ranOffMain: false,
+        layoutShadow: layoutShadow
+      ))
   }
 
   func renderInlineRasterTail(

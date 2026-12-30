@@ -6,8 +6,7 @@ package import SwiftTUIViews
 /// Lives for the lifetime of one renderer and holds the previous frame's
 /// animatable snapshots, active animation records, transition bookkeeping,
 /// and registered animation/completion closures used by frame ticks.
-@MainActor
-package final class AnimationController: Sendable {
+package final class AnimationController {
   /// Snapshots and topology captured at the end of the previous frame.
   private var previousFrame = PreviousFrameState()
   /// `.transition()` registration maps (current / previous / pending).
@@ -67,7 +66,7 @@ package final class AnimationController: Sendable {
   /// `withAnimation` completion eventually fires — is the driver's to honor
   /// at its next drain site.
   private var isDeferringCommittedCompletionDispatch = false
-  private var deferredCommittedCompletions: [@MainActor @Sendable () -> Void] = []
+  private var deferredCommittedCompletions: [() -> Void] = []
 
   /// Opens the frame-driver deferral scope. Non-reentrant: the two run-loop
   /// frame drivers are mutually exclusive via the terminal render pass.
@@ -83,7 +82,7 @@ package final class AnimationController: Sendable {
   /// the caller must invoke them (the pass-end backstop for paths that throw
   /// before a mid-pass drain site).
   package func endDeferringCommittedCompletionDispatch()
-    -> [@MainActor @Sendable () -> Void]
+    -> [() -> Void]
   {
     isDeferringCommittedCompletionDispatch = false
     return takeDeferredCommittedCompletions()
@@ -93,7 +92,7 @@ package final class AnimationController: Sendable {
   /// after a committed frame's lifecycle dispatch, and the elided/skipped
   /// frame branches).
   package func takeDeferredCommittedCompletions()
-    -> [@MainActor @Sendable () -> Void]
+    -> [() -> Void]
   {
     guard !deferredCommittedCompletions.isEmpty else {
       return []
@@ -104,7 +103,7 @@ package final class AnimationController: Sendable {
   }
 
   fileprivate func dispatchOrDeferCommittedCompletions(
-    _ completions: [@MainActor @Sendable () -> Void]
+    _ completions: [() -> Void]
   ) {
     guard !completions.isEmpty else {
       return
@@ -270,7 +269,7 @@ package final class AnimationController: Sendable {
     get { frameHead.isActive }
     set { frameHead.isActive = newValue }
   }
-  private var deferredFrameHeadCompletions: [@MainActor @Sendable () -> Void] {
+  private var deferredFrameHeadCompletions: [() -> Void] {
     get { frameHead.deferredCompletions }
     _modify { yield &frameHead.deferredCompletions }
   }
@@ -286,8 +285,15 @@ package final class AnimationController: Sendable {
     _modify { yield &previousFrame.velocitySamplers }
   }
 
-  /// Target frame interval during active animation (30 FPS).
-  private let frameInterval: Duration = .milliseconds(33)
+  /// Target frame interval during active animation: the session's
+  /// ``SessionConfiguration/frameInterval``, 33 ms (about 30 FPS) by default.
+  package var frameInterval: Duration = .milliseconds(33)
+
+  /// The session's table, which holds the transition body registrations
+  /// the controller reads. Set by the renderer that owns the controller: the
+  /// session can run on any thread, so no thread-local lookup reliably
+  /// finds it.
+  package var confinedValues: ConfinedValueTable?
 
   package init() {}
 
@@ -319,7 +325,7 @@ package final class AnimationController: Sendable {
 
   fileprivate func finishFrameHeadTransaction(
     _ checkpoint: Checkpoint
-  ) -> [@MainActor @Sendable () -> Void] {
+  ) -> [() -> Void] {
     precondition(
       isFrameHeadTransactionActive,
       "No AnimationController frame-head transaction is active."
@@ -434,7 +440,7 @@ package final class AnimationController: Sendable {
     }
     previousFrame.transitionLayoutRoot =
       reconciled.customLayoutFallbackSummary.layoutRealizedContentCount > 0
-        && transitionsByNodeID.values.contains { $0.bodyRegistration != nil }
+        && transitionsByNodeID.values.contains { $0.bodyRegistration(preferring: nil) != nil }
       ? reconciled : nil
   }
 
@@ -857,7 +863,7 @@ package final class AnimationController: Sendable {
   ) -> TransitionBodyRegistration? {
     for (nodeID, registeredIdentity) in transitionIdentitiesByNodeID
     where registeredIdentity == identity {
-      if let registration = transitionsByNodeID[nodeID]?.bodyRegistration {
+      if let registration = transitionsByNodeID[nodeID]?.bodyRegistration(preferring: confinedValues) {
         return registration
       }
     }
@@ -870,7 +876,7 @@ package final class AnimationController: Sendable {
   package func removalBodyRegistration(
     forIdentity identity: Identity
   ) -> TransitionBodyRegistration? {
-    removingNodes.values.first { $0.identity == identity }?.transition.bodyRegistration
+    removingNodes.values.first { $0.identity == identity }?.transition.bodyRegistration(preferring: confinedValues)
   }
 
   /// The state of the body channel of the removal in flight at `identity`,
@@ -992,7 +998,7 @@ package final class AnimationController: Sendable {
     var removalsByBody: [Identity: [ViewNodeID]] = [:]
     var drivingSitesByBody: [Identity: Set<AnimationKey>] = [:]
     for (viewNodeID, entry) in removingNodes where entry.startTime == timestamp {
-      guard let body = entry.body, let registration = entry.transition.bodyRegistration else {
+      guard let body = entry.body, let registration = entry.transition.bodyRegistration(preferring: confinedValues) else {
         continue
       }
       removalsByBody[registration.identity, default: []].append(viewNodeID)
@@ -1101,7 +1107,7 @@ package final class AnimationController: Sendable {
     evaluations: inout RemovalBodyEvaluations
   ) -> Bool {
     guard !body.valueSites.isEmpty, body.valueResolveInstant != timestamp,
-      let registration = entry.transition.bodyRegistration
+      let registration = entry.transition.bodyRegistration(preferring: confinedValues)
     else { return false }
     var presented: [AnimationKey: AnyAnimatable] = [:]
     for key in body.valueSites.keys where activeAnimations[key] != nil {
@@ -1411,7 +1417,7 @@ package final class AnimationController: Sendable {
     return false
   }
 
-  /// The animation tick cadence (matches the run loop's 33 ms frame interval).
+  /// The animation tick cadence (the run loop's frame interval).
   package var animationFrameInterval: Duration {
     frameInterval
   }
@@ -2096,7 +2102,7 @@ package final class AnimationController: Sendable {
       // The body channel. The `.willAppear` body is evaluated only when the
       // insertion can play: with no curve it snaps, as the effects do.
       var bodyChanges: [AnimationTransitionBodyInsertion.SlotChange] = []
-      if let registration = transition.bodyRegistration {
+      if let registration = transition.bodyRegistration(preferring: confinedValues) {
         let decision =
           bodyInsertions.decisions[identity]
           ?? bodyInsertionDecision(
@@ -2182,7 +2188,6 @@ package final class AnimationController: Sendable {
 
   /// Shared only by the removals of this pass. Build each lookup on first
   /// use: a frame without a placed exit pays nothing for the placed index.
-  @MainActor
   private final class RemovalPass {
     let controller: AnimationController
     let currentRoot: ResolvedNode?
@@ -2760,7 +2765,7 @@ package final class AnimationController: Sendable {
     }
     var registeredLastFrame: Set<Identity>?
     for (viewNodeID, transition) in pendingTransitionsByNodeID
-    where transition.bodyRegistration != nil {
+    where transition.bodyRegistration(preferring: confinedValues) != nil {
       guard let identity = pendingTransitionIdentitiesByNodeID[viewNodeID] else { continue }
       let registered = registeredLastFrame ?? Set(previousTransitionIdentitiesByNodeID.values)
       registeredLastFrame = registered
@@ -2855,7 +2860,7 @@ package final class AnimationController: Sendable {
           in: census,
           registry: registry,
           transactionPlan: transactionPlan),
-        let registration = insertion.transition.bodyRegistration
+        let registration = insertion.transition.bodyRegistration(preferring: confinedValues)
       else { continue }
       let decision = bodyInsertionDecision(
         for: insertion,
@@ -3288,7 +3293,7 @@ package final class AnimationController: Sendable {
   ) {
     let identity = node.identity
     let effects = transition.removalModifiers()
-    let registration = transition.bodyRegistration
+    let registration = transition.bodyRegistration(preferring: confinedValues)
     guard effects != .identity || registration != nil else { return }
     // Whether a live view still resolves the site at `key` in the new tree.
     let siteIsLive = { [valueSites] (key: AnimationKey) -> Bool in
@@ -5011,7 +5016,7 @@ package final class AnimationController: Sendable {
   private func takeCompletions(
     for batchID: AnimationBatchID,
     barrier: AnimationCompletionBarrier? = nil
-  ) -> [@MainActor @Sendable () -> Void] {
+  ) -> [() -> Void] {
     guard let registrations = completions[batchID] else { return [] }
     let taken = registrations.filter { barrier == nil || $0.barrier == barrier }
     let remaining = registrations.filter { barrier != nil && $0.barrier != barrier }
@@ -5023,7 +5028,7 @@ package final class AnimationController: Sendable {
     return taken.map(\.closure)
   }
 
-  private func fireOrDeferCompletion(_ completion: @escaping @MainActor @Sendable () -> Void) {
+  private func fireOrDeferCompletion(_ completion: @escaping () -> Void) {
     guard isFrameHeadTransactionActive else {
       lastFrameHeadCompletionCount += 1
       completion()
@@ -5544,7 +5549,6 @@ package final class AnimationController: Sendable {
   }
 }
 
-@MainActor
 package final class AnimationFrameDraft {
   private let liveController: AnimationController
   package let controller: AnimationController
@@ -5557,6 +5561,8 @@ package final class AnimationFrameDraft {
     let draftController = AnimationController(
       restoring: liveController.makeCheckpoint()
     )
+    draftController.frameInterval = liveController.frameInterval
+    draftController.confinedValues = liveController.confinedValues
     self.liveController = liveController
     controller = draftController
     transactionCheckpoint = draftController.beginFrameHeadTransaction()
@@ -5640,7 +5646,7 @@ extension AnimationController: AnimationCompletionSink {
   package func registerCompletion(
     batchID: AnimationBatchID,
     barrier: AnimationCompletionBarrier = .logicallyComplete,
-    closure: @escaping @MainActor @Sendable () -> Void
+    closure: @escaping () -> Void
   ) {
     // Append the registration; it fires when the batch's matching ref count
     // hits zero (`.logicallyComplete` on the logical count, `.removed` on the
@@ -5812,7 +5818,8 @@ extension AnimationController: IndexedRowTransitionSink {
       !context.environmentValues.renderingReduceMotion,
       Self.transitionPlays(
         override: transition.bodyInsertionAnimation, request: context.transaction.animationRequest),
-      let registration = transition.registeringBody(in: context, emitting: []).bodyRegistration
+      let registration = transition.registeringBody(in: context, emitting: [])
+        .bodyRegistration(preferring: context.confinedValueTable)
     else { return }
     let sink = TransitionBodyValueSink()
     _ = registration.resolve(phase: .willAppear, valueSink: sink)

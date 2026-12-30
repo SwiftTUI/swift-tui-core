@@ -33,12 +33,16 @@ package final class EventPumpBuffer: Sendable {
 
   /// Queues `event` and stamps its arrival. Returns whether the event started
   /// a new batch, which is when the pump owes the run loop a wake.
+  ///
+  /// - Parameter crossedExecutor: Whether the caller is a copy task off the
+  ///   run loop's executor (see ``InputArrival/crossedExecutor``).
   @discardableResult
-  func enqueue(_ event: RuntimeEvent) -> Bool {
+  func enqueue(_ event: RuntimeEvent, crossedExecutor: Bool = false) -> Bool {
     let arrivalInstant = clock()
     return state.withLock { state in
       var event = event
-      let arrival = InputArrival(id: state.nextArrivalID, arrival: arrivalInstant)
+      let arrival = InputArrival(
+        id: state.nextArrivalID, arrival: arrivalInstant, crossedExecutor: crossedExecutor)
       event.arrival = arrival
       state.nextArrivalID &+= 1
 

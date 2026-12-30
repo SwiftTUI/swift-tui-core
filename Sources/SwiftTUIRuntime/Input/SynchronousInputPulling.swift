@@ -11,26 +11,26 @@ import SwiftTUICore
 /// parser.
 package struct InputPullDeliverySink: Sendable {
   /// Delivers one parsed input event to the pump, in source order.
-  package var deliver: @MainActor @Sendable (InputEvent) -> Void
+  package var deliver: @Sendable (InputEvent) -> Void
   /// A pulling host can retain its lease and dispatch context just like a
   /// streaming reader. Bare input consumers never receive unchecked edits.
-  package var deliverScoped: @MainActor @Sendable (RuntimeEvent) -> Void
+  package var deliverScoped: @Sendable (RuntimeEvent) -> Void
   /// A reader sharing its idle poll with the scheduler checks for a due
   /// wake before sleeping. The result never lengthens the input backoff.
-  package var nextPollDelay: @MainActor @Sendable (Duration) -> Duration
+  package var nextPollDelay: @Sendable (Duration) -> Duration
   /// Reports that the source has ended (EOF or a non-retryable read error).
   /// The reader calls this at most once.
-  package var inputEnded: @MainActor @Sendable () -> Void
+  package var inputEnded: @Sendable () -> Void
   /// Records one source read that returned data: how many bytes it read and
   /// how many input events they parsed to.
-  package var recordSourceRead: @MainActor @Sendable (_ bytes: Int, _ events: Int) -> Void
+  package var recordSourceRead: @Sendable (_ bytes: Int, _ events: Int) -> Void
 
   package init(
-    deliver: @escaping @MainActor @Sendable (InputEvent) -> Void,
-    deliverScoped: (@MainActor @Sendable (RuntimeEvent) -> Void)? = nil,
-    nextPollDelay: @escaping @MainActor @Sendable (Duration) -> Duration = { $0 },
-    inputEnded: @escaping @MainActor @Sendable () -> Void,
-    recordSourceRead: @escaping @MainActor @Sendable (_ bytes: Int, _ events: Int) -> Void
+    deliver: @escaping @Sendable (InputEvent) -> Void,
+    deliverScoped: (@Sendable (RuntimeEvent) -> Void)? = nil,
+    nextPollDelay: @escaping @Sendable (Duration) -> Duration = { $0 },
+    inputEnded: @escaping @Sendable () -> Void,
+    recordSourceRead: @escaping @Sendable (_ bytes: Int, _ events: Int) -> Void
   ) {
     self.deliver = deliver
     self.nextPollDelay = nextPollDelay
@@ -75,16 +75,16 @@ package protocol SynchronousInputPulling: TerminalInputReading {
 
   /// Installs the delivery sink and starts the reader's idle polling. After
   /// this returns the reader delivers only through `sink`.
-  @MainActor func installPullDelivery(_ sink: InputPullDeliverySink)
+  func installPullDelivery(_ sink: InputPullDeliverySink)
 
   /// Reads everything the source holds right now, parses it, and delivers
   /// the events in order through the installed sink. Never suspends. Returns
   /// the number of input events delivered; `0` when nothing was pending or
   /// no sink is installed.
-  @MainActor @discardableResult func pullPendingInput() -> Int
+  @discardableResult func pullPendingInput() -> Int
 
   /// Stops idle polling and releases the sink.
-  @MainActor func uninstallPullDelivery()
+  func uninstallPullDelivery()
 }
 
 extension SynchronousInputPulling {

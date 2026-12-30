@@ -18,7 +18,6 @@ import SwiftTUICore
 /// instant and returns the integer cell deltas to apply; the run loop performs
 /// the registry write and reports edge stops back via `cancel(_:)`. That keeps
 /// the physics unit-testable with no `RunLoop`.
-@MainActor
 package final class ScrollMomentumController {
   /// Tunable physics constants. Defaults aim for an iOS-like glide adapted to
   /// terminal cell granularity; tests construct a controller with explicit values

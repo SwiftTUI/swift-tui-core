@@ -83,14 +83,14 @@
       "mutable_statics": 0
     },
     "SwiftTUIRuntime": {
-      "main_actor": 89,
-      "main_actor_closure_types": 25,
+      "main_actor": 25,
+      "main_actor_closure_types": 8,
       "with_checked_main_actor_access": 0,
       "main_actor_confined_content": 0,
-      "assume_isolated": 1,
+      "assume_isolated": 0,
       "unstructured_tasks": 17,
       "dispatch": 25,
-      "mutable_statics": 1
+      "mutable_statics": 0
     },
     "SwiftTUITerminalHost": {
       "main_actor": 15,

@@ -29,7 +29,8 @@ extension RunLoop {
     geometry: HostGeometryStamp? = nil,
     translationCandidate: ScrollTranslationCandidate? = nil,
     hasFrameSink: Bool,
-    frameOrdinal: Int
+    frameOrdinal: Int,
+    executorHops: Int? = nil
   ) throws -> CommittedFramePresentResult {
     let presentStart: ContinuousClock.Instant?
     let presentClock: ContinuousClock?
@@ -49,12 +50,14 @@ extension RunLoop {
     // host consumes it (behind the output trust latch) without every
     // conformer of a host role growing a parameter for it.
     let metrics = try PresentingFrameOrdinal.$current.withValue(frameOrdinal) {
-      try PresentingScrollTranslation.$current.withValue(translationCandidate) {
-        try presentCommittedFrame(
-          artifacts,
-          damage: damage,
-          geometry: geometry
-        )
+      try PresentingFrameExecutorHops.$current.withValue(executorHops) {
+        try PresentingScrollTranslation.$current.withValue(translationCandidate) {
+          try presentCommittedFrame(
+            artifacts,
+            damage: damage,
+            geometry: geometry
+          )
+        }
       }
     }
     let duration: Duration =

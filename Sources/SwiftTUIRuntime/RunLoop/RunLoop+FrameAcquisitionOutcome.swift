@@ -139,8 +139,6 @@ extension RunLoop {
       ending: ending
     )
   }
-
-  @MainActor
   func replayCancelledFrameIntent(_ frame: ScheduledFrame) {
     guard let scheduler = scheduler as? any CancelledFrameIntentReplaying else {
       return

@@ -18,7 +18,6 @@ public import SwiftTUICore
 ///   }
 /// }
 /// ```
-@MainActor
 public protocol KeyCommands {
   associatedtype Body: KeyCommands
 
@@ -37,14 +36,14 @@ extension KeyCommands where Body == Never {
 ///
 /// A disabled command still claims its shortcut. Omit the declaration with
 /// an `if` to let the key reach other commands or the focused control.
-public struct KeyCommand: KeyCommands, Sendable {
+public struct KeyCommand: KeyCommands {
   public typealias Body = Never
 
   public let description: String
   public let key: Key
   public let modifiers: EventModifiers
   public let isEnabled: Bool
-  public let action: @MainActor @Sendable () -> Void
+  public let action: () -> Void
 
   /// Declares a command. Only function keys can be used without modifiers.
   public init(
@@ -52,7 +51,7 @@ public struct KeyCommand: KeyCommands, Sendable {
     key: Key,
     modifiers: EventModifiers,
     isEnabled: Bool = true,
-    action: @escaping @MainActor @Sendable () -> Void
+    action: @escaping () -> Void
   ) {
     self.description = description
     self.key = key
@@ -63,7 +62,7 @@ public struct KeyCommand: KeyCommands, Sendable {
 }
 
 /// The ordered result of a ``KeyCommandsBuilder`` block.
-public struct KeyCommandSet: KeyCommands, Sendable {
+public struct KeyCommandSet: KeyCommands {
   public typealias Body = Never
 
   package let commands: [KeyCommand]
@@ -71,7 +70,6 @@ public struct KeyCommandSet: KeyCommands, Sendable {
 
 /// Builds an ordered set from individual shortcuts, reusable sets, conditional
 /// branches and loops. The scene evaluates the block with its current focus.
-@MainActor
 @resultBuilder
 public enum KeyCommandsBuilder {
   public static func buildExpression<Content: KeyCommands>(

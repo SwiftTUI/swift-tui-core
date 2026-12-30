@@ -55,13 +55,13 @@ struct LatePreferenceReconciliationStage {
   /// Runs one reconcile with the frame's own graph live, or returns `nil` to
   /// skip it. See ``reconcileLatePreferenceConsumers(in:placed:onFrameGraph:)``.
   typealias FrameGraphScope =
-    @MainActor (() -> LatePreferenceReconciliationOutput) -> LatePreferenceReconciliationOutput?
+    (() -> LatePreferenceReconciliationOutput) -> LatePreferenceReconciliationOutput?
 
   var policy: LatePreferenceReconciliationPolicy
   /// Makes the sampled tree from a canonical tree: purely reapplies the
   /// values the animation stage already sampled. It must not advance curves
   /// or mutate animation bookkeeping.
-  var projectSampledTree: @MainActor (ResolvedNode) -> ResolvedNode
+  var projectSampledTree: (ResolvedNode) -> ResolvedNode
   /// Reconciling resolves views into the graph, so it must run against the
   /// graph this frame commits. The default runs in place: right for the
   /// one-shot renderer and for an asynchronous stage that keeps its prepared
@@ -71,7 +71,7 @@ struct LatePreferenceReconciliationStage {
 
   init(
     policy: LatePreferenceReconciliationPolicy,
-    projectSampledTree: @escaping @MainActor (ResolvedNode) -> ResolvedNode = { $0 },
+    projectSampledTree: @escaping (ResolvedNode) -> ResolvedNode = { $0 },
     onFrameGraph: @escaping FrameGraphScope = { $0() }
   ) {
     self.policy = policy
@@ -79,14 +79,12 @@ struct LatePreferenceReconciliationStage {
     self.onFrameGraph = onFrameGraph
   }
 
-  @MainActor
   private func reconcileConsumers(
     in resolved: ResolvedNode, placed: PlacedNode
   ) -> LatePreferenceReconciliationOutput {
     reconcileLatePreferenceConsumers(in: resolved, placed: placed, onFrameGraph: onFrameGraph)
   }
 
-  @MainActor
   func run(
     initialInput: FrameTailInput,
     renderLayout: (FrameTailInput) -> FrameTailLayoutOutput
@@ -130,9 +128,9 @@ struct LatePreferenceReconciliationStage {
     return applyingAccumulatedLayoutWork(to: exceeded)
   }
 
-  @MainActor
   func runAsync(
     initialInput: FrameTailInput,
+    precomputedFirstPass: AsyncFrameTailLayoutPass? = nil,
     shouldRelayoutLayoutRealizationSnapshot: (FrameTailInput) -> Bool = { _ in false },
     renderLayout: (FrameTailInput) async -> AsyncFrameTailLayoutPass
   ) async -> AsyncLatePreferenceReconciliationOutput {
@@ -157,7 +155,12 @@ struct LatePreferenceReconciliationStage {
       return reconciled
     }
 
-    var layoutPass = await renderLayout(input)
+    var layoutPass: AsyncFrameTailLayoutPass
+    if let precomputedFirstPass {
+      layoutPass = precomputedFirstPass
+    } else {
+      layoutPass = await renderLayout(input)
+    }
     totalSuspensionDuration += layoutPass.suspensionDuration
     guard var layout = layoutPass.layout else {
       return .init(layout: nil, suspensionDuration: totalSuspensionDuration)
@@ -226,7 +229,6 @@ struct LatePreferenceReconciliationStage {
     )
   }
 
-  @MainActor
   private func reconciliationStep(
     input: FrameTailInput,
     layout: FrameTailLayoutOutput
@@ -260,7 +262,6 @@ struct LatePreferenceReconciliationStage {
     )
   }
 
-  @MainActor
   private func reconciliationLimitExceeded(
     input: FrameTailInput,
     layout: FrameTailLayoutOutput,
@@ -300,7 +301,6 @@ struct LatePreferenceReconciliationStage {
     }
   }
 
-  @MainActor
   private func reconciliationLimitExceededAsync(
     input: FrameTailInput,
     layout: FrameTailLayoutOutput,
@@ -346,7 +346,6 @@ struct LatePreferenceReconciliationStage {
     )
   }
 
-  @MainActor
   private func finalLayoutAfterBoundExceeded(
     input: FrameTailInput,
     layout: FrameTailLayoutOutput,
@@ -373,7 +372,6 @@ struct LatePreferenceReconciliationStage {
     )
   }
 
-  @MainActor
   private func relayoutInput(
     basedOn input: FrameTailInput,
     canonicalResolved: ResolvedNode
@@ -401,6 +399,7 @@ struct LatePreferenceReconciliationStage {
       rootIdentity: input.rootIdentity,
       retained: input.retained,
       layoutPassContext: layoutPassContext,
+      layoutContentTable: input.layoutContentTable,
       graphAnimationInputToken: input.graphAnimationInputToken,
       evaluatedNodeIDs: input.evaluatedNodeIDs,
       animationRedrawIdentities: input.animationRedrawIdentities,
@@ -428,7 +427,6 @@ private func foldLayoutShadow(
   layout.layoutShadow = merged
 }
 
-@MainActor
 func layoutRuntimeIssues(
   input: FrameTailInput,
   resolved: ResolvedNode

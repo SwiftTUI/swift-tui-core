@@ -1,12 +1,10 @@
 import SwiftTUIViews
 
-@MainActor
 package enum SceneTraversalControl {
   case `continue`
   case stop
 }
 
-@MainActor
 package protocol WindowSceneVisitor {
   mutating func visit<Content: View>(
     _ scene: WindowGroup<Content>,
@@ -14,15 +12,6 @@ package protocol WindowSceneVisitor {
   ) -> SceneTraversalControl
 }
 
-@MainActor
-package protocol AnySceneBox {
-  func traverseWindowScenes<Visitor: WindowSceneVisitor>(
-    visitor: inout Visitor,
-    state: inout SceneTraversalState
-  ) -> SceneTraversalControl
-}
-
-@MainActor
 package protocol SceneTraversalNode: Scene {
   func traverseWindowScenes<Visitor: WindowSceneVisitor>(
     visitor: inout Visitor,
@@ -30,13 +19,11 @@ package protocol SceneTraversalNode: Scene {
   ) -> SceneTraversalControl
 }
 
-@MainActor
 package enum WindowSceneConfigurationVisitResult<Result> {
   case `continue`
   case finish(Result)
 }
 
-@MainActor
 package protocol WindowSceneConfigurationVisitor {
   associatedtype Result
 
@@ -46,7 +33,6 @@ package protocol WindowSceneConfigurationVisitor {
   ) -> WindowSceneConfigurationVisitResult<Result>
 }
 
-@MainActor
 package struct SceneTraversalState {
   package var nextWindowSceneIsDefault = true
   package var keyCommandBuilders: [SceneKeyCommandBuilder] = []
@@ -55,23 +41,6 @@ package struct SceneTraversalState {
   package init() {}
 }
 
-@MainActor
-package struct SceneBox<Base: Scene>: AnySceneBox {
-  let base: Base
-
-  package func traverseWindowScenes<Visitor: WindowSceneVisitor>(
-    visitor: inout Visitor,
-    state: inout SceneTraversalState
-  ) -> SceneTraversalControl {
-    SwiftTUIRuntime.traverseWindowScenes(
-      base,
-      visitor: &visitor,
-      state: &state
-    )
-  }
-}
-
-@MainActor
 package func traverseWindowScenes<S: Scene, Visitor: WindowSceneVisitor>(
   _ scene: S,
   visitor: inout Visitor
@@ -84,7 +53,6 @@ package func traverseWindowScenes<S: Scene, Visitor: WindowSceneVisitor>(
   )
 }
 
-@MainActor
 package func collectSceneDescriptors<S: Scene>(
   from scene: S
 ) -> [SceneDescriptor] {
@@ -96,7 +64,6 @@ package func collectSceneDescriptors<S: Scene>(
   return visitor.descriptors
 }
 
-@MainActor
 package func withFirstWindowSceneConfiguration<S: Scene, Visitor: WindowSceneConfigurationVisitor>(
   in scene: S,
   visitor: inout Visitor
@@ -108,7 +75,6 @@ package func withFirstWindowSceneConfiguration<S: Scene, Visitor: WindowSceneCon
   )
 }
 
-@MainActor
 package func withWindowSceneConfiguration<S: Scene, Visitor: WindowSceneConfigurationVisitor>(
   in scene: S,
   matching identifier: WindowIdentifier,
@@ -121,7 +87,6 @@ package func withWindowSceneConfiguration<S: Scene, Visitor: WindowSceneConfigur
   )
 }
 
-@MainActor
 private func withSelectedWindowSceneConfiguration<
   S: Scene, Visitor: WindowSceneConfigurationVisitor
 >(
@@ -141,7 +106,6 @@ private func withSelectedWindowSceneConfiguration<
   return selectingVisitor.result
 }
 
-@MainActor
 package func traverseWindowScenes<S: Scene, Visitor: WindowSceneVisitor>(
   _ scene: S,
   visitor: inout Visitor,
@@ -250,7 +214,6 @@ extension WindowGroup: SceneTraversalNode {
 
 extension AnyScene: SceneTraversalNode {}
 
-@MainActor
 private struct SceneDescriptorCollector: WindowSceneVisitor {
   var descriptors: [SceneDescriptor] = []
 
@@ -265,7 +228,6 @@ private struct SceneDescriptorCollector: WindowSceneVisitor {
   }
 }
 
-@MainActor
 private struct SelectingWindowSceneConfigurationVisitor<Base: WindowSceneConfigurationVisitor>:
   WindowSceneVisitor
 {

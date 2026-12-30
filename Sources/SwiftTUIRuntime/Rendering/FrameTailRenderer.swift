@@ -10,7 +10,7 @@ final class FrameTailRenderer: Sendable {
   private let retainedState = FrameTailRetainedState()
   private let renderHooks = PlatformLock<FrameTailRenderHooks?>(uncheckedState: nil)
   private let suspensionHooks = Mutex<FrameRenderSuspensionHooks?>(nil)
-  private let workerExecutor = FrameTailWorkerExecutor()
+  private let executor = FrameTailExecutor()
 
   init(
     layoutEngine: LayoutEngine,
@@ -34,12 +34,10 @@ final class FrameTailRenderer: Sendable {
 
   /// The set of identities drawn in the last committed frame; empty before the first commit.
   ///
-  /// Reads the `Mutex`-guarded retained state directly rather than via
-  /// `workerExecutor.sync` (unlike the sibling accessors): the off-screen
-  /// elision gate calls this on the main actor right after animation injection,
-  /// and only ever observes the *previous committed* frame's value (never an
-  /// in-flight candidate), so routing it through the worker executor would only
-  /// serialize the hot gate against worker jobs for no correctness gain.
+  /// Reads the `Mutex`-guarded retained state directly: the off-screen
+  /// elision gate calls this on the main actor right after animation
+  /// injection, and only ever observes the *previous committed* frame's value
+  /// (never an in-flight candidate).
   var previousDrawnIdentities: Set<Identity> {
     retainedState.previousDrawnIdentities
   }
@@ -56,28 +54,156 @@ final class FrameTailRenderer: Sendable {
   func retainedInput(
     invalidatedIdentities: Set<Identity>
   ) -> FrameTailRetainedInput {
-    workerExecutor.sync {
-      retainedState.input(
-        invalidatedIdentities: invalidatedIdentities
-      )
-    }
+    retainedState.input(
+      invalidatedIdentities: invalidatedIdentities
+    )
   }
 
+  /// The policy that places this renderer's asynchronous frame tails.
+  var policy: FrameTailPolicy {
+    get { executor.policy }
+    set { executor.policy = newValue }
+  }
+
+  /// Whether an asynchronous tail for `input` runs its layout off the
+  /// caller's isolation: the tree must allow it and the policy must place it
+  /// on a pool.
+  func offloadsLayout(_ input: FrameTailInput) -> Bool {
+    canOffloadLayout(input) && executor.placement(for: input).offloads
+  }
+
+  /// Whether the policy runs an asynchronous tail for `input` off the
+  /// caller's isolation, if the tree allows it.
+  func policyOffloads(_ input: FrameTailInput) -> Bool {
+    executor.placement(for: input).offloads
+  }
+
+  /// Layout jobs waiting for admission to this renderer's layout lane.
+  var queuedLayoutJobCountForTesting: Int {
+    executor.queuedLayoutJobCount
+  }
+
+  /// Runs layout passes until one needs nothing the frame head has not
+  /// realized: the request/fulfill loop. Each incomplete pass's requests are
+  /// realized here on the main actor, against the frame's graph (the caller
+  /// keeps the prepared graph live), and the pass context is reset for the
+  /// rerun. Realized elements stay published on their sources, so a rerun
+  /// only realizes what the previous pass newly reached.
+  /// - Parameter confinedValues: The session's table, which holds the
+  ///   realizers the requests name. The head passes it explicitly: the main
+  ///   actor can run on any thread, so no thread-local lookup finds it.
   func renderLayout(
     _ input: FrameTailInput,
+    clock: ContinuousClock?,
+    confinedValues: ConfinedValueTable? = nil
+  ) -> FrameTailLayoutOutput {
+    let baseline = input.layoutPassContext.realizationBaseline
+    var lastRequests = LayoutRealizationRequests()
+    // The hook marks the frame's layout, not each of its passes.
+    var beforeLayout = renderHooks.withLock { $0?.beforeLayout }
+    for _ in 0..<LayoutPassContext.realizationPassLimit {
+      defer { beforeLayout = nil }
+      switch inlineStages.renderInlineLayoutStage(
+        input,
+        clock: clock,
+        beforeLayout: beforeLayout
+      ) {
+      case .complete(let output):
+        return output
+      case .needsRealization(let requests):
+        lastRequests = requests
+        fulfill(requests, for: input, restoring: baseline, confinedValues: confinedValues)
+      }
+    }
+    return renderLayoutAfterRealizationLimit(input, lastRequests: lastRequests, clock: clock)
+  }
+
+  private func fulfill(
+    _ requests: LayoutRealizationRequests,
+    for input: FrameTailInput,
+    restoring baseline: LayoutPassContext.RealizationBaseline,
+    confinedValues: ConfinedValueTable?
+  ) {
+    let realizations = requests.fulfill(
+      using: input.layoutContentTable.value(preferring: confinedValues),
+      confinedValues: confinedValues)
+    input.layoutPassContext.prepareForRealizationRerun(
+      fulfilled: realizations,
+      restoring: baseline
+    )
+  }
+
+  private func renderLayoutAfterRealizationLimit(
+    _ input: FrameTailInput,
+    lastRequests: LayoutRealizationRequests,
     clock: ContinuousClock?
   ) -> FrameTailLayoutOutput {
-    inlineStages.renderInlineLayoutStage(
-      input,
+    #if DEBUG
+      if SoundnessProbeConfiguration.isEnabled {
+        assertionFailure(
+          "layout still requested realizations after "
+            + "\(LayoutPassContext.realizationPassLimit) passes; last: \(lastRequests.summary)")
+      }
+    #endif
+    input.layoutPassContext.measurePastRealizationRequests()
+    guard
+      case .complete(let output) = inlineStages.renderInlineLayoutStage(
+        input,
+        clock: clock,
+        beforeLayout: nil,
+        allowsIncompleteLayout: true
+      )
+    else {
+      preconditionFailure("an incomplete-layout pass always completes")
+    }
+    return output
+  }
+
+  /// Runs an offload-eligible layout pass without touching any session-confined
+  /// table. Returns `nil` only if a pass unexpectedly requested head
+  /// realization, in which case the caller finishes inline on the session.
+  func renderOffloadedLayoutPass(
+    _ input: FrameTailInput,
+    clock: ContinuousClock?,
+    cancellationToken: FrameTailJobCancellationToken?
+  ) async -> FrameTailLayoutOutput?? {
+    guard canOffloadLayout(input) else {
+      return nil
+    }
+    let placement = executor.placement(for: input)
+    let result = await executor.timedLayout(
+      placement: placement,
       clock: clock,
-      beforeLayout: renderHooks.withLock { $0?.beforeLayout }
-    )
+      cancellationToken: cancellationToken
+    ) {
+      self.inlineStages.renderInlineLayoutStage(
+        input,
+        clock: clock,
+        beforeLayout: self.renderHooks.withLock { $0?.beforeLayout }
+      )
+    }
+    guard let pass = result.value else {
+      return .some(nil)
+    }
+    guard case .complete(var output) = pass else {
+      assertionFailure("an offloaded layout pass requested realizations")
+      input.layoutPassContext.prepareForRealizationRerun(
+        fulfilled: [],
+        restoring: input.layoutPassContext.realizationBaseline
+      )
+      return nil
+    }
+    output.workerEnqueueToStart = result.enqueueToStart
+    output.workerCompute = result.compute
+    output.ranOffMain = placement.offloads
+    return .some(output)
   }
 
   func renderLayoutAsync(
     _ input: FrameTailInput,
     clock: ContinuousClock?,
-    cancellationToken: FrameTailJobCancellationToken? = nil
+    cancellationToken: FrameTailJobCancellationToken? = nil,
+    confinedValues: ConfinedValueTable? = nil
   ) async -> FrameTailLayoutOutput? {
     if input.sampledResolved.customLayoutFallbackSummary.layoutRealizedContentCount > 0 {
       input.layoutPassContext.updateWorkMetrics {
@@ -88,16 +214,12 @@ final class FrameTailRenderer: Sendable {
       guard cancellationToken?.markStarted() ?? true else {
         return nil
       }
-      return inlineStages.renderInlineLayoutStage(
-        input,
-        clock: clock,
-        beforeLayout: renderHooks.withLock { $0?.beforeLayout }
-      )
+      return renderLayout(input, clock: clock, confinedValues: confinedValues)
     }
 
-    // Dispatch can keep the job closure after it resumes the caller. Give
-    // each worker its stage inputs without retaining the frame-tail owner.
-    let result = await workerExecutor.timedLayoutAsync(
+    let placement = executor.placement(for: input)
+    let result = await executor.timedLayout(
+      placement: placement,
       clock: clock,
       cancellationToken: cancellationToken
     ) { [inlineStages, renderHooks] in
@@ -107,12 +229,23 @@ final class FrameTailRenderer: Sendable {
         beforeLayout: renderHooks.withLock { $0?.beforeLayout }
       )
     }
-    guard var output = result.value else {
+    guard let pass = result.value else {
       return nil
+    }
+    guard case .complete(var output) = pass else {
+      // Offload eligibility excludes every tree with head-realized content
+      // (live indexed sources, layout-realized boundaries), so a worker pass
+      // has nothing to request. Should one, finish the frame inline.
+      assertionFailure("an offloaded layout pass requested realizations")
+      input.layoutPassContext.prepareForRealizationRerun(
+        fulfilled: [],
+        restoring: input.layoutPassContext.realizationBaseline
+      )
+      return renderLayout(input, clock: clock, confinedValues: confinedValues)
     }
     output.workerEnqueueToStart = result.enqueueToStart
     output.workerCompute = result.compute
-    output.ranOffMain = true
+    output.ranOffMain = placement.offloads
     return output
   }
 
@@ -124,7 +257,7 @@ final class FrameTailRenderer: Sendable {
     verifyIncrementalRasterDamage: Bool,
     clock: ContinuousClock?
   ) -> FrameTailOutput {
-    let result = workerExecutor.timedSync(clock: clock) {
+    let result = executor.timedInline(clock: clock) {
       inlineStages.renderInlineRasterTail(
         input,
         layout: layout,
@@ -155,7 +288,11 @@ final class FrameTailRenderer: Sendable {
     verifyIncrementalRasterDamage: Bool,
     clock: ContinuousClock?
   ) async -> FrameTailOutput {
-    let result = await workerExecutor.timedAsync(clock: clock) { [inlineStages, renderHooks] in
+    let placement = executor.placement(for: input)
+    let result = await executor.timedRaster(
+      placement: placement,
+      clock: clock
+    ) { [inlineStages, renderHooks] in
       inlineStages.renderInlineRasterTail(
         input,
         layout: layout,
@@ -175,15 +312,14 @@ final class FrameTailRenderer: Sendable {
       rasterCompute: result.compute
     )
     output.workerCompletedAt = result.completedAt
+    output.rasterRanOffMain = placement.offloads
     return output
   }
 
   func pruneMeasurementCache(
     keeping viewNodeIDs: Set<ViewNodeID>
   ) {
-    workerExecutor.sync {
-      layoutEngine.cache?.prune(keeping: viewNodeIDs)
-    }
+    layoutEngine.cache?.prune(keeping: viewNodeIDs)
   }
 
   func storeCommittedFrame(
@@ -193,15 +329,13 @@ final class FrameTailRenderer: Sendable {
     proposal: ProposedSize,
     verifyIndexPatch: Bool
   ) {
-    workerExecutor.sync {
-      retainedState.storeCommittedFrame(
-        artifacts,
-        baselinePlacedTree: baselinePlacedTree,
-        overlayHasTransientDecoration: overlayHasTransientDecoration,
-        proposal: proposal,
-        verifyIndexPatch: verifyIndexPatch
-      )
-    }
+    retainedState.storeCommittedFrame(
+      artifacts,
+      baselinePlacedTree: baselinePlacedTree,
+      overlayHasTransientDecoration: overlayHasTransientDecoration,
+      proposal: proposal,
+      verifyIndexPatch: verifyIndexPatch
+    )
   }
 
   func setRenderHooks(
@@ -227,6 +361,6 @@ final class FrameTailRenderer: Sendable {
   func runLayoutWorkerJobForCancellationTesting(
     _ operation: @escaping @Sendable () -> Void
   ) async {
-    await workerExecutor.runLayoutWorkerJob(operation)
+    await executor.runLayoutLaneJob(operation)
   }
 }

@@ -600,13 +600,13 @@ extension AnimationController {
   /// at. A batch holds a list: `withAnimation(_:completionCriteria:_:completion:)`
   /// registers one, `Transaction.addAnimationCompletion(criteria:_:)` any
   /// number, each with its own barrier.
-  package struct AnimationCompletionRegistration: Sendable {
+  package struct AnimationCompletionRegistration {
     package var barrier: AnimationCompletionBarrier
-    package var closure: @MainActor @Sendable () -> Void
+    package var closure: () -> Void
 
     package init(
       barrier: AnimationCompletionBarrier,
-      closure: @escaping @MainActor @Sendable () -> Void
+      closure: @escaping () -> Void
     ) {
       self.barrier = barrier
       self.closure = closure
@@ -622,7 +622,7 @@ extension AnimationController {
   /// every one across an in-flight publish in a single place. Add a map here and
   /// the carry/checkpoint extend with it — closing the gap where a third map,
   /// open-coded into the publish path, would be silently orphaned.
-  package struct CompletionLedger: Sendable {
+  package struct CompletionLedger {
     /// Completion registrations keyed by batch ID; each fires once every
     /// animation tagged with the batch ID passes its barrier. A batch's list
     /// is complete when its scope opens (registration precedes the body), so
@@ -665,7 +665,7 @@ extension AnimationController {
     }
 
     /// The carried async registrations between two ledger snapshots.
-    package struct ConcurrentRegistrations: Sendable {
+    package struct ConcurrentRegistrations {
       package var completions: [AnimationBatchID: [AnimationCompletionRegistration]]
       package var registeredAnimations: [AnimationBox: Animation]
     }
@@ -674,9 +674,9 @@ extension AnimationController {
   /// Frame-head transaction bookkeeping: whether a transaction is open, the
   /// completions deferred until the transaction finishes, and the count of
   /// completions fired by the most recent frame head.
-  package struct FrameHeadTransactionState: Sendable {
+  package struct FrameHeadTransactionState {
     package var isActive = false
-    package var deferredCompletions: [@MainActor @Sendable () -> Void] = []
+    package var deferredCompletions: [() -> Void] = []
     package var lastCompletionCount = 0
 
     package init() {}

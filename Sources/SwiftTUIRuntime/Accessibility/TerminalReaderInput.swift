@@ -218,8 +218,8 @@ package final class TerminalReaderInput: @preconcurrency TerminalInputReading,
     if let handoff { return try handoff.withInputSuspended(body) }
     return try body()
   }
-  package func withInputSuspended<T: Sendable>(
-    _ body: @MainActor @Sendable () async throws -> T
+  package nonisolated func withInputSuspended<T: Sendable>(
+    _ body: () async throws -> T
   ) async rethrows -> T {
     if let handoff { return try await handoff.withInputSuspended(body) }
     return try await body()

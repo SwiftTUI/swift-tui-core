@@ -31,7 +31,7 @@ import SwiftTUIViews
 /// root can leave while the others stay: a site another root holds, or one
 /// a view that stayed still resolves, is not this removal's to animate, and
 /// the removal leaves it as it is.
-package struct RemovalBodyState: Sendable {
+package struct RemovalBodyState {
   /// The identity of the transition root: the view the body emitted that the
   /// removal is keyed on. The composed tree replaces this node inside the
   /// frozen placed snapshot of the removal.
@@ -55,6 +55,9 @@ package struct RemovalBodyState: Sendable {
   /// them. The views of the content read both from the environment, so the
   /// body's values land on them and not on a wrapper.
   package var contentStyles: [Identity: RemovalContentStyle]
+  /// The head-side realizers of the layout-dependent content (a
+  /// `GeometryReader`) in ``workingRoot``, which resolved outside a graph.
+  package var layoutContentTable: LayoutDependentContentTable? = nil
   /// The identities whose property animations this removal owns: the views
   /// of the working tree that were on screen, and the content views in
   /// ``contentStyles`` that animate.
@@ -235,6 +238,8 @@ enum AnimationTransitionBodyRemoval {
 
   /// A `.didDisappear` body made ready to draw.
   private struct WorkingTree {
+    /// The realizers of the layout-dependent content in ``root``.
+    var layoutContentTable: LayoutDependentContentTable
     /// The root the removal draws, with its stand-ins sized, the stamps of
     /// the modifiers outside the transition, and the opacity a fading effect
     /// holds.
@@ -285,7 +290,6 @@ enum AnimationTransitionBodyRemoval {
   ///   - liveSites: what the `Animatable` views and modifiers of the
   ///     departing body show.
   ///   - timestamp: the instant of the removal frame.
-  @MainActor
   static func plan(
     of registration: TransitionBodyRegistration,
     rootIdentity: Identity,
@@ -516,6 +520,7 @@ enum AnimationTransitionBodyRemoval {
       contents: drawn.contents,
       orderedContents: frozenContents.map(\.placed),
       contentStyles: drawn.contentStyles,
+      layoutContentTable: drawn.layoutContentTable,
       ownedIdentities: owned,
       hasEffectChannel: hasEffectChannel,
       frozenContents: frozenContents,
@@ -538,7 +543,6 @@ enum AnimationTransitionBodyRemoval {
   /// that are given the same answers share one evaluation:
   /// ``refreshWorkingTree(of:from:registration:frozenResolved:answers:at:)``
   /// takes the result for each.
-  @MainActor
   static func evaluateWorkingTree(
     of body: RemovalBodyState,
     registration: TransitionBodyRegistration,
@@ -588,6 +592,7 @@ enum AnimationTransitionBodyRemoval {
         from: tree, inputs: inputs, fallbackRootIndex: body.fallbackRootIndex)
     else { return }
     body.workingRoot = working.root
+    body.layoutContentTable = working.layoutContentTable
     body.contents = working.contents
     body.contentStyles = working.contentStyles
   }
@@ -664,6 +669,7 @@ enum AnimationTransitionBodyRemoval {
     }
 
     return WorkingTree(
+      layoutContentTable: tree.layoutContentTable,
       root: workingRoot,
       wrappers: flattened.wrappers,
       paired: paired,
@@ -681,7 +687,6 @@ enum AnimationTransitionBodyRemoval {
   /// replaced by its frozen content, moved to the stand-in's origin. The
   /// content keeps its frozen size and layout: a body that gives it another
   /// size moves or crops it and does not lay it out again.
-  @MainActor
   static func compose(_ body: RemovalBodyState, in frozenTarget: PlacedNode) -> PlacedNode {
     var presented = body.workingRoot
     if !body.samples.isEmpty {
@@ -705,11 +710,13 @@ enum AnimationTransitionBodyRemoval {
     // sink: bound to the frame's controller, its pull would leave a record
     // there for a site no live view has.
     var placed = AnimatableValueStorage.withSink(nil) {
-      let measured = engine.measure(
+      engine.measureAndPlaceRealizing(
         presented,
         proposal: ProposedSize(
-          width: body.rootRect.size.width, height: body.rootRect.size.height))
-      return engine.place(presented, measured: measured, origin: body.rootRect.origin)
+          width: body.rootRect.size.width, height: body.rootRect.size.height),
+        origin: body.rootRect.origin,
+        contentTable: body.layoutContentTable
+      ).placed
     }
     var unmatched = 0
     placed = graftingContents(of: body, into: placed, unmatched: &unmatched)

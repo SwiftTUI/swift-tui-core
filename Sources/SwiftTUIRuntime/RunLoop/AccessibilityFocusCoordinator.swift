@@ -2,7 +2,6 @@ import SwiftTUICore
 
 /// Keeps semantic review separate from keyboard focus and arbitrates authored
 /// requests against the current committed semantic scope.
-@MainActor
 package final class AccessibilityFocusCoordinator {
   private struct Target: Equatable {
     var identity: Identity

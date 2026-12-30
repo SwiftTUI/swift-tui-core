@@ -24,7 +24,6 @@ package struct SoundnessViolationCounts: Sendable, Equatable {
   /// these when it starts so it reports only violations recorded during its
   /// own lifetime — a fresh run loop in a long test process must not
   /// re-report earlier fixtures' violations as its own first-frame findings.
-  @MainActor
   package static func currentTotals(
     from snapshot: SoundnessCounterSnapshot = .current()
   ) -> SoundnessViolationCounts {
@@ -54,7 +53,6 @@ extension RunLoop {
   /// and emits one warning per violation kind that grew — turning what were
   /// test-only counters into signals the host can surface in the builds users
   /// actually run.
-  @MainActor
   package func reportNewSoundnessProbeViolations() {
     let snapshot = readSoundnessCounters()
     var counts = lastSeenSoundnessViolationCounts
@@ -163,7 +161,6 @@ extension RunLoop {
     reportRuntimeIssues(issues)
   }
 
-  @MainActor
   private func reportSoundnessViolationGrowth(
     kind: SoundnessViolationKind,
     total: Int,

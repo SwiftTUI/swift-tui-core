@@ -66,9 +66,9 @@ import SwiftTUICore
 /// The *perf* event log is a separate concern: the runtime forwards every
 /// recorded event to the ``RunLoopProgressObserver`` installed in
 /// ``ProfilingRegistry`` (the profiling product's event log).
-@_spi(Testing) @MainActor public final class RunLoopProgressProbe {
+@_spi(Testing) public final class RunLoopProgressProbe {
   private struct Waiter {
-    var predicate: @MainActor (RunLoopProgressEvent) -> Bool
+    var predicate: (RunLoopProgressEvent) -> Bool
     var continuation: CheckedContinuation<RunLoopProgressEvent, Never>
   }
 
@@ -83,7 +83,7 @@ import SwiftTUICore
   }
 
   @_spi(Testing) public func frameCommitted(
-    where predicate: @escaping @MainActor (RunLoopProgressEvent) -> Bool = { _ in true }
+    where predicate: @escaping (RunLoopProgressEvent) -> Bool = { _ in true }
   ) async -> RunLoopProgressEvent {
     await event { event in
       event.kind == .frameCommitted && predicate(event)
@@ -97,7 +97,7 @@ import SwiftTUICore
   }
 
   @_spi(Testing) public func event(
-    where predicate: @escaping @MainActor (RunLoopProgressEvent) -> Bool
+    where predicate: @escaping (RunLoopProgressEvent) -> Bool
   ) async -> RunLoopProgressEvent {
     if let event = recordedEvents.first(where: predicate) {
       return event

@@ -10,7 +10,7 @@ public final class NativeRasterHost:
   private let frameHistoryLimit: Int
   private let state: Mutex<NativeRasterHostState>
   private let frameHandler: @Sendable (SemanticFrame) -> Void
-  private let clipboardWriter: (@MainActor @Sendable (String) -> Bool)?
+  private let clipboardWriter: (@Sendable (String) -> Bool)?
 
   public var surfaceSize: CellSize {
     state.withLock(\.surfaceSize)
@@ -51,12 +51,12 @@ public final class NativeRasterHost:
     appearance: TerminalAppearance,
     theme: Theme? = nil,
     frameHistoryLimit: Int = 32,
-    onFrame: @escaping @MainActor @Sendable (SemanticFrame) -> Void,
-    onClipboardWrite: (@MainActor @Sendable (String) -> Bool)? = nil
+    onFrame: @escaping @Sendable (SemanticFrame) -> Void,
+    onClipboardWrite: (@Sendable (String) -> Bool)? = nil
   ) {
     self.frameHistoryLimit = max(1, frameHistoryLimit)
     frameHandler = { frame in
-      Task { @MainActor in
+      Task {
         onFrame(frame)
       }
     }
@@ -118,7 +118,6 @@ public final class NativeRasterHost:
   }
 
   @discardableResult
-  @MainActor
   public func writeClipboard(_ text: String) throws -> Bool {
     guard let clipboardWriter else { throw ClipboardFailure(.noClipboard) }
     return clipboardWriter(text)

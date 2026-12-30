@@ -15,7 +15,6 @@ package enum WindowsStackFloorDiagnostic {
   /// Non-nil when a below-floor Windows main-thread stack reserve degraded
   /// this debug session to the stack-lean engine profile. Release builds and
   /// explicit `SWIFTTUI_STACK_LEAN_PROFILE` choices stay silent.
-  @MainActor
   package static func sessionIssue() -> RuntimeIssue? {
     #if DEBUG && os(Windows)
       guard stackLeanArmedByWindowsStackFloor else { return nil }

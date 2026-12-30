@@ -30,31 +30,47 @@ import SwiftTUIViews
         return
       }
       guard progressHeartbeat == nil else { return }
-      progressHeartbeat = Task { @MainActor [weak self] in
+      let owner = LiveViewGraphRegistry.currentSessionOwner
+      let tick = ConfinedValue<() -> Bool> { [weak self] in
+        guard let self, !Task.isCancelled else { return false }
+        guard let active = self.host.attachedTerminal as? POSIXTerminalHost,
+          active.hasInteractiveSession, active.hasProgress
+        else {
+          self.progressHeartbeat = nil
+          return false
+        }
+        do {
+          try active.refreshProgress()
+          return true
+        } catch {
+          // recovery-reported: terminal.outputFailed
+          if let issue = RuntimeIssue.terminalOutputFailed(error, during: .present) {
+            self.reportRuntimeIssue(issue)
+          }
+          self.progressHeartbeat = nil
+          return false
+        }
+      }
+      progressHeartbeat = Task {
         while !Task.isCancelled {
           do {
-            try await Task.sleep(for: .milliseconds(900))
+            try await LiveViewGraphRegistry.withoutSession {
+              try await Task.sleep(for: .milliseconds(900))
+            }
           } catch {
             // recovery-ok: cancellation ends the heartbeat without another write.
             return
           }
-          guard let self, !Task.isCancelled else { return }
-          guard let active = self.host.attachedTerminal as? POSIXTerminalHost,
-            active.hasInteractiveSession, active.hasProgress
-          else {
-            self.progressHeartbeat = nil
-            return
-          }
-          do {
-            try active.refreshProgress()
-          } catch {
-            // recovery-reported: terminal.outputFailed
-            if let issue = RuntimeIssue.terminalOutputFailed(error, during: .present) {
-              self.reportRuntimeIssue(issue)
+          guard !Task.isCancelled else { return }
+          let keepGoing: Bool
+          if let owner {
+            keepGoing = await TerminalProgressHeartbeat.runTick(tick, on: owner)
+          } else {
+            keepGoing = await MainActor.run {
+              tick.value(preferring: LiveViewGraphRegistry.mainActor.confinedValues)?() ?? false
             }
-            self.progressHeartbeat = nil
-            return
           }
+          if !keepGoing { return }
         }
       }
     }
@@ -62,6 +78,15 @@ import SwiftTUIViews
     func stopProgressHeartbeat() {
       progressHeartbeat?.cancel()
       progressHeartbeat = nil
+    }
+  }
+
+  private enum TerminalProgressHeartbeat {
+    static func runTick(
+      _ tick: ConfinedValue<() -> Bool>,
+      on owner: isolated any Actor
+    ) -> Bool {
+      tick.value()?() ?? false
     }
   }
 #endif

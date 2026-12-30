@@ -7,14 +7,14 @@
 /// Thus, the runtime gathers only the raw inputs.
 /// It does no diagnostic work when no sink is installed.
 @_spi(Launch) public protocol FrameDiagnosticSink: Sendable {
-  @MainActor func record(_ sample: RuntimeFrameSample)
+  func record(_ sample: RuntimeFrameSample)
 }
 
 /// Every configured consumer observes the same immutable sample once.
 package struct FrameDiagnosticFanout: FrameDiagnosticSink {
   package let sinks: [any FrameDiagnosticSink]
 
-  @MainActor package func record(_ sample: RuntimeFrameSample) {
+  package func record(_ sample: RuntimeFrameSample) {
     for sink in sinks { sink.record(sample) }
   }
 }

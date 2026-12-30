@@ -39,7 +39,7 @@ extension RunLoop {
     }
     guard let arrival = event.arrival, let tally = schedulerIntentTally else {
       let exitReason = dispatch(event)
-      if exitReason == nil && scheduler.hasPendingFrame(at: .now()) {
+      if exitReason == nil && scheduler.hasPendingFrame(at: sessionClock.now()) {
         pendingUnattributedInput = true
       }
       return exitReason
@@ -69,7 +69,21 @@ extension RunLoop {
   /// Routes one event to its handler. An input whose connection has retired
   /// is dropped here, immediately before dispatch. An input that names its
   /// origin is dispatched with that origin bound for the handlers it reaches.
+  ///
+  /// Handlers that write no graph-backed state (an `@Observable` model)
+  /// still reach this session's sinks through the dispatching graph.
+  /// Handlers read session-confined values (actions, items) through the
+  /// bound registry: the session actor can run on any thread, so no
+  /// thread-local fallback reliably finds the session's table.
   private func dispatch(_ event: RuntimeEvent) -> RunLoopExitReason? {
+    SessionDispatchScope.withGraph(renderer.viewGraph) {
+      LiveViewGraphRegistry.withBound(renderer.viewGraph.liveGraphs) {
+        dispatchBound(event)
+      }
+    }
+  }
+
+  private func dispatchBound(_ event: RuntimeEvent) -> RunLoopExitReason? {
     reconcileHostGeometry(host.hostLayoutConfiguration().geometry)
     switch event.payload {
     case .inputEnded:
@@ -230,6 +244,14 @@ extension RunLoop {
   }
 
   package func handleKeyPress(
+    _ keyPress: KeyPress, virtual: FocusRegion? = nil
+  ) -> RunLoopExitReason? {
+    LiveViewGraphRegistry.withBound(renderer.viewGraph.liveGraphs) {
+      handleKeyPressBound(keyPress, virtual: virtual)
+    }
+  }
+
+  private func handleKeyPressBound(
     _ keyPress: KeyPress, virtual: FocusRegion? = nil
   ) -> RunLoopExitReason? {
     // Every key press invalidates the pending traversal record; the focus
@@ -440,6 +462,12 @@ extension RunLoop {
   /// Path-shaped pastes first visit the applicable drop destinations.
   /// A declined paste continues to the focused text handler or key pipeline.
   package func handlePaste(_ pasteEvent: PasteEvent) {
+    LiveViewGraphRegistry.withBound(renderer.viewGraph.liveGraphs) {
+      handlePasteBound(pasteEvent)
+    }
+  }
+
+  private func handlePasteBound(_ pasteEvent: PasteEvent) {
     if pasteEvent.rejected {
       guard let identity = focusTracker.currentFocusIdentity,
         let editor = liveKeyHandlerRegistry.textEditor(identity: identity)
@@ -567,15 +595,18 @@ extension RunLoop {
     paths: [DroppedPath],
     context: DropContext
   ) -> Bool {
-    if let point = context.pointer?.location ?? context.location {
-      // A located miss must never deliver a file to a different, focused view.
-      return liveDropDestinationRegistry.dispatch(
-        paths: paths, context: context,
-        along: routingSemanticSnapshot.dropDestinations.path(
-          at: point,
-          startingAt: routingSemanticSnapshot.presentationBoundary(at: point)?.firstDropIndex ?? 0))
+    LiveViewGraphRegistry.withBound(renderer.viewGraph.liveGraphs) {
+      if let point = context.pointer?.location ?? context.location {
+        // A located miss must never deliver a file to a different, focused view.
+        return liveDropDestinationRegistry.dispatch(
+          paths: paths, context: context,
+          along: routingSemanticSnapshot.dropDestinations.path(
+            at: point,
+            startingAt: routingSemanticSnapshot.presentationBoundary(at: point)?.firstDropIndex
+              ?? 0))
+      }
+      return dispatchNonSpatialDrop(paths: paths, context: context)
     }
-    return dispatchNonSpatialDrop(paths: paths, context: context)
   }
 
   private func dispatchNonSpatialDrop(
@@ -593,7 +624,7 @@ extension RunLoop {
 
   /// Browser capture and key dispatch consult the same committed dismissal
   /// order. An eligible presentation takes precedence over the focused stack.
-  func escapeFallbackAction(virtual: FocusRegion? = nil) -> (@MainActor @Sendable () -> Void)? {
+  func escapeFallbackAction(virtual: FocusRegion? = nil) -> (() -> Void)? {
     if let dismiss = renderer.topmostEscapeDismissAction() { return dismiss }
     // With no focus target the navigation fallback uses the last destination
     // in the scene, which may belong to a presenter behind a locked modal.

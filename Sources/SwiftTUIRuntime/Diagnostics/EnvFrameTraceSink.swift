@@ -87,7 +87,6 @@ import Synchronization
     #endif
   }
 
-  @MainActor
   public func record(_ sample: RuntimeFrameSample) {
     let n = seq.withLock { value -> Int in
       value += 1

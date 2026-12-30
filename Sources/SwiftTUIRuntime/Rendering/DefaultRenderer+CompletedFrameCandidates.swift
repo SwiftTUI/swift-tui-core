@@ -8,9 +8,9 @@ extension DefaultRenderer {
     newestDesiredGeneration: RenderGeneration,
     completedFramePolicy: CompletedFramePolicy,
     additionalBlockers:
-      @MainActor @Sendable (FrameArtifacts) -> Set<FrameDropEligibility.Blocker> = { _ in [] },
+      (FrameArtifacts) -> Set<FrameDropEligibility.Blocker> = { _ in [] },
     redundantHandlerInstallationsAreVisualOnly:
-      @MainActor @Sendable (FrameArtifacts) -> Bool = { _ in false }
+      (FrameArtifacts) -> Bool = { _ in false }
   ) -> CompletedFrameCandidate {
     let sampledResolved = tailOutput.sampledResolved
     let dormantTabArchiveRefreshes = captureDormantTabArchiveCommitRefreshes(
@@ -71,9 +71,9 @@ extension DefaultRenderer {
     newestDesiredGeneration: RenderGeneration,
     completedFramePolicy: CompletedFramePolicy,
     additionalBlockers:
-      @MainActor @Sendable (FrameArtifacts) -> Set<FrameDropEligibility.Blocker> = { _ in [] },
+      (FrameArtifacts) -> Set<FrameDropEligibility.Blocker> = { _ in [] },
     redundantHandlerInstallationsAreVisualOnly:
-      @MainActor @Sendable (FrameArtifacts) -> Bool = { _ in false }
+      (FrameArtifacts) -> Bool = { _ in false }
   ) -> CompletedFrameCandidateResolution {
     // Stale-baseline guard: a sibling frame committed after this head's
     // baseline checkpoints were captured. Every candidate outcome from here —

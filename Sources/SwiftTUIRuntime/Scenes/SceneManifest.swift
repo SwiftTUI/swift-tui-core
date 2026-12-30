@@ -89,7 +89,6 @@ public struct SceneManifest: Codable, Sendable {
     try container.encode(scenes, forKey: .scenes)
   }
 
-  @MainActor
   public init<A: App>(for app: A) {
     self = sceneManifest(
       from: collectWindowSceneDescriptors(from: app.body)

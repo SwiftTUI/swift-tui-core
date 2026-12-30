@@ -27,12 +27,17 @@ package struct InputArrival: Sendable, Equatable {
   package var first: MonotonicInstant
   /// Enqueue instant of the latest arrival in the span.
   package var last: MonotonicInstant
+  /// Whether an arrival in the span was enqueued by an input-copy child task,
+  /// so reaching the run loop took an executor switch. Feeds the executor-hop
+  /// count in `presents.tsv`.
+  package var crossedExecutor = false
 
-  package init(id: UInt64, arrival: MonotonicInstant) {
+  package init(id: UInt64, arrival: MonotonicInstant, crossedExecutor: Bool = false) {
     self.id = id
     count = 1
     first = arrival
     last = arrival
+    self.crossedExecutor = crossedExecutor
   }
 
   package init(
@@ -50,12 +55,14 @@ package struct InputArrival: Sendable, Equatable {
   /// Fuses `next` into this span, for the pump buffer's in-place merge of two
   /// coalescible pointer events into one.
   package func fused(with next: InputArrival) -> InputArrival {
-    InputArrival(
+    var fused = InputArrival(
       id: Swift.min(id, next.id),
       count: count + next.count,
       first: Swift.min(first, next.first),
       last: Swift.max(last, next.last)
     )
+    fused.crossedExecutor = crossedExecutor || next.crossedExecutor
+    return fused
   }
 }
 
@@ -70,11 +77,15 @@ package struct AnsweredInputs: Sendable, Equatable {
   package var count: Int
   package var first: MonotonicInstant
   package var last: MonotonicInstant
+  /// Executor switches between an answered input's enqueue and the run loop:
+  /// `1` if any arrival came through an input-copy task, else `0`.
+  package var executorHops = 0
 
   package init(_ arrival: InputArrival) {
     count = arrival.count
     first = arrival.first
     last = arrival.last
+    executorHops = arrival.crossedExecutor ? 1 : 0
   }
 
   package init(count: Int, first: MonotonicInstant, last: MonotonicInstant) {
@@ -87,12 +98,14 @@ package struct AnsweredInputs: Sendable, Equatable {
     count += arrival.count
     first = Swift.min(first, arrival.first)
     last = Swift.max(last, arrival.last)
+    executorHops = Swift.max(executorHops, arrival.crossedExecutor ? 1 : 0)
   }
 
   package mutating func fold(_ other: AnsweredInputs) {
     count += other.count
     first = Swift.min(first, other.first)
     last = Swift.max(last, other.last)
+    executorHops = Swift.max(executorHops, other.executorHops)
   }
 }
 

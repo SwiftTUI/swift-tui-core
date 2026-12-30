@@ -15,7 +15,6 @@
 
   /// Same-user development images only. No loaded image is ever unloaded: Swift
   /// metadata and runtime caches can outlive every visible root instance.
-  @MainActor
   package final class HotReloadLoader {
     package let spoolPath: String
     private let directory: Int32

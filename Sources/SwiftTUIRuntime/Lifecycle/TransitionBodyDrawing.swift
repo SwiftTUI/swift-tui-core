@@ -1,5 +1,6 @@
 @_spi(Testing) import SwiftTUICore
 import SwiftTUIViews
+import Synchronization
 
 /// The part of a custom transition that needs a placed rectangle. It uses
 /// one ordinary property clock at the transition root. Both sides of a
@@ -15,7 +16,7 @@ struct TransitionBodyDrawing: Animatable, Equatable, Sendable {
     let removing: Bool
     let readers: [ResolvedNode]
     /// Like other insertion origins, capture the starting paint just once.
-    @MainActor var readerOrigins: [Identity: [Identity: Double]] = [:]
+    let readerOrigins = Mutex<[Identity: [Identity: Double]]>([:])
 
     init(
       source: ResolvedNode, frozen: PlacedNode?, outgoing: [Identity],
@@ -40,7 +41,6 @@ struct TransitionBodyDrawing: Animatable, Equatable, Sendable {
 
   /// Stop at the transition's own content. Live content and the scratch
   /// stand-in are the same placement, even though their subtrees differ.
-  @MainActor
   static func change(
     from source: ResolvedNode, to destination: ResolvedNode, frozen: PlacedNode?,
     boundaries: Set<Identity>
@@ -126,7 +126,6 @@ struct TransitionBodyDrawing: Animatable, Equatable, Sendable {
   }
 
   /// Returns false if placement revealed that no drawing needs this clock.
-  @MainActor
   @discardableResult
   func decorate(_ root: PlacedNode, in overlay: inout PlacedAnimationOverlaySnapshot) -> Bool {
     var usesClock = !plan.incoming.isEmpty || !plan.outgoing.isEmpty || !plan.effects.isEmpty
@@ -203,7 +202,6 @@ struct TransitionBodyDrawing: Animatable, Equatable, Sendable {
 
   /// Only the root effect needs a clock when a reader merely forwards
   /// content. Compare both phases, since an exit may add the only opacity.
-  @MainActor
   private static func readerChangesOpacity(_ phase: ResolvedNode, in frozen: PlacedNode) -> Bool {
     guard let reader = AnimationTreeQueries.findPlacedSubtree(in: frozen, identity: phase.identity)
     else { return false }
@@ -214,7 +212,6 @@ struct TransitionBodyDrawing: Animatable, Equatable, Sendable {
     return end.contains { identity, to in start[identity].map { $0 != to } ?? false }
   }
 
-  @MainActor
   private static func placedReader(_ reader: ResolvedNode, at bounds: CellRect) -> PlacedNode {
     TransitionPhaseScratchScope.evaluate {
       let engine = LayoutEngine()
@@ -224,9 +221,8 @@ struct TransitionBodyDrawing: Animatable, Equatable, Sendable {
     }
   }
 
-  @MainActor
   private func readerOrigin(_ reader: ResolvedNode, at bounds: CellRect) -> [Identity: Double] {
-    if let cached = plan.readerOrigins[reader.identity] { return cached }
+    if let cached = plan.readerOrigins.withLock({ $0[reader.identity] }) { return cached }
     let source: PlacedNode?
     if let frozen = plan.frozen {
       source = AnimationTreeQueries.findPlacedSubtree(in: frozen, identity: reader.identity)
@@ -236,14 +232,13 @@ struct TransitionBodyDrawing: Animatable, Equatable, Sendable {
       source = Self.placedReader(reader, at: bounds)
     }
     let origins = source.map(Self.contentOpacities(in:)) ?? [:]
-    plan.readerOrigins[reader.identity] = origins
+    plan.readerOrigins.withLock { $0[reader.identity] = origins }
     return origins
   }
 
   /// A removal already has the last placed body. On entry, measure only
   /// the scratch body. Give its content stand-ins their current placed sizes
   /// so an outgoing label beside the content starts in the right column.
-  @MainActor
   private func placedSource(in root: PlacedNode) -> PlacedNode? {
     if let frozen = plan.frozen { return frozen }
     guard let source = plan.source else { return nil }

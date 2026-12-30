@@ -24,7 +24,6 @@ enum CommittedFrameArtifactBuilder {
     )
   }
 
-  @MainActor
   static func makeOneShotArtifacts(
     draft: FrameHeadDraft,
     reconciledTailLayout: ReconciledFrameTailLayout,
@@ -58,7 +57,6 @@ enum CommittedFrameArtifactBuilder {
     )
   }
 
-  @MainActor
   static func makeCompletedFrameArtifacts(
     draft: FrameHeadDraft,
     tailOutput: AsyncFrameTailDraftOutput,
@@ -94,7 +92,6 @@ enum CommittedFrameArtifactBuilder {
     )
   }
 
-  @MainActor
   static func eligibility(
     artifacts: FrameArtifacts,
     draft: FrameHeadDraft,
@@ -137,7 +134,6 @@ enum CommittedFrameArtifactBuilder {
     return adjustedTimings
   }
 
-  @MainActor
   private static func makeArtifacts(
     draft: FrameHeadDraft,
     tailInputGeneration: RenderGeneration,
@@ -204,7 +200,6 @@ enum CommittedFrameArtifactBuilder {
     return artifacts
   }
 
-  @MainActor
   private static func frameHeadDropBlockers(
     _ draft: FrameHeadDraft
   ) -> Set<FrameDropEligibility.Blocker> {

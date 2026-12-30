@@ -1,10 +1,6 @@
 import SwiftTUIViews
 
 @_spi(Launch) public struct SceneSessionState: Equatable, Sendable {
-  // One session can start several run loops. Its storage survives those
-  // restarts, even when another session has the same window identifier.
-  let sceneStorageStore = SettingsStore()
-
   @_spi(Launch) public init() {}
 
   // The session carries no equatable model data. Storage changes invalidate
@@ -42,6 +38,15 @@ import SwiftTUIViews
   @_spi(Launch) public var runtimeIssueSink: RuntimeIssueSink = .runLog
   @_spi(Launch) public let runtimeConfiguration: RuntimeConfiguration
   @_spi(Launch) public let renderMode: RuntimeRenderMode?
+  /// The host's synchronous entry into the session's event pump, used when
+  /// `renderMode` is `.sync`. See ``SynchronousEventPumpDriver``.
+  package var synchronousEventPumpDriver: SynchronousEventPumpDriver?
+  /// Where the session's renderer runs asynchronous frame tails; `nil` keeps
+  /// the renderer's current policy (``FrameTailPolicy/default`` for a new one).
+  package var frameTailPolicy: FrameTailPolicy?
+  /// In-memory `@SceneStorage` store owned by this session across run-loop
+  /// restarts.
+  package let sceneStorageStore = SettingsStore()
 
   @_spi(Launch) public init(
     host: any HostMetricsProvider,
@@ -260,7 +265,6 @@ import SwiftTUIViews
 }
 
 @_spi(Launch) public enum SceneSession {
-  @MainActor
   @_spi(Launch) public static func run<Content: View>(
     configuration: WindowSceneConfiguration<Content>,
     sessionName: String,
@@ -268,6 +272,24 @@ import SwiftTUIViews
     focusTracker: FocusTracker,
     resources: SceneSessionResources
   ) async throws -> RunLoopResult<SceneSessionState> {
+    try await makeRunLoop(
+      configuration: configuration, sessionName: sessionName,
+      sceneStateStore: sceneStateStore, focusTracker: focusTracker, resources: resources
+    ).run()
+  }
+}
+
+extension SceneSession {
+  /// Builds the scene's run loop without running it, for an owner that keeps
+  /// the loop (and with it the view graph) across several runs.
+  package static func makeRunLoop<Content: View>(
+    configuration: WindowSceneConfiguration<Content>,
+    sessionName: String,
+    sceneStateStore: SceneStateStore<SceneSessionState>,
+    focusTracker: FocusTracker,
+    resources: SceneSessionResources,
+    liveGraphs: LiveViewGraphRegistry = .init()
+  ) throws -> any SceneRunLoopHandle {
     #if DEBUG && (os(macOS) || os(Linux))
       if resources.sceneHostKind == .terminal,
         let spool = FeatureFlags.environmentValue(.hotReloadSpool),
@@ -280,31 +302,32 @@ import SwiftTUIViews
           content: HotReloadGeneration {
             configuration.makeScopedRootView()
           })
-        let loop = makeRunLoop(
+        let host = makeRunLoop(
           configuration: configuration, sessionName: sessionName,
-          sceneStateStore: sceneStateStore, focusTracker: focusTracker, resources: resources
+          sceneStateStore: sceneStateStore, focusTracker: focusTracker, resources: resources,
+          liveGraphs: liveGraphs
         ) { HotReloadHost(session: session) }
-        loop.installHotReloadSession(session)
-        loop.hotReloadLoader = loader
-        return try await loop.run()
+        host.runLoop.installHotReloadSession(session)
+        host.runLoop.hotReloadLoader = loader
+        return host
       }
     #endif
-    let loop = makeRunLoop(
+    return makeRunLoop(
       configuration: configuration, sessionName: sessionName,
-      sceneStateStore: sceneStateStore, focusTracker: focusTracker, resources: resources
+      sceneStateStore: sceneStateStore, focusTracker: focusTracker, resources: resources,
+      liveGraphs: liveGraphs
     ) { configuration.makeScopedRootView() }
-    return try await loop.run()
   }
 
-  @MainActor
   private static func makeRunLoop<Content: View, Root: View>(
     configuration: WindowSceneConfiguration<Content>,
     sessionName: String,
     sceneStateStore: SceneStateStore<SceneSessionState>,
     focusTracker: FocusTracker,
     resources: SceneSessionResources,
-    @ViewBuilder content: @escaping @MainActor () -> Root
-  ) -> RunLoop<SceneSessionState, WindowHostView<Root>> {
+    liveGraphs: LiveViewGraphRegistry = .init(),
+    @ViewBuilder content: @escaping () -> Root
+  ) -> SceneRunLoopHost<Root> {
     let environmentSnapshot = EnvironmentSnapshot(
       values: resources.environmentValues
     )
@@ -312,7 +335,7 @@ import SwiftTUIViews
     if let store = configuration.appStorageStore {
       environmentValues.appStorageStore = store
     }
-    environmentValues.sceneStorageStore = sceneStateStore.state.sceneStorageStore
+    environmentValues.sceneStorageStore = resources.sceneStorageStore
 
     let runLoop = RunLoop<SceneSessionState, WindowHostView<Root>>(
       rootIdentity: configuration.rootIdentity,
@@ -326,17 +349,74 @@ import SwiftTUIViews
       environmentValues: environmentValues,
       runtimeConfiguration: resources.runtimeConfiguration,
       exitKeyBindings: configuration.exitKeyBindings,
+      liveGraphs: liveGraphs,
       viewBuilder: ScopedMapper { _ in
         WindowHostView(content: content())
       }
     )
     runLoop.sceneKeyCommandBuilders = configuration.keyCommandBuilders
     DebugBundle.prepareIfNeeded(configuration: resources.runtimeConfiguration)
-    let frameSinks = [
-      resources.frameSink,
-      ProfilingRegistry.shared.frameSink,
-      EnvFrameTraceSink.fromEnvironment(debug: resources.runtimeConfiguration.debug),
-    ].compactMap { $0 }
+    let host = SceneRunLoopHost(
+      runLoop: runLoop,
+      ambientFrameSinks: [
+        ProfilingRegistry.shared.frameSink,
+        EnvFrameTraceSink.fromEnvironment(debug: resources.runtimeConfiguration.debug),
+      ].compactMap { $0 }
+    )
+    host.applyHooks(from: resources)
+    return host
+  }
+}
+
+/// A scene's run loop, kept by an owner (``TerminalSession``) that runs it
+/// several times, on a new host each time, without rebuilding its graph.
+package protocol SceneRunLoopHandle: AnyObject {
+  /// Set by the owner before the first run; see `RunLoop.sessionDismissal`.
+  var sessionDismissal: SessionDismissal? { get set }
+  /// Whether the last ``run()`` ended because the session was dismissed. If
+  /// not, the scene's lifecycle has shut down and the loop cannot run again.
+  var lastRunEndedByDismissal: Bool { get }
+  /// Replaces the host before the next run (see
+  /// `RunLoop.reattachHost(presentationSurface:terminalInputReader:signalReader:)`).
+  /// The scheduler, environment snapshot and runtime configuration of the
+  /// first run's resources stay.
+  func reattach(_ resources: SceneSessionResources)
+  /// Sets the session clock and frame interval before the first run (see
+  /// ``SessionConfiguration/clock`` and ``SessionConfiguration/frameInterval``).
+  func configureTiming(clock: SessionClock, frameInterval: Duration)
+  func run() async throws -> RunLoopResult<SceneSessionState>
+  /// The loop's live view graph, for diagnostics and lifetime tests.
+  var viewGraph: ViewGraph { get }
+}
+
+private final class SceneRunLoopHost<Root: View>: SceneRunLoopHandle {
+  let runLoop: RunLoop<SceneSessionState, WindowHostView<Root>>
+  /// Process-level frame sinks (profiling, `SWIFTTUI_FRAME_TRACE`), created
+  /// once per loop and combined with each run's own sink.
+  private let ambientFrameSinks: [any FrameDiagnosticSink]
+
+  init(
+    runLoop: RunLoop<SceneSessionState, WindowHostView<Root>>,
+    ambientFrameSinks: [any FrameDiagnosticSink]
+  ) {
+    self.runLoop = runLoop
+    self.ambientFrameSinks = ambientFrameSinks
+  }
+
+  var sessionDismissal: SessionDismissal? {
+    get { runLoop.sessionDismissal }
+    set { runLoop.sessionDismissal = newValue }
+  }
+
+  var lastRunEndedByDismissal: Bool { runLoop.lastRunEndedByDismissal }
+
+  func configureTiming(clock: SessionClock, frameInterval: Duration) {
+    runLoop.sessionClock = clock
+    runLoop.frameInterval = frameInterval
+  }
+
+  func applyHooks(from resources: SceneSessionResources) {
+    let frameSinks = [resources.frameSink].compactMap { $0 } + ambientFrameSinks
     runLoop.frameSink = frameSinks.isEmpty ? nil : FrameDiagnosticFanout(sinks: frameSinks)
     runLoop.runtimeIssueSink = resources.runtimeIssueSink
     if let tasks = resources.hostedViewTasks {
@@ -346,7 +426,24 @@ import SwiftTUIViews
     if let renderMode = resources.renderMode {
       runLoop.renderMode = renderMode
     }
-
-    return runLoop
+    if let frameTailPolicy = resources.frameTailPolicy {
+      runLoop.renderer.frameTailPolicy = frameTailPolicy
+    }
+    runLoop.synchronousEventPumpDriver = resources.synchronousEventPumpDriver
   }
+
+  func reattach(_ resources: SceneSessionResources) {
+    runLoop.reattachHost(
+      presentationSurface: resources.host,
+      terminalInputReader: resources.terminalInputReader,
+      signalReader: resources.signalReader
+    )
+    applyHooks(from: resources)
+  }
+
+  func run() async throws -> RunLoopResult<SceneSessionState> {
+    try await runLoop.run()
+  }
+
+  var viewGraph: ViewGraph { runLoop.renderer.viewGraph }
 }

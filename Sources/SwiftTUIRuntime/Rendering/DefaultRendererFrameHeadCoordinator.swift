@@ -8,7 +8,6 @@ import SwiftTUIViews
 /// the preparation pass named steps: generation, draft setup, resolve-input
 /// checkpointing, graph evaluation, portal wrapping, retained tail input, and
 /// animation injection.
-@MainActor
 struct DefaultRendererFrameHeadCoordinator {
   var resolver: Resolver
   var imageRepository: ImageAssetRepository
@@ -21,7 +20,7 @@ struct DefaultRendererFrameHeadCoordinator {
   var elidedFrameTimingRecorder: ElidedFrameTimingRecorder
   var frameTailRenderer: FrameTailRenderer
   var customLayoutCacheStore: CustomLayoutCacheStore?
-  var storeObservationBridge: @MainActor (ObservationBridge?) -> Void
+  var storeObservationBridge: (ObservationBridge?) -> Void
   var renderPipelineContentTree: (ResolvedNode) -> ResolvedNode
   var frameCommitSequence: FrameCommitSequence
 
@@ -222,7 +221,10 @@ struct DefaultRendererFrameHeadCoordinator {
       // Late preferences rebuild the sampled tree from the canonical tree.
       // Freeze its sources once so reconciliation and any subsequent layout
       // pass retain the same rows that made this frame eligible for the worker.
-      let canonical = indexedChildSourceWorkerSnapshot(of: draft.frameTailInput.canonicalResolved)
+      let canonical = indexedChildSourceWorkerSnapshot(
+        of: draft.frameTailInput.canonicalResolved,
+        confinedValues: draft.resolveContext.confinedValueTable
+      )
       draft.frameTailInput.canonicalResolved = canonical
       let controller = draft.animationDraft.controller
       controller.snapshotIndexedRemovalSourcesForWorker()
@@ -302,6 +304,10 @@ struct DefaultRendererFrameHeadCoordinator {
       frameInstant: frameInstant,
       animationController: animationController
     )
+    invalidateDynamicPropertyLeaseOwners(
+      in: &resolveInputs,
+      contentRootIdentity: resolveContext.identity
+    )
     let rawInvalidatedIdentities = resolveInputs.invalidatedIdentities
     translatePresentationPortalInvalidations(
       in: &resolveInputs,
@@ -324,6 +330,26 @@ struct DefaultRendererFrameHeadCoordinator {
     frameInputs.store(resolveInputs)
     resolveContext.frameInputs = frameInputs
     return resolveInputs
+  }
+
+  /// Makes the owners whose custom dynamic property leases fired since the
+  /// last frame part of this frame's invalidation, like state readers.
+  private func invalidateDynamicPropertyLeaseOwners(
+    in resolveInputs: inout FrameResolveInputs,
+    contentRootIdentity: Identity
+  ) {
+    let owners = viewGraph.drainDynamicPropertyLeaseInvalidations()
+    guard !owners.isEmpty, !owners.isSubset(of: resolveInputs.invalidatedIdentities) else {
+      return
+    }
+    let invalidated = resolveInputs.invalidatedIdentities.union(owners)
+    resolveInputs.invalidatedIdentities = invalidated
+    resolveInputs.invalidationSummary = .init(invalidatedIdentities: invalidated)
+    guard resolveInputs.usesSelectiveEvaluation, invalidated.contains(contentRootIdentity) else {
+      return
+    }
+    resolveInputs.usesSelectiveEvaluation = false
+    resolveInputs.selectiveEvaluationDisabledReasons.append(.rootInvalidated)
   }
 
   /// Ticks the data of `Animatable` views and modifiers and makes their
@@ -874,6 +900,8 @@ struct DefaultRendererFrameHeadCoordinator {
       rootIdentity: resolveContext.identity,
       retained: frameTailRetainedInput,
       layoutPassContext: layoutPassContext,
+      layoutContentTable: ConfinedValue(
+        viewGraph.layoutDependentContentTable, in: viewGraph.liveGraphs.confinedValues),
       graphAnimationInputToken: viewGraph.animationInputMutationToken,
       evaluatedNodeIDs: viewGraph.evaluatedNodeIDsThisFrame,
       animationSegmentTargetIdentities: AnimationInvalidationSegments.identityUnion(
@@ -936,12 +964,14 @@ struct DefaultRendererFrameHeadCoordinator {
 
 }
 
-@MainActor
 package func indexedChildSourceWorkerSnapshot(
-  of node: ResolvedNode
+  of node: ResolvedNode,
+  confinedValues: ConfinedValueTable? = nil
 ) -> ResolvedNode {
   var node = node
-  node.children = node.children.map(indexedChildSourceWorkerSnapshot(of:))
+  node.children = node.children.map {
+    indexedChildSourceWorkerSnapshot(of: $0, confinedValues: confinedValues)
+  }
 
   guard let source = node.indexedChildSource,
     !source.canRunOnWorker
@@ -953,12 +983,18 @@ package func indexedChildSourceWorkerSnapshot(
   // frame. Freeze its original rows so worker discovery can still widen them.
   source.beginHostedTableColumnDiscovery()
   let elements = (0..<source.count).map { index in
-    source.childElements(at: index).map(indexedChildSourceWorkerSnapshot(of:))
+    source.realizingChildElements(at: index, preferring: confinedValues).map {
+      indexedChildSourceWorkerSnapshot(of: $0, confinedValues: confinedValues)
+    }
   }
   node.indexedChildSource = IndexedChildSourceSnapshot(
     identityRoot: source.identityRoot,
     measurementSignature: source.measurementSignature,
-    children: (0..<source.count).map { indexedChildSourceWorkerSnapshot(of: source.child(at: $0)) },
+    children: (0..<source.count).map {
+      indexedChildSourceWorkerSnapshot(
+        of: source.realizingChild(at: $0, preferring: confinedValues),
+        confinedValues: confinedValues)
+    },
     elements: elements,
     identities: (0..<source.count).map { source.elementIdentity(at: $0) },
     tags: (0..<source.count).map { source.elementSelectionTag(at: $0) },
@@ -993,7 +1029,6 @@ private struct AnimationInjectionStage {
   /// Returns the identities whose rendered cells this injection rewrote, so
   /// the frame tail can treat them as changed even though they never entered
   /// `invalidatedIdentities`.
-  @MainActor
   func apply(
     to resolved: inout ResolvedNode,
     transactionPlan: FrameAnimationTransactionPlan,

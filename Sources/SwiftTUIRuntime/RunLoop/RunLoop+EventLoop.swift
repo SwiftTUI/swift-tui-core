@@ -8,7 +8,6 @@ import SwiftTUIViews
 extension RunLoop {
   /// What a session's event-loop steps share: the pump they read events from
   /// and the count of frames the session has acquired and finished.
-  @MainActor
   struct EventLoopSession {
     let eventPump: EventPump
     /// Frames the session acquired and finished. Each one was presented, or it

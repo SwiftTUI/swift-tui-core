@@ -73,6 +73,10 @@ extension CommittedFrameArtifactBuilder {
       blocked: draft.resolveDuration
         + (layout.ranOffMain
           ? .zero : tail.diagnostics.measureDuration + tail.diagnostics.placeDuration)
+        + (tail.rasterRanOffMain
+          ? .zero
+          : tail.diagnostics.semanticsDuration + tail.diagnostics.drawDuration
+            + tail.diagnostics.rasterDuration)
         + commitDuration,
       suspended: tailOutput.renderSuspensionDuration
     )

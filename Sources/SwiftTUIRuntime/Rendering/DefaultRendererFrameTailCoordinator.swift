@@ -1,14 +1,14 @@
 import SwiftTUICore
 import SwiftTUIViews
 
-struct FrameTailCancellationStrategy: Sendable {
+struct FrameTailCancellationStrategy {
   /// Awaits the host's queued-cancellation signal. Implementations must
   /// return when the passed release trips (the queued job left the queue),
   /// not only when their own signal fires: the coordinator awaits this
   /// inline and never cancels a task to abandon it (entry 14).
   var awaitQueuedCancellationSignal:
-    @MainActor @Sendable (any PendingFrameWaitReleasing) async -> Void
-  var shouldCancelQueued: @MainActor @Sendable () async -> Bool
+    (any PendingFrameWaitReleasing) async -> Void
+  var shouldCancelQueued: () async -> Bool
 }
 
 enum FrameTailLayoutStageResult {
@@ -40,7 +40,6 @@ struct DefaultRendererFrameTailCoordinator: Sendable {
   /// 1. The animation controller's removal-snapshot lookup on the next frame.
   /// 2. The layout reuse store, which must cache canonical layout rather
   ///    than animation-decorated transient nodes.
-  @MainActor
   private func prepareAnimationOverlaySnapshot(
     draft: FrameHeadDraft,
     layout: FrameTailLayoutOutput,
@@ -75,12 +74,10 @@ struct DefaultRendererFrameTailCoordinator: Sendable {
   /// Whether the soundness oracles run on the frame `draft` belongs to: the
   /// decision its graph latched in `beginFrame`. The head installs the graph in
   /// the draft's resolve context before any tail stage runs.
-  @MainActor
   private static func samplesSoundnessOracles(_ draft: FrameHeadDraft) -> Bool {
     draft.resolveContext.viewGraph?.frameSampling.soundnessOracles ?? false
   }
 
-  @MainActor
   func renderRasterStage(
     draft: FrameHeadDraft,
     reconciledTailLayout: ReconciledFrameTailLayout
@@ -113,7 +110,6 @@ struct DefaultRendererFrameTailCoordinator: Sendable {
   /// corruption while every DEBUG run self-healed. This is the first main-actor
   /// point after the (possibly off-main) raster tail returns — record every
   /// caught mismatch on the probe's counters here.
-  @MainActor
   package static func recordIncrementalRasterMismatchIfCaught(
     _ mismatch: Rasterizer.IncrementalRasterMismatch?
   ) {
@@ -160,7 +156,6 @@ struct DefaultRendererFrameTailCoordinator: Sendable {
   /// The place walk now applies the same skip-and-count at estimate-carrying
   /// lazy containers (`lazyChildScrollEstimates`) and at ancestors whose
   /// bounds absorbed the estimate (plan 2026-08-11-002).
-  @MainActor
   package static func recordLayoutShadowDivergenceIfCaught(
     _ summary: LayoutShadowComparisonSummary?
   ) {
@@ -192,7 +187,6 @@ struct DefaultRendererFrameTailCoordinator: Sendable {
     #endif
   }
 
-  @MainActor
   func renderLayoutResolvingLatePreferences(
     _ draft: FrameHeadDraft
   ) -> ReconciledFrameTailLayout {
@@ -202,16 +196,19 @@ struct DefaultRendererFrameTailCoordinator: Sendable {
         var sampled = canonical
         draft.animationDraft.controller.reapplyCurrentSampledTree(to: &sampled)
         return sampled
+      },
+      onFrameGraph: { reconcile in
+        LiveViewGraphRegistry.withBound(draft.resolveContext.viewGraph?.liveGraphs, reconcile)
       }
     ).run(initialInput: draft.frameTailInput) { input in
       frameTailRenderer.renderLayout(
         input,
-        clock: draft.clock
+        clock: draft.clock,
+        confinedValues: draft.resolveContext.confinedValueTable
       )
     }
   }
 
-  @MainActor
   func renderFrameTailDraft(
     _ draft: FrameHeadDraft
   ) async -> AsyncFrameTailDraftOutput {
@@ -225,42 +222,94 @@ struct DefaultRendererFrameTailCoordinator: Sendable {
     )
   }
 
-  @MainActor
   func renderFrameTailLayoutStage(
     _ draft: FrameHeadDraft,
     cancellation: FrameTailCancellationStrategy? = nil
   ) async -> FrameTailLayoutStageResult {
     if let cancellation {
       let cancellationToken = FrameTailJobCancellationToken()
-      let layoutTask = Task { @MainActor in
-        await renderLayoutResolvingLatePreferencesAsync(
+      let layoutResult: AsyncLatePreferenceReconciliationOutput
+      let initialInput = draft.frameTailInput
+      if frameTailRenderer.offloadsLayout(initialInput),
+        !frameTailRenderer.needsPreparedGraphDuringLayout(initialInput)
+      {
+        // Only `Sendable` inputs cross into the child task: the draft,
+        // transaction, and confined-value table stay on the session.
+        let tailRenderer = frameTailRenderer
+        let clock = draft.clock
+        let suspensionHooks = tailRenderer.renderSuspensionHooksSnapshot()
+        let layoutSuspensionStart = clock?.now
+        suspensionHooks?.onBegin?()
+        async let offloadedFirstPass = tailRenderer.renderOffloadedLayoutPass(
+          initialInput,
+          clock: clock,
+          cancellationToken: cancellationToken
+        )
+
+        await cancellation.awaitQueuedCancellationSignal(cancellationToken)
+        if !Task.isCancelled,
+          await cancellation.shouldCancelQueued(),
+          cancellationToken.cancelBeforeStart()
+        {
+          _ = await offloadedFirstPass
+          suspensionHooks?.onEnd?()
+          return .cancelledBeforeStart
+        }
+
+        let queueExitState = await cancellationToken.waitUntilLeavesQueue()
+        let firstPassResult = await offloadedFirstPass
+        suspensionHooks?.onEnd?()
+        let suspensionDuration =
+          if let layoutSuspensionStart, let clock {
+            layoutSuspensionStart.duration(to: clock.now)
+          } else {
+            Duration.zero
+          }
+        guard queueExitState != .cancelledBeforeStart else {
+          return .cancelledBeforeStart
+        }
+        let precomputedFirstPass: AsyncFrameTailLayoutPass
+        switch firstPassResult {
+        case .some(.some(let layout)):
+          precomputedFirstPass = AsyncFrameTailLayoutPass(
+            layout: layout,
+            suspensionDuration: suspensionDuration
+          )
+        case .some(.none):
+          return .cancelledBeforeStart
+        case .none:
+          let inlineLayout = tailRenderer.renderLayout(
+            initialInput,
+            clock: clock,
+            confinedValues: draft.resolveContext.confinedValueTable
+          )
+          precomputedFirstPass = AsyncFrameTailLayoutPass(
+            layout: inlineLayout,
+            suspensionDuration: suspensionDuration
+          )
+        }
+        layoutResult = await renderLayoutResolvingLatePreferencesAsync(
+          initialInput,
+          precomputedFirstPass: precomputedFirstPass,
+          clock: clock,
+          cancellationToken: cancellationToken,
+          animationController: draft.animationDraft.controller,
+          suspendedHead: draft.transaction,
+          confinedValues: draft.resolveContext.confinedValueTable
+        )
+      } else {
+        // Inline layout stays on the session's isolation without a child task.
+        if !Task.isCancelled,
+          await cancellation.shouldCancelQueued(),
+          cancellationToken.cancelBeforeStart()
+        {
+          return .cancelledBeforeStart
+        }
+        layoutResult = await renderLayoutResolvingLatePreferencesAsync(
           draft,
           cancellationToken: cancellationToken
         )
       }
-
-      // No task is ever cancelled on this seam (entry 14): a cancel landing
-      // concurrently with a task's first schedule or resume-enqueue can lose
-      // the wakeup inside the concurrency runtime, freezing the main actor
-      // with every thread idle. The signal wait runs inline and is released
-      // by the token's queue exit instead of by `group.cancelAll()`, and a
-      // cancelled-before-start layout job bails at worker entry
-      // (`markStarted` returns false), so `layoutTask` needs no cancel
-      // either — it drains on its own.
-      await cancellation.awaitQueuedCancellationSignal(cancellationToken)
-      if !Task.isCancelled,
-        await cancellation.shouldCancelQueued(),
-        cancellationToken.cancelBeforeStart()
-      {
-        return .cancelledBeforeStart
-      }
-
-      let queueExitState = await cancellationToken.waitUntilLeavesQueue()
-      if queueExitState == .cancelledBeforeStart {
-        return .cancelledBeforeStart
-      }
-
-      let layoutResult = await layoutTask.value
       guard let reconciledLayout = layoutResult.layout else {
         return .cancelledBeforeStart
       }
@@ -295,7 +344,6 @@ struct DefaultRendererFrameTailCoordinator: Sendable {
     )
   }
 
-  @MainActor
   func renderRasterStageAsync(
     draft: FrameHeadDraft,
     layoutStage: AsyncFrameTailLayoutStageOutput,
@@ -308,8 +356,11 @@ struct DefaultRendererFrameTailCoordinator: Sendable {
       layout: layout,
       reconciled: layoutStage.frameTailInput.canonicalResolved
     )
-    let suspensionHooks = frameTailRenderer.renderSuspensionHooksSnapshot()
-    let rasterSuspensionStart = draft.clock?.now
+    // Only a pooled raster stage suspends the head.
+    let rasterSuspends = frameTailRenderer.policyOffloads(layoutStage.frameTailInput)
+    let suspensionHooks =
+      rasterSuspends ? frameTailRenderer.renderSuspensionHooksSnapshot() : nil
+    let rasterSuspensionStart = rasterSuspends ? draft.clock?.now : nil
     suspensionHooks?.onBegin?()
     var tail = await frameTailRenderer.renderRasterAsync(
       layoutStage.frameTailInput,
@@ -343,7 +394,6 @@ struct DefaultRendererFrameTailCoordinator: Sendable {
     return output
   }
 
-  @MainActor
   private func renderLayoutResolvingLatePreferencesAsync(
     _ draft: FrameHeadDraft,
     cancellationToken: FrameTailJobCancellationToken?
@@ -359,7 +409,8 @@ struct DefaultRendererFrameTailCoordinator: Sendable {
         clock: draft.clock,
         cancellationToken: cancellationToken,
         animationController: draft.animationDraft.controller,
-        suspendedHead: draft.transaction
+        suspendedHead: draft.transaction,
+        confinedValues: draft.resolveContext.confinedValueTable
       )
     }
 
@@ -389,7 +440,8 @@ struct DefaultRendererFrameTailCoordinator: Sendable {
       clock: draft.clock,
       cancellationToken: cancellationToken,
       animationController: draft.animationDraft.controller,
-      preparedGraph: draft.transaction
+      preparedGraph: draft.transaction,
+      confinedValues: draft.resolveContext.confinedValueTable
     )
     if layoutResult.layout != nil {
       draft.transaction.recordPreparedGraphState()
@@ -402,14 +454,15 @@ struct DefaultRendererFrameTailCoordinator: Sendable {
   ///     stage, if any; it is suspended across every offloaded pass.
   ///   - suspendedHead: The head that stays suspended for this stage, if any;
   ///     each reconcile makes its prepared state live while it runs.
-  @MainActor
   private func renderLayoutResolvingLatePreferencesAsync(
     _ initialInput: FrameTailInput,
+    precomputedFirstPass: AsyncFrameTailLayoutPass? = nil,
     clock: ContinuousClock?,
     cancellationToken: FrameTailJobCancellationToken?,
     animationController: AnimationController,
     preparedGraph: FrameHeadTransaction? = nil,
-    suspendedHead: FrameHeadTransaction? = nil
+    suspendedHead: FrameHeadTransaction? = nil,
+    confinedValues: ConfinedValueTable?
   ) async -> AsyncLatePreferenceReconciliationOutput {
     await LatePreferenceReconciliationStage(
       policy: latePreferenceReconciliationPolicy,
@@ -420,12 +473,13 @@ struct DefaultRendererFrameTailCoordinator: Sendable {
       },
       onFrameGraph: { reconcile in
         guard let suspendedHead else {
-          return reconcile()
+          return LiveViewGraphRegistry.withBound(preparedGraph?.viewGraph.liveGraphs, reconcile)
         }
         return suspendedHead.withPreparedStateLive(reconcile)
       }
     ).runAsync(
       initialInput: initialInput,
+      precomputedFirstPass: precomputedFirstPass,
       shouldRelayoutLayoutRealizationSnapshot: { input in
         frameTailRenderer.canOffloadLayout(input)
       }
@@ -434,20 +488,21 @@ struct DefaultRendererFrameTailCoordinator: Sendable {
         input,
         clock: clock,
         cancellationToken: cancellationToken,
-        preparedGraph: preparedGraph
+        preparedGraph: preparedGraph,
+        confinedValues: confinedValues
       )
     }
   }
 
-  @MainActor
   private func renderFrameTailLayoutAsync(
     _ input: FrameTailInput,
     clock: ContinuousClock?,
     cancellationToken: FrameTailJobCancellationToken?,
-    preparedGraph: FrameHeadTransaction? = nil
+    preparedGraph: FrameHeadTransaction? = nil,
+    confinedValues: ConfinedValueTable?
   ) async -> AsyncFrameTailLayoutPass {
     let suspensionHooks = frameTailRenderer.renderSuspensionHooksSnapshot()
-    let layoutSuspends = frameTailRenderer.canOffloadLayout(input)
+    let layoutSuspends = frameTailRenderer.offloadsLayout(input)
     // An offloaded pass suspends the main actor, and the work that runs
     // meanwhile (a departing tab's task wake, a timer, input) must see the
     // committed graph, as it does while the raster stage is suspended. In the
@@ -470,7 +525,8 @@ struct DefaultRendererFrameTailCoordinator: Sendable {
     let layout = await frameTailRenderer.renderLayoutAsync(
       input,
       clock: clock,
-      cancellationToken: cancellationToken
+      cancellationToken: cancellationToken,
+      confinedValues: confinedValues
     )
     if layoutSuspends {
       suspensionHooks?.onEnd?()

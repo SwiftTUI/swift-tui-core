@@ -10,7 +10,6 @@
 /// A renderer keeps its view graph, its caches and its last committed frame
 /// between calls. Every holder of one renderer draws into that one graph.
 /// Create another renderer for a view tree that must not share them.
-@MainActor
 public final class DefaultRenderer {
   private static let latePreferenceReconciliationPolicy =
     LatePreferenceReconciliationPolicy.toolbarHostRuntimeBound
@@ -98,7 +97,8 @@ public final class DefaultRenderer {
     semanticExtractor: SemanticExtractor = .init(),
     drawExtractor: DrawExtractor = .init(),
     rasterizer: Rasterizer = .init(),
-    commitEffectsBuilder: CommitEffectsBuilder = .init()
+    commitEffectsBuilder: CommitEffectsBuilder = .init(),
+    liveGraphs: LiveViewGraphRegistry = .init()
   ) {
     self.resolver = resolver
     self.layoutEngine = layoutEngine
@@ -111,13 +111,14 @@ public final class DefaultRenderer {
     self.rasterizer = rasterizer
     self.commitEffectsBuilder = commitEffectsBuilder
     imageRepository = sharedImageAssetRepository
-    viewGraph = .init()
+    viewGraph = .init(liveGraphs: liveGraphs)
     frameState = .init()
     frameInputs = .init()
     presentationPortalState = .init()
     committedPresentationDismissStack = .init()
     debugObservationBridgeTracker = .init()
     animationController = .init()
+    animationController.confinedValues = viewGraph.liveGraphs.confinedValues
     renderGenerationSequencer = .init()
     elidedFrameTimingRecorder = .init()
     frameCommitSequence = .init()
@@ -132,6 +133,13 @@ public final class DefaultRenderer {
       ? CustomLayoutCacheStore() : nil
   }
 
+  /// Where this renderer runs asynchronous frame tails. Shared by every copy
+  /// of the renderer; set it before rendering.
+  package var frameTailPolicy: FrameTailPolicy {
+    get { frameTailRenderer.policy }
+    set { frameTailRenderer.policy = newValue }
+  }
+
   /// Package-only accessor so the run loop can register animations
   /// against the renderer's controller before a `withAnimation` body
   /// executes.
@@ -143,11 +151,11 @@ public final class DefaultRenderer {
   /// single-key events (currently Escape) to the active presentation
   /// dismiss stack. Returns the dismiss closure of the topmost
   /// Escape-dismissible portal entry, or nil when none is active.
-  package func topmostEscapeDismissAction() -> (@MainActor @Sendable () -> Void)? {
+  package func topmostEscapeDismissAction() -> (() -> Void)? {
     committedPresentationDismissStack.topmostEscapeDismissAction()
   }
 
-  func outsidePressDismissAction(for target: OverlayEntryKey) -> (@MainActor @Sendable () -> Void)?
+  func outsidePressDismissAction(for target: OverlayEntryKey) -> (() -> Void)?
   {
     committedPresentationDismissStack.outsidePressDismissAction(for: target)
   }
@@ -157,8 +165,13 @@ public final class DefaultRenderer {
   /// dismissal has had first claim.
   package func topmostNavigationDestinationPopAction(
     along scopePath: [Identity]
-  ) -> (@MainActor @Sendable () -> Void)? {
-    guard let pop = navigationDestinationPopAction(in: committedNavigationPops, along: scopePath)
+  ) -> (() -> Void)? {
+    guard
+      let pop = navigationDestinationPopAction(
+        in: committedNavigationPops,
+        along: scopePath,
+        confinedValues: viewGraph.liveGraphs.confinedValues
+      )
     else { return nil }
     // An Escape route belongs to one accepted frame. A retained environment
     // dismiss action has a longer lifetime, that of the presentation. Even
@@ -359,17 +372,17 @@ public final class DefaultRenderer {
     context: ResolveContext,
     proposal: ProposedSize,
     frameInstant: MonotonicInstant = .now(),
-    hasNewerRenderIntent: @escaping @MainActor @Sendable () -> Bool = { false },
+    hasNewerRenderIntent: @escaping () -> Bool = { false },
     completedFramePolicy: CompletedFramePolicy,
     completedFrameAdditionalBlockers:
-      @escaping @MainActor @Sendable (FrameArtifacts) -> Set<FrameDropEligibility.Blocker> = {
+      @escaping (FrameArtifacts) -> Set<FrameDropEligibility.Blocker> = {
         _ in []
       },
     redundantHandlerInstallationsAreVisualOnly:
-      @escaping @MainActor @Sendable (FrameArtifacts) -> Bool = { _ in false },
+      @escaping (FrameArtifacts) -> Bool = { _ in false },
     awaitQueuedCancellationSignal:
-      @escaping @MainActor @Sendable (any PendingFrameWaitReleasing) async -> Void = { _ in },
-    shouldCancelQueued: @escaping @MainActor @Sendable () async -> Bool
+      @escaping (any PendingFrameWaitReleasing) async -> Void = { _ in },
+    shouldCancelQueued: @escaping () async -> Bool
   ) async -> CancellableRenderOutcome {
     let outcome = await renderCancellableExecution(
       root,
@@ -404,17 +417,17 @@ public final class DefaultRenderer {
     frameInstant: MonotonicInstant,
     elisionCauses: Set<WakeCause>,
     elisionHasExplicitAnimationTransactions: Bool,
-    hasNewerRenderIntent: @escaping @MainActor @Sendable () -> Bool = { false },
+    hasNewerRenderIntent: @escaping () -> Bool = { false },
     completedFramePolicy: CompletedFramePolicy,
     completedFrameAdditionalBlockers:
-      @escaping @MainActor @Sendable (FrameArtifacts) -> Set<FrameDropEligibility.Blocker> = {
+      @escaping (FrameArtifacts) -> Set<FrameDropEligibility.Blocker> = {
         _ in []
       },
     redundantHandlerInstallationsAreVisualOnly:
-      @escaping @MainActor @Sendable (FrameArtifacts) -> Bool = { _ in false },
+      @escaping (FrameArtifacts) -> Bool = { _ in false },
     awaitQueuedCancellationSignal:
-      @escaping @MainActor @Sendable (any PendingFrameWaitReleasing) async -> Void = { _ in },
-    shouldCancelQueued: @escaping @MainActor @Sendable () async -> Bool
+      @escaping (any PendingFrameWaitReleasing) async -> Void = { _ in },
+    shouldCancelQueued: @escaping () async -> Bool
   ) async -> CancellableRenderOutcome {
     await renderCancellableExecution(
       root,
@@ -439,15 +452,15 @@ public final class DefaultRenderer {
     frameInstant: MonotonicInstant,
     elisionCauses: Set<WakeCause>,
     elisionHasExplicitAnimationTransactions: Bool,
-    hasNewerRenderIntent: @escaping @MainActor @Sendable () -> Bool,
+    hasNewerRenderIntent: @escaping () -> Bool,
     completedFramePolicy: CompletedFramePolicy,
     completedFrameAdditionalBlockers:
-      @escaping @MainActor @Sendable (FrameArtifacts) -> Set<FrameDropEligibility.Blocker>,
+      @escaping (FrameArtifacts) -> Set<FrameDropEligibility.Blocker>,
     redundantHandlerInstallationsAreVisualOnly:
-      @escaping @MainActor @Sendable (FrameArtifacts) -> Bool,
+      @escaping (FrameArtifacts) -> Bool,
     awaitQueuedCancellationSignal:
-      @escaping @MainActor @Sendable (any PendingFrameWaitReleasing) async -> Void,
-    shouldCancelQueued: @escaping @MainActor @Sendable () async -> Bool
+      @escaping (any PendingFrameWaitReleasing) async -> Void,
+    shouldCancelQueued: @escaping () async -> Bool
   ) async -> CancellableRenderOutcome {
     #if DEBUG
       if BodyChangeOutput.sink == nil {
@@ -908,13 +921,21 @@ public final class DefaultRenderer {
     frameInstant: MonotonicInstant,
     mode: FrameHeadMode
   ) -> FrameHeadDraft {
-    frameHeadCoordinator.computeFrameHead(
-      root,
-      context: context,
-      proposal: proposal,
-      frameInstant: frameInstant,
-      mode: mode
-    )
+    // The head binds its session's registry so values made while it resolves
+    // (authored content, presentation actions) land in the session's
+    // confined-value table even outside a node evaluation.
+    LiveViewGraphRegistry.withBound(viewGraph.liveGraphs) {
+      presentationPortalState.drainPendingCommands(
+        confinedValues: viewGraph.liveGraphs.confinedValues
+      )
+      return frameHeadCoordinator.computeFrameHead(
+        root,
+        context: context,
+        proposal: proposal,
+        frameInstant: frameInstant,
+        mode: mode
+      )
+    }
   }
 
   private func injectAnimations(
@@ -935,17 +956,32 @@ public final class DefaultRenderer {
     proposal: ProposedSize,
     frameInstant: MonotonicInstant = .now()
   ) -> FrameHeadDraft {
-    frameHeadCoordinator.prepareFrameHead(
-      root,
-      context: context,
-      proposal: proposal,
-      frameInstant: frameInstant
-    )
+    LiveViewGraphRegistry.withBound(viewGraph.liveGraphs) {
+      presentationPortalState.drainPendingCommands(
+        confinedValues: viewGraph.liveGraphs.confinedValues
+      )
+      return frameHeadCoordinator.prepareFrameHead(
+        root,
+        context: context,
+        proposal: proposal,
+        frameInstant: frameInstant
+      )
+    }
+  }
+
+  func drainPendingPortalCommands() {
+    LiveViewGraphRegistry.withBound(viewGraph.liveGraphs) {
+      presentationPortalState.drainPendingCommands(
+        confinedValues: viewGraph.liveGraphs.confinedValues
+      )
+    }
   }
 
   func storeCommittedPresentationPortalState(for snapshot: SemanticSnapshot) {
     committedPresentationDismissStack.store(
-      presentationPortalState.dismissStack(excluding: snapshot.hiddenPointingTips))
+      presentationPortalState.dismissStack(
+        excluding: snapshot.hiddenPointingTips,
+        confinedValues: viewGraph.liveGraphs.confinedValues))
   }
 
   /// Bounds every later frame's raster surface by the proposal's finite

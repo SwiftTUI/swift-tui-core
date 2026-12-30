@@ -679,6 +679,32 @@ package final class ViewGraph {
     frameRuntimeIssues.append(issue)
   }
 
+  /// Returns identities of current owners whose dynamic property leases fired
+  /// since the last drain.
+  package func drainDynamicPropertyLeaseInvalidations() -> Set<Identity> {
+    Set(currentDynamicPropertyLeaseOwners().map(\.identity))
+  }
+
+  /// Drains lease fires into each current owner's own invalidator, one
+  /// request per fire, for a graph whose session has no frame head that
+  /// drains them.
+  package func deliverDynamicPropertyLeaseInvalidations() {
+    for node in currentDynamicPropertyLeaseOwners() {
+      node.invalidator?.requestInvalidation(of: [node.identity])
+    }
+  }
+
+  private func currentDynamicPropertyLeaseOwners() -> [ViewNode] {
+    dynamicPropertyLeaseInbox.drain().compactMap { fire in
+      guard let node = nodeForViewNodeID(fire.nodeID),
+        node.isDynamicPropertyLeaseCurrent(fire.key, token: fire.token)
+      else {
+        return nil
+      }
+      return node
+    }
+  }
+
   package func beginFrame() {
     // Diagnostic: flush the just-finished frame's reuse-denial histogram before
     // starting the next one (inert unless the `reuse` trace is armed).
