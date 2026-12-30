@@ -11,7 +11,7 @@ public struct AnyView: PrimitiveView, IterativeResolvableView {
   // Each erased closure can capture another erased view. A checkpoint may
   // drop the entire chain in one release, independently of frame-tree owners.
   #if os(WASI)
-    private let box: IterativeRelease<AnyViewStorage>
+    private let box: ConfinedIterativeRelease<AnyViewStorage>
     private var storage: AnyViewStorage { box.value }
   #else
     private let storage: AnyViewStorage
@@ -22,7 +22,7 @@ public struct AnyView: PrimitiveView, IterativeResolvableView {
     stateOwnerScope: StateOwnerScope?
   ) {
     #if os(WASI)
-      box = IterativeRelease(Self.makeStorage(view, stateOwnerScope: stateOwnerScope))
+      box = ConfinedIterativeRelease(Self.makeStorage(view, stateOwnerScope: stateOwnerScope))
     #else
       storage = Self.makeStorage(view, stateOwnerScope: stateOwnerScope)
     #endif

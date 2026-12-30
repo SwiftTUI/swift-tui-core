@@ -81,8 +81,10 @@
 /// - A view that reads the wall clock itself, such as `TimelineView`, does
 ///   not follow the virtual clock.
 /// - A `withAnimation` completion registered in the test body, outside a
-///   call of the harness, is never called: no run loop is in scope there to
-///   register it with. Start such an animation from the scene.
+///   call of the harness, is called only when the body writes the scene's
+///   view state (a `Binding` the scene handed out): the write carries it to
+///   the scene's run loop. A body that changes only a plain or `@Observable`
+///   model names no run loop, and its completion is never called.
 /// - The harness is not a session that can end. The framework's exit keys
 ///   are off, so `Ctrl+C` reaches the scene as any other key, and the
 ///   `requestTermination` action reports `false`.
@@ -103,6 +105,7 @@
   private let scheduler: FrameScheduler
   private let surface: RunLoopTestHarnessHost
   private let clock: RunLoopTestHarnessClock
+  private let indicatorDriver: ExecutorConfined<any IndicatorTickDriver>
   private let rootIdentity: Identity
   private let issueCollector: RuntimeIssueCollector
   private let issueMailbox = RuntimeIssueMailbox.Contents()
@@ -148,6 +151,7 @@
     issueCollector = RuntimeIssueCollector(expecting: expectedIssues)
     (runLoop, scheduler, surface, clock, rootIdentity) =
       try Self.makeRuntime(size: size, configuration: .default, content: content)
+    indicatorDriver = ExecutorConfined(clock, owner: MainActor.shared)
     try renderFirstFrame()
   }
 
@@ -163,6 +167,7 @@
     issueCollector = RuntimeIssueCollector(expecting: expectedIssues)
     (runLoop, scheduler, surface, clock, rootIdentity) =
       try Self.makeRuntime(size: size, configuration: .default, content: content)
+    indicatorDriver = ExecutorConfined(clock, owner: MainActor.shared)
     runLoop.sceneKeyCommandBuilders = [keyCommands]
     try renderFirstFrame()
   }
@@ -182,6 +187,7 @@
     (runLoop, scheduler, surface, clock, rootIdentity) =
       try Self.makeRuntime(
         size: size, configuration: RuntimeConfiguration(motion: motion), content: content)
+    indicatorDriver = ExecutorConfined(clock, owner: MainActor.shared)
     try renderFirstFrame()
   }
 
@@ -529,7 +535,7 @@
     // overlap an exclusive access to the stored count.
     var frames = acquiredFrames
     defer { acquiredFrames = frames }
-    try IndicatorTaskClock.$driver.withValue(clock) {
+    try IndicatorTaskClock.$driver.withValue(indicatorDriver) {
       try runLoop.renderPendingFramesSync(acquiredFrames: &frames, drainPolicy: policy)
     }
   }
@@ -541,11 +547,11 @@ private let maximumRenderPassesAtOneInstant = 16
 
 /// The frame clock of a harness: an instant the harness sets.
 @MainActor
-private final class RunLoopTestHarnessClock: IndicatorTickDriver {
+private final class RunLoopTestHarnessClock: @MainActor IndicatorTickDriver {
   private struct Indicator {
     var deadline: MonotonicInstant
     let interval: Duration
-    let tick: @MainActor () -> Void
+    let tick: () -> Void
     let cancelled: AsyncEvent
   }
 
@@ -561,7 +567,8 @@ private final class RunLoopTestHarnessClock: IndicatorTickDriver {
     indicators.lazy.filter { !$0.cancelled.isFired }.map(\.deadline).min()
   }
 
-  func run(every interval: Duration, tick: @escaping @MainActor () -> Void) async {
+  @MainActor
+  func run(every interval: Duration, tick: @escaping () -> Void) async {
     guard !Task.isCancelled else { return }
     let cancelled = AsyncEvent()
     indicators.append(
@@ -621,7 +628,6 @@ private final class RunLoopTestHarnessHost: SemanticFrameHost {
 /// opener in place the default open-link action hands the destination to the
 /// surface, which declines it, and never spawns the platform's opener.
 extension RunLoopTestHarnessHost: LinkOpeningHost {
-  @MainActor
   func openLinkInHost(_: LinkDestination) -> Bool {
     false
   }

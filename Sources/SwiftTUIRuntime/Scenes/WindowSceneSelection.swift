@@ -103,7 +103,7 @@ import SwiftTUIViews
   }
 }
 
-@_spi(Runners) public func collectWindowSceneSelections<S: Scene>(
+@_spi(Launch) public func collectWindowSceneSelections<S: Scene>(
   from scene: S
 ) -> [SelectedWindowScene] {
   var visitor = SelectedWindowSceneCollector()

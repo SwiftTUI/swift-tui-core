@@ -135,7 +135,7 @@ public final class HostedSceneSession {
     synchronousEventPumpDriver?.pumpPendingEvents()
   }
 
-  @_spi(Runners) @discardableResult public func flushPendingInputEventsForTesting()
+  @_spi(Launch) @discardableResult public func flushPendingInputEventsForTesting()
     -> [InputEvent]
   {
     let events = inputReader.flushPendingCoalescedMouseEvents()

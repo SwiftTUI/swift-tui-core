@@ -4,7 +4,10 @@ public import SwiftTUIRuntime
 /// This traversal occurs before the runtime builds the first session.
 /// Thus, it obeys the activation-order requirement. Activation is
 /// idempotent, so repeated `body` access is safe.
-@MainActor
+///
+/// Profiling activation is synchronized process-wide state, so the scene
+/// conformance is nonisolated and works in both `@MainActor` apps and
+/// `App.run(on:)` / custom-actor sessions.
 public struct ProfilingScene<Wrapped: Scene>: Scene {
   public typealias Body = Wrapped
 

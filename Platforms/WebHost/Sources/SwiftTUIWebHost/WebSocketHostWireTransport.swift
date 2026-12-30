@@ -326,7 +326,6 @@ package final class WebSocketHostWireTransport: LayoutConfigurationHost, Browser
   }
 
   @discardableResult
-  @MainActor
   package func writeClipboard(_ text: String) throws -> Bool {
     let output = HostWireFrameEncoder.encodeClipboard(text)
     guard output != HostWireBudget.rejectionRecord else {

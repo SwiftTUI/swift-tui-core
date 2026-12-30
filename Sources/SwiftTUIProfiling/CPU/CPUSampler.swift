@@ -180,7 +180,6 @@ public enum CPUSampler {
   /// deltas. This function supports scripted runs. The periodic profiling signal uses
   /// the lower-level primitives directly. An interval outside 1 ns to 24 hours
   /// selects the default sample interval.
-  @MainActor
   public static func collect(
     interval: Duration = defaultSampleInterval,
     during operation: () async throws -> Void

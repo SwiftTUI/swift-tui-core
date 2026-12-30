@@ -1,4 +1,5 @@
 @_spi(Launch) import SwiftTUIRuntime
+import Synchronization
 
 #if canImport(Darwin)
   import Darwin
@@ -13,10 +14,9 @@
 /// record from the runtime's neutral ``RuntimeFrameSample`` and reuses the
 /// shared TSV formatting, so the runtime carries no diagnostics logger of its
 /// own. Apps that want richer profiling use `SwiftTUIProfiling`'s `.profiling()`.
-@MainActor
 final class FrameDiagnosticsFileSink: FrameDiagnosticSink {
   private let fileDescriptor: Int32
-  private var headerWritten = false
+  private let headerWritten = Mutex(false)
 
   init?(path: String) {
     #if canImport(ucrt)
@@ -44,11 +44,13 @@ final class FrameDiagnosticsFileSink: FrameDiagnosticSink {
 
   func record(_ sample: RuntimeFrameSample) {
     let record = FrameRecordDerivation.record(from: sample)
-    if !headerWritten {
-      writeLine(FrameDiagnosticsTSVFormatting.headerFields.joined(separator: "\t"))
-      headerWritten = true
+    headerWritten.withLock { written in
+      if !written {
+        writeLine(FrameDiagnosticsTSVFormatting.headerFields.joined(separator: "\t"))
+        written = true
+      }
+      writeLine(FrameDiagnosticsTSVFormatting.fields(for: record).joined(separator: "\t"))
     }
-    writeLine(FrameDiagnosticsTSVFormatting.fields(for: record).joined(separator: "\t"))
   }
 
   private func writeLine(_ line: String) {

@@ -2,14 +2,16 @@ import SwiftTUICore
 
 /// A virtual driver installs the first deadline before it acknowledges the
 /// indicator. The view task remains suspended until its owner cancels it.
-package protocol IndicatorTickDriver: Sendable {
+package protocol IndicatorTickDriver {
   var now: MonotonicInstant { get }
   func run(every interval: Duration, tick: @escaping () -> Void) async
 }
 
 /// Task-scoped cadence dependency; production uses the continuous clock.
 package enum IndicatorTaskClock {
-  @TaskLocal package static var driver: (any IndicatorTickDriver)?
+  /// The driver belongs to the session that bound it. Reading it on another
+  /// isolation stops the process.
+  @TaskLocal package static var driver: ExecutorConfined<any IndicatorTickDriver>?
 
   /// Quotient and remainder in integer time units keep coincident deadlines exact.
   package static func sample(elapsed: Duration, interval: Duration) -> (
@@ -23,7 +25,7 @@ package enum IndicatorTaskClock {
   static func phase(every interval: Duration, session: IndicatorSession?, fallback: UInt64)
     -> UInt64
   {
-    if let driver { return sample(elapsed: driver.now.offset, interval: interval).phase }
+    if let driver = driver?.get() { return sample(elapsed: driver.now.offset, interval: interval).phase }
     return session?.currentPhase[interval] ?? fallback
   }
 
@@ -34,7 +36,7 @@ package enum IndicatorTaskClock {
     tick: @escaping (UInt64) -> Void
   ) async {
     let dispatch = HandlerDescriptorIntake.DeferredDispatch.authored()
-    if let driver {
+    if let driver = driver?.get() {
       await driver.run(every: interval) {
         let phase = sample(elapsed: driver.now.offset, interval: interval).phase
         dispatch { tick(phase) }

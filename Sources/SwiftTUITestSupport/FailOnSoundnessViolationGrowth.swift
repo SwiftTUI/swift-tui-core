@@ -54,7 +54,7 @@ package struct FailOnSoundnessViolationGrowth: TestTrait, SuiteTrait, TestScopin
     }
 
     await SoundnessCounterScopeGate.shared.acquire()
-    let before = await SoundnessCounterSnapshot.current()
+    let before = SoundnessCounterSnapshot.current()
     do {
       try await function()
     } catch {
@@ -67,7 +67,7 @@ package struct FailOnSoundnessViolationGrowth: TestTrait, SuiteTrait, TestScopin
   }
 
   private func recordGrowth(since before: SoundnessCounterSnapshot) async {
-    let after = await SoundnessCounterSnapshot.current()
+    let after = SoundnessCounterSnapshot.current()
     for growth in after.violationGrowth(since: before) {
       Issue.record(
         """

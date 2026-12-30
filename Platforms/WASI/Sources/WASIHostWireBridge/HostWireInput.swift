@@ -8,7 +8,7 @@ import Synchronization
 /// - **Pull delivery** (`SynchronousInputPulling`), used by the run loop's
 ///   event pump. The run loop calls `pullPendingInput()` at its turn
 ///   boundaries and the reader's idle poll calls it between them; both are
-///   main-actor isolated, so the parser has one owner and delivery order is
+///   isolated to the session's owner, so the parser has one owner and delivery order is
 ///   parse order. This is the repair for the one-activation-per-frame ingress
 ///   limit measured in the counter burst (plan 2026-09-24-001 §2/§4D,
 ///   STUI-618): the detached reader task, its `AsyncStream`, and the pump's
@@ -23,8 +23,8 @@ package final class HostWireInputReader: TerminalInputReading, SynchronousInputP
 {
   private let fileDescriptor: Int32
   private let controlHandler: @Sendable (HostWireInputControlMessage) -> Void
-  /// Pull-delivery state. Only the main actor touches it — the boundary pull
-  /// and the idle poll are both main-actor isolated — and the mutex is what
+  /// Pull-delivery state. Only the session's owner touches it — the boundary
+  /// pull and the idle poll both run there — and the mutex is what
   /// lets a `Sendable` class hold the parser.
   private let pull: Mutex<PullState>
   private let wireCapabilities: HostWireCapabilities
@@ -70,7 +70,6 @@ package final class HostWireInputReader: TerminalInputReading, SynchronousInputP
 
   package var pollsDeadlines: Bool { true }
 
-  @MainActor
   package func installPullDelivery(_ sink: InputPullDeliverySink) {
     let alreadyEnded = pull.withLock { state -> Bool in
       state.sink = sink
@@ -84,26 +83,35 @@ package final class HostWireInputReader: TerminalInputReading, SynchronousInputP
     // pull the run loop calls, on the same actor, so the two paths cannot
     // interleave a parse. Under load the run loop's own boundary pulls carry
     // the input and this task mostly finds the ring empty.
-    let task = Task { @MainActor [weak self] in
-      var backoff = InputPollBackoff()
-      while !Task.isCancelled {
-        guard let self, !self.hasEnded else {
-          return
-        }
-        if self.pullPendingInput() > 0 {
-          backoff.recordInput()
-        } else {
-          backoff.recordIdlePoll()
-        }
-        let delay = sink.nextPollDelay(.nanoseconds(backoff.delayNanoseconds))
-        // recovery-ok: cancelled, and the loop asks for that.
-        try? await Task.sleep(for: delay)
-      }
+    let owner = LiveViewGraphRegistry.currentSessionOwner ?? MainActor.shared
+    let task = Task { [weak self] in
+      await Self.pollWhileIdle({ [weak self] in self }, sink: sink, isolation: owner)
     }
     pull.withLock { $0.pollingTask = task }
   }
 
-  @MainActor
+  /// Holds the reader only while it pulls, so a released reader ends the poll.
+  private static func pollWhileIdle(
+    _ reader: @Sendable () -> HostWireInputReader?,
+    sink: InputPullDeliverySink,
+    isolation: isolated any Actor
+  ) async {
+    var backoff = InputPollBackoff()
+    while !Task.isCancelled {
+      guard let pulled = reader().flatMap({ $0.hasEnded ? nil : $0.pullPendingInput() }) else {
+        return
+      }
+      if pulled > 0 {
+        backoff.recordInput()
+      } else {
+        backoff.recordIdlePoll()
+      }
+      let delay = sink.nextPollDelay(.nanoseconds(backoff.delayNanoseconds))
+      // recovery-ok: cancelled, and the loop asks for that.
+      try? await Task.sleep(for: delay)
+    }
+  }
+
   @discardableResult
   package func pullPendingInput() -> Int {
     guard let sink = pull.withLock({ $0.ended ? nil : $0.sink }) else {
@@ -150,7 +158,6 @@ package final class HostWireInputReader: TerminalInputReading, SynchronousInputP
     return delivered
   }
 
-  @MainActor
   package func uninstallPullDelivery() {
     let task = pull.withLock { state -> Task<Void, Never>? in
       state.sink = nil
@@ -174,7 +181,6 @@ package final class HostWireInputReader: TerminalInputReading, SynchronousInputP
   /// between control messages exactly as the stream adapter coalesces them,
   /// and control messages go to the control handler at their position in
   /// the sequence. Returns the number of input events delivered.
-  @MainActor
   private func deliver(
     _ records: [HostWireInputRecord],
     through sink: InputPullDeliverySink

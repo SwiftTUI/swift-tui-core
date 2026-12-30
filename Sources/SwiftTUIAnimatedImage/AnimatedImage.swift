@@ -75,7 +75,7 @@ public struct AnimatedImage: View {
     let frameIndex = accessibilityReduceMotion ? 0 : boundedFrameIndex(in: sequence)
     let image = Image(data: sequence.encodedImageData(at: frameIndex))
     if sequence.frames.count > 1 && !accessibilityReduceMotion {
-      image.task(id: sequence) { @MainActor in
+      image.task(id: sequence) {
         await play(sequence)
       }
     } else {
@@ -87,7 +87,6 @@ public struct AnimatedImage: View {
     activeSequence == sequence ? min(frameIndex, sequence.frames.count - 1) : 0
   }
 
-  @MainActor
   private func play(_ sequence: AnimatedImageSequence) async {
     await AnimatedImagePlayback.run(
       sequence,
