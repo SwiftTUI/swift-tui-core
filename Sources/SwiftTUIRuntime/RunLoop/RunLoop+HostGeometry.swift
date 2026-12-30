@@ -1,6 +1,51 @@
 import SwiftTUICore
 
 extension RunLoop {
+  /// Both drivers capture the generation before rasterization. Only the physical
+  /// sink defers during a resize, so a companion can present this frame now.
+  func captureRenderingConfiguration() -> HostLayoutConfiguration {
+    #if !canImport(WASILibc)
+      let region = (host.attachedTerminal as? POSIXTerminalHost)?.bottomRegion
+      if runtimeConfiguration.output == .tui { region?.resize.start(clock: frameClock) }
+    #endif
+    let configuration = host.hostLayoutConfiguration()
+    reconcileHostGeometry(configuration.geometry)
+    #if !canImport(WASILibc)
+      region?.rendering = observedTerminalGeneration
+    #endif
+    return configuration
+  }
+
+  /// A settled physical move needs a write even when the common grid and all
+  /// of its pixels compare equal. Treat it like a signal for frame elision.
+  func elisionCauses(for frame: ScheduledFrame, configuration: HostLayoutConfiguration)
+    -> Set<WakeCause>
+  {
+    #if !canImport(WASILibc)
+      if let region = (host.attachedTerminal as? POSIXTerminalHost)?.bottomRegion,
+        region.presented == nil, region.resize.canPresent
+      {
+        return frame.causes.union([.signal])
+      }
+    #endif
+    return configuration.geometry != appliedHostGeometry
+      ? frame.causes.union([.signal]) : frame.causes
+  }
+
+  #if !canImport(WASILibc)
+    /// A measurement during rasterization or writing can supersede the frame.
+    /// Re-read the pending deadline at the end of every pass, even a skipped
+    /// one. The scheduler owns the wake and re-arms a sleep that ended early.
+    func updateTerminalResizeDeadline() {
+      guard let next = host.bottomRegionForInput?.resize.nextWake else {
+        terminalResizeDeadline?.cancel()
+        return
+      }
+      if terminalResizeDeadline == nil { terminalResizeDeadline = scheduler.makeDeadlineHandle() }
+      terminalResizeDeadline?.request(next)
+    }
+  #endif
+
   /// Cancels a coordinate stream without synthesizing a release/activation.
   /// Called before dispatch and before rendering, including deadline renders.
   func reconcileHostGeometry(_ geometry: HostGeometryStamp?) {

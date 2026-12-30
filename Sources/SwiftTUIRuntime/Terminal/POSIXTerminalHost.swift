@@ -52,19 +52,20 @@ public enum TerminalHostError: Error, Equatable, Sendable, CustomStringConvertib
     private(set) var bottomRegion: BottomTerminalRegion?
 
     package func configurePlacement(_ placement: TerminalPlacement, window: WindowIdentifier) {
-      bottomRegion = placement.rows.map { BottomTerminalRegion(window: window, rows: $0) }
+      bottomRegion?.reset()
+      bottomRegion = placement.rows.map {
+        BottomTerminalRegion(window: window, rows: $0, isInline: placement.isInline)
+      }
     }
 
     public var surfaceSize: CellSize {
       if let region = bottomRegion {
         let geometry = region.measure(controller: controller, output: outputFileDescriptor)
-        // Reader text has no physical reservation. A visual frame with no
-        // measurement remains suspended until the device reports a size.
-        return geometry?.offer
-          ?? (readerMode
-            ? CellSize(
-              width: fallbackSize.width, height: min(fallbackSize.height, region.requestedRows))
-            : .zero)
+        // A transient zero-size measurement suspends drawing and hit testing.
+        // Keep the logical scene alive without granting the fallback any rows.
+        return geometry?.offer ?? region.lastValidOffer
+          ?? CellSize(
+            width: fallbackSize.width, height: min(fallbackSize.height, region.requestedRows))
       }
 
       let size: CellSize
@@ -363,6 +364,8 @@ public enum TerminalHostError: Error, Equatable, Sendable, CustomStringConvertib
       clipboardChannel.supported = nil
       sessionState.readerMode = readerMode
       sessionState.bounded = bottomRegion != nil
+      sessionState.canSynchronizeBoundedOutput =
+        !probesSessionCapabilities && initialCapabilityProfile.supportsSynchronizedOutput
       sessionState.bracketedPaste = bottomRegion == nil || readerMode
       // A detected profile can gain or lose mouse support in the exchange
       // below. Do not arm one coordinate system and then decode another.
@@ -387,11 +390,13 @@ public enum TerminalHostError: Error, Equatable, Sendable, CustomStringConvertib
             sessionState.ownsScreen = false
           }
           let restorePlan = sessionState.restorePlan
+          let release =
+            bottomRegion?.release(controller: controller, output: outputFileDescriptor) ?? ""
           outputSession.reset()
           var restoredOutput = false
           do {
             try controller.write(
-              restorePlan.resetOutput, to: outputFileDescriptor,
+              release + restorePlan.resetOutput, to: outputFileDescriptor,
               budget: TerminalWriteBudget(deadline: ContinuousClock.now + .milliseconds(250)))
             restoredOutput = true
             recordOutputReset()
@@ -455,6 +460,15 @@ public enum TerminalHostError: Error, Equatable, Sendable, CustomStringConvertib
       }
       try writeInvalidatingBaseline(TerminalEscapeSequences.enableBracketedPaste)
       try negotiateSessionCapabilities(checkOutput: checkOutput)
+      if let region = bottomRegion, region.isInline,
+        let measured = region.measure(controller: controller, output: outputFileDescriptor),
+        measured.physical.height > 2
+      {
+        region.beginInsertionProbe()
+        let position = try queryInlineCursor()
+        region.measure(controller: controller, output: outputFileDescriptor)
+        region.locateInsertion(at: position, measured: measured)
+      }
       shouldRestoreOnFailure = false
     }
 
@@ -510,6 +524,9 @@ public enum TerminalHostError: Error, Equatable, Sendable, CustomStringConvertib
         if checkOutput, let reports {
           sessionState.profile = initialCapabilityProfile.negotiated(
             reports, measuredWidths: measureWidths, environment: environment)
+          // A supported mode can already belong to the shell. Only acquire
+          // and release a mutable mode reported off on this screen.
+          sessionState.canSynchronizeBoundedOutput = reports.modeReplies[2026] == .reset
           // Only change modes reported as mutable and currently off. Record
           // each inverse before writing so failed entry and crash cleanup agree.
           for mode in [2027, 2031, 1004] where reports.modeReplies[mode] == .reset {
@@ -597,6 +614,7 @@ public enum TerminalHostError: Error, Equatable, Sendable, CustomStringConvertib
         if !restorePlan.outputAlreadyReset {
           let clear: String
           if restorePlan.readerMode {
+            bottomRegion?.reset()
             clear = ""
           } else if let region = bottomRegion {
             clear = region.release(controller: controller, output: outputFileDescriptor)
@@ -644,6 +662,9 @@ public enum TerminalHostError: Error, Equatable, Sendable, CustomStringConvertib
       try drainPendingOutput(deadline: deadline)
       // Even a throwing controller may already have written a prefix.
       invalidateOutputState()
+      if let region = bottomRegion, region.ownsRows || region.geometry?.insertion != nil {
+        region.forgetFrame()
+      }
       try controller.write(
         output, to: outputFileDescriptor, budget: TerminalWriteBudget(deadline: deadline))
     }
@@ -660,6 +681,7 @@ public enum TerminalHostError: Error, Equatable, Sendable, CustomStringConvertib
           output, to: outputFileDescriptor, budget: TerminalWriteBudget(deadline: deadline))
       } catch {
         invalidateOutputState()
+        bottomRegion?.forgetFrame()
         throw error
       }
     }
@@ -676,11 +698,7 @@ public enum TerminalHostError: Error, Equatable, Sendable, CustomStringConvertib
 
     public func clearScreen() throws {
       if let region = bottomRegion {
-        guard
-          let geometry = region.ownedGeometry(controller: controller, output: outputFileDescriptor)
-        else { return }
-        region.invalidate()
-        try writeControl(geometry.clear)
+        try region.apply(.clear, controller: controller, output: outputFileDescriptor)
         return
       }
       try writeInvalidatingBaseline(TerminalEscapeSequences.clearScreen)
@@ -688,11 +706,7 @@ public enum TerminalHostError: Error, Equatable, Sendable, CustomStringConvertib
 
     public func moveCursor(to point: CellPoint) throws {
       if let region = bottomRegion {
-        guard
-          let geometry = region.ownedGeometry(controller: controller, output: outputFileDescriptor),
-          let absolute = geometry.absolute(point)
-        else { return }
-        try writeControl(TerminalEscapeSequences.cursor(to: absolute))
+        try region.apply(.move(point), controller: controller, output: outputFileDescriptor)
         return
       }
       try writeControl(TerminalEscapeSequences.cursor(to: point))
@@ -715,11 +729,7 @@ public enum TerminalHostError: Error, Equatable, Sendable, CustomStringConvertib
 
     package func presentAccessibilityCursorFocus(at point: CellPoint?) throws {
       if let region = bottomRegion {
-        guard
-          let geometry = region.ownedGeometry(controller: controller, output: outputFileDescriptor),
-          region.presented == region.generation
-        else { return }
-        try writeControl(TerminalEscapeSequences.cursorFocus(to: point.flatMap(geometry.absolute)))
+        try region.apply(.focus(point), controller: controller, output: outputFileDescriptor)
         return
       }
       let outputWriter = outputWriterIfNeeded()
@@ -777,7 +787,12 @@ public enum TerminalHostError: Error, Equatable, Sendable, CustomStringConvertib
         let renderer = TerminalSurfaceRenderer(
           capabilityProfile: capabilityProfile, terminalBackgroundColor: appearance.backgroundColor)
         let metrics = try region.present(
-          prepared, renderer: renderer, controller: controller, output: outputFileDescriptor)
+          prepared, renderer: renderer, controller: controller, output: outputFileDescriptor,
+          canSynchronize: sessionState.canSynchronizeBoundedOutput
+        ) { pending in
+          sessionState.boundedSyncPending = pending
+          refreshProcessExitCleanupRegistration()
+        }
         synchronizeReader()
         return metrics
       }

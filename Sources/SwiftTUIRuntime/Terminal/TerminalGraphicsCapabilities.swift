@@ -67,6 +67,7 @@ enum TerminalGraphicsQuery {
 enum TerminalInputCapabilityQuery {
   case decPrivateMode(mode: Int)
   case kittyKeyboardFlags
+  case inlineCursor
   case session(includingKeyboardFlags: Bool, measureWidths: Bool, includingMouse: Bool = true)
 
   // All three CPRs use a distinct row (>1) so a dropped reply cannot shift
@@ -96,6 +97,10 @@ enum TerminalInputCapabilityQuery {
         ? Self.kittyKeyboardFlags.request : TerminalGraphicsQuery.primaryDeviceAttributes.request
       let queries = includingMouse ? Self.sessionQueries : Self.displayQueries
       return queries + (measureWidths ? Self.widthQueries : "") + terminator
+    case .inlineCursor:
+      // CUD never scrolls. A CPR from row one is indistinguishable from
+      // modified F3. Move down first and reject a report at the clamp.
+      return "\u{1B}[B\u{1B}[6n" + TerminalGraphicsQuery.primaryDeviceAttributes.request
     case .kittyKeyboardFlags:
       // The flags query piggybacks a primary-device-attributes query, the
       // same trick as the kitty graphics probe: every terminal answers

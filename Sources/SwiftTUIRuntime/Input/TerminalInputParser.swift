@@ -30,6 +30,8 @@ public struct TerminalInputParser: Sendable {
   private(set) var keyboardFlagsReply: Int?
   private(set) var modeReplies: [Int: DECPrivateModeState] = [:]
   private(set) var terminalVersionReply: TerminalVersionReply?
+  private(set) var displacedCursor: CellPoint?
+  private var ambiguousCursor = false
   private(set) var widthReplies: [Int: Int] = [:]
   private(set) var cellPixelSize: PixelSize?
   private(set) var textAreaPixelSize: PixelSize?
@@ -636,6 +638,9 @@ extension TerminalInputParser {
       bufferedBytes.removeFirst(index + 1)
       return .unsupported
     }
+    if collectsSessionReplies, !receivedDeviceAttributes, final == 0x52 {
+      collectCursorReport(parameters)
+    }
     if collectsSessionReplies, !receivedDeviceAttributes, final == 0x52,
       parameters.count == 3, parameters[1] == 0x3B,
       (0x32...0x34).contains(parameters[0]), (0x32...0x35).contains(parameters[2])
@@ -651,6 +656,24 @@ extension TerminalInputParser {
       return .event(.key(key))
     }
     return consume(index + 1, as: meaning)
+  }
+
+  /// Standard CPR uses decimal, one-based coordinates. Recognize it only
+  /// outside paste and control strings. A second report has no frame ID.
+  private mutating func collectCursorReport(_ parameters: [UInt8]) {
+    let parts = parameters.split(separator: 0x3B, omittingEmptySubsequences: false)
+    guard !ambiguousCursor, parts.count == 2, parts[0] != [0x31],
+      parts.allSatisfy({ !$0.isEmpty && $0.count <= 5 && $0.allSatisfy { (48...57).contains($0) } }
+      ),
+      let row = Int(String(decoding: parts[0], as: UTF8.self)), row > 1,
+      let column = Int(String(decoding: parts[1], as: UTF8.self)), column > 0
+    else { return }
+    if displacedCursor != nil {
+      ambiguousCursor = true
+      displacedCursor = nil
+    } else {
+      displacedCursor = CellPoint(x: column - 1, y: row - 1)
+    }
   }
 
   /// Takes a control string off the buffer. The host asks for some of them, and

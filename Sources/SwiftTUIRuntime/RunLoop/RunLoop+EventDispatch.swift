@@ -70,6 +70,11 @@ extension RunLoop {
   /// is dropped here, immediately before dispatch. An input that names its
   /// origin is dispatched with that origin bound for the handlers it reaches.
   private func dispatch(_ event: RuntimeEvent) -> RunLoopExitReason? {
+    #if !canImport(WASILibc)
+      // Even rejected input may be the first observation of a late ioctl
+      // change. Such a packet need not request a render of its own.
+      defer { updateTerminalResizeDeadline() }
+    #endif
     reconcileHostGeometry(host.hostLayoutConfiguration().geometry)
     switch event.payload {
     case .inputEnded:

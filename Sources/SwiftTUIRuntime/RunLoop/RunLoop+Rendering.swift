@@ -136,11 +136,7 @@ extension RunLoop {
         // was shorter than the real cost of the frames around it completed
         // early. That is what purged the removal overlay in
         // `OffscreenFrameElisionRuntimeTests` on slow/loaded machines.
-        let hostConfiguration = host.hostLayoutConfiguration()
-        reconcileHostGeometry(hostConfiguration.geometry)
-        #if !canImport(WASILibc)
-          host.bottomRegionForInput?.rendering = observedTerminalGeneration
-        #endif
+        let hostConfiguration = captureRenderingConfiguration()
         geometry = hostConfiguration.geometry
         let renderedArtifacts = renderer.renderArtifacts(
           viewBuilder(

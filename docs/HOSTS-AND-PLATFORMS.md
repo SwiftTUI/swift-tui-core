@@ -75,44 +75,84 @@ an unrecognized value and keeps its default. `SWIFTTUI_ASCII=1` and the
 `ViewTestContext(glyphTier: .basic)` to `ViewTestRenderer.render` to exercise
 the basic repertoire independently of the test process's terminal.
 
-## Bottom terminal rows
+## Terminal placement
 
-Use a fixed row request for a prompt, picker or progress control that stays
-interactive on the normal terminal screen.
+Use one primary window per launch. Choose full screen for a dashboard,
+bottom for controls that must touch the last physical row, or inline for a
+short interaction where the shell left the cursor.
 
 ```swift
-WindowGroup(id: "prompt") { Prompt() }
-  .terminalPlacement(.bottom(rows: 6))
+WindowGroup { Dashboard() }  // Full screen by default
+```
+
+```swift
+WindowGroup(id: "history") { HistoryPicker() }
+  .terminalPlacement(.bottom(rows: 8))
   .exitOnKey(.escape)
 ```
 
+```swift
+WindowGroup(id: "confirm") { Confirmation() }
+  .exitOnKey(.escape)
+  .terminalPlacement(.inline(rows: 3))
+```
+
 The last placement wins. Use `.fullScreen` to restore the default. Apply
-window modifiers before scene wrappers such as `.keyCommands`. A visual
-launch needs a positive count, the primary window, an interactive macOS or
-Linux terminal with a recognized cursor-addressable `TERM`, and a valid
-window size. An unsupported request fails before the launch opens a device.
-Standalone web, JSON, test and one-shot renderers keep their own sizes.
+window modifiers before scene wrappers such as `.keyCommands`. Both bounded
+choices require a positive count and the primary window. A visual launch
+requires an interactive macOS or Linux terminal, a recognized cursor-addressable
+`TERM` and positive dimensions. The error identifies the window and the
+failed requirement. Restore an interactive TTY or use a noninteractive
+output mode. A bounded launch never falls back to the alternate screen.
+Secondary attachments use full screen. Standalone web, WASI, JSON, tests
+and one-shot renderers keep their own sizes.
 
-The host reserves at most the available rows and applies the normal raster
-limits. Layout and `@Environment(\.terminalSize)` see the resulting grid.
-A 60×4 companion reduces an 80×6 offer to 60×4. Those four rows sit at the
-physical bottom, starting in column one. Disconnecting restores the local
-offer. Only the active grid takes pointer input. The host skips width
-samples, draws images as cells and never clears the display or history.
+### Bottom terminal rows
 
-The app needs exclusive output, absolute addressing and ordinary full-screen
-scrolling margins. On entry the host scrolls in the reserved rows from the
-bottom. Redraws replace those rows in place. After a physical resize the
-emulator may have reflowed shell text into the old coordinates. The host
-leaves them alone and scrolls in a fresh reservation. **Older frames can
-remain visible or in scrollback.** Finite history can evict older lines.
-Avoid displaying secrets. An unavailable size suspends drawing and hits.
+The host scrolls in the reservation at the physical bottom. A browser
+companion can reduce an 80×6 grid to 60×4. Those four rows sit flush with
+the bottom, starting in column one. Disconnecting restores the local offer.
+A browser-only change consumes no additional lines.
 
-On orderly exit the host clears the current reservation and returns the
-cursor to its first row. If ownership is uncertain it advances to a new line
-without erasing. F12 releases the grid for the sequential reader. Returning
-to grid mode or resuming after suspension reserves fresh rows for the same
-scene. Fatal cleanup restores modes without trying to repaint the screen.
+### Inline terminal rows
+
+Launch at the end of output with room below the cursor. On an empty 80×24
+terminal the example uses rows 1–3. After a partially written line it starts
+on the next row, even at the right edge. It scrolls only as needed to fit.
+If you return to column one over existing text, advance to a fresh line
+before launching. A position report cannot tell the two cases apart.
+
+The host makes a bounded, nonpainting cursor query on visual entry. A
+missing or ambiguous answer, including one at the bottom edge, causes a
+fresh reservation at the bottom. The same fallback applies on a one- or
+two-row terminal and after physical reflow. A smaller companion grid starts
+on the first reserved row. The remaining rows have no hit targets.
+
+### Resizing and returning to the shell
+
+Both policies use the available height up to the request and the raster
+limits of 1,024 cells per axis and 262,144 cells total. Growing restores
+the original request. Layout and `@Environment(\.terminalSize)` see the
+shared grid. Use exclusive output and ordinary full-screen scrolling
+margins. To return a value through a pipe, keep the visual session on a
+TTY, for example by saving stdout and redirecting the app's stdout to
+interactive stderr. Write the result to the saved stream after exit.
+
+Editing, focus and browser updates continue while the terminal waits for a
+resize to settle. Pointer input resumes with the new physical frame. A
+missing measurement suspends drawing and hits. The host skips width samples,
+uses cell fallbacks for images and never clears the display or history.
+
+Reflow can put shell text at the old coordinates. The host leaves those
+rows untouched. **Older frames can remain visible or in scrollback.** A
+short line above the caret is less likely to wrap into an extra fragment
+as the window narrows. Finite history can evict older lines. Avoid secrets.
+
+On orderly exit the host clears the owned reservation and returns the
+cursor to column one of its first row. With uncertain ownership it advances
+to a fresh line without erasing. F12 releases the grid for sequential reader
+output. Returning to grid mode or resuming after suspension acquires space
+again for the same scene. Fatal cleanup restores modes without repainting.
 
 ## Interactive terminal negotiation
 
@@ -121,7 +161,7 @@ pixel-size queries and cursor-position samples in one exchange ending with
 primary device attributes. The host
 records the name, version and observed advance of a middle dot, a variation
 sequence and a joined emoji on `TerminalCapabilityProfile`. A terminal
-smaller than six columns by four rows or using bottom placement skips the samples. A silent terminal
+smaller than six columns by four rows or using a bounded placement skips the samples. A silent terminal
 keeps its startup defaults. Ghostty reporting 1.2 or later can select
 `legacy` unless the launch has an explicit tier.
 

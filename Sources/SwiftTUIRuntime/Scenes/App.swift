@@ -69,6 +69,13 @@ extension Never: Scene {
 /// Where the primary interactive terminal presents a window.
 public struct TerminalPlacement: Hashable, Sendable {
   package let rows: Int?
+  package let isInline: Bool
+
+  private init(rows: Int?, isInline: Bool = false) {
+    self.rows = rows
+    self.isInline = isInline
+  }
+
   /// Use the entire alternate screen. This is the default.
   public static let fullScreen = Self(rows: nil)
 
@@ -80,6 +87,16 @@ public struct TerminalPlacement: Hashable, Sendable {
   /// frames may remain visible or in scrollback. Give the app exclusive use
   /// of the terminal while it runs.
   public static func bottom(rows: Int) -> Self { Self(rows: rows) }
+
+  /// Reserve up to `rows` starting at the shell's insertion point.
+  ///
+  /// Use a positive count on the primary interactive macOS or Linux window.
+  /// Start at the end of output with free rows below. The host uses a fresh
+  /// line as is, advances past a partial line, and scrolls to make room.
+  /// An uncertain position or physical reflow can require fresh rows at
+  /// the bottom. Old frames can remain in the terminal's history. Keep
+  /// other writers off the terminal and avoid displaying secrets.
+  public static func inline(rows: Int) -> Self { Self(rows: rows, isInline: true) }
 }
 
 /// Declares a top-level terminal window scene.

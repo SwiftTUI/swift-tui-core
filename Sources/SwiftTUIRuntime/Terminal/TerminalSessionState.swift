@@ -13,6 +13,7 @@ import SwiftTUICore
   struct TerminalSessionRestorePlan {
     var readerMode = false
     var bounded = false
+    var boundedSyncPending = false
     var bracketedPaste = true
     var savedSnapshot: TerminalModeSnapshot?
     var mouseCoordinateMode: MouseCoordinateMode
@@ -34,7 +35,7 @@ import SwiftTUICore
           + TerminalEscapeSequences.processExitReset(
             mouseCoordinateMode: mouseCoordinateMode,
             hoverEnabled: pointerHoverEnabled, kittyKeyboardPushed: kittyKeyboardPushed,
-            endingSynchronizedOutput: !bounded && endingSynchronizedOutput,
+            endingSynchronizedOutput: bounded ? boundedSyncPending : endingSynchronizedOutput,
             alternateScreen: !bounded, bracketedPaste: bracketedPaste)
     }
   }
@@ -43,6 +44,8 @@ import SwiftTUICore
     var crashResetChanged: (([UInt8]) -> Void)?
     var readerMode = false
     var bounded = false
+    var canSynchronizeBoundedOutput = false
+    var boundedSyncPending = false
     var bracketedPaste = true
     private var savedSnapshot: TerminalModeSnapshot?
     private var processExitCleanupToken: UInt64?
@@ -114,7 +117,8 @@ import SwiftTUICore
 
     var restorePlan: TerminalSessionRestorePlan {
       TerminalSessionRestorePlan(
-        readerMode: readerMode, bounded: bounded, bracketedPaste: bracketedPaste,
+        readerMode: readerMode, bounded: bounded, boundedSyncPending: boundedSyncPending,
+        bracketedPaste: bracketedPaste,
         savedSnapshot: savedSnapshot,
         mouseCoordinateMode: mouseCoordinateMode,
         pointerHoverEnabled: pointerHoverEnabled && profile?.supportsMouseMotion != false,
@@ -154,6 +158,8 @@ import SwiftTUICore
 
     private mutating func reset() {
       savedSnapshot = nil
+      canSynchronizeBoundedOutput = false
+      boundedSyncPending = false
       isEnabled = false
       ownsScreen = false
       mouseCoordinateMode = .cells

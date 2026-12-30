@@ -27,27 +27,34 @@
       let base = WindowGroup("Prompt", id: "prompt") { Text("Prompt") }
       let original = try #require(collectWindowSceneSelections(from: base).first)
       #expect(original.placement == .fullScreen)
-      let first = base.terminalPlacement(.bottom(rows: 6)).exitOnKey(.escape)
-      let second = base.exitOnKey(.escape).terminalPlacement(.bottom(rows: 6))
-      for scene in [first, second] {
-        let group = SceneBuilder.buildArray([
-          AnyScene(EmptyScene()),
-          AnyScene(
-            scene.keyCommands {
-              KeyCommand("Run", key: .character("r"), modifiers: .ctrl) {}
-            }),
-          AnyScene(WindowGroup(id: "other") { Text("Other") }),
-        ])
-        let selections = collectWindowSceneSelections(from: group)
-        #expect(selections.map(\.placement) == [.bottom(rows: 6), .fullScreen])
-        let selected = try #require(selections.first)
-        #expect(selected.descriptor == original.descriptor)
-        #expect(selected.rootIdentity == original.rootIdentity)
+      for placement in [TerminalPlacement.bottom(rows: 6), .inline(rows: 6)] {
+        let first = base.terminalPlacement(placement).exitOnKey(.escape)
+        let second = base.exitOnKey(.escape).terminalPlacement(placement)
+        for scene in [first, second] {
+          let group = SceneBuilder.buildArray([
+            AnyScene(EmptyScene()),
+            AnyScene(
+              scene.keyCommands {
+                KeyCommand("Run", key: .character("r"), modifiers: .ctrl) {}
+              }),
+            AnyScene(WindowGroup(id: "other") { Text("Other") }),
+          ])
+          let selections = collectWindowSceneSelections(from: group)
+          #expect(selections.map(\.placement) == [placement, .fullScreen])
+          let selected = try #require(selections.first)
+          #expect(selected.descriptor == original.descriptor)
+          #expect(selected.rootIdentity == original.rootIdentity)
+          #expect(
+            scene.windowSceneConfiguration().exitKeyBindings == ExitKeyBindings([.init(.escape)]))
+        }
         #expect(
-          scene.windowSceneConfiguration().exitKeyBindings == ExitKeyBindings([.init(.escape)]))
+          first.terminalPlacement(.fullScreen).windowSceneConfiguration().placement == .fullScreen)
       }
-      #expect(
-        first.terminalPlacement(.fullScreen).windowSceneConfiguration().placement == .fullScreen)
+      let maximum = base.terminalPlacement(.bottom(rows: 0)).terminalPlacement(.inline(rows: .max))
+      #expect(maximum.windowSceneConfiguration().placement == .inline(rows: .max))
+      try maximum.windowSceneConfiguration().placement.validate(
+        window: "prompt", primary: true, reader: true)
+      #expect(TerminalPlacement.inline(rows: 6) != .bottom(rows: 6))
     }
 
     @Test("Invalid placement fails before the first terminal, PTY or companion is created")
@@ -61,6 +68,14 @@
       let first = WindowGroup(id: "first") { Text("First") }
       let second = WindowGroup(id: "second") { Text("Second") }
       for (scene, name) in [
+        (AnyScene(first.terminalPlacement(.inline(rows: 0))), "first"),
+        (AnyScene(first.terminalPlacement(.inline(rows: .min))), "first"),
+        (
+          AnyScene(
+            SceneBuilder.buildArray([
+              AnyScene(first), AnyScene(second.terminalPlacement(.inline(rows: 3))),
+            ])), "second"
+        ),
         (AnyScene(first.terminalPlacement(.bottom(rows: 0))), "first"),
         (AnyScene(first.terminalPlacement(.bottom(rows: .min))), "first"),
         (

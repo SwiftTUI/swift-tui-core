@@ -18,7 +18,7 @@ For products, supported imports, and re-export reachability, see [PUBLIC_MODULE_
 
 | Module | Top-level | All public |
 |---|---:|---:|
-| `SwiftTUIRuntime` | 58 | 545 |
+| `SwiftTUIRuntime` | 58 | 546 |
 | `SwiftTUIProfiling` | 9 | 52 |
 | `SwiftTUIViews` | 486 | 3120 |
 | `SwiftTUIAnimatedImage` | 6 | 46 |
@@ -90,7 +90,7 @@ For products, supported imports, and re-export reachability, see [PUBLIC_MODULE_
 - `TerminalInputParser` — struct — 4 members
 - `TerminalInputReading` — protocol — 1 member
 - `TerminalKeyboardProtocol` — enum — 4 members
-- `TerminalPlacement` — struct — 2 members
+- `TerminalPlacement` — struct — 3 members
 - `TerminalSurfaceRenderer` — struct — 3 members
 - `TupleScene` — struct — 2 members
 - `VariadicScene` — struct — 2 members

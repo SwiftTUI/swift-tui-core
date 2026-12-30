@@ -18,6 +18,9 @@ public final class RunLoop<State: Equatable & Sendable, Content: View>:
   package let signalReader: (any SignalReading)?
   package lazy var momentumDeadline = scheduler.makeDeadlineHandle()
   package lazy var animationDeadline = scheduler.makeDeadlineHandle()
+  #if !canImport(WASILibc)
+    var terminalResizeDeadline: FrameDeadlineHandle?
+  #endif
   package let scheduler: any FrameScheduling
   package let sceneStateStore: SceneStateStore<State>
   package let focusTracker: FocusTracker
@@ -550,6 +553,7 @@ public final class RunLoop<State: Equatable & Sendable, Content: View>:
       isSessionActive = false
       hasPendingProgrammaticTermination = false
       #if !canImport(WASILibc)
+        terminalResizeDeadline?.cancel()
         stopProgressHeartbeat()
       #endif
       lifecycleCoordinator.shutdown()

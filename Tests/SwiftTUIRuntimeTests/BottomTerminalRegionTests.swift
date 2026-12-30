@@ -121,10 +121,13 @@
       #expect(stamps == [3, 4])
     }
 
-    @Test("A shared four-row scene moves its terminal hits independently of browser hits")
-    func sharedGrid() throws {
+    @Test(
+      "A shared four-row scene moves its terminal hits independently of browser hits",
+      arguments: [false, true])
+    func sharedGrid(inline: Bool) throws {
       let controller = ProtocolMockTerminalController()
       let device = terminal(controller)
+      if inline { device.configurePlacement(.inline(rows: 6), window: "prompt") }
       let reader = TerminalReaderHost(terminal: device, enabled: false)
       let shared = SharedSceneHost(terminal: reader, terminalIsAttached: true)
       let browser = NativeRasterHost(
@@ -132,13 +135,26 @@
       shared.attachBrowser(browser, isConnected: { true })
       try shared.enterSession()
       let region = try #require(device.bottomRegion)
-      let id = testIdentity("BottomButton")
+      if inline {
+        let geometry = try #require(region.geometry)
+        region.locateInsertion(at: .init(x: 0, y: 4), measured: geometry)
+      }
+      let id = testIdentity("BoundedButton")
+      let drops = LockedBox<[Point]>([])
       let taps = LockedBox(0)
       let loop = RunLoop(
         rootIdentity: id, host: shared, terminalInputReader: InputReader(),
         sceneStateStore: SceneStateStore(initialState: 0, invalidationIdentities: [id]),
         focusTracker: FocusTracker(invalidationIdentities: [id]),
-        viewBuilder: { _, _ in Button("Add") { taps.withLock { $0 += 1 } } })
+        viewBuilder: { _, _ in
+          Button("Add") { taps.withLock { $0 += 1 } }
+            .dropDestination { _, context in
+              if let location = context.pointer?.location { drops.withLock { $0.append(location) } }
+              return true
+            }
+        })
+      let clock = VirtualFrameClock()
+      loop.frameClock = { clock.now }
       var frames = 0
       func render() throws {
         loop.scheduler.requestInvalidation(of: [id])
@@ -154,40 +170,73 @@
         event.terminalGeneration = stamp
         loop.handle(.input(.mouse(event), origin: browser ? .browser : .terminal))
       }
-      mouse(.down(.primary), 20, first)
-      mouse(.up(.primary), 20, first)
+      let old = inline ? 4 : 20
+      let moved = inline ? 24 : 26
+      #expect(region.geometry?.origin == old)
+      mouse(.down(.primary), old, first)
+      mouse(.up(.primary), old, first)
       #expect(taps.value == 1)
-      mouse(.down(.primary), 20, first)
+      mouse(.down(.primary), old, first)
       controller.size.value.height = 30
-      mouse(.up(.primary), 20, first)
+      mouse(.up(.primary), old, first)
       try render()
       #expect(taps.value == 1)
+      #expect(region.presented == nil)
+      clock.advance(by: TerminalResizeSchedule.quiet)
+      try loop.renderPendingFramesSync(acquiredFrames: &frames)
       let next = try #require(region.presented)
       #expect(first != next)
-      #expect(region.geometry?.origin == 26)
-      mouse(.down(.primary), 26, first)
-      mouse(.up(.primary), 26, first)
+      #expect(region.geometry?.origin == moved)
+      mouse(.down(.primary), moved, first)
+      mouse(.up(.primary), moved, first)
       #expect(taps.value == 1)
-      mouse(.down(.primary), 26, next)
+      mouse(.down(.primary), moved, next)
       mouse(.dragged(.primary), 0, next)
-      mouse(.up(.primary), 26, next)
+      mouse(.up(.primary), moved, next)
       #expect(taps.value == 1)
       mouse(.down(.primary), 0, nil, browser: true)
       controller.size.value.height = 31
       try render()
-      mouse(.down(.primary), 0, region.presented)
+      // Neither an old stamp nor an unpresented generation can steal the
+      // browser press, even over an otherwise valid terminal target.
+      for kind: MouseEvent.Kind in [
+        .down(.primary), .dragged(.primary), .moved, .scrolled(deltaX: 0, deltaY: 1), .up(.primary),
+      ] {
+        for stamp in [next, region.generation] { mouse(kind, moved + 1, stamp) }
+      }
+      #expect(loop.pointerInputOrigin == .browser)
       mouse(.up(.primary), 0, nil, browser: true)
       #expect(taps.value == 2)
+      clock.advance(by: TerminalResizeSchedule.quiet)
+      try loop.renderPendingFramesSync(acquiredFrames: &frames)
       let metrics = CellPixelMetrics(width: 8, height: 16, source: .reported)
+      let origin = moved + 1
       let pointer = PointerLocation.subCell(
-        location: .init(x: 1.25, y: 27.75), source: .terminalPixels, metrics: metrics)
+        location: .init(x: 1.25, y: Double(origin) + 0.75), source: .terminalPixels,
+        metrics: metrics)
       let drop = try #require(region.geometry?.local(DropContext(pointer: pointer)))
       #expect(drop.pointer?.location == Point(x: 1.25, y: 0.75))
       #expect(region.geometry?.local(DropContext(location: .init(x: 60, y: 28))) == nil)
+      let hit = PointerLocation.subCell(
+        location: .init(x: Double(point.x) + 0.25, y: Double(point.y + origin) + 0.75),
+        source: .terminalPixels, metrics: metrics)
+      var event = RuntimeEvent.input(
+        .drop(paths: ["fixture"], context: .init(pointer: hit)), origin: .terminal)
+      event.terminalDropGeneration = next
+      loop.handle(event)
+      #expect(drops.value.isEmpty)
+      event.terminalDropGeneration = region.presented
+      loop.handle(event)
+      #expect(drops.value == [Point(x: Double(point.x) + 0.25, y: Double(point.y) + 0.75)])
       shared.attachBrowser(browser, isConnected: { false })
       try render()
       #expect(shared.surfaceSize == .init(width: 80, height: 6))
       #expect(region.geometry?.origin == 25)
+      #expect(controller.writes.last?.contains("\r\n") == false)
+      shared.attachBrowser(browser, isConnected: { true })
+      try render()
+      #expect(shared.surfaceSize == .init(width: 60, height: 4))
+      #expect(region.geometry?.origin == origin)
       #expect(controller.writes.last?.contains("\r\n") == false)
       try shared.exitSession()
     }

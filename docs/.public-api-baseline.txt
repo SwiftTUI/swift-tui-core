@@ -3499,6 +3499,7 @@ SwiftTUIRuntime.TerminalKeyboardProtocol.xterm
 SwiftTUIRuntime.TerminalPlacement
 SwiftTUIRuntime.TerminalPlacement.bottom(rows:)
 SwiftTUIRuntime.TerminalPlacement.fullScreen
+SwiftTUIRuntime.TerminalPlacement.inline(rows:)
 SwiftTUIRuntime.TerminalSurfaceRenderer
 SwiftTUIRuntime.TerminalSurfaceRenderer.capabilityProfile
 SwiftTUIRuntime.TerminalSurfaceRenderer.init(capabilityProfile:)
