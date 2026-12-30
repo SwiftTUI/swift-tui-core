@@ -226,8 +226,15 @@ final class TerminalImageRenderer: Sendable {
     var prepared = surface
     prepared.imageAttachments = blendCompositor.orderedAttachments(
       in: surface, fallbackBackground: fallbackBackground, precompositePlacementOpacity: true)
-    if graphicsCapabilities.preferredProtocol != nil {
-      return prepared
+    let fallbacks: [RasterImageAttachment]
+    switch graphicsCapabilities.preferredProtocol {
+    case .kitty: return prepared
+    case .sixel:
+      fallbacks = prepared.imageAttachments.filter {
+        sixelOutputSize(for: $0.visibleBounds, graphicsCapabilities: graphicsCapabilities) == .zero
+      }
+      guard !fallbacks.isEmpty else { return prepared }
+    case nil: fallbacks = prepared.imageAttachments
     }
 
     prepared.cells = normalizedCells(
@@ -235,15 +242,22 @@ final class TerminalImageRenderer: Sendable {
       size: prepared.size
     )
 
-    for attachment in prepared.imageAttachments {
+    for attachment in fallbacks {
       // The overlay stamp writes onto the finished grid, so like the kitty
       // path it must not repaint cells that later content (a presentation)
       // painted over the image — clip to the occlusion-trimmed rect.
       guard !attachment.effectiveVisibleBounds.isEmpty else {
         continue
       }
+      // Do not allocate the rejected Sixel footprint to blend a cell overlay.
+      let fallbackSize =
+        graphicsCapabilities.preferredProtocol == .sixel
+        ? fallbackOutputSize(
+          for: fallbackRenderMode(for: capabilityProfile), cellSize: attachment.visibleBounds.size)
+        : nil
       let output = outputVariant(
         for: attachment,
+        outputSize: fallbackSize,
         fallbackBackground: fallbackBackground
       )
       var displayAttachment = output?.attachment ?? attachment
@@ -443,6 +457,7 @@ final class TerminalImageRenderer: Sendable {
           for: attachment.visibleBounds,
           graphicsCapabilities: graphicsCapabilities
         )
+        guard outputSize != .zero else { continue }
         let output = outputVariant(
           for: attachment,
           outputSize: outputSize,

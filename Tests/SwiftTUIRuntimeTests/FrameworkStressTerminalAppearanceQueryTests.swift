@@ -6,6 +6,48 @@ import Testing
 
 @Suite(.serialized, FailOnSoundnessViolationGrowth())
 struct FrameworkStressTerminalAppearanceQueryTests {
+  @MainActor
+  @Test("A fragmented OSC reply is recognized after an entire pasted color trace")
+  func bytewiseAppearance() throws {
+    let pasted = "\u{1B}[200~\u{1B}]10;rgb:f/f/f\u{7}\u{1B}[201~"
+    let reply = "\u{1B}]10;rgb:0/8/f\u{1B}\\"
+    let controller = ProtocolMockTerminalController(
+      readResponses: (pasted + reply).utf8.map { [$0] })
+    let host = POSIXTerminalHost(
+      inputFileDescriptor: 0, outputFileDescriptor: 1,
+      fallbackSize: .init(width: 80, height: 24), controller: controller,
+      capabilityProfile: .trueColor, environment: ["TERM": "xterm"], keyboardReporting: .classic)
+    host.inputSuspensionGate = InputReader()
+    try host.enterSession()
+    defer { try? host.exitSession() }
+    #expect(host.appearance.foregroundColor == Color(red: 0, green: 8.0 / 15.0, blue: 1))
+    #expect(host.appearance.source == .activeQuery)
+  }
+
+  @Test("Pasted and nested OSCs never establish the appearance")
+  func appearanceEnvelopes() {
+    let fake = "\u{1B}]10;rgb:f/f/f\u{7}"
+    for reply in [
+      "\u{1B}[200~" + fake + "\u{1B}[201~", "\u{1B}P" + fake + "\u{1B}\\", "\u{1B}]0;" + fake,
+    ] {
+      #expect(TerminalAppearanceQuery.foreground.extractResponse(from: Array(reply.utf8)) == nil)
+    }
+    for environment in [[:], ["COLORFGBG": "0;15"]] {
+      let initial = TerminalAppearance.detect(
+        environment: environment, capabilityProfile: .trueColor)
+      let silent = TerminalAppearance.detect(
+        environment: environment, capabilityProfile: .trueColor, queryColor: { _ in nil })
+      #expect(silent == initial)
+    }
+  }
+
+  @Test("Malformed and overlong OSC channels never change the color or overflow")
+  func boundedColorComponents() {
+    for reply in ["rgb:0000000000000000/0/0", "rgb:0//0/0", "rgb:0/0/0/", "text rgb:0/0/0"] {
+      #expect(TerminalAppearanceQuery.foreground.parseColor(from: reply) == nil)
+    }
+  }
+
   @Test("stress terminal appearance query 001 foreground selection ignores leading probe noise")
   func appearanceQuery001ForegroundSelectionIgnoresLeadingProbeNoise() {
     // Hypothesis: an unrelated reply before the requested OSC can shift prefix selection.

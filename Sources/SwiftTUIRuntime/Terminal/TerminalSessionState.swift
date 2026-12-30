@@ -112,7 +112,7 @@ import SwiftTUICore
         readerMode: readerMode,
         savedSnapshot: savedSnapshot,
         mouseCoordinateMode: mouseCoordinateMode,
-        pointerHoverEnabled: pointerHoverEnabled,
+        pointerHoverEnabled: pointerHoverEnabled && profile?.supportsMouseMotion != false,
         kittyKeyboardPushed: kittyKeyboardPushed,
         modeResets: modeResets + (progress == nil ? "" : TerminalEscapeSequences.clearProgress),
         outputAlreadyReset: outputAlreadyReset

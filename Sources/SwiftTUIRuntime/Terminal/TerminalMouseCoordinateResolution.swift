@@ -10,6 +10,15 @@ import SwiftTUICore
 // back it. Graphics-protocol probing (Kitty/Sixel) lives separately in
 // `TerminalCapabilities.swift`.
 #if !canImport(WASILibc)
+  extension TerminalInputParser {
+    /// A remote PTY may report only rows and columns to the kernel. Prefer
+    /// the terminal's cell report to division by a possibly padded text area.
+    func reportedCellSize(in size: CellSize) -> PixelSize? {
+      if let cellPixelSize { return cellPixelSize }
+      return textAreaPixelSize.flatMap { cellSizeFromTextArea($0, grid: size) }
+    }
+  }
+
   extension POSIXTerminalHost {
     func resolvedMouseCoordinateMode() -> MouseCoordinateMode {
       guard capabilityProfile.supportsMouseReporting else {
@@ -26,7 +35,8 @@ import SwiftTUICore
 
     var resolvedPointerInputCapabilities: PointerInputCapabilities {
       var capabilities = activeMouseCoordinateMode.pointerInputCapabilities
-      capabilities.supportsHover = activeMouseCoordinateMode.reportsMouseInput
+      capabilities.supportsHover =
+        activeMouseCoordinateMode.reportsMouseInput && capabilityProfile.supportsMouseMotion
       return capabilities
     }
 
@@ -103,6 +113,11 @@ import SwiftTUICore
         includingKnownCompatible
         ? TerminalMouseInputCompatibilityMatrix.knownCompatible
         : TerminalMouseInputCompatibilityMatrix.documentedSupport
+      if let identity = capabilityProfile.terminalName {
+        return matrix.entries.contains {
+          $0.terminalName.lowercased() == identity && $0.supportsSGRPixels
+        }
+      }
       return matrix.supportingSGRPixels(
         environment: environment,
         includingKnownCompatible: includingKnownCompatible
@@ -115,6 +130,9 @@ import SwiftTUICore
       }
       guard !isInsideTerminalMultiplexer else {
         return false
+      }
+      if let identity = capabilityProfile.terminalName {
+        return TerminalFamily.roughPixelMatch(identity)
       }
       let identityValues = [
         environment["TERM"],
@@ -180,6 +198,7 @@ import SwiftTUICore
     func performInputCapabilityQueryOnUncontendedDescriptor(
       _ query: TerminalInputCapabilityQuery, confirmingKeyboardPush: Bool = false
     ) throws -> [UInt8] {
+      guard inputSuspensionGate?.hasIncompleteEnvelope != true else { return [] }
       try controller.write(query.request, to: outputFileDescriptor)
       var buffer: [UInt8] = []
       var scanner = TerminalInputParser()
@@ -197,40 +216,52 @@ import SwiftTUICore
             buffer, keyboardProtocol: enhanced ? .kitty : activeKeyboardProtocol)
         }
       }
+      let remote = ["SSH_CONNECTION", "SSH_CLIENT", "SSH_TTY", "REMOTEHOST", "MOSH_IP"]
+        .contains { environment[$0] != nil }
       let waitsForLateReply: Bool
       switch query {
       case .decPrivateMode: waitsForLateReply = true
-      case .kittyKeyboardFlags, .session: waitsForLateReply = false
+      case .kittyKeyboardFlags: waitsForLateReply = remote
+      case .session(_, _, let includingMouse):
+        waitsForLateReply =
+          remote || (includingMouse && baselineGraphicsCapabilities().cellPixelSize != nil)
       }
 
-      // A reply can be split at every byte. Limit elapsed time as well as
-      // bytes. The DEC-mode query retains its 310ms four-poll budget.
-      let deadline = ContinuousClock.now + .milliseconds(120)
-      for iteration in 0..<(waitsForLateReply ? 4 : 32) {
-        if !waitsForLateReply && ContinuousClock.now >= deadline { break }
-        let timeoutMilliseconds = iteration == 0 ? (waitsForLateReply ? 250 : 60) : 20
+      // Count bytes rather than reads. A full startup exchange split at every
+      // byte needs well over 32 reads. Retain the old byte and elapsed-time
+      // budgets, including the longer first poll for remote and pixel probes.
+      let maximumBytes = 16 * 1_024
+      let deadline = ContinuousClock.now + .milliseconds(waitsForLateReply ? 310 : 120)
+      var emptyReads = 0
+      while buffer.count < maximumBytes {
+        let remaining = ContinuousClock.now.duration(to: deadline)
+        guard remaining > .zero else { break }
+        let remainingMilliseconds = Int(remaining.components.attoseconds / 1_000_000_000_000_000)
+        let timeout = buffer.isEmpty && emptyReads == 0 ? (waitsForLateReply ? 250 : 60) : 20
         let bytes = try controller.read(
           from: inputFileDescriptor,
-          maxBytes: 512,
-          timeoutMilliseconds: timeoutMilliseconds
+          maxBytes: min(512, maximumBytes - buffer.count),
+          timeoutMilliseconds: min(timeout, max(1, remainingMilliseconds))
         )
         if bytes.isEmpty {
-          if waitsForLateReply { continue }
+          emptyReads += 1
+          // A local terminal can pause between chunks, too. Once the reply
+          // starts, allow a gap within the same overall deadline. A silent
+          // local terminal still costs just the first poll.
+          if (waitsForLateReply || !buffer.isEmpty) && emptyReads < 4 { continue }
           break
         }
+        emptyReads = 0
         buffer.append(contentsOf: bytes)
-
+        _ = scanner.feed(bytes)
         switch query {
         case .decPrivateMode(let mode):
-          if parseDECPrivateModeReport(from: buffer, mode: mode) != nil {
-            return buffer
-          }
+          if scanner.modeReplies[mode] != nil { return buffer }
         case .kittyKeyboardFlags, .session:
           // The piggybacked device-attributes report is the terminator:
           // supported mode and keyboard reports are ordered before it.
           // Waiting for either specific report would stall on terminals
           // that ignore its query.
-          _ = scanner.feed(bytes)
           if scanner.receivedDeviceAttributes { return buffer }
         }
       }

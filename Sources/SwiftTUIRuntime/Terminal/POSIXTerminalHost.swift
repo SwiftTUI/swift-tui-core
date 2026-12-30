@@ -335,9 +335,14 @@ public enum TerminalHostError: Error, Equatable, Sendable, CustomStringConvertib
       rawController = baseController.forRawSession(output: outputFileDescriptor)
       clipboardChannel.supported = nil
       sessionState.readerMode = readerMode
+      // A detected profile can gain or lose mouse support in the exchange
+      // below. Do not arm one coordinate system and then decode another.
+      let checkOutput =
+        !readerMode && probesSessionCapabilities && environment["TERM"]?.lowercased() != "dumb"
+        && controller.isATTY(outputFileDescriptor)
       sessionState.activate(
         snapshot: snapshot,
-        mouseCoordinateMode: readerMode ? .disabled : resolvedMouseCoordinateMode(),
+        mouseCoordinateMode: readerMode || checkOutput ? .disabled : resolvedMouseCoordinateMode(),
         inputFileDescriptor: inputFileDescriptor,
         outputFileDescriptor: outputFileDescriptor
       )
@@ -384,6 +389,7 @@ public enum TerminalHostError: Error, Equatable, Sendable, CustomStringConvertib
           // from the session, in the process-exit fallback.
           sessionState.abandonFailedEntry(
             restoredOutput: restoredOutput, restoredMode: restoredMode)
+          if checkOutput { capabilityProbe = .init() }
           rawController = nil
         }
       }
@@ -401,39 +407,59 @@ public enum TerminalHostError: Error, Equatable, Sendable, CustomStringConvertib
       try writeInvalidatingBaseline(TerminalEscapeSequences.clearScreen)
       try writeInvalidatingBaseline(TerminalEscapeSequences.cursor(to: .zero))
       try writeInvalidatingBaseline(TerminalEscapeSequences.hideCursor)
-      if sessionState.mouseCoordinateMode.reportsMouseInput {
-        try writeInvalidatingBaseline(
-          TerminalEscapeSequences.enableMouseReporting(
-            mouseCoordinateMode: sessionState.mouseCoordinateMode,
-            hoverEnabled: sessionState.pointerHoverEnabled
-          )
-        )
-      }
+      if !checkOutput { try enableSessionMouse() }
       try writeInvalidatingBaseline(TerminalEscapeSequences.enableBracketedPaste)
-      try negotiateSessionCapabilities()
+      try negotiateSessionCapabilities(checkOutput: checkOutput)
       shouldRestoreOnFailure = false
+    }
+
+    private func enableSessionMouse() throws {
+      guard sessionState.mouseCoordinateMode.reportsMouseInput else { return }
+      try writeInvalidatingBaseline(
+        TerminalEscapeSequences.enableMouseReporting(
+          mouseCoordinateMode: sessionState.mouseCoordinateMode,
+          hoverEnabled: sessionState.pointerHoverEnabled && capabilityProfile.supportsMouseMotion))
+    }
+
+    private func applySessionMouse(_ reports: TerminalInputParser?, size: CellSize) throws {
+      // Silence is inconclusive. The policy can still use its documented
+      // fallback without starting a second query on the suspended reader.
+      capabilityProbe.hasProbedSGRPixelsMode = true
+      capabilityProbe.cachedSGRPixelsModeSupport = reports?.modeReplies[1016]?.canEnable
+      if let metrics = reports?.reportedCellSize(in: size) {
+        var graphics = capabilityProbe.cachedGraphicsCapabilities ?? .none
+        graphics.cellPixelSize = metrics
+        capabilityProbe.cachedGraphicsCapabilities = graphics
+      }
+      sessionState.mouseCoordinateMode = resolvedMouseCoordinateMode()
+      refreshProcessExitCleanupRegistration()
+      synchronizeReader()
+      try enableSessionMouse()
     }
 
     /// Scope the complete exchange to this alternate screen and one
     /// suspension of the descriptor's regular reader. Each push changes the
     /// rollback plan before its write, which itself may fail partway through.
-    private func negotiateSessionCapabilities() throws {
+    private func negotiateSessionCapabilities(checkOutput: Bool) throws {
       let checkKeyboard = mayNegotiateKeyboard
-      let checkOutput =
-        probesSessionCapabilities && environment["TERM"]?.lowercased() != "dumb"
-        && controller.isATTY(outputFileDescriptor)
       guard checkKeyboard || checkOutput else { return }
       try withInputSuspensionGate {
         // A fresh scanner cannot distinguish a real reply from bytes
         // inside a paste or OSC that began during an earlier query.
-        guard inputSuspensionGate?.hasIncompleteEnvelope != true else { return }
+        guard inputSuspensionGate?.hasIncompleteEnvelope != true else {
+          if checkOutput { try applySessionMouse(nil, size: .zero) }
+          return
+        }
         // Avoid wrapping (or generating row-1 reports indistinguishable from F3)
         // when the terminal is too small for the width samples.
         let size = checkOutput ? surfaceSize : .zero
         let measureWidths = size.height >= 4 && size.width >= 6
+        let queryMouse = if case .automatic = mouseInputResolution { true } else { false }
         let query: TerminalInputCapabilityQuery =
           checkOutput
-          ? .session(includingKeyboardFlags: checkKeyboard, measureWidths: measureWidths)
+          ? .session(
+            includingKeyboardFlags: checkKeyboard, measureWidths: measureWidths,
+            includingMouse: queryMouse)
           : .kittyKeyboardFlags
         let reports = readSessionReports(query)
         if checkOutput, let reports {
@@ -447,6 +473,7 @@ public enum TerminalHostError: Error, Equatable, Sendable, CustomStringConvertib
             try writeInvalidatingBaseline("\u{1B}[?\(mode)h")
           }
         }
+        if checkOutput { try applySessionMouse(reports, size: size) }
         guard checkKeyboard, reports?.keyboardFlagsReply != nil else { return }
         for push in [
           TerminalEscapeSequences.pushKittyKeyboardEnhancements,
@@ -552,6 +579,9 @@ public enum TerminalHostError: Error, Equatable, Sendable, CustomStringConvertib
       }
       if sessionState.ownsScreen { DiagnosticScreenOwnership.release(outputFileDescriptor) }
       _ = sessionState.deactivate()
+      // A reattached session may be talking to a different terminal. Never
+      // reuse its predecessor's pixel divisors, graphics or theme answers.
+      if probesSessionCapabilities { capabilityProbe = .init() }
       if let outputError { throw outputError }
     }
 
@@ -626,7 +656,9 @@ public enum TerminalHostError: Error, Equatable, Sendable, CustomStringConvertib
         return
       }
 
-      if sessionState.isEnabled, sessionState.mouseCoordinateMode.reportsMouseInput {
+      if sessionState.isEnabled, sessionState.mouseCoordinateMode.reportsMouseInput,
+        capabilityProfile.supportsMouseMotion
+      {
         let sequence =
           if enabled {
             TerminalEscapeSequences.enableMouseReporting(
@@ -858,7 +890,9 @@ public enum TerminalHostError: Error, Equatable, Sendable, CustomStringConvertib
     }
 
     private func refreshAppearanceIfNeeded() {
-      guard !capabilityProbe.hasProbedAppearance else {
+      guard !capabilityProbe.hasProbedAppearance, hasInteractiveSession,
+        environment["TERM"]?.lowercased() != "dumb"
+      else {
         return
       }
       capabilityProbe.hasProbedAppearance = true
@@ -886,30 +920,31 @@ public enum TerminalHostError: Error, Equatable, Sendable, CustomStringConvertib
     private func performAppearanceQueryOnUncontendedDescriptor(
       _ query: TerminalAppearanceQuery
     ) throws -> Color? {
+      guard inputSuspensionGate?.hasIncompleteEnvelope != true else { return nil }
       try writeControl(query.request)
+      var scanner = TerminalInputParser()
+      scanner.appearanceQuery = query
       var buffer: [UInt8] = []
-      let timeoutMilliseconds = 40
-
-      for _ in 0..<4 {
+      // Preserve the old four-poll byte and time limits across split reads.
+      let deadline = ContinuousClock.now + .milliseconds(160)
+      while buffer.count < 1_024 {
+        let remaining = ContinuousClock.now.duration(to: deadline)
+        guard remaining > .zero else { break }
+        let milliseconds = Int(remaining.components.attoseconds / 1_000_000_000_000_000)
         let bytes = try controller.read(
           from: inputFileDescriptor,
-          maxBytes: 256,
-          timeoutMilliseconds: timeoutMilliseconds
+          maxBytes: min(256, 1_024 - buffer.count),
+          timeoutMilliseconds: min(40, max(1, milliseconds))
         )
-        guard !bytes.isEmpty else {
-          break
-        }
+        guard !bytes.isEmpty else { break }
         inputSuspensionGate?.replayProbeInput(bytes)
         buffer.append(contentsOf: bytes)
-
-        if let response = query.extractResponse(from: buffer),
-          let color = query.parseColor(from: response)
-        {
-          return color
-        }
+        _ = scanner.feed(bytes)
+        if scanner.appearanceReply != nil { break }
       }
 
-      if let response = query.extractResponse(from: buffer) {
+      if let response = scanner.appearanceReply {
+        if let color = query.parseColor(from: response) { return color }
         RuntimeIssueMailbox.record(
           RuntimeIssue(
             severity: .warning, code: .Terminal.unreadableReply, origin: .terminal,

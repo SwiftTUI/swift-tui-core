@@ -92,6 +92,9 @@ public struct TerminalCapabilityProfile: Equatable, Sendable {
   public var emitsStyleEscapeSequences: Bool
   public var supportsHyperlinks: Bool
   public var supportsMouseReporting: Bool
+  // Older terminals may support SGR clicks and drags without passive motion.
+  // Silence keeps the existing SGR fallback.
+  var supportsMouseMotion = true
   public var supportsSynchronizedOutput: Bool
   /// Whether the terminal honors DECSTBM scroll regions with SU/SD (CSI r,
   /// CSI S, CSI T) — the vocabulary the verified scroll-region emission
@@ -381,7 +384,8 @@ public struct TerminalCapabilityProfile: Equatable, Sendable {
   /// their own variable, and render OSC 8: VS Code (`TERM_PROGRAM=vscode`;
   /// xterm.js 5.0, VS Code 1.72), Windows Terminal (`WT_SESSION`, which it
   /// forwards into WSL through `WSLENV`; since 1.4) and VTE terminals such as
-  /// GNOME Terminal (`VTE_VERSION` 5000 and later, VTE 0.50). They refine the
+  /// GNOME Terminal (`VTE_VERSION` 5000 and later, VTE 0.50), and Alacritty
+  /// (`ALACRITTY_WINDOW_ID` when its terminfo entry is missing). They refine the
   /// hyperlink answer only. Like `TERM_PROGRAM` in `identifiedTerminal`, the
   /// markers survive inside a multiplexer, so only a generic xterm is refined;
   /// a non-empty `TERM_PROGRAM` names the emulator (tmux 3.2 and later export
@@ -392,9 +396,9 @@ public struct TerminalCapabilityProfile: Equatable, Sendable {
   ) -> Bool {
     guard TerminalFamily.isGenericXterm(term) else { return false }
     if let program = environment["TERM_PROGRAM"], !program.isEmpty {
-      return program.lowercased() == "vscode"
+      return ["vscode", "alacritty", "rex"].contains(program.lowercased())
     }
-    if environment["WT_SESSION"] != nil {
+    if environment["WT_SESSION"] != nil || environment["ALACRITTY_WINDOW_ID"]?.isEmpty == false {
       return true
     }
     guard let vteVersion = environment["VTE_VERSION"].flatMap({ Int($0) }) else {
@@ -477,6 +481,7 @@ extension TerminalCapabilityProfile {
       if let family = TerminalFamily.resolve(identity.name) {
         result.supportsHyperlinks = family.supportsLinksAndSync
         result.supportsSynchronizedOutput = family.supportsLinksAndSync
+        result.supportsMouseReporting = family.supportsMouse
         var detected = environment
         detected["TERM_PROGRAM"] = identity.name
         detected["TERM_PROGRAM_VERSION"] = identity.version
@@ -488,6 +493,22 @@ extension TerminalCapabilityProfile {
     }
     if let synchronized = reports.synchronizedOutputReply {
       result.supportsSynchronizedOutput = synchronized
+    }
+    // A live report describes the active pane, even if its TERM is generic
+    // or its environment was inherited from the terminal outside a multiplexer.
+    if let sgr = reports.modeReplies[1006] {
+      result.supportsMouseReporting = sgr.canEnable
+    } else if reports.modeReplies[1016]?.canEnable == true {
+      result.supportsMouseReporting = true
+    }
+    if let motion = reports.modeReplies[1003] {
+      result.supportsMouseMotion = motion.canEnable
+    }
+    // Upgrade a palette when the terminal reports direct colour. An absent
+    // entry doesn't disprove COLORTERM. Preserve disabled and default colours
+    // chosen by NO_COLOR, launch options or accessibility preferences.
+    if reports.supportsDirectColor == true, result.colorLevel != .none {
+      result.colorLevel = .trueColor
     }
     result.graphemeClustering = reports.modeReplies[2027]?.canEnable
     result.reportsThemeChanges = reports.modeReplies[2031]?.canEnable == true

@@ -1,66 +1,41 @@
 import SwiftTUICore
 
-enum TerminalAppearanceQuery {
+enum TerminalAppearanceQuery: Sendable {
   case foreground
   case background
   case palette(index: Int)
 
-  var request: String {
-    switch self {
-    case .foreground:
-      return "\u{001B}]10;?\u{0007}"
-    case .background:
-      return "\u{001B}]11;?\u{0007}"
-    case .palette(let index):
-      return "\u{001B}]4;\(index);?\u{0007}"
-    }
-  }
+  var request: String { "\u{1B}]\(responsePrefix)?\u{7}" }
 
   private var responsePrefix: String {
     switch self {
-    case .foreground:
-      return "\u{001B}]10;"
-    case .background:
-      return "\u{001B}]11;"
-    case .palette(let index):
-      return "\u{001B}]4;\(index);"
+    case .foreground: "10;"
+    case .background: "11;"
+    case .palette(let index): "4;\(index);"
     }
   }
 
-  func extractResponse(
-    from bytes: [UInt8]
-  ) -> String? {
-    guard let response = strictUTF8String(from: bytes),
-      let range = response.firstLiteralRange(of: responsePrefix)
-    else {
-      return nil
-    }
+  /// Match only the OSC payload selected by the input framer. An embedded
+  /// Escape would let an unterminated reply borrow the next one's terminator.
+  func response(in payload: ArraySlice<UInt8>) -> String? {
+    let prefix = responsePrefix.utf8
+    guard payload.starts(with: prefix), !payload.contains(0x1B) else { return nil }
+    return String(validating: payload.dropFirst(prefix.count), as: UTF8.self)
+  }
 
-    let suffixText = String(response[range.upperBound...])
-    // A reply must be terminated (BEL or ST) before the next OSC introducer
-    // begins a new reply; scanning past it would let an unterminated reply
-    // borrow the following reply's terminator.
-    let boundary =
-      suffixText.firstLiteralRange(of: "\u{001B}]")?.lowerBound ?? suffixText.endIndex
-    let bounded = String(suffixText[..<boundary])
-
-    if let bellIndex = bounded.firstIndex(of: "\u{0007}") {
-      return String(bounded[..<bellIndex])
-    }
-
-    if let stRange = bounded.firstLiteralRange(of: "\u{001B}\\") {
-      return String(bounded[..<stRange.lowerBound])
-    }
-
-    return nil
+  func extractResponse(from bytes: [UInt8]) -> String? {
+    var scanner = TerminalInputParser()
+    scanner.appearanceQuery = self
+    _ = scanner.feed(bytes)
+    return scanner.appearanceReply
   }
 
   func parseColor(
     from response: String
   ) -> Color? {
     let trimmed = response.trimmedUnicodeWhitespace()
-    if let rgbIndex = trimmed.firstLiteralRange(of: "rgb:") {
-      return parseRGBSpec(String(trimmed[rgbIndex.upperBound...]))
+    if trimmed.hasPrefix("rgb:") {
+      return parseRGBSpec(String(trimmed.dropFirst(4)))
     }
 
     return parseHexSpec(trimmed)
@@ -94,20 +69,23 @@ extension TerminalAppearance {
     }
 
     do {
-      let foreground = try queryColor(.foreground) ?? heuristic.foregroundColor
-      let background = try queryColor(.background) ?? heuristic.backgroundColor
+      let foreground = try queryColor(.foreground)
+      let background = try queryColor(.background)
       var palette = heuristic.palette
+      var receivedColor = foreground != nil || background != nil
 
       for index in [1, 2, 3, 4, 6, 8] {
         if let color = try queryColor(.palette(index: index)) {
           palette[index] = color
+          receivedColor = true
         }
       }
 
+      guard receivedColor else { return heuristic }
       let tint = palette[4] ?? palette[6] ?? heuristic.tintColor
       return .init(
-        foregroundColor: foreground,
-        backgroundColor: background,
+        foregroundColor: foreground ?? heuristic.foregroundColor,
+        backgroundColor: background ?? heuristic.backgroundColor,
         tintColor: tint,
         palette: palette,
         source: .activeQuery
@@ -159,7 +137,7 @@ extension TerminalAppearance {
 private func parseRGBSpec(
   _ spec: String
 ) -> Color? {
-  let components = spec.split(separator: "/")
+  let components = spec.split(separator: "/", omittingEmptySubsequences: false)
   guard components.count == 3 else {
     return nil
   }
@@ -182,28 +160,11 @@ private func parseHexSpec(
 private func parseHexComponentNormalized(
   _ raw: Substring
 ) -> Double? {
-  // `Int(_, radix:)` admits a leading sign, so a component like "-1" would
-  // parse to a negative channel value. A hex color component is unsigned:
-  // reject anything that is not purely hex digits.
-  guard !raw.isEmpty, raw.allSatisfy(\.isHexDigit) else {
-    return nil
-  }
-  let text = String(raw)
-  guard let value = Int(text, radix: 16) else {
-    return nil
-  }
-
-  let maxValue = Int(powDouble(16, Double(text.count))) - 1
-  guard maxValue > 0 else {
-    return nil
-  }
-
+  // XParseColor uses one to four unsigned hex digits per channel. Bound
+  // the width before computing the scale, even for arbitrarily many zeroes.
+  guard (1...4).contains(raw.utf8.count), raw.allSatisfy(\.isHexDigit),
+    let value = Int(raw, radix: 16)
+  else { return nil }
+  let maxValue = (1 << (4 * raw.utf8.count)) - 1
   return Double(value) / Double(maxValue)
-}
-
-private func strictUTF8String(
-  from bytes: [UInt8]
-) -> String? {
-  let decoded = String(decoding: bytes, as: UTF8.self)
-  return Array(decoded.utf8) == bytes ? decoded : nil
 }

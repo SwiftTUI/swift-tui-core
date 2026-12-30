@@ -85,6 +85,190 @@ struct TerminalKittyKeyboardProtocolTests {
   )
   private static let deviceAttributesOnly = Array("\u{001B}[?62;4c".utf8)
 
+  @Test("A bytewise startup exchange reaches the last reply and preserves interleaved keys")
+  func bytewiseSessionReports() throws {
+    let reply =
+      "a\u{1B}P>|rex 1.0.1\u{1B}\\\u{1B}P1+r524742=38\u{1B}\\"
+      + "\u{1B}[?2026;2$y\u{1B}[?2027;1$y\u{1B}[?2031;2$y\u{1B}[?1004;2$y"
+      + "\u{1B}[6;16;8t\u{1B}[4;384;640t\u{1B}[?1006;2$y\u{1B}[?1016;2$y"
+      + "\u{1B}[2;2R\u{1B}[3;3R\u{1B}[4;3Rb\u{1B}[?0u\u{1B}[?62;22c"
+    let pixelReport = "\u{1B}[?1016;2$y"
+    let controller = ProtocolMockTerminalController(
+      readResponses: (reply + pixelReport).utf8.map { [$0] })
+    let host = makeHost(controller: controller)
+    let bytes = host.inputCapabilityReply(
+      to: .session(includingKeyboardFlags: true, measureWidths: true))
+    #expect(bytes == Array(reply.utf8))
+    let reports = try #require(parseSessionReports(from: bytes))
+    #expect(reports.terminalVersionReply?.name == "rex")
+    #expect(reports.supportsDirectColor == true)
+    #expect(reports.cellPixelSize == PixelSize(width: 8, height: 16))
+    #expect(reports.textAreaPixelSize == PixelSize(width: 640, height: 384))
+    #expect(reports.modeReplies[1006] == .reset)
+    #expect(reports.modeReplies[1016] == .reset)
+    #expect(reports.widthReplies == [2: 1, 3: 2, 4: 2])
+    #expect(reports.keyboardFlagsReply == 0)
+    var live = TerminalInputParser()
+    #expect(live.feed(bytes) == [.key(.character("a")), .key(.character("b"))])
+    #expect(host.inputCapabilityReply(to: .decPrivateMode(mode: 1016)) == Array(pixelReport.utf8))
+  }
+
+  @Test("Startup only trusts well-formed, top-level geometry and mode replies before DA1")
+  func framedGeometryAndMouse() throws {
+    let fake =
+      "\u{1B}[6;16;8t\u{1B}[4;384;640t\u{1B}[?1006;2$y\u{1B}[?1016;2$y"
+      + "\u{1B}P1+r524742=38\u{1B}\\"
+    for reply in [
+      "\u{1B}[200~" + fake + "\u{1B}[201~", "\u{1B}]0;" + fake, "\u{1B}[?62;4c" + fake,
+      "\u{1B}[6;0;8t\u{1B}[6;1;1025t\u{1B}[6;1;;2t\u{1B}[4;65536;1t\u{1B}[4;20;20;20t",
+      "\u{1B}[?1006;22$y\u{1B}[?1016;5$y\u{1B}P1+r524742=38",
+    ] {
+      let bytes = Array(reply.utf8)
+      let reports = try #require(parseSessionReports(from: bytes))
+      #expect(reports.cellPixelSize == nil)
+      #expect(reports.textAreaPixelSize == nil)
+      #expect(reports.modeReplies[1006] == nil)
+      #expect(parseDECPrivateModeReport(from: bytes, mode: 1016) == nil)
+      #expect(reports.supportsDirectColor == nil)
+    }
+    let request = TerminalInputCapabilityQuery.session(
+      includingKeyboardFlags: false, measureWidths: false, includingMouse: false
+    ).request
+    #expect(!request.contains("?1006$p") && !request.contains("?1016$p"))
+    #expect(request.contains("\u{1B}[16t\u{1B}[14t") && request.contains("\u{1B}P+q524742\u{1B}\\"))
+  }
+
+  @Test("The RGB reply must name the requested capability and describe direct color")
+  func directColorReports() throws {
+    let cases: [(String, Bool?)] = [
+      ("1+r524742", true), ("1+r524742=38", true), ("1+r524742=382f382F38", true),
+      ("1+r524742=353f36", nil), ("1+r524742=352F362F35", false), ("0+r524742", false),
+      ("1+r524742=", nil), ("1+r524742=38FF", nil), ("1+r524742=383", nil),
+      ("1+r524742=382F38", nil), ("1+r524741=38", nil), ("0+r", nil),
+    ]
+    for (payload, expected) in cases {
+      let bytes = Array("\u{1B}P\(payload)\u{1B}\\".utf8)
+      let reports = try #require(parseSessionReports(from: bytes))
+      #expect(reports.supportsDirectColor == expected, "\(payload)")
+    }
+  }
+
+  @Test("A gap in a local reply preserves the terminal's refusal of passive motion")
+  func partialLocalSessionReply() throws {
+    let first = Array("\u{1B}[?1006;2$y\u{1B}[?100".utf8)
+    let last = Array("3;4$y".utf8) + Self.deviceAttributesOnly
+    let controller = ProtocolMockTerminalController(readResponses: [first, [], last])
+    let host = makeHost(controller: controller)
+    let bytes = host.inputCapabilityReply(
+      to: .session(includingKeyboardFlags: true, measureWidths: false))
+    let reports = try #require(parseSessionReports(from: bytes))
+    #expect(reports.modeReplies[1006]?.canEnable == true)
+    #expect(reports.modeReplies[1003]?.canEnable == false)
+    #expect(controller.readTimeouts.value == [60, 20, 20])
+  }
+
+  @Test("Remote startup and keyboard readback both tolerate an empty first poll")
+  func remoteSessionTimeouts() {
+    let controller = ProtocolMockTerminalController(
+      readResponses: [[], Self.report(0), [], Self.report(5)])
+    let host = makeHost(controller: controller, environment: ["SSH_TTY": "/dev/pts/1"])
+    let first = host.inputCapabilityReply(
+      to: .session(includingKeyboardFlags: true, measureWidths: false))
+    #expect(first == Self.report(0))
+    #expect(host.inputCapabilityReply(to: .kittyKeyboardFlags) == Self.report(5))
+    #expect(controller.readTimeouts.value == [250, 20, 250, 20])
+  }
+
+  @Test("A live pane refines mouse support and supplies missing PTY cell metrics before input")
+  func sessionMouseResolution() throws {
+    let cell = "\u{1B}[6;16;8t"
+    let area = "\u{1B}[4;384;640t"
+    let sgr = "\u{1B}[?1006;2$y"
+    let pixels = "\u{1B}[?1016;2$y"
+    let kitty = "\u{1B}P>|kitty(0.45.0)\u{1B}\\"
+    let cases: [(String, String, Bool, Bool)] = [
+      ("unknown", sgr + pixels + cell, true, true),
+      ("unknown", pixels + area, true, true),
+      ("unknown", kitty + cell, true, true),
+      ("unknown", sgr + pixels, true, false),
+      ("unknown", sgr + pixels + "\u{1B}[4;385;640t", true, false),
+      ("xterm-kitty", cell + "\u{1B}[?1016;4$y", true, false),
+      ("xterm-kitty", cell + "\u{1B}[?1006;0$y", false, false),
+      ("tmux-256color", kitty + cell, true, false),
+      ("tmux-256color", cell + sgr + pixels, true, true),
+    ]
+    for (term, reply, mouse, pixel) in cases {
+      let controller = ProtocolMockTerminalController(
+        readResponses: [Array(reply.utf8) + Self.deviceAttributesOnly])
+      let host = POSIXTerminalHost(
+        inputFileDescriptor: 0, outputFileDescriptor: 1, fallbackSize: .zero,
+        controller: controller, environment: ["TERM": term], keyboardReporting: .classic)
+      host.capabilityProbe.hasProbedAppearance = true
+      try host.enterSession()
+      let pointer = host.captureHostLayoutConfiguration().pointer
+      #expect(host.capabilityProfile.supportsMouseReporting == mouse)
+      #expect(pointer.supportsHover == mouse)
+      #expect(pointer.supportsSubCellLocation == pixel)
+      if pixel {
+        #expect(
+          host.resolvedInputCapabilities.mouseCoordinateMode
+            == .pixels(
+              metrics: .init(width: 8, height: 16, source: .reported), source: .terminalPixels))
+      }
+      #expect(controller.readTimeouts.value == [60])
+      try host.exitSession()
+      let output = controller.writes.joined()
+      #expect(output.contains("\u{1B}[?1006h") == mouse)
+      #expect(output.contains("\u{1B}[?1016h") == pixel)
+      #expect(output.contains("\u{1B}[?1016l") == pixel)
+      #expect(host.graphicsCapabilities.cellPixelSize == nil)
+    }
+  }
+
+  @Test("Hover and pixel precision require independent evidence")
+  func mouseMotionPolicy() throws {
+    for supported in [false, true] {
+      let reply =
+        "\u{1B}[?1003;4$y\u{1B}[?1006;2$y\u{1B}[6;16;8t"
+        + (supported ? "\u{1B}[?1016;2$y" : "")
+      let controller = ProtocolMockTerminalController(
+        readResponses: [Array(reply.utf8) + Self.deviceAttributesOnly])
+      let host = POSIXTerminalHost(
+        inputFileDescriptor: 0, outputFileDescriptor: 1, fallbackSize: .zero,
+        controller: controller, environment: ["TERM": "xterm-kitty"],
+        pointerPrecisionPolicy: .useHostSubCellWhenAvailable)
+      host.capabilityProbe.hasProbedAppearance = true
+      try host.setPointerHoverEnabled(true)
+      try host.enterSession()
+      #expect(host.pointerInputCapabilities.supportsSubCellLocation == supported)
+      #expect(!host.pointerInputCapabilities.supportsHover)
+      try host.setPointerHoverEnabled(false)
+      try host.setPointerHoverEnabled(true)
+      try host.exitSession()
+      let output = controller.writes.joined()
+      #expect(output.contains("\u{1B}[?1003$p"))
+      #expect(output.contains("\u{1B}[?1002h"))
+      #expect(!output.contains("\u{1B}[?1003h") && !output.contains("\u{1B}[?1003l"))
+    }
+  }
+
+  @Test("Direct color upgrades only an enabled palette and keeps launch preferences")
+  func liveColorPolicy() throws {
+    let rgb = try #require(parseSessionReports(from: Array("\u{1B}P1+r524742=38\u{1B}\\".utf8)))
+    let unsupported = try #require(
+      parseSessionReports(from: Array("\u{1B}P0+r524742\u{1B}\\".utf8)))
+    let disabled = TerminalCapabilityProfile.detect(
+      environment: ["TERM": "xterm", "NO_COLOR": "1"], isTTY: true)
+    for profile in [disabled, .ansi256.applying(.init(color: .never)), .previewUnicode] {
+      #expect(profile.negotiated(rgb, measuredWidths: false, environment: [:]) == profile)
+    }
+    for profile in [TerminalCapabilityProfile.ansi16, .ansi256] {
+      let live = profile.negotiated(rgb, measuredWidths: false, environment: [:])
+      #expect(live.colorLevel == .trueColor)
+      #expect(profile.negotiated(unsupported, measuredWidths: false, environment: [:]) == profile)
+    }
+  }
+
   @Test("Desktop capability replies share one startup budget and restore only newly enabled modes")
   func desktopSessionReports() throws {
     let reply =
@@ -175,7 +359,7 @@ struct TerminalKittyKeyboardProtocolTests {
       let initial = host.capabilityProfile
       try host.enterSession()
       defer { try? host.exitSession() }
-      #expect(controller.writes.last == Self.outputQuery + "\u{1B}[c")
+      #expect(controller.writes.contains(Self.outputQuery + "\u{1B}[c"))
       // A DA1 response and complete silence both end the first poll.
       #expect(controller.readTimeouts.value == [60])
       #expect(host.capabilityProfile.supportsSynchronizedOutput == supported)
@@ -595,7 +779,12 @@ struct TerminalKittyKeyboardProtocolTests {
         let read = "\(osc)type=read;\(mime)\(st)"
         let writeEnd = "\(osc)type=wdata\(st)"
         let replies = [
-          (query, "a\u{1B}[1;9D\u{1B}[?2026;2$y\u{1B}[?0u\u{1B}[?62;4c"),
+          (
+            query,
+            "a\u{1B}[1;9D\u{1B}P>|rex 1.0.1\u{1B}\\\u{1B}P1+r524742=38\u{1B}\\"
+              + "\u{1B}[6;16;8t\u{1B}[?1006;2$y\u{1B}[?1016;2$y"
+              + "\u{1B}[?2026;2$y\u{1B}[?0u\u{1B}[?62;4c"
+          ),
           (query, "\u{1B}]5522;ignored\u{7}b\u{1B}[1;9C\u{1B}[?5u\u{1B}[?62;4c"),
           ("\u{1B}[?5522$p", "\u{1B}[1;9A\u{1B}[?5522;2$y"),
           (
@@ -625,9 +814,12 @@ struct TerminalKittyKeyboardProtocolTests {
         let prefix =
           size.height >= 4 && size.width >= 6
           ? Self.outputQuery : TerminalInputCapabilityQuery.sessionQueries
-        #expect(startup.value.hasSuffix(prefix + query + Self.push5 + query))
+        let mouse = "\u{1B}[?1006h\u{1B}[?1016h\u{1B}[?1002h"
+        #expect(startup.value.hasSuffix(prefix + query + mouse + Self.push5 + query))
         #expect(host.capabilityProfile.supportsSynchronizedOutput)
-        #expect(!host.capabilityProfile.supportsHyperlinks)
+        #expect(host.capabilityProfile.supportsHyperlinks)
+        #expect(host.captureHostLayoutConfiguration().colorLevel == .trueColor)
+        #expect(host.pointerInputCapabilities.supportsSubCellLocation)
         #expect(host.capabilityProfile.glyphLevel == .ascii)
         try #require(host.keyboardFlags == 5)
         var raw = termios()
@@ -642,6 +834,17 @@ struct TerminalKittyKeyboardProtocolTests {
         try #require(try host.writeEditorClipboard("x") == .confirmed)
         await peerDone.wait()
         await writeDone.wait()
+        let cell = RasterCell(
+          character: "X", style: .init(foregroundColor: .init(red: 0.2, green: 0.5, blue: 0.9)),
+          hyperlink: "https://example.com")
+        let metrics = try host.present(
+          RasterSurface(size: .init(width: 1, height: 1), cells: [[cell]]))
+        try host.drainPendingOutput()
+        let frame = try #require(
+          Self.readPTY(master, through: TerminalEscapeSequences.endSynchronizedOutput))
+        #expect(metrics.usedSynchronizedOutput)
+        #expect(frame.contains("38;2;"))
+        #expect(frame.contains("\u{1B}]8;;https://example.com\u{1B}\\"))
         #expect(
           received.value == [
             .key(.character("a")), .key(.character("b")), .key(.arrowRight, modifiers: .command),
@@ -654,7 +857,9 @@ struct TerminalKittyKeyboardProtocolTests {
         #expect(
           reset.hasSuffix(
             TerminalEscapeSequences.processExitReset(
-              mouseCoordinateMode: .cells, hoverEnabled: false, kittyKeyboardPushed: true,
+              mouseCoordinateMode: .pixels(
+                metrics: .init(width: 8, height: 16, source: .reported), source: .terminalPixels),
+              hoverEnabled: false, kittyKeyboardPushed: true,
               endingSynchronizedOutput: false)))
         var restored = termios()
         try #require(unsafe tcgetattr(slave, &restored) == 0)

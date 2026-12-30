@@ -51,6 +51,122 @@ struct TerminalGraphicsProtocolTests {
       fallbackOutputSize(for: .fallbackASCII, cellSize: size) == PixelSize(width: 1, height: 1))
   }
 
+  @Test(
+    "Kitty and Sixel survive either reply order and byte-at-a-time reads", arguments: [true, false])
+  func combinedGraphicsReplies(kittyFirst: Bool) {
+    let id = stableIdentifier(from: Array("stui-kitty-query".utf8))
+    let kitty = "\u{1B}_Gi=\(id);OK\u{1B}\\"
+    let da = "\u{1B}[?62;4;22c"
+    let combined = kittyFirst ? kitty + "x" + da : da + "x" + kitty
+    let registers = "\u{1B}[?1;0;64S"
+    let geometry = "\u{1B}[?2;0;800;600S"
+    let controller = GraphicsProtocolMockTerminalController(
+      isTTY: true, readResponses: (combined + registers + geometry).utf8.map { [$0] },
+      cellPixelSize: .init(width: 8, height: 16))
+    let host = POSIXTerminalHost(
+      inputFileDescriptor: 0, outputFileDescriptor: 1,
+      fallbackSize: .init(width: 80, height: 24), controller: controller,
+      environment: ["TERM": "xterm"])
+    let gate = SpyInputSuspensionGate()
+    host.inputSuspensionGate = gate
+    let capabilities = host.resolvedGraphicsCapabilities(probingProtocols: true)
+    #expect(capabilities.supportedProtocols == [.kitty, .sixel])
+    #expect(capabilities.preferredProtocol == .kitty)
+    #expect(capabilities.sixelColorRegisters == 64)
+    #expect(capabilities.sixelGeometry == .init(width: 800, height: 600))
+    var parser = TerminalInputParser()
+    #expect(parser.feed(gate.replayed) == [.key(.character("x"))])
+  }
+
+  @Test("Graphics probes reject embedded and malformed replies")
+  func framedGraphicsReplies() {
+    let kitty = "\u{1B}_Gi=42;OK\u{1B}\\"
+    let da = "\u{1B}[?62;4c"
+    let pixels = "\u{1B}[6;16;8t"
+    let geometry = "\u{1B}[?2;0;800;600S"
+    let paste = Array(("\u{1B}[200~" + kitty + da + pixels + geometry + "\u{1B}[201~").utf8)
+    #expect(parseKittySupportResponse(in: paste, id: 42) == nil)
+    #expect(parsePrimaryDeviceAttributes(from: paste) == nil)
+    #expect(parseXTSMGraphicsResponse(from: paste, item: 2) == nil)
+    #expect(parseWindowSizeResponse(from: paste, expectedCode: 6) == nil)
+    let osc = Array(("\u{1B}]0;" + da + pixels + geometry + "\u{7}").utf8)
+    #expect(parsePrimaryDeviceAttributes(from: osc) == nil)
+    #expect(parseWindowSizeResponse(from: osc, expectedCode: 6) == nil)
+    #expect(parseXTSMGraphicsResponse(from: osc, item: 2) == nil)
+    #expect(parseKittySupportResponse(in: Array("\u{1B}_Gi=42;OKAY\u{1B}\\".utf8), id: 42) != true)
+    #expect(parsePrimaryDeviceAttributes(from: Array("\u{1B}[?62;;4c".utf8)) == nil)
+    #expect(parsePrimaryDeviceAttributes(from: Array(("\u{1B}[?5u" + da).utf8)) == [62, 4])
+    for fields in ["0;1", "1;;2", "1;2;3", "1", "1;0"] {
+      #expect(parseXTSMGraphicsResponse(from: Array("\u{1B}[?2;0;\(fields)S".utf8), item: 2) == nil)
+    }
+    for fields in ["0;1", "2;;3", "1;2;3", "1;\(Int.max)"] {
+      #expect(
+        parseWindowSizeResponse(from: Array("\u{1B}[6;\(fields)t".utf8), expectedCode: 6) == nil)
+    }
+  }
+
+  @Test("Graphics probes require two TTYs, an interactive grid and a complete input envelope")
+  func skipGraphicsProbes() {
+    for mode in ["input", "output", "reader", "dumb", "paste"] {
+      let controller = GraphicsProtocolMockTerminalController(
+        isTTY: mode != "output", inputIsTTY: mode != "input")
+      let host = POSIXTerminalHost(
+        inputFileDescriptor: 0, outputFileDescriptor: 1,
+        fallbackSize: .init(width: 80, height: 24), controller: controller,
+        environment: ["TERM": mode == "dumb" ? "DUMB" : "xterm"])
+      host.readerMode = mode == "reader"
+      let gate = SpyInputSuspensionGate()
+      gate.hasIncompleteEnvelope = mode == "paste"
+      host.inputSuspensionGate = gate
+      #expect(host.resolvedGraphicsCapabilities(probingProtocols: true) == .none)
+      #expect(controller.writes.isEmpty)
+      if mode == "paste" {
+        gate.hasIncompleteEnvelope = false
+        controller.enqueue([Array("\u{1B}[?62;4c".utf8)])
+        #expect(host.resolvedGraphicsCapabilities(probingProtocols: true).supportsSixel)
+      }
+    }
+  }
+
+  @Test("A Sixel that exceeds the reported geometry uses the cell overlay")
+  func sixelGeometryFallback() throws {
+    let controller = GraphicsProtocolMockTerminalController(
+      isTTY: true,
+      readResponses: [
+        Array("\u{1B}[?62;4c".utf8), [], [],
+        Array("\u{1B}[?1;0;16S".utf8), Array("\u{1B}[?2;0;8;16S".utf8),
+      ], cellPixelSize: .init(width: 8, height: 16))
+    let host = POSIXTerminalHost(
+      inputFileDescriptor: 0, outputFileDescriptor: 1,
+      fallbackSize: .init(width: 80, height: 24), controller: controller,
+      capabilityProfile: .ansi16, environment: ["TERM": "xterm"])
+    let png = try makePNGBytes(
+      width: 1, height: 2,
+      pixels: [rgbaPixel(red: 255, green: 0, blue: 0), rgbaPixel(red: 0, green: 0, blue: 255)])
+    let surface = RasterSurface(
+      size: .init(width: 3, height: 1),
+      imageAttachments: [
+        makeRasterImageAttachment(
+          pngBytes: png, pixelSize: .init(width: 1, height: 2),
+          bounds: .init(origin: .zero, size: .init(width: 2, height: 1))),
+        makeRasterImageAttachment(
+          pngBytes: png, pixelSize: .init(width: 1, height: 2),
+          bounds: .init(origin: .init(x: 2, y: 0), size: .init(width: 1, height: 1))),
+      ])
+    _ = try host.present(surface)
+    try host.drainPendingOutput()
+    let output = try #require(controller.writes.last)
+    #expect(output.filter { $0 == "▀" }.count == 2)
+    #expect(output.contains("\u{1B}P0;1;0q\"1;1;8;16"))
+    #expect(!output.contains("\u{1B}P0;1;0q\"1;1;16;16"))
+    for cellWidth in [Int.max, 1_024] {
+      let size = sixelOutputSize(
+        for: .init(origin: .zero, size: .init(width: 80, height: 24)),
+        graphicsCapabilities: .init(cellPixelSize: .init(width: cellWidth, height: 1_024)))
+      #expect(size == .zero)
+    }
+  }
+
   @Test("failed Sixel attribute replies never override capability defaults", arguments: [1, 2, 3])
   func failedSixelAttributeReplies(status: Int) {
     let controller = GraphicsProtocolMockTerminalController(
@@ -530,7 +646,8 @@ struct TerminalGraphicsProtocolTests {
       outputFileDescriptor: 1,
       fallbackSize: .init(width: 20, height: 5),
       controller: controller,
-      capabilityProfile: .trueColor
+      capabilityProfile: .trueColor,
+      environment: ["TERM": "xterm-256color"]
     )
 
     let pngBytes = try makePNGBytes(
@@ -885,7 +1002,8 @@ struct TerminalGraphicsProtocolTests {
       outputFileDescriptor: 1,
       fallbackSize: .init(width: 20, height: 12),
       controller: controller,
-      capabilityProfile: .trueColor
+      capabilityProfile: .trueColor,
+      environment: ["TERM": "xterm-256color"]
     )
 
     let surface = RasterSurface(
@@ -989,7 +1107,8 @@ struct TerminalGraphicsProtocolTests {
       outputFileDescriptor: 1,
       fallbackSize: .init(width: 20, height: 5),
       controller: controller,
-      capabilityProfile: .trueColor
+      capabilityProfile: .trueColor,
+      environment: ["TERM": "xterm-256color"]
     )
 
     let pngBytes = try makePNGBytes(
@@ -1062,7 +1181,8 @@ struct TerminalGraphicsProtocolTests {
       outputFileDescriptor: 1,
       fallbackSize: .init(width: 80, height: 24),
       controller: controller,
-      capabilityProfile: .trueColor
+      capabilityProfile: .trueColor,
+      environment: ["TERM": "xterm-256color"]
     )
 
     // Noise-filled 128x128 image: genuine PRNG entropy defeats PNG filters
@@ -1151,7 +1271,8 @@ struct TerminalGraphicsProtocolTests {
       outputFileDescriptor: 1,
       fallbackSize: .init(width: 20, height: 5),
       controller: controller,
-      capabilityProfile: .ansi256
+      capabilityProfile: .ansi256,
+      environment: ["TERM": "xterm-256color"]
     )
 
     let pngBytes = try makePNGBytes(
@@ -1243,7 +1364,8 @@ struct TerminalGraphicsProtocolTests {
       outputFileDescriptor: 1,
       fallbackSize: .init(width: 10, height: 4),
       controller: controller,
-      capabilityProfile: .trueColor
+      capabilityProfile: .trueColor,
+      environment: ["TERM": "xterm-256color"]
     )
 
     let pngBytes = try makePNGBytes(
@@ -1319,7 +1441,8 @@ struct TerminalGraphicsProtocolTests {
       outputFileDescriptor: 1,
       fallbackSize: .init(width: 10, height: 4),
       controller: controller,
-      capabilityProfile: .trueColor
+      capabilityProfile: .trueColor,
+      environment: ["TERM": "xterm-256color"]
     )
 
     let pngBytes = try makePNGBytes(
@@ -1389,7 +1512,8 @@ struct TerminalGraphicsProtocolTests {
       outputFileDescriptor: 1,
       fallbackSize: .init(width: 10, height: 4),
       controller: controller,
-      capabilityProfile: .trueColor
+      capabilityProfile: .trueColor,
+      environment: ["TERM": "xterm-256color"]
     )
 
     let pngBytes = try makePNGBytes(
@@ -1457,7 +1581,8 @@ struct TerminalGraphicsProtocolTests {
       outputFileDescriptor: 1,
       fallbackSize: .init(width: 4, height: 1),
       controller: controller,
-      capabilityProfile: .trueColor
+      capabilityProfile: .trueColor,
+      environment: ["TERM": "xterm-256color"]
     )
 
     let pngBytes = try makePNGBytes(
@@ -1656,7 +1781,8 @@ struct TerminalGraphicsProtocolTests {
       outputFileDescriptor: 1,
       fallbackSize: .init(width: 10, height: 4),
       controller: controller,
-      capabilityProfile: .trueColor
+      capabilityProfile: .trueColor,
+      environment: ["TERM": "xterm-256color"]
     )
 
     let pngBytes = try makePNGBytes(
@@ -1713,7 +1839,8 @@ struct TerminalGraphicsProtocolTests {
       outputFileDescriptor: 1,
       fallbackSize: .init(width: 10, height: 4),
       controller: controller,
-      capabilityProfile: .trueColor
+      capabilityProfile: .trueColor,
+      environment: ["TERM": "xterm-256color"]
     )
 
     let pngBytes = try makePNGBytes(
@@ -1765,7 +1892,8 @@ struct TerminalGraphicsProtocolTests {
       outputFileDescriptor: 1,
       fallbackSize: .init(width: 10, height: 3),
       controller: controller,
-      capabilityProfile: .trueColor
+      capabilityProfile: .trueColor,
+      environment: ["TERM": "xterm-256color"]
     )
 
     let pngBytes = try makePNGBytes(
@@ -1959,7 +2087,8 @@ struct TerminalGraphicsProtocolTests {
       outputFileDescriptor: 1,
       fallbackSize: .init(width: 4, height: 2),
       controller: controller,
-      capabilityProfile: .trueColor
+      capabilityProfile: .trueColor,
+      environment: ["TERM": "xterm-256color"]
     )
 
     let pngBytes = try makePNGBytes(
@@ -2014,7 +2143,8 @@ struct TerminalGraphicsProtocolTests {
       outputFileDescriptor: 1,
       fallbackSize: .init(width: 4, height: 2),
       controller: controller,
-      capabilityProfile: .trueColor
+      capabilityProfile: .trueColor,
+      environment: ["TERM": "xterm-256color"]
     )
 
     let pngBytes = try makePNGBytes(
@@ -2248,6 +2378,7 @@ private final class GraphicsProtocolMockTerminalController:
   TerminalControlling
 {
   private let isTTYValue: Bool
+  private let inputIsTTY: Bool
   private let cellPixelSizeValue: PixelSize?
   private let queuedReadResponsesStorage: LockedBox<[[UInt8]]>
   private let writesStorage = LockedBox<[String]>([])
@@ -2268,16 +2399,18 @@ private final class GraphicsProtocolMockTerminalController:
 
   init(
     isTTY: Bool,
+    inputIsTTY: Bool? = nil,
     readResponses: [[UInt8]] = [],
     cellPixelSize: PixelSize? = nil
   ) {
     isTTYValue = isTTY
+    self.inputIsTTY = inputIsTTY ?? isTTY
     cellPixelSizeValue = cellPixelSize
     queuedReadResponsesStorage = LockedBox(readResponses)
   }
 
-  func isATTY(_: Int32) -> Bool {
-    isTTYValue
+  func isATTY(_ descriptor: Int32) -> Bool {
+    descriptor == 0 ? inputIsTTY : isTTYValue
   }
 
   func enqueue(_ responses: [[UInt8]]) {
@@ -2321,6 +2454,12 @@ private final class GraphicsProtocolMockTerminalController:
 /// suspension window is currently open, so probe reads can assert they only
 /// happen inside one (F42).
 private final class SpyInputSuspensionGate: TerminalInputSuspending {
+  private let pending = LockedBox(false)
+  var hasIncompleteEnvelope: Bool {
+    get { pending.value }
+    set { pending.value = newValue }
+  }
+
   private let state = LockedBox<(engagements: Int, depth: Int)>((0, 0))
   private let replayStorage = LockedBox<[UInt8]>([])
   var replayed: [UInt8] { replayStorage.value }

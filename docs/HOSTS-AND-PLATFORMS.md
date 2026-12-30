@@ -77,13 +77,35 @@ the basic repertoire independently of the test process's terminal.
 
 ## Interactive terminal negotiation
 
-A live terminal session sends XTVERSION, mode queries and cursor-position
-samples in one exchange ending with primary device attributes. The host
+A live terminal session sends XTVERSION, the XTGETTCAP RGB query, mode and
+pixel-size queries and cursor-position samples in one exchange ending with
+primary device attributes. The host
 records the name, version and observed advance of a middle dot, a variation
 sequence and a joined emoji on `TerminalCapabilityProfile`. A terminal
 smaller than six columns by four rows skips the samples. A silent terminal
 keeps its startup defaults. Ghostty reporting 1.2 or later can select
 `legacy` unless the launch has an explicit tier.
+
+An RGB reply with at least eight bits per channel upgrades a palette to true
+colour. A Boolean RGB capability does the same. A launch that disabled colour
+or selected the terminal's default colours keeps that choice. The session
+uses the reported terminal family for links and mouse support. Direct mode
+reports take precedence over family defaults for synchronized output (2026),
+SGR mouse input (1006), passive motion (1003) and pixel coordinates (1016).
+
+Pixel coordinates need a cell size. When the kernel supplies none, the host
+uses the terminal's cell report or divides its text area by the grid if both
+dimensions divide exactly. This works before the first image appears, including
+over SSH. The default mouse policy can also use documented support outside
+multiplexers. `PointerPrecisionPolicy.useHostSubCellWhenAvailable` requires a
+positive mode report. A button can still receive clicks and drags when the
+terminal declines passive motion.
+
+The first frame containing an image queries Kitty graphics and Sixel support.
+If the terminal offers both, the host prefers Kitty. An image that exceeds
+the reported Sixel dimensions falls back to cells without changing how the
+host draws other images. Startup and image probes use bounded reads. Pasted
+transcripts cannot supply capability replies.
 
 Set `RuntimeConfiguration.ambiguousWidth` or `SWIFTTUI_AMBIGUOUS_WIDTH` to
 `narrow` (one column), `wide` (two) or `probe` (the default, one column

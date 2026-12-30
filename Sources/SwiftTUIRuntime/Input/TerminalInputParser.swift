@@ -29,10 +29,15 @@ public struct TerminalInputParser: Sendable {
   private(set) var modeReplies: [Int: DECPrivateModeState] = [:]
   private(set) var terminalVersionReply: TerminalVersionReply?
   private(set) var widthReplies: [Int: Int] = [:]
+  private(set) var cellPixelSize: PixelSize?
+  private(set) var textAreaPixelSize: PixelSize?
+  private(set) var supportsDirectColor: Bool?
   var synchronizedOutputReply: Bool? { modeReplies[2026]?.canEnable }
   private(set) var receivedDeviceAttributes = false
-  // The live reader never stores OSC contents. A synchronous clipboard
-  // query opts into capturing its own packets, using the same framing.
+  var graphicsProbe: TerminalGraphicsProbe?
+  // Only synchronous queries opt into capturing their own OSC packets.
+  var appearanceQuery: TerminalAppearanceQuery?
+  private(set) var appearanceReply: String?
   var clipboardProbe: TerminalClipboardProbe?
 
   var hasIncompleteEnvelope: Bool { !bufferedBytes.isEmpty || discardingCSI }
@@ -568,6 +573,18 @@ extension TerminalInputParser {
       // new envelope or key instead of leaking the parameter bytes.
       return drop(index, .malformedSequence)
     }
+    if index == parameterEnd {
+      graphicsProbe?.csi(parameters: parameters, final: final)
+      if collectsSessionReplies, !receivedDeviceAttributes, final == 0x74,
+        let size = parsePixelSize(parameters: parameters)
+      {
+        if parameters.first == 0x36 {
+          if cellPixelSize == nil { cellPixelSize = size }
+        } else if textAreaPixelSize == nil {
+          textAreaPixelSize = size
+        }
+      }
+    }
     if index == parameterEnd, !collectsSessionReplies {
       if parameters.isEmpty, final == 0x49 || final == 0x4F {
         bufferedBytes.removeFirst(index + 1)
@@ -592,7 +609,7 @@ extension TerminalInputParser {
         if collectsSessionReplies, !receivedDeviceAttributes,
           parameters.count == 7, parameters.first == 0x3F, parameters[5] == 0x3B,
           let mode = Int(String(decoding: parameters[1...4], as: UTF8.self)),
-          [2026, 2027, 2031, 1004].contains(mode), modeReplies[mode] == nil
+          [2026, 2027, 2031, 1004, 1003, 1006, 1016].contains(mode), modeReplies[mode] == nil
         {
           modeReplies[mode] = DECPrivateModeState(rawValue: Int(parameters[6]) - 0x30)
         }
@@ -650,12 +667,27 @@ extension TerminalInputParser {
       controlSearchOffset = max(prefixLength, bufferedBytes.count - 1)
       return .incomplete
     }
-    if collectsSessionReplies, !receivedDeviceAttributes, !clippedControl,
-      terminalVersionReply == nil,
-      end <= 132, bufferedBytes.starts(with: "\u{1B}P>|".utf8),
+    if !clippedControl, prefixLength == 2,
       bufferedBytes.prefix(end).suffix(2).elementsEqual("\u{1B}\\".utf8)
     {
-      terminalVersionReply = TerminalVersionReply(bufferedBytes[4..<(end - 2)])
+      if graphicsProbe != nil, bufferedBytes[1] == 0x5F {
+        graphicsProbe?.apc(bufferedBytes[2..<(end - 2)])
+      }
+      if collectsSessionReplies, !receivedDeviceAttributes, end <= 132, bufferedBytes[1] == 0x50 {
+        let payload = bufferedBytes[2..<(end - 2)]
+        if terminalVersionReply == nil, payload.starts(with: ">|".utf8) {
+          terminalVersionReply = TerminalVersionReply(payload.dropFirst(2))
+        } else if supportsDirectColor == nil {
+          supportsDirectColor = parseDirectColorReply(payload)
+        }
+      }
+    }
+    if terminatesWithBEL, let appearanceQuery, appearanceReply == nil,
+      !clippedControl, end <= Self.maximumControlBytes
+    {
+      let terminatorLength = bufferedBytes[end - 1] == 0x5C ? 2 : 1
+      appearanceReply = appearanceQuery.response(
+        in: bufferedBytes[prefixLength..<(end - terminatorLength)])
     }
     if clipboardProbe != nil && terminatesWithBEL {
       clipboardProbe?.osc(

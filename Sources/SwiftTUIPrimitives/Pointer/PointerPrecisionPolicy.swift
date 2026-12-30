@@ -292,8 +292,10 @@ public enum PointerPrecisionPolicy: Equatable, Sendable {
 
   public var terminalMouseInputResolution: TerminalMouseInputResolution {
     switch self {
-    case .cellOnly, .useHostSubCellWhenAvailable:
+    case .cellOnly:
       return .preResolved(.cell)
+    case .useHostSubCellWhenAvailable:
+      return .automatic(.liveProbeOnly)
     case .forceTerminalPixels:
       return .automatic(.assumeWhenCellMetricsKnown)
     }

@@ -67,7 +67,7 @@ enum TerminalGraphicsQuery {
 enum TerminalInputCapabilityQuery {
   case decPrivateMode(mode: Int)
   case kittyKeyboardFlags
-  case session(includingKeyboardFlags: Bool, measureWidths: Bool)
+  case session(includingKeyboardFlags: Bool, measureWidths: Bool, includingMouse: Bool = true)
 
   // All three CPRs use a distinct row (>1) so a dropped reply cannot shift
   // the others, and a late response cannot look like modified F3 (CSI 1;…R).
@@ -76,19 +76,26 @@ enum TerminalInputCapabilityQuery {
     + "\u{1B}[3;1H\u{2764}\u{FE0F}\u{1B}[6n\u{1B}[2K"
     + "\u{1B}[4;1H\u{1F469}\u{200D}\u{1F4BB}\u{1B}[6n\u{1B}[2K\u{1B}[H"
 
+  // XTGETTCAP encodes the terminfo capability name ("RGB") in hexadecimal.
+  // Query pixel dimensions even in cell-only mode for layout and image sizing.
+  private static let displayQueries =
+    "\u{1B}[>q\u{1B}P+q524742\u{1B}\\"
+    + [2026, 2027, 2031, 1004].map { Self.decPrivateMode(mode: $0).request }.joined()
+    + TerminalGraphicsQuery.cellPixels.request + TerminalGraphicsQuery.textAreaPixels.request
   static let sessionQueries =
-    "\u{1B}[>q" + [2026, 2027, 2031, 1004].map { Self.decPrivateMode(mode: $0).request }.joined()
+    displayQueries + [1003, 1006, 1016].map { Self.decPrivateMode(mode: $0).request }.joined()
 
   var request: String {
     switch self {
     case .decPrivateMode(let mode):
       return "\u{001B}[?\(mode)$p"
-    case .session(let includingKeyboardFlags, let measureWidths):
+    case .session(let includingKeyboardFlags, let measureWidths, let includingMouse):
       // Keep one DA1 terminator and one timeout for the entire startup exchange.
       let terminator =
         includingKeyboardFlags
         ? Self.kittyKeyboardFlags.request : TerminalGraphicsQuery.primaryDeviceAttributes.request
-      return Self.sessionQueries + (measureWidths ? Self.widthQueries : "") + terminator
+      let queries = includingMouse ? Self.sessionQueries : Self.displayQueries
+      return queries + (measureWidths ? Self.widthQueries : "") + terminator
     case .kittyKeyboardFlags:
       // The flags query piggybacks a primary-device-attributes query, the
       // same trick as the kitty graphics probe: every terminal answers
@@ -97,6 +104,58 @@ enum TerminalInputCapabilityQuery {
       return "\u{001B}[?u\u{001B}[c"
     }
   }
+}
+
+/// XTWINOPS returns height before width. Reject missing fields, zeroes and
+/// implausible dimensions before using them as divisors or image extents.
+func parsePixelSize(parameters: [UInt8]) -> PixelSize? {
+  let fields = parameters.split(separator: 0x3B, omittingEmptySubsequences: false)
+  guard fields.count == 3, fields[0].count == 1, let code = fields[0].first,
+    code == 0x36 || code == 0x34,
+    let height = Int(String(decoding: fields[1], as: UTF8.self)),
+    let width = Int(String(decoding: fields[2], as: UTF8.self))
+  else { return nil }
+  let limit = code == 0x36 ? 1_024 : 65_535
+  guard (1...limit).contains(height), (1...limit).contains(width) else { return nil }
+  return PixelSize(width: width, height: height)
+}
+
+/// Reject padded text areas, which do not establish an exact pixel divisor.
+func cellSizeFromTextArea(_ area: PixelSize, grid: CellSize) -> PixelSize? {
+  guard grid.width > 0, grid.height > 0,
+    area.width.isMultiple(of: grid.width), area.height.isMultiple(of: grid.height)
+  else { return nil }
+  let width = area.width / grid.width
+  let height = area.height / grid.height
+  guard (1...1_024).contains(width), (1...1_024).contains(height) else { return nil }
+  return .init(width: width, height: height)
+}
+
+/// XTGETTCAP replies encode both the name and the value in hexadecimal.
+/// ncurses RGB can be a boolean, a bit count or three slash-separated counts.
+func parseDirectColorReply(_ payload: ArraySlice<UInt8>) -> Bool? {
+  if payload.elementsEqual("0+r524742".utf8) { return false }
+  if payload.elementsEqual("1+r524742".utf8) { return true }
+  let prefix = "1+r524742=".utf8
+  guard payload.starts(with: prefix) else { return nil }
+  var encoded = payload.dropFirst(prefix.count)
+  var digits = [UInt8]()
+  while !encoded.isEmpty {
+    guard encoded.count >= 2,
+      let byte = UInt8(String(decoding: encoded.prefix(2), as: UTF8.self), radix: 16),
+      (0x30...0x39).contains(byte) || byte == 0x2F
+    else { return nil }
+    digits.append(byte)
+    encoded = encoded.dropFirst(2)
+  }
+  let fields = digits.split(separator: 0x2F, omittingEmptySubsequences: false)
+  guard fields.count == 1 || fields.count == 3 else { return nil }
+  var supportsRGB = true
+  for field in fields {
+    guard let bits = UInt8(String(decoding: field, as: UTF8.self)) else { return nil }
+    if bits < 8 { supportsRGB = false }
+  }
+  return supportsRGB
 }
 
 /// XTVERSION replies use either a space (Rex, Ghostty) or parentheses
@@ -139,121 +198,87 @@ enum DECPrivateModeState: Int, Equatable, Sendable {
   }
 }
 
-func terminalStrictUTF8String(
-  from bytes: [UInt8]
-) -> String? {
-  let decoded = String(decoding: bytes, as: UTF8.self)
-  return Array(decoded.utf8) == bytes ? decoded : nil
-}
+/// Only complete, top-level replies reach this collector. The input parser owns
+/// framing so a pasted trace or an OSC payload cannot advertise graphics.
+struct TerminalGraphicsProbe: Sendable {
+  let kittyID: UInt32?
+  private(set) var kittySupport: Bool?
+  private(set) var deviceAttributes: [Int]?
+  private(set) var graphics: [Int: (status: Int, values: [Int])] = [:]
+  private(set) var pixels: [Int: PixelSize] = [:]
 
-/// Parses a `;`-separated integer parameter list, rejecting the whole list if
-/// any parameter is not a valid integer. Terminal reply parsers must reject a
-/// corrupt reply atomically rather than compacting invalid parameters, which
-/// would silently shift the surviving values into the wrong positions.
-private func strictSemicolonInts(
-  _ text: Substring
-) -> [Int]? {
-  var values = [Int]()
-  for token in text.split(separator: ";") {
-    guard let value = Int(token) else {
-      return nil
-    }
-    values.append(value)
+  init(kittyID: UInt32? = nil) {
+    self.kittyID = kittyID
   }
-  return values
+
+  mutating func apc(_ payload: ArraySlice<UInt8>) {
+    guard let kittyID, kittySupport == nil else { return }
+    let prefix = "Gi=\(kittyID);".utf8
+    guard payload.starts(with: prefix) else { return }
+    kittySupport = payload.dropFirst(prefix.count).elementsEqual("OK".utf8)
+  }
+
+  mutating func csi(parameters: [UInt8], final: UInt8) {
+    if final == 0x74, let size = parsePixelSize(parameters: parameters) {
+      let code = Int(parameters[0]) - 0x30
+      if pixels[code] == nil { pixels[code] = size }
+      return
+    }
+    guard parameters.first == 0x3F, final == 0x63 || final == 0x53 else { return }
+    var fields: [Int] = []
+    for token in parameters.dropFirst().split(separator: 0x3B, omittingEmptySubsequences: false) {
+      guard let value = Int(String(decoding: token, as: UTF8.self)) else { return }
+      fields.append(value)
+    }
+    if final == 0x63 {
+      if deviceAttributes == nil { deviceAttributes = fields }
+      return
+    }
+    guard fields.count >= 2 else { return }
+    let item = fields[0]
+    let status = fields[1]
+    guard item == 1 || item == 2, graphics[item] == nil, (0...3).contains(status) else { return }
+    // Failure replies may include a placeholder zero. Only a successful
+    // reply with the exact number of positive values can supply a limit.
+    let values = Array(fields.dropFirst(2))
+    if status == 0, values.count != item || values.contains(0) { return }
+    graphics[item] = (status, values)
+  }
+
+  static func parse(_ bytes: [UInt8], kittyID: UInt32? = nil) -> Self? {
+    guard String(validating: bytes, as: UTF8.self) != nil else { return nil }
+    var parser = TerminalInputParser()
+    parser.graphicsProbe = Self(kittyID: kittyID)
+    _ = parser.feed(bytes)
+    return parser.graphicsProbe
+  }
 }
 
 func parseKittySupportResponse(
   in bytes: [UInt8],
   id: UInt32
 ) -> Bool? {
-  guard let response = terminalStrictUTF8String(from: bytes) else {
-    return nil
-  }
-  let prefix = "\u{001B}_Gi=\(id);"
-  guard let range = response.firstLiteralRange(of: prefix) else {
-    return nil
-  }
-  let suffix = String(response[range.upperBound...])
-  // The reply is conclusive only once its ST terminator (ESC \) has arrived. A
-  // split read ending at the query prefix is indeterminate — reporting it as
-  // unsupported would abandon a terminal that simply had not answered yet.
-  guard let terminator = suffix.firstLiteralRange(of: "\u{001B}\\") else {
-    return nil
-  }
-  return suffix[..<terminator.lowerBound].hasPrefix("OK")
+  TerminalGraphicsProbe.parse(bytes, kittyID: id)?.kittySupport
 }
 
 func parsePrimaryDeviceAttributes(
   from bytes: [UInt8]
 ) -> [Int]? {
-  guard let response = terminalStrictUTF8String(from: bytes) else {
-    return nil
-  }
-  guard let prefixRange = response.firstLiteralRange(of: "\u{001B}[?") else {
-    return nil
-  }
-
-  let suffix = response[prefixRange.upperBound...]
-  guard let terminator = suffix.firstIndex(of: "c") else {
-    return nil
-  }
-
-  return strictSemicolonInts(suffix[..<terminator])
+  TerminalGraphicsProbe.parse(bytes)?.deviceAttributes
 }
 
 func parseXTSMGraphicsResponse(
   from bytes: [UInt8],
   item: Int
 ) -> (status: Int, values: [Int])? {
-  guard let response = terminalStrictUTF8String(from: bytes) else {
-    return nil
-  }
-  let prefix = "\u{001B}[?\(item);"
-  guard let range = response.firstLiteralRange(of: prefix) else {
-    return nil
-  }
-
-  let suffix = response[range.upperBound...]
-  guard let terminator = suffix.firstIndex(of: "S") else {
-    return nil
-  }
-
-  guard let values = strictSemicolonInts(suffix[..<terminator]),
-    let status = values.first
-  else {
-    return nil
-  }
-  return (status, Array(values.dropFirst()))
+  TerminalGraphicsProbe.parse(bytes)?.graphics[item]
 }
 
 func parseWindowSizeResponse(
   from bytes: [UInt8],
   expectedCode: Int
 ) -> PixelSize? {
-  guard let response = terminalStrictUTF8String(from: bytes) else {
-    return nil
-  }
-  let prefix = "\u{001B}[\(expectedCode);"
-  guard let range = response.firstLiteralRange(of: prefix) else {
-    return nil
-  }
-
-  let suffix = response[range.upperBound...]
-  guard let terminator = suffix.firstIndex(of: "t") else {
-    return nil
-  }
-
-  guard let values = strictSemicolonInts(suffix[..<terminator]), values.count >= 2 else {
-    return nil
-  }
-  // Negative pixel dimensions are outside the geometry domain; a corrupt reply
-  // must not be trusted as a real window size.
-  guard values[0] >= 0, values[1] >= 0 else {
-    return nil
-  }
-
-  return .init(width: values[1], height: values[0])
+  TerminalGraphicsProbe.parse(bytes)?.pixels[expectedCode]
 }
 
 /// Query replies are private CSI envelopes. Use the input framer to avoid
@@ -274,26 +299,5 @@ func parseDECPrivateModeReport(
   from bytes: [UInt8],
   mode: Int
 ) -> DECPrivateModeState? {
-  guard let response = terminalStrictUTF8String(from: bytes) else {
-    return nil
-  }
-  let prefix = "\u{001B}[?\(mode);"
-  guard let range = response.firstLiteralRange(of: prefix) else {
-    return nil
-  }
-
-  let suffix = response[range.upperBound...]
-  guard let dollarIndex = suffix.firstIndex(of: "$") else {
-    return nil
-  }
-  let yIndex = suffix.index(after: dollarIndex)
-  guard yIndex < suffix.endIndex, suffix[yIndex] == "y" else {
-    return nil
-  }
-
-  let stateValue = String(suffix[..<dollarIndex])
-  guard let rawValue = Int(stateValue) else {
-    return nil
-  }
-  return DECPrivateModeState(rawValue: rawValue)
+  parseSessionReports(from: bytes)?.modeReplies[mode]
 }

@@ -37,17 +37,30 @@ import SwiftTUICore
     }
 
     private func probeGraphicsCapabilitiesIfNeeded() -> TerminalGraphicsCapabilities {
-      if capabilityProbe.hasProbedGraphicsCapabilities {
-        return baselineGraphicsCapabilities()
+      let baseline = baselineGraphicsCapabilities()
+      guard !capabilityProbe.hasProbedGraphicsCapabilities, !readerMode else { return baseline }
+      guard environment["TERM"]?.lowercased() != "dumb",
+        controller.isATTY(inputFileDescriptor), controller.isATTY(outputFileDescriptor)
+      else {
+        // Cache a definitive opt-out so future image frames need not drain
+        // the output writer again before checking for the first probe.
+        capabilityProbe.hasProbedGraphicsCapabilities = true
+        return baseline
       }
-      capabilityProbe.hasProbedGraphicsCapabilities = true
 
-      var capabilities = baselineGraphicsCapabilities()
-      guard controller.isATTY(outputFileDescriptor) else {
-        capabilityProbe.cachedGraphicsCapabilities = capabilities
-        return capabilities
+      return withInputSuspensionGate {
+        // A paste or control string may have started in the regular reader.
+        // Defer the probe until a later frame can start at an envelope boundary.
+        guard inputSuspensionGate?.hasIncompleteEnvelope != true else { return baseline }
+        capabilityProbe.hasProbedGraphicsCapabilities = true
+        return probeGraphicsCapabilities(from: baseline)
       }
+    }
 
+    private func probeGraphicsCapabilities(
+      from baseline: TerminalGraphicsCapabilities
+    ) -> TerminalGraphicsCapabilities {
+      var capabilities = baseline
       // Single combined probe: the kitty query escape sequence already
       // piggybacks `\e[c`, so non-kitty terminals will still respond with
       // their device attributes. We harvest kitty support and the DA
@@ -97,13 +110,7 @@ import SwiftTUICore
         } else if let textAreaPixels = parseWindowSizeResponse(
           from: graphicsReply(to: .textAreaPixels), expectedCode: 4)
         {
-          let size = surfaceSize
-          if size.width > 0, size.height > 0 {
-            capabilities.cellPixelSize = .init(
-              width: max(1, textAreaPixels.width / size.width),
-              height: max(1, textAreaPixels.height / size.height)
-            )
-          }
+          capabilities.cellPixelSize = cellSizeFromTextArea(textAreaPixels, grid: surfaceSize)
         }
       }
 
@@ -153,10 +160,9 @@ import SwiftTUICore
     /// What the terminal replied, or nothing when the query failed. The
     /// capability then counts as not supported.
     private func graphicsReply(to query: TerminalGraphicsQuery) -> [UInt8] {
+      guard inputSuspensionGate?.hasIncompleteEnvelope != true else { return [] }
       do {
-        return try withInputSuspensionGate {
-          try performGraphicsQueryOnUncontendedDescriptor(query)
-        }
+        return try performGraphicsQueryOnUncontendedDescriptor(query)
       } catch {
         // recovery-reported: terminal.queryFailed
         reportFailedTerminalQuery(error)
@@ -169,93 +175,53 @@ import SwiftTUICore
     ) throws -> [UInt8] {
       try controller.write(query.request, to: outputFileDescriptor)
       var buffer: [UInt8] = []
-      // The kitty/DA combined probe is the one we cannot afford to give up
-      // on early. A modern terminal usually replies in microseconds, but
-      // `swift run` cold starts, system load, and PTY scheduling can push
-      // the first byte well past 40ms. Quitting the read loop the moment
-      // a single poll returns empty made the protocol detection
-      // non-deterministic across runs of the same binary in the same
-      // terminal — sometimes kitty was detected, sometimes the renderer
-      // fell back to the dithered half-block path. Use a longer total
-      // budget for the kitty probe and never break early on it; for the
-      // narrower follow-up queries (sixel registers, cell pixels) we
-      // already know the terminal is responsive, so the original
-      // break-on-empty heuristic still applies.
-      let initialTimeoutMilliseconds: Int
-      let followUpTimeoutMilliseconds = 40
-      let breaksOnEmptyRead: Bool
-      let maxIterations: Int
-      var kittyProbeSawPrimaryDeviceAttributes = false
-      var kittyProbeEmptyReadsAfterPrimaryDeviceAttributes = 0
-      switch query {
-      case .kittySupport:
-        initialTimeoutMilliseconds = 250
-        breaksOnEmptyRead = false
-        maxIterations = 8
-      default:
-        initialTimeoutMilliseconds = 40
-        breaksOnEmptyRead = true
-        maxIterations = 6
-      }
-
-      for iteration in 0..<maxIterations {
-        let timeoutMilliseconds =
-          iteration == 0 ? initialTimeoutMilliseconds : followUpTimeoutMilliseconds
+      // Keep the original 250 + 7 × 40 ms budget for the combined probe,
+      // and 6 × 40 ms for follow-ups. A reply may arrive one byte at a time.
+      let kittyID: UInt32? = if case .kittySupport(let id) = query { id } else { nil }
+      let deadline = ContinuousClock.now + .milliseconds(kittyID == nil ? 240 : 530)
+      var scanner = TerminalInputParser()
+      scanner.graphicsProbe = TerminalGraphicsProbe(kittyID: kittyID)
+      var emptyReads = 0
+      while buffer.count < 4_096 {
+        let remaining = ContinuousClock.now.duration(to: deadline)
+        guard remaining > .zero else { break }
+        let remainingMilliseconds = Int(remaining.components.attoseconds / 1_000_000_000_000_000)
+        let timeout = buffer.isEmpty && emptyReads == 0 && kittyID != nil ? 250 : 40
         let bytes = try controller.read(
           from: inputFileDescriptor,
-          maxBytes: 512,
-          timeoutMilliseconds: timeoutMilliseconds
+          maxBytes: min(512, 4_096 - buffer.count),
+          timeoutMilliseconds: min(timeout, max(1, remainingMilliseconds))
         )
         if bytes.isEmpty {
-          if breaksOnEmptyRead {
-            break
-          }
-          if kittyProbeSawPrimaryDeviceAttributes {
-            kittyProbeEmptyReadsAfterPrimaryDeviceAttributes += 1
-            if kittyProbeEmptyReadsAfterPrimaryDeviceAttributes >= 2 {
-              return buffer
-            }
-          }
+          guard kittyID != nil else { break }
+          emptyReads += 1
+          let sawReply =
+            scanner.graphicsProbe?.kittySupport != nil
+            || scanner.graphicsProbe?.deviceAttributes != nil
+          if emptyReads >= (sawReply ? 2 : 8) { break }
           continue
         }
+        emptyReads = 0
         inputSuspensionGate?.replayProbeInput(bytes)
         buffer.append(contentsOf: bytes)
+        _ = scanner.feed(bytes)
 
+        guard let replies = scanner.graphicsProbe else { continue }
         switch query {
-        case .kittySupport(let id):
-          // The kitty probe request piggybacks a `\e[c` primary-device-
-          // attributes query after the kitty query so non-kitty terminals
-          // still produce a response we can synchronize on. We wait for the
-          // Kitty response itself when it exists; some terminals deliver the
-          // DA reply before the Kitty OK, and returning on DA alone caches a
-          // false "no Kitty" result for the entire session.
-          if parseKittySupportResponse(in: buffer, id: id) == true {
-            return buffer
-          }
-          if parsePrimaryDeviceAttributes(from: buffer) != nil {
-            kittyProbeSawPrimaryDeviceAttributes = true
-            kittyProbeEmptyReadsAfterPrimaryDeviceAttributes = 0
-          }
+        case .kittySupport:
+          // Either reply can arrive first. Finishing on Kitty alone loses
+          // Sixel support, while finishing on DA1 alone loses Kitty.
+          if replies.kittySupport != nil, replies.deviceAttributes != nil { return buffer }
         case .primaryDeviceAttributes:
-          if parsePrimaryDeviceAttributes(from: buffer) != nil {
-            return buffer
-          }
+          if replies.deviceAttributes != nil { return buffer }
         case .sixelColorRegisters:
-          if parseXTSMGraphicsResponse(from: buffer, item: 1) != nil {
-            return buffer
-          }
+          if replies.graphics[1] != nil { return buffer }
         case .sixelGeometry:
-          if parseXTSMGraphicsResponse(from: buffer, item: 2) != nil {
-            return buffer
-          }
+          if replies.graphics[2] != nil { return buffer }
         case .textAreaPixels:
-          if parseWindowSizeResponse(from: buffer, expectedCode: 4) != nil {
-            return buffer
-          }
+          if replies.pixels[4] != nil { return buffer }
         case .cellPixels:
-          if parseWindowSizeResponse(from: buffer, expectedCode: 6) != nil {
-            return buffer
-          }
+          if replies.pixels[6] != nil { return buffer }
         }
       }
 

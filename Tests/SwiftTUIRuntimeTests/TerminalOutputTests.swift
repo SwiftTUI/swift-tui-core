@@ -535,11 +535,12 @@ struct TerminalOutputTests {
   // (xterm.js 5.0, VS Code 1.72); Windows Terminal forwards WT_SESSION into
   // WSL through WSLENV (OSC 8 since 1.4). Each keeps a generic xterm TERM, and
   // each marker refines only the hyperlink answer. STUI-1225.
-  @Test("VTE, VS Code and Windows Terminal markers add OSC 8 to a generic xterm")
+  @Test("Emulator markers add OSC 8 to a generic xterm")
   func emulatorMarkersAddHyperlinksToGenericXterm() {
     let markers: [[String: String]] = [
       ["VTE_VERSION": "7600"], ["VTE_VERSION": "5000"], ["VTE_VERSION": "07600"],
       ["TERM_PROGRAM": "vscode"], ["TERM_PROGRAM": "VSCode"],
+      ["TERM_PROGRAM": "Alacritty"], ["TERM_PROGRAM": "rex"], ["ALACRITTY_WINDOW_ID": "42"],
       ["WT_SESSION": "4f8a6e7a-0000-4000-8000-000000000000"],
     ]
     for marker in markers {
@@ -562,6 +563,7 @@ struct TerminalOutputTests {
     }
     let markers: [[String: String]] = [
       ["VTE_VERSION": "7600"], ["TERM_PROGRAM": "vscode"], ["WT_SESSION": "abc"],
+      ["TERM_PROGRAM": "Alacritty"], ["TERM_PROGRAM": "rex"], ["ALACRITTY_WINDOW_ID": "42"],
     ]
     for marker in markers {
       // The TERM_PROGRAM rule: a multiplexer's own TERM stays authoritative.
@@ -588,7 +590,7 @@ struct TerminalOutputTests {
     for program in ["tmux", "Apple_Terminal"] {
       let named = posix([
         "TERM": "xterm-256color", "TERM_PROGRAM": program, "VTE_VERSION": "7600",
-        "WT_SESSION": "abc",
+        "WT_SESSION": "abc", "ALACRITTY_WINDOW_ID": "42",
       ])
       #expect(!named.supportsHyperlinks, "\(program)")
       #expect(!named.supportsSynchronizedOutput, "\(program)")
@@ -610,6 +612,7 @@ struct TerminalOutputTests {
     // Konsole ships OSC 8 disabled by default, so KONSOLE_VERSION is no marker.
     #expect(!posix(["TERM": "xterm-256color", "KONSOLE_VERSION": "230804"]).supportsHyperlinks)
     #expect(!posix(["TERM": "xterm-256color", "TERM_PROGRAM": ""]).supportsHyperlinks)
+    #expect(!posix(["TERM": "xterm-256color", "ALACRITTY_WINDOW_ID": ""]).supportsHyperlinks)
   }
 
   @Test("windows console hyperlinks share the generic-xterm marker rule")

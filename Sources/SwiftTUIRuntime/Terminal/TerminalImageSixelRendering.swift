@@ -10,11 +10,23 @@ func sixelOutputSize(
     return .zero
   }
 
-  let cellPixelSize = graphicsCapabilities.cellPixelSize ?? .init(width: 8, height: 16)
-  return PixelSize(
-    width: visibleBounds.size.width * max(1, cellPixelSize.width),
-    height: visibleBounds.size.height * max(1, cellPixelSize.height)
-  )
+  // A Sixel has no separate placement size. If it cannot fill its cells
+  // within the reported XTSMGRAPHICS limits, use the cell overlay instead
+  // of clipping the image or stretching one axis. Both dimensions and the
+  // sampling allocation must fit even for a corrupt terminal report.
+  let cell = graphicsCapabilities.cellPixelSize ?? .init(width: 8, height: 16)
+  let (width, widthOverflow) = visibleBounds.size.width.multipliedReportingOverflow(by: cell.width)
+  let (height, heightOverflow) = visibleBounds.size.height.multipliedReportingOverflow(
+    by: cell.height)
+  guard !widthOverflow, !heightOverflow, width > 0, height > 0,
+    width <= ImageBlendCompositorCachePolicy.default.maxDecodedPixels / height
+  else { return .zero }
+  if let limit = graphicsCapabilities.sixelGeometry,
+    width > limit.width || height > limit.height
+  {
+    return .zero
+  }
+  return PixelSize(width: width, height: height)
 }
 
 func sixelPaletteBudget(
