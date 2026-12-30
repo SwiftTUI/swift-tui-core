@@ -258,6 +258,8 @@ struct TerminalGraphicsProtocolTests {
         "", csi + "2;1R", end + csi + "2;1R", csi + "24;1R" + end, csi + "2;81R" + end,
         csi + "1;2R" + end, csi + "3;0R" + end, csi + "3;2;4R" + end,
         csi + "2;1R" + csi + "3;2R" + end,
+        csi + "6;4R" + csi + "?;c", csi + "6;4R" + csi + "?;;1;c",
+        csi + "6;4R" + csi + "?1;;2c" + end, csi + "6;4R" + csi + "?62;c",
         csi + "200~" + csi + "2;1R" + csi + "201~" + end,
       ] {
         let gate = SpyInputSuspensionGate()

@@ -632,6 +632,15 @@ extension TerminalInputParser {
         } else if final == 0x63, !body.isEmpty,
           body.allSatisfy({ (0x30...0x39).contains($0) || $0 == 0x3B })
         {
+          // Existing capability probes tolerate omitted DA fields. An empty
+          // field cannot certify a position for writing into the normal screen.
+          if !receivedDeviceAttributes,
+            body.split(separator: 0x3B, omittingEmptySubsequences: false).contains(where: {
+              $0.isEmpty
+            })
+          {
+            displacedCursor = nil
+          }
           receivedDeviceAttributes = true
         }
       }
@@ -662,7 +671,7 @@ extension TerminalInputParser {
   /// outside paste and control strings. A second report has no frame ID.
   private mutating func collectCursorReport(_ parameters: [UInt8]) {
     let parts = parameters.split(separator: 0x3B, omittingEmptySubsequences: false)
-    guard !ambiguousCursor, parts.count == 2, parts[0] != [0x31],
+    guard !ambiguousCursor, parts.count == 2,
       parts.allSatisfy({ !$0.isEmpty && $0.count <= 5 && $0.allSatisfy { (48...57).contains($0) } }
       ),
       let row = Int(String(decoding: parts[0], as: UTF8.self)), row > 1,

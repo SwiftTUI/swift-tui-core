@@ -128,6 +128,12 @@ fresh reservation at the bottom. The same fallback applies on a one- or
 two-row terminal and after physical reflow. A smaller companion grid starts
 on the first reserved row. The remaining rows have no hit targets.
 
+Complete late reports are discarded. If a transport pauses after a bare
+Escape or `ESC [` beyond both the query and keyboard timeouts, that prefix
+can mean a real key. The reader preserves the key and any remaining bytes
+can arrive as text. Use bottom placement on connections that routinely
+split terminal replies across long pauses.
+
 ### Resizing and returning to the shell
 
 Both policies use the available height up to the request and the raster
