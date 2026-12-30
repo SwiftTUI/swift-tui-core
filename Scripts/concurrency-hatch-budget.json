@@ -1,0 +1,166 @@
+{
+  "schema": 1,
+  "scope": "sources+platforms",
+  "metrics": [
+    "main_actor",
+    "main_actor_closure_types",
+    "with_checked_main_actor_access",
+    "main_actor_confined_content",
+    "assume_isolated",
+    "unstructured_tasks",
+    "dispatch",
+    "mutable_statics"
+  ],
+  "modules": {
+    "SwiftTUIAnimatedImage": {
+      "main_actor": 3,
+      "main_actor_closure_types": 0,
+      "with_checked_main_actor_access": 0,
+      "main_actor_confined_content": 0,
+      "assume_isolated": 0,
+      "unstructured_tasks": 0,
+      "dispatch": 0,
+      "mutable_statics": 0
+    },
+    "SwiftTUICLIAttach": {
+      "main_actor": 1,
+      "main_actor_closure_types": 0,
+      "with_checked_main_actor_access": 0,
+      "main_actor_confined_content": 0,
+      "assume_isolated": 0,
+      "unstructured_tasks": 0,
+      "dispatch": 2,
+      "mutable_statics": 0
+    },
+    "SwiftTUICore": {
+      "main_actor": 5,
+      "main_actor_closure_types": 2,
+      "with_checked_main_actor_access": 0,
+      "main_actor_confined_content": 0,
+      "assume_isolated": 0,
+      "unstructured_tasks": 0,
+      "dispatch": 0,
+      "mutable_statics": 0
+    },
+    "SwiftTUIGraph": {
+      "main_actor": 257,
+      "main_actor_closure_types": 95,
+      "with_checked_main_actor_access": 1,
+      "main_actor_confined_content": 0,
+      "assume_isolated": 1,
+      "unstructured_tasks": 2,
+      "dispatch": 0,
+      "mutable_statics": 88
+    },
+    "SwiftTUIPTYPrimitives": {
+      "main_actor": 0,
+      "main_actor_closure_types": 0,
+      "with_checked_main_actor_access": 0,
+      "main_actor_confined_content": 0,
+      "assume_isolated": 0,
+      "unstructured_tasks": 6,
+      "dispatch": 16,
+      "mutable_statics": 0
+    },
+    "SwiftTUIPlatformIO": {
+      "main_actor": 0,
+      "main_actor_closure_types": 0,
+      "with_checked_main_actor_access": 0,
+      "main_actor_confined_content": 0,
+      "assume_isolated": 0,
+      "unstructured_tasks": 0,
+      "dispatch": 6,
+      "mutable_statics": 0
+    },
+    "SwiftTUIPrimitives": {
+      "main_actor": 13,
+      "main_actor_closure_types": 7,
+      "with_checked_main_actor_access": 1,
+      "main_actor_confined_content": 0,
+      "assume_isolated": 1,
+      "unstructured_tasks": 0,
+      "dispatch": 0,
+      "mutable_statics": 0
+    },
+    "SwiftTUIProfiling": {
+      "main_actor": 21,
+      "main_actor_closure_types": 5,
+      "with_checked_main_actor_access": 0,
+      "main_actor_confined_content": 0,
+      "assume_isolated": 0,
+      "unstructured_tasks": 3,
+      "dispatch": 0,
+      "mutable_statics": 0
+    },
+    "SwiftTUIRuntime": {
+      "main_actor": 289,
+      "main_actor_closure_types": 93,
+      "with_checked_main_actor_access": 0,
+      "main_actor_confined_content": 0,
+      "assume_isolated": 1,
+      "unstructured_tasks": 22,
+      "dispatch": 29,
+      "mutable_statics": 3
+    },
+    "SwiftTUITerminalHost": {
+      "main_actor": 15,
+      "main_actor_closure_types": 3,
+      "with_checked_main_actor_access": 0,
+      "main_actor_confined_content": 0,
+      "assume_isolated": 0,
+      "unstructured_tasks": 2,
+      "dispatch": 0,
+      "mutable_statics": 0
+    },
+    "SwiftTUITestSupport": {
+      "main_actor": 27,
+      "main_actor_closure_types": 11,
+      "with_checked_main_actor_access": 0,
+      "main_actor_confined_content": 0,
+      "assume_isolated": 1,
+      "unstructured_tasks": 4,
+      "dispatch": 17,
+      "mutable_statics": 0
+    },
+    "SwiftTUIViews": {
+      "main_actor": 1455,
+      "main_actor_closure_types": 536,
+      "with_checked_main_actor_access": 9,
+      "main_actor_confined_content": 0,
+      "assume_isolated": 0,
+      "unstructured_tasks": 4,
+      "dispatch": 0,
+      "mutable_statics": 46
+    },
+    "SwiftTUIWASI": {
+      "main_actor": 8,
+      "main_actor_closure_types": 2,
+      "with_checked_main_actor_access": 0,
+      "main_actor_confined_content": 0,
+      "assume_isolated": 0,
+      "unstructured_tasks": 0,
+      "dispatch": 0,
+      "mutable_statics": 0
+    },
+    "SwiftTUIWebHost": {
+      "main_actor": 8,
+      "main_actor_closure_types": 0,
+      "with_checked_main_actor_access": 0,
+      "main_actor_confined_content": 0,
+      "assume_isolated": 0,
+      "unstructured_tasks": 13,
+      "dispatch": 2,
+      "mutable_statics": 0
+    },
+    "WASIHostWireBridge": {
+      "main_actor": 6,
+      "main_actor_closure_types": 0,
+      "with_checked_main_actor_access": 0,
+      "main_actor_confined_content": 0,
+      "assume_isolated": 0,
+      "unstructured_tasks": 2,
+      "dispatch": 0,
+      "mutable_statics": 0
+    }
+  }
+}
