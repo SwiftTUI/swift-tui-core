@@ -63,16 +63,11 @@ extension ConditionalContent: SeveralViewsStructure {
 /// has no type to read.
 package func viewDistributesElements<V: View>(_ type: V.Type, forTransition: Bool) -> Bool {
   let key = SeveralViewsTypeWalk.Key(type: ObjectIdentifier(type), forTransition: forTransition)
-  let entry = SeveralViewsTypeWalk.state.withLock {
-    state -> (cached: Bool?, outermost: Bool, entered: Bool) in
-    if let cached = state.cache[key] { return (cached, false, false) }
-    let outermost = state.entered.isEmpty
-    return (nil, outermost, state.entered.insert(key).inserted)
-  }
-  if let cached = entry.cached { return cached }
-  let outermost = entry.outermost
-  guard entry.entered else { return false }
-  defer { SeveralViewsTypeWalk.state.withLock { _ = $0.entered.remove(key) } }
+  let walk = SeveralViewsTypeWalk.current
+  if let cached = walk.cache[key] { return cached }
+  let outermost = walk.entered.isEmpty
+  guard walk.entered.insert(key).inserted else { return false }
+  defer { walk.entered.remove(key) }
   let result: Bool
   if let structure = type as? any SeveralViewsStructure.Type {
     result = structure.distributesElements(forTransition: forTransition)
@@ -81,21 +76,23 @@ package func viewDistributesElements<V: View>(_ type: V.Type, forTransition: Boo
       V.Body.self != Never.self
       && viewDistributesElements(V.Body.self, forTransition: forTransition)
   }
-  if outermost { SeveralViewsTypeWalk.state.withLock { $0.cache[key] = result } }
+  if outermost { walk.cache[key] = result }
   return result
 }
 
 /// The types ``viewDistributesElements(_:forTransition:)`` is in the middle of reading.
-private enum SeveralViewsTypeWalk {
+///
+/// A walk is synchronous, so each thread keeps its own: one session never sees
+/// the types another one has entered.
+private final class SeveralViewsTypeWalk {
   struct Key: Hashable {
     var type: ObjectIdentifier
     var forTransition: Bool
   }
-  struct State {
-    var entered: Set<Key> = []
-    var cache: [Key: Bool] = [:]
-  }
-  static let state = Mutex(State())
+  private static let perThread = PerThreadInstance { SeveralViewsTypeWalk() }
+  static var current: SeveralViewsTypeWalk { perThread.instance }
+  var entered: Set<Key> = []
+  var cache: [Key: Bool] = [:]
 }
 
 /// Primitive modifiers whose application preserves the number of declared views.

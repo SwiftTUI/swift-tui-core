@@ -56,6 +56,8 @@ private final class RunLoopMemoryMetricSnapshotBox: Sendable {
       name: "CustomLayoutCacheStore.entriesByIdentity", count: 0)
     var frameTailRenderer = MemoryMetricSnapshot(
       name: "RetainedFrameIndex.placedByNodeID", count: 0)
+    var rasterSurface = MemoryMetricSnapshot(
+      name: "RasterSurface.cells", count: 0, approxBytes: 0)
   }
 
   let storage = Mutex(Snapshots())
@@ -488,6 +490,11 @@ public final class RunLoop<State: Equatable & Sendable, Content: View>:
         ClosureMemoryMetricProvider { box.storage.withLock(\.frameTailRenderer) }
       )
     )
+    memoryMetricTokens.append(
+      MemoryMetricRegistry.shared.register(
+        ClosureMemoryMetricProvider { box.storage.withLock(\.rasterSurface) }
+      )
+    )
   }
 
   package func refreshMemoryMetricSnapshots() {
@@ -518,6 +525,7 @@ public final class RunLoop<State: Equatable & Sendable, Content: View>:
       )
     }
     let frameTailSnapshot = renderer.frameTailRenderer.memoryMetricSnapshot
+    let rasterSnapshot = renderer.frameTailRenderer.rasterMemoryMetricSnapshot
     memoryMetricSnapshots.storage.withLock { snapshots in
       snapshots.viewGraph = viewGraphSnapshot
       snapshots.animationController = animationSnapshot
@@ -528,6 +536,7 @@ public final class RunLoop<State: Equatable & Sendable, Content: View>:
         snapshots.customLayoutCacheStore = customLayoutSnapshot
       }
       snapshots.frameTailRenderer = frameTailSnapshot
+      snapshots.rasterSurface = rasterSnapshot
     }
   }
 

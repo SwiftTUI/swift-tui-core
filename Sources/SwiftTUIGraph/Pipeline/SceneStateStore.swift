@@ -6,6 +6,7 @@ public final class SceneStateStore<State: Equatable & Sendable> {
   private var storage: State
   public weak var invalidator: (any Invalidating)?
   public let invalidationIdentities: Set<Identity>
+  private var attachments: [ObjectIdentifier: AnyObject] = [:]
 
   public init(
     initialState: State,
@@ -19,6 +20,17 @@ public final class SceneStateStore<State: Equatable & Sendable> {
 
   public var state: State {
     storage
+  }
+
+  /// The `T` that lives as long as this store, created by `make` on first
+  /// use. For non-`Sendable` scene state that outlives one run loop (the
+  /// scene's `@SceneStorage` values).
+  package func attachment<T: AnyObject>(_ type: T.Type, make: () -> T) -> T {
+    let key = ObjectIdentifier(type)
+    if let existing = attachments[key] as? T { return existing }
+    let created = make()
+    attachments[key] = created
+    return created
   }
 
   @discardableResult

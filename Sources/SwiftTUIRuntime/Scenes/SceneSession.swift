@@ -44,9 +44,6 @@ import SwiftTUIViews
   /// Where the session's renderer runs asynchronous frame tails; `nil` keeps
   /// the renderer's current policy (``FrameTailPolicy/default`` for a new one).
   package var frameTailPolicy: FrameTailPolicy?
-  /// In-memory `@SceneStorage` store owned by this session across run-loop
-  /// restarts.
-  package let sceneStorageStore = SettingsStore()
 
   @_spi(Launch) public init(
     host: any HostMetricsProvider,
@@ -331,11 +328,21 @@ extension SceneSession {
     let environmentSnapshot = EnvironmentSnapshot(
       values: resources.environmentValues
     )
-    var environmentValues = EnvironmentValues()
-    if let store = configuration.appStorageStore {
-      environmentValues.appStorageStore = store
+    // The environment names the stores by handles in the session's own table.
+    // Outside this scope they would go to the calling thread's table, which a
+    // session that resumes on another thread cannot reach.
+    let environmentValues = LiveViewGraphRegistry.withBound(liveGraphs) {
+      var environmentValues = EnvironmentValues()
+      if let store = configuration.appStorageStore {
+        environmentValues.appStorageStore = store
+      }
+      // The scene state outlives the run loop, so a restarted scene keeps its
+      // `@SceneStorage` values.
+      environmentValues.sceneStorageStore = sceneStateStore.attachment(SettingsStore.self) {
+        SettingsStore()
+      }
+      return environmentValues
     }
-    environmentValues.sceneStorageStore = resources.sceneStorageStore
 
     let runLoop = RunLoop<SceneSessionState, WindowHostView<Root>>(
       rootIdentity: configuration.rootIdentity,
