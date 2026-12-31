@@ -199,7 +199,13 @@ import SwiftTUICore
       _ query: TerminalInputCapabilityQuery, confirmingKeyboardPush: Bool = false
     ) throws -> [UInt8] {
       guard inputSuspensionGate?.hasIncompleteEnvelope != true else { return [] }
-      try controller.write(query.request, to: outputFileDescriptor)
+      if case .inlineCursor = query {
+        try controller.write(
+          query.request, to: outputFileDescriptor,
+          budget: TerminalWriteBudget(deadline: .now + .milliseconds(250)))
+      } else {
+        try controller.write(query.request, to: outputFileDescriptor)
+      }
       var buffer: [UInt8] = []
       var scanner = TerminalInputParser()
       scanner.collectsSessionReplies = true
@@ -221,7 +227,7 @@ import SwiftTUICore
       let waitsForLateReply: Bool
       switch query {
       case .decPrivateMode: waitsForLateReply = true
-      case .kittyKeyboardFlags: waitsForLateReply = remote
+      case .kittyKeyboardFlags, .inlineCursor: waitsForLateReply = remote
       case .session(_, _, let includingMouse):
         waitsForLateReply =
           remote || (includingMouse && baselineGraphicsCapabilities().cellPixelSize != nil)
@@ -257,7 +263,7 @@ import SwiftTUICore
         switch query {
         case .decPrivateMode(let mode):
           if scanner.modeReplies[mode] != nil { return buffer }
-        case .kittyKeyboardFlags, .session:
+        case .kittyKeyboardFlags, .session, .inlineCursor:
           // The piggybacked device-attributes report is the terminator:
           // supported mode and keyboard reports are ordered before it.
           // Waiting for either specific report would stall on terminals

@@ -25,6 +25,7 @@ public struct MouseEvent: Equatable, Sendable {
 
   /// Captured at input ingress and retained through the application queue.
   package var hostGeometryStamp: HostGeometryStamp?
+  var terminalGeneration: UInt64?
   /// Zero means the device does not report an identifier or tap count.
   package var pointerID = 0
   package var clickCount = 0
@@ -81,6 +82,7 @@ public struct MouseEvent: Equatable, Sendable {
       && lhs.pointerID == rhs.pointerID && lhs.clickCount == rhs.clickCount
       && lhs.isTouch == rhs.isTouch
       && lhs.hostGeometryStamp == rhs.hostGeometryStamp
+      && lhs.terminalGeneration == rhs.terminalGeneration
   }
 }
 

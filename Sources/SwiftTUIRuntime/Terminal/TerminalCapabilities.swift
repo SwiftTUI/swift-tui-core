@@ -10,6 +10,26 @@ import SwiftTUICore
   }
 
   extension POSIXTerminalHost {
+    var capabilityGrid: CellSize {
+      guard let region = bottomRegion else { return surfaceSize }
+      return region.measure(controller: controller, output: outputFileDescriptor)?.physical ?? .zero
+    }
+
+    /// At the bottom edge CUD collapses two possible origins into one.
+    /// A silent or delayed response likewise confers no ownership. Wait for
+    /// DA1 in the same exchange before interpreting a position.
+    func queryInlineCursor() throws -> CellPoint? {
+      let size = capabilityGrid
+      guard size.height > 2, size.width > 0 else { return nil }
+      return try withInputSuspensionGate {
+        let bytes = try performInputCapabilityQueryOnUncontendedDescriptor(.inlineCursor)
+        guard let reports = parseSessionReports(from: bytes), reports.receivedDeviceAttributes,
+          let point = reports.displacedCursor, point.x < size.width, point.y < size.height - 1
+        else { return nil }
+        return CellPoint(x: point.x, y: point.y - 1)
+      }
+    }
+
     func resolvedGraphicsCapabilities(
       probingProtocols: Bool
     ) -> TerminalGraphicsCapabilities {
@@ -110,7 +130,7 @@ import SwiftTUICore
         } else if let textAreaPixels = parseWindowSizeResponse(
           from: graphicsReply(to: .textAreaPixels), expectedCode: 4)
         {
-          capabilities.cellPixelSize = cellSizeFromTextArea(textAreaPixels, grid: surfaceSize)
+          capabilities.cellPixelSize = cellSizeFromTextArea(textAreaPixels, grid: capabilityGrid)
         }
       }
 

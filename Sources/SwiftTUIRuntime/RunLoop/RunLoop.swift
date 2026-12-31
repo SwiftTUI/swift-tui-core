@@ -93,6 +93,9 @@ public final class RunLoop<State: Equatable & Sendable, Content: View>:
   package private(set) var signalReader: (any SignalReading)?
   package lazy var momentumDeadline = scheduler.makeDeadlineHandle()
   package lazy var animationDeadline = scheduler.makeDeadlineHandle()
+  #if !canImport(WASILibc)
+    var terminalResizeDeadline: FrameDeadlineHandle?
+  #endif
   package let scheduler: any FrameScheduling
   package let sceneStateStore: SceneStateStore<State>
   package let focusTracker: FocusTracker
@@ -220,6 +223,7 @@ public final class RunLoop<State: Equatable & Sendable, Content: View>:
   package var pointerInteraction = PointerInteractionState()
   package var currentInputOrigin: InputOrigin? { InputDispatchContext.origin }
   package var pointerInputOrigin: InputOrigin?
+  var observedTerminalGeneration: UInt64?
   /// The newest geometry that the run loop has read from the host. The run loop
   /// reads it before it dispatches a pointer event and before it renders, so it
   /// can change before any frame uses it. A change cancels a pointer interaction
@@ -658,6 +662,7 @@ public final class RunLoop<State: Equatable & Sendable, Content: View>:
       isSessionActive = false
       hasPendingProgrammaticTermination = false
       #if !canImport(WASILibc)
+        terminalResizeDeadline?.cancel()
         stopProgressHeartbeat()
       #endif
       // A dismissed session keeps its lifecycle: tasks keep running while

@@ -11,6 +11,7 @@ import SwiftTUIViews
   @_spi(Launch) public let descriptor: SceneDescriptor
   @_spi(Launch) public let rootIdentity: Identity
 
+  package let placement: TerminalPlacement
   private let makeRunLoopClosure:
     (
       String,
@@ -24,6 +25,7 @@ import SwiftTUIViews
     descriptor: SceneDescriptor,
     configuration: WindowSceneConfiguration<Content>
   ) {
+    placement = configuration.placement
     self.descriptor = descriptor
     rootIdentity = configuration.rootIdentity
     makeRunLoopClosure = { sessionName, resources, sceneStateStore, focusTracker, liveGraphs in

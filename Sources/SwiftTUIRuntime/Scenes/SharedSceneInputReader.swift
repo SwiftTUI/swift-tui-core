@@ -13,6 +13,7 @@ package final class SharedSceneInputReader: @preconcurrency ScopedInputReading,
   private var retiringTerminal: Task<Void, Never>?
   private var browserTask: Task<Void, Never>?
   private var terminalLease: InputConnectionLease?
+  private var terminalGeneration: UInt64?
   private var terminalWanted: Bool
   private var started = false
   private var finished = false
@@ -95,7 +96,9 @@ package final class SharedSceneInputReader: @preconcurrency ScopedInputReading,
       guard !Task.isCancelled else { return }
       for await event in terminal.inputEvents() {
         guard !Task.isCancelled, let self else { return }
-        continuation.yield(.input(event, origin: .terminal, lease: lease))
+        var input = RuntimeEvent.input(event, origin: .terminal, lease: lease)
+        if case .drop = event { input.terminalDropGeneration = terminalGeneration }
+        continuation.yield(input)
       }
       guard !Task.isCancelled, let self, terminalLease === lease else { return }
       terminalTask = nil
@@ -141,6 +144,7 @@ package final class SharedSceneInputReader: @preconcurrency ScopedInputReading,
   }
 
   package func updateInputCapabilities(_ capabilities: ResolvedTerminalInputCapabilities) {
+    terminalGeneration = capabilities.terminalGeneration
     (terminal as? any TerminalInputCapabilityConfiguring)?.updateInputCapabilities(capabilities)
   }
 

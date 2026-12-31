@@ -66,16 +66,19 @@ package struct ResolvedTerminalInputCapabilities: Equatable, Sendable {
   package var pointerInputCapabilities: PointerInputCapabilities
   package var keyboardProtocol: TerminalKeyboardProtocol
   package var reportsRejectedPastes: Bool
+  var terminalGeneration: UInt64?
 
   package init(
     mouseCoordinateMode: MouseCoordinateMode = .cells,
     pointerInputCapabilities: PointerInputCapabilities? = nil,
     keyboardProtocol: TerminalKeyboardProtocol = .classic,
-    reportsRejectedPastes: Bool = false
+    reportsRejectedPastes: Bool = false,
+    terminalGeneration: UInt64? = nil
   ) {
     self.mouseCoordinateMode = mouseCoordinateMode
     self.keyboardProtocol = keyboardProtocol
     self.reportsRejectedPastes = reportsRejectedPastes
+    self.terminalGeneration = terminalGeneration
     self.pointerInputCapabilities =
       pointerInputCapabilities ?? mouseCoordinateMode.pointerInputCapabilities
   }

@@ -70,8 +70,7 @@ extension RunLoop {
     acquiredFrames: Int,
     convergence: FocusSyncConvergenceState
   ) async -> FrameAcquisitionOutcome {
-    let hostConfiguration = host.hostLayoutConfiguration()
-    reconcileHostGeometry(hostConfiguration.geometry)
+    let hostConfiguration = captureRenderingConfiguration()
     if renderMode == .sync {
       switch renderer.renderEliding(
         viewBuilder(
@@ -83,8 +82,7 @@ extension RunLoop {
           for: scheduledFrame, frameInstant: frameInstant, hostConfiguration: hostConfiguration),
         proposal: proposal(hostConfiguration: hostConfiguration),
         frameInstant: frameInstant,
-        elisionCauses: hostConfiguration.geometry != appliedHostGeometry
-          ? scheduledFrame.causes.union([.signal]) : scheduledFrame.causes,
+        elisionCauses: elisionCauses(for: scheduledFrame, configuration: hostConfiguration),
         elisionHasExplicitAnimationTransactions: scheduledFrame
           .hasExplicitAnimationTransactions
       ) {
@@ -105,8 +103,7 @@ extension RunLoop {
           for: scheduledFrame, frameInstant: frameInstant, hostConfiguration: hostConfiguration),
         proposal: proposal(hostConfiguration: hostConfiguration),
         frameInstant: frameInstant,
-        elisionCauses: hostConfiguration.geometry != appliedHostGeometry
-          ? scheduledFrame.causes.union([.signal]) : scheduledFrame.causes,
+        elisionCauses: elisionCauses(for: scheduledFrame, configuration: hostConfiguration),
         elisionHasExplicitAnimationTransactions: scheduledFrame
           .hasExplicitAnimationTransactions
       ) {
@@ -151,8 +148,7 @@ extension RunLoop {
         for: scheduledFrame, frameInstant: frameInstant, hostConfiguration: hostConfiguration),
       proposal: proposal(hostConfiguration: hostConfiguration),
       frameInstant: frameInstant,
-      elisionCauses: hostConfiguration.geometry != appliedHostGeometry
-        ? scheduledFrame.causes.union([.signal]) : scheduledFrame.causes,
+      elisionCauses: elisionCauses(for: scheduledFrame, configuration: hostConfiguration),
       elisionHasExplicitAnimationTransactions: scheduledFrame
         .hasExplicitAnimationTransactions,
       hasNewerRenderIntent: {

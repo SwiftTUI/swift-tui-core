@@ -38,6 +38,13 @@ correlates terminal action responses independently from browser responses.
 `POSIXTerminalHost` retains normal scrollback in reader mode and restores its
 saved terminal settings on mode changes and exit.
 
+For [bounded placements](HOSTS-AND-PLATFORMS.md#terminal-placement),
+`Terminal/BottomTerminalRegion.swift` owns the physical reservation and
+committed frame evidence. `Terminal/TerminalResizeSchedule.swift` tracks
+measurement revisions and deadlines. The run loop wakes the terminal for
+the settled frame while continuing to render for the browser. Only the
+current successfully presented generation can translate terminal hits.
+
 Widget metadata uses the immutable `AccessibilityProperties` payload in
 `SwiftTUIGraph/Semantics/`. Metadata merging preserves unspecified fields; Core
 extracts it into the committed `AccessibilityNode`, and Runtime carries it in

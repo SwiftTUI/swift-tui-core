@@ -79,6 +79,29 @@ public struct TerminalSurfaceRenderer {
       width: width
     )
   }
+
+  /// The same trailing-blank policy as renderRow, with the footprint of the
+  /// last complete glyph. An incomplete lead at the clipping edge cannot be
+  /// sent because it could wrap into a row outside the reservation.
+  func renderBoundedRow(_ row: [RasterCell], terminalRow: Int, limit: Int)
+    -> (bytes: String, width: Int)
+  {
+    let textRenderer = cellTextRenderer
+    var end = min(row.count, limit)
+    while end > 0 {
+      let cell = row[end - 1]
+      let span = max(1, cell.spanWidth)
+      if !cell.isContinuation, span <= limit - (end - 1),
+        !textRenderer.isTrimmableTrailingBlank(cell)
+      {
+        let bytes = renderCells(
+          in: row, terminalRow: terminalRow, from: 0, to: end, preservingTrailingWhitespace: true)
+        return (bytes, end - 1 + span)
+      }
+      end -= 1
+    }
+    return ("", 0)
+  }
 }
 
 extension TerminalSurfaceRenderer {

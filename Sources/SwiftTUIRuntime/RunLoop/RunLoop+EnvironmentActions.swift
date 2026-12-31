@@ -294,6 +294,9 @@ extension RunLoop {
     guard terminalRenderPassInProgress else {
       return
     }
+    #if !canImport(WASILibc)
+      updateTerminalResizeDeadline()
+    #endif
     terminalRenderPassInProgress = false
     let waiters = terminalRenderPassWaiters
     terminalRenderPassWaiters.removeAll(keepingCapacity: true)

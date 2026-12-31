@@ -7,6 +7,7 @@ public import SwiftTUIViews
   @_spi(Launch) public var rootIdentity: Identity
   @_spi(Launch) public var exitKeyBindings: ExitKeyBindings
 
+  package let placement: TerminalPlacement
   package let keyCommandBuilders: [SceneKeyCommandBuilder]
   package let appStorageStore: SettingsStore?
   private let makeScopedRootViewClosure: () -> ScopedBuilder<Content>
@@ -15,6 +16,7 @@ public import SwiftTUIViews
     identifier: WindowIdentifier,
     title: String?,
     rootIdentity: Identity,
+    placement: TerminalPlacement = .fullScreen,
     exitKeyBindings: ExitKeyBindings = .default,
     keyCommandBuilders: [SceneKeyCommandBuilder] = [],
     appStorageStore: SettingsStore? = nil,
@@ -23,6 +25,7 @@ public import SwiftTUIViews
     self.identifier = identifier
     self.title = title
     self.rootIdentity = rootIdentity
+    self.placement = placement
     self.exitKeyBindings = exitKeyBindings
     self.keyCommandBuilders = keyCommandBuilders
     self.appStorageStore = appStorageStore

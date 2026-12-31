@@ -43,6 +43,9 @@ makes a small number of intentional departures:
 - **A continuous coordinate space over a cell grid.** Geometry, gestures, and
   drawing work in continuous cell coordinates (`Point`), distinct from the
   integer cell grid (`CellPoint`) the terminal actually addresses.
+- **Interactive prompts alongside shell history.** The primary window can
+  [reserve the bottom rows](HOSTS-AND-PLATFORMS.md#bottom-terminal-rows)
+  of the normal screen. Full screen remains the default.
 - **Terminal-program embedding as authored content.** A real child terminal
   program can be embedded in the view tree through `TerminalView`.
 - **Restrained chrome.** Defaults favor low-noise output appropriate to a

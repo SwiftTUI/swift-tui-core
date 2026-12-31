@@ -20,6 +20,14 @@ package final class SharedSceneEndpoint {
       terminal: resources.terminalInputReader, attached: isPrimary, endsSession: isPrimary)
     browserSignals = InProcessSignalReader()
     signals = SharedSceneSignalReader(terminal: resources.signalReader, browser: browserSignals)
+    #if !canImport(WASILibc)
+      if let region = host.bottomRegionForInput {
+        signals.onTerminalResize = { [resizes = region.resizes] in resizes.advance() }
+        (host.terminal as? TerminalReaderHost)?.modeChanged = { [browserSignals] in
+          browserSignals.send(.windowChange)
+        }
+      }
+    #endif
     self.resources = SceneSessionResources(
       host: host, terminalInputReader: input,
       signalReader: signals,
@@ -72,6 +80,7 @@ package final class SharedSceneEndpoint {
 private final class SharedSceneSignalReader: @preconcurrency SignalSourceArming {
   private let terminal: (any SignalReading)?
   private let browser: InProcessSignalReader
+  var onTerminalResize: (@Sendable () -> Void)?
   private var forwarders: [Task<Void, Never>] = []
   private var finish: (() -> Void)?
   private var stopped = false
@@ -93,14 +102,17 @@ private final class SharedSceneSignalReader: @preconcurrency SignalSourceArming 
   ) -> AsyncStream<Element> {
     // Each endpoint has one event pump. Never reopen sources after launch teardown.
     guard !stopped, finish == nil else { return AsyncStream { $0.finish() } }
-    let sources = [terminal?.runtimeSignals(), browser.runtimeSignals()].compactMap { $0 }
+    let sources = [terminal?.runtimeSignals(), browser.runtimeSignals()]
     let (stream, continuation) = AsyncStream<Element>.makeStream()
-    let tasks = sources.map { source in
+    let tasks = sources.enumerated().compactMap { index, source -> Task<Void, Never>? in
+      guard let source else { return nil }
+      let resize = index == 0 ? onTerminalResize : nil
       // Terminal rendering can hold MainActor between acquisitions. Forward
       // already-delivered signals independently so the pump can service them.
-      Task.detached {
+      return Task.detached {
         for await signal in source {
           guard !Task.isCancelled else { break }
+          if signal == .windowChange { resize?() }
           continuation.yield(transform(signal))
         }
       }

@@ -225,6 +225,62 @@ struct TerminalGraphicsProtocolTests {
     #expect(resident.isEmpty)
   }
 
+  #if os(macOS) || os(Linux)
+    @Test("Inline cursor reports share framing with paste, modified F3 and fragmented keys")
+    func inlineCursor() throws {
+      let gate = SpyInputSuspensionGate()
+      let paste = "\u{1B}[200~a\u{1B}[12;2Rz\u{1B}[201~"
+      let input = "a\u{1B}[1;2R" + paste + "\u{1B}]0;\u{1B}[3;3R\u{7}"
+      let probe = "\u{1B}[6;80R\u{1B}[?1;2c"
+      let controller = ProtocolMockTerminalController(
+        readResponses: (input + probe + "z").utf8.map { [$0] })
+      let host = POSIXTerminalHost(
+        inputFileDescriptor: 0, outputFileDescriptor: 1, fallbackSize: .zero,
+        controller: controller, environment: ["TERM": "xterm"])
+      host.inputSuspensionGate = gate
+      #expect(try host.queryInlineCursor() == CellPoint(x: 79, y: 4))
+      #expect(controller.writes == ["\u{1B}[B\u{1B}[6n\u{1B}[c"])
+      #expect(gate.engagements == 1)
+      #expect(gate.replayed == Array((input + probe).utf8))
+      var live = TerminalInputParser()
+      var expected = TerminalInputParser()
+      let events = live.feed(gate.replayed)
+      #expect(events == expected.feed(Array(input.utf8)))
+      #expect(events.count == 3)
+      #expect(live.feed(Array("\u{1B}[10;12Rz".utf8)) == [.key(.character("z"))])
+    }
+
+    @Test("Inline origin requires a single, timely position away from the clamp")
+    func unknownInsertion() throws {
+      let csi = "\u{1B}["
+      let end = csi + "?1;2c"
+      for reply in [
+        "", csi + "2;1R", end + csi + "2;1R", csi + "24;1R" + end, csi + "2;81R" + end,
+        csi + "1;2R" + end, csi + "3;0R" + end, csi + "3;2;4R" + end,
+        csi + "2;1R" + csi + "3;2R" + end,
+        csi + "6;4R" + csi + "?;c", csi + "6;4R" + csi + "?;;1;c",
+        csi + "6;4R" + csi + "?1;;2c" + end, csi + "6;4R" + csi + "?62;c",
+        csi + "200~" + csi + "2;1R" + csi + "201~" + end,
+      ] {
+        let gate = SpyInputSuspensionGate()
+        let controller = ProtocolMockTerminalController(readResponses: [Array(reply.utf8)])
+        let host = POSIXTerminalHost(
+          inputFileDescriptor: 0, outputFileDescriptor: 1, fallbackSize: .zero,
+          controller: controller, environment: ["TERM": "xterm"])
+        host.inputSuspensionGate = gate
+        #expect(try host.queryInlineCursor() == nil)
+        #expect(gate.replayed == Array(reply.utf8))
+        #expect(controller.readTimeouts.value.count <= 5)
+        gate.hasIncompleteEnvelope = true
+        #expect(try host.queryInlineCursor() == nil)
+        gate.hasIncompleteEnvelope = false
+        controller.size.value.height = 1
+        #expect(try host.queryInlineCursor() == nil)
+        #expect(controller.writes.count == 1)
+      }
+    }
+  #endif
+
   @Test("every capability probe returns interleaved input on success and timeout")
   func capabilityProbesPreserveInput() throws {
     let gate = SpyInputSuspensionGate()

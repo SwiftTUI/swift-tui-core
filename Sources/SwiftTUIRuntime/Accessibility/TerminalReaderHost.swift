@@ -22,6 +22,7 @@ package final class TerminalReaderHost: LayoutConfigurationHost,
   private var response: AccessibilityActionResponse?
   private var lastFrame: SemanticFrame?
   private var deviceEntered = false
+  var modeChanged: (() -> Void)?
 
   package init(terminal: any HostMetricsProvider, enabled: Bool) {
     self.terminal = terminal
@@ -130,10 +131,13 @@ package final class TerminalReaderHost: LayoutConfigurationHost,
     if enabled {
       try emit("Sequential terminal reader. Type help for commands.\n" + commands.model.read())
       try prompt()
-    } else if var frame = lastFrame {
+    } else if modeChanged == nil, var frame = lastFrame {
       frame.rasterDamage = nil
       _ = try presentRaster(frame)
     }
+    // A new physical reservation requires a fresh layout even when F12
+    // itself produced no input event for the scene.
+    modeChanged?()
   }
 
   @discardableResult

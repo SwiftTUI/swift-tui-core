@@ -29,6 +29,27 @@
 - `FocusedValues`, `Transaction`, `KeyCommand`, `KeyCommandSet` and the style
   protocols are no longer `Sendable`.
 
+## [1.0.0-alpha.11] - 2026-12-30
+
+- A primary window can use `.terminalPlacement(.inline(rows: 3))` near
+  the shell cursor. Both bounded placements combine successive resize
+  events and reject hits until the new frame appears. When the origin
+  is uncertain they use fresh rows at the bottom. Old frames can remain
+  visible. See [terminal placement](docs/HOSTS-AND-PLATFORMS.md#terminal-placement).
+- Use launcher and companion packages `1.0.0-alpha.10` with this Core version.
+
+## [1.0.0-alpha.10] - 2026-12-30
+
+- The primary `WindowGroup` can use `.terminalPlacement(.bottom(rows: 6))`
+  for an interactive prompt on macOS and Linux. A physical resize can leave
+  earlier frames visible to protect shell history. See
+  [bottom terminal rows](docs/HOSTS-AND-PLATFORMS.md#bottom-terminal-rows).
+- Button styles can read `isHovered`. Enabled buttons highlight on pointer
+  hover when the terminal supports motion reporting.
+- The host negotiates color, mouse coordinates and image capabilities with
+  the active terminal. Use launcher and companion packages `1.0.0-alpha.9`
+  with this Core version.
+
 ## [1.0.0-alpha.9] - 2026-12-29
 
 - See [Drawing with terminal glyphs](docs/GLYPHS.md) for frame presets,

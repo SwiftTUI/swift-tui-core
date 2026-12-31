@@ -121,6 +121,7 @@ extension MouseEvent {
     with next: MouseEvent
   ) -> MouseEvent? {
     guard hostGeometryStamp == next.hostGeometryStamp,
+      terminalGeneration == next.terminalGeneration,
       pointerID == next.pointerID, clickCount == next.clickCount, isTouch == next.isTouch,
       modifiers == next.modifiers,
       location.precision == next.location.precision

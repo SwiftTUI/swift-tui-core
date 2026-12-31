@@ -114,7 +114,9 @@ enum TerminalEscapeSequences {
     mouseCoordinateMode: MouseCoordinateMode,
     hoverEnabled: Bool,
     kittyKeyboardPushed: Bool,
-    endingSynchronizedOutput: Bool = true
+    endingSynchronizedOutput: Bool = true,
+    alternateScreen: Bool = true,
+    bracketedPaste: Bool = true
   ) -> String {
     // Crash cleanup cannot join the writer to check for a partial frame.
     // Orderly teardown can, and Kitty warns about an unmatched mode stop.
@@ -131,10 +133,10 @@ enum TerminalEscapeSequences {
       // alternate screen is still active.
       reset += popKittyKeyboardEnhancements
     }
-    reset += disableBracketedPaste
+    if bracketedPaste { reset += disableBracketedPaste }
     reset += showCursor
     reset += resetStyle
-    reset += exitAlternateScreen
+    if alternateScreen { reset += exitAlternateScreen }
     return reset
   }
 

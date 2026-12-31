@@ -21,6 +21,82 @@
   @Suite(.serialized)
   @MainActor
   struct TerminalSceneSupervisorTests {
+    @Test(
+      "Placement survives command wrapping and both exit modifier orders without changing identity")
+    func windowPlacement() throws {
+      let base = WindowGroup("Prompt", id: "prompt") { Text("Prompt") }
+      let original = try #require(collectWindowSceneSelections(from: base).first)
+      #expect(original.placement == .fullScreen)
+      for placement in [TerminalPlacement.bottom(rows: 6), .inline(rows: 6)] {
+        let first = base.terminalPlacement(placement).exitOnKey(.escape)
+        let second = base.exitOnKey(.escape).terminalPlacement(placement)
+        for scene in [first, second] {
+          let group = SceneBuilder.buildArray([
+            AnyScene(EmptyScene()),
+            AnyScene(
+              scene.keyCommands {
+                KeyCommand("Run", key: .character("r"), modifiers: .ctrl) {}
+              }),
+            AnyScene(WindowGroup(id: "other") { Text("Other") }),
+          ])
+          let selections = collectWindowSceneSelections(from: group)
+          #expect(selections.map(\.placement) == [placement, .fullScreen])
+          let selected = try #require(selections.first)
+          #expect(selected.descriptor == original.descriptor)
+          #expect(selected.rootIdentity == original.rootIdentity)
+          #expect(
+            scene.windowSceneConfiguration().exitKeyBindings == ExitKeyBindings([.init(.escape)]))
+        }
+        #expect(
+          first.terminalPlacement(.fullScreen).windowSceneConfiguration().placement == .fullScreen)
+      }
+      let maximum = base.terminalPlacement(.bottom(rows: 0)).terminalPlacement(.inline(rows: .max))
+      #expect(maximum.windowSceneConfiguration().placement == .inline(rows: .max))
+      try maximum.windowSceneConfiguration().placement.validate(
+        window: "prompt", primary: true, reader: true)
+      #expect(TerminalPlacement.inline(rows: 6) != .bottom(rows: 6))
+    }
+
+    @Test("Invalid placement fails before the first terminal, PTY or companion is created")
+    func placementPreflight() async throws {
+      let services = TerminalLaunchServices(
+        terminalAttachments: true, companion: nil,
+        makeTerminal: { _, _ in
+          Issue.record("Acquired a terminal before validating the windows")
+          throw LaunchFailure.acquire
+        })
+      let first = WindowGroup(id: "first") { Text("First") }
+      let second = WindowGroup(id: "second") { Text("Second") }
+      for (scene, name) in [
+        (AnyScene(first.terminalPlacement(.inline(rows: 0))), "first"),
+        (AnyScene(first.terminalPlacement(.inline(rows: .min))), "first"),
+        (
+          AnyScene(
+            SceneBuilder.buildArray([
+              AnyScene(first), AnyScene(second.terminalPlacement(.inline(rows: 3))),
+            ])), "second"
+        ),
+        (AnyScene(first.terminalPlacement(.bottom(rows: 0))), "first"),
+        (AnyScene(first.terminalPlacement(.bottom(rows: .min))), "first"),
+        (
+          AnyScene(
+            SceneBuilder.buildArray([
+              AnyScene(first), AnyScene(second.terminalPlacement(.bottom(rows: 1))),
+            ])), "second"
+        ),
+      ] {
+        var configuration = RuntimeConfiguration.default
+        configuration.companion = .on
+        let error = await #expect(throws: TerminalPlacementError.self) {
+          try await TerminalLaunch.launchApp(
+            selections: collectWindowSceneSelections(from: scene), sessionName: "Placement",
+            appName: "Placement", instanceName: nil, configuration: configuration,
+            services: services)
+        }
+        #expect(error?.description.contains(name) == true)
+      }
+    }
+
     @Test("the CLI diagnostics table is private and refuses a symlink")
     func privateFrameDiagnostics() throws {
       let fm = FileManager.default

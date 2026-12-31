@@ -2530,6 +2530,18 @@
       "category": "runtime-integration",
       "reason": "Exercises the composed renderer, run loop, host, or a runtime-backed fixture."
     },
+    "Tests/SwiftTUIRuntimeTests/BottomTerminalRegionTests.swift": {
+      "category": "runtime-integration",
+      "reason": "Exercises bottom placement through the terminal session, shared host and run loop."
+    },
+    "Tests/SwiftTUIRuntimeTests/BoundedTerminalPresentationTests.swift": {
+      "category": "runtime-integration",
+      "reason": "Checks inline entry, committed cursor state, synchronized output and safe shell recovery."
+    },
+    "Tests/SwiftTUIRuntimeTests/TerminalResizeScheduleTests.swift": {
+      "category": "runtime-integration",
+      "reason": "Exercises physical resize deadlines, shared input and the bounded host on a virtual clock."
+    },
     "Tests/SwiftTUIRuntimeTests/TerminalHostRecoveryTests.swift": {
       "category": "runtime-integration",
       "reason": "Exercises the composed renderer, run loop, host, or a runtime-backed fixture."

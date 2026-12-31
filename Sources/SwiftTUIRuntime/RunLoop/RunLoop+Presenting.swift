@@ -28,6 +28,7 @@ extension RunLoop {
     let metrics = try presentFrameContents(
       artifacts, damage: damage, geometry: geometry, commands: commands)
     #if !canImport(WASILibc)
+      if host.bottomRegionForInput != nil { synchronizeInputCapabilities() }
       try updateTerminalProgress(artifacts)
     #endif
     sceneKeyCommands = commands

@@ -84,6 +84,11 @@ extension RunLoop {
   }
 
   private func dispatchBound(_ event: RuntimeEvent) -> RunLoopExitReason? {
+    #if !canImport(WASILibc)
+      // Even rejected input may be the first observation of a late ioctl
+      // change. Such a packet need not request a render of its own.
+      defer { updateTerminalResizeDeadline() }
+    #endif
     reconcileHostGeometry(host.hostLayoutConfiguration().geometry)
     switch event.payload {
     case .inputEnded:
@@ -117,7 +122,7 @@ extension RunLoop {
               ? TextEditingClipboard() : liveKeyHandlerRegistry.editingClipboard),
           convention: origin == .browser ? browserConvention(for: event.lease) : nil)
         return TextEditingClient.$current.withValue(client) {
-          dispatchInput(inputEvent)
+          dispatchInput(inputEvent, dropGeneration: event.terminalDropGeneration)
         }
       }
     }
@@ -130,7 +135,9 @@ extension RunLoop {
     return connection.convention
   }
 
-  private func dispatchInput(_ inputEvent: InputEvent) -> RunLoopExitReason? {
+  private func dispatchInput(
+    _ inputEvent: InputEvent, dropGeneration: UInt64? = nil
+  ) -> RunLoopExitReason? {
     switch inputEvent {
     case .terminalFocusChanged, .terminalThemeChanged:
       #if !canImport(WASILibc)
@@ -145,12 +152,25 @@ extension RunLoop {
     case .key(let keyPress):
       scheduler.requestInput()
       return handleKeyPress(keyPress)
-    case .mouse(let mouseEvent):
+    case .mouse(var mouseEvent):
+      guard acceptsHostPointer(mouseEvent) else { return nil }
+      #if !canImport(WASILibc)
+        if currentInputOrigin != .browser, let region = host.bottomRegionForInput {
+          guard let geometry = region.admitted(mouseEvent.terminalGeneration) else { return nil }
+          guard let point = geometry.local(mouseEvent.location) else {
+            if pointerInputOrigin == .terminal {
+              cancelPointerInteraction()
+              scheduler.requestInput()
+            }
+            return nil
+          }
+          mouseEvent.location = point
+        }
+      #endif
       if pointerInputOrigin != currentInputOrigin {
         cancelPointerInteraction()
         pointerInputOrigin = currentInputOrigin
       }
-      guard acceptsHostPointer(mouseEvent) else { return nil }
       let schedulesInput = shouldScheduleFrame(for: mouseEvent)
       let bypassPacing =
         !schedulesInput
@@ -196,7 +216,17 @@ extension RunLoop {
       scheduler.requestInput()
       handlePaste(pasteEvent)
       return nil
-    case .drop(let paths, let context):
+    case .drop(let paths, var context):
+      #if !canImport(WASILibc)
+        if currentInputOrigin != .browser, let region = host.bottomRegionForInput,
+          context.location != nil || context.pointer != nil
+        {
+          guard let geometry = region.admitted(dropGeneration),
+            let translated = geometry.local(context)
+          else { return nil }
+          context = translated
+        }
+      #endif
       scheduler.requestInput()
       _ = handleDrop(paths: paths, context: context)
       return nil

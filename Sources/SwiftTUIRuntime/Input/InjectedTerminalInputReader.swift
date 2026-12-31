@@ -60,6 +60,7 @@ package final class InjectedTerminalInputReader: TerminalInputReading,
     state.withLock { state in
       state.parser.updateKeyboardProtocol(capabilities.keyboardProtocol)
       state.parser.updateMouseCoordinateMode(capabilities.mouseCoordinateMode)
+      state.parser.terminalGeneration = capabilities.terminalGeneration
     }
   }
 

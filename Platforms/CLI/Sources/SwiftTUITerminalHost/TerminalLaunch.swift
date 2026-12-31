@@ -107,6 +107,13 @@ struct TerminalLaunchServices {
     try await NativeSceneHost.run(
       selections: selections, configuration: configuration, lifetime: .primaryTerminal
     ) { launch in
+      if configuration.output == .tui {
+        for scene in launch.scenes {
+          try scene.selection.placement.validate(
+            window: scene.selection.identifier, primary: scene.isFirst,
+            reader: configuration.terminalReader)
+        }
+      }
       let startsCompanion = shouldStartCompanion(
         configuration: configuration, isInteractive: interactiveTerminal,
         installed: services.companion != nil)

@@ -49,7 +49,25 @@ public enum TerminalHostError: Error, Equatable, Sendable, CustomStringConvertib
     TerminalInputCapabilityProviding,
     TerminalCursorFocusHost
   {
+    private(set) var bottomRegion: BottomTerminalRegion?
+
+    package func configurePlacement(_ placement: TerminalPlacement, window: WindowIdentifier) {
+      bottomRegion?.reset()
+      bottomRegion = placement.rows.map {
+        BottomTerminalRegion(window: window, rows: $0, isInline: placement.isInline)
+      }
+    }
+
     public var surfaceSize: CellSize {
+      if let region = bottomRegion {
+        let geometry = region.measure(controller: controller, output: outputFileDescriptor)
+        // A transient zero-size measurement suspends drawing and hit testing.
+        // Keep the logical scene alive without granting the fallback any rows.
+        return geometry?.offer ?? region.lastValidOffer
+          ?? CellSize(
+            width: fallbackSize.width, height: min(fallbackSize.height, region.requestedRows))
+      }
+
       let size: CellSize
       do {
         size = try controller.windowSize(of: outputFileDescriptor)
@@ -64,7 +82,7 @@ public enum TerminalHostError: Error, Equatable, Sendable, CustomStringConvertib
 
     /// Keep the terminal's columns for wrapping, then fit as many rows as the
     /// native raster can hold. Never multiply unchecked host dimensions.
-    private static func boundedSize(_ size: CellSize) -> CellSize? {
+    static func boundedSize(_ size: CellSize) -> CellSize? {
       guard size.width > 0, size.height > 0 else { return nil }
       let maximumDimension = 1_024
       let maximumCells = 262_144
@@ -92,7 +110,8 @@ public enum TerminalHostError: Error, Equatable, Sendable, CustomStringConvertib
         mouseCoordinateMode: activeMouseCoordinateMode,
         pointerInputCapabilities: resolvedPointerInputCapabilities,
         keyboardProtocol: activeKeyboardProtocol,
-        reportsRejectedPastes: true
+        reportsRejectedPastes: true,
+        terminalGeneration: bottomRegion?.presented
       )
     }
 
@@ -324,6 +343,15 @@ public enum TerminalHostError: Error, Equatable, Sendable, CustomStringConvertib
         throw TerminalHostError.notATTY(fileDescriptor: inputFileDescriptor)
       }
 
+      if let region = bottomRegion {
+        region.reset()
+        if !readerMode {
+          try region.validate(
+            controller: controller, input: inputFileDescriptor, output: outputFileDescriptor,
+            environment: environment)
+        }
+      }
+
       // What "raw mode" means — cfmakeraw, VMIN/VTIME, O_NONBLOCK on POSIX —
       // is owned by the platform controller; this caller only holds the
       // opaque snapshot to restore (Stage 3.2 of the Windows plan).
@@ -335,6 +363,10 @@ public enum TerminalHostError: Error, Equatable, Sendable, CustomStringConvertib
       rawController = baseController.forRawSession(output: outputFileDescriptor)
       clipboardChannel.supported = nil
       sessionState.readerMode = readerMode
+      sessionState.bounded = bottomRegion != nil
+      sessionState.canSynchronizeBoundedOutput =
+        !probesSessionCapabilities && initialCapabilityProfile.supportsSynchronizedOutput
+      sessionState.bracketedPaste = bottomRegion == nil || readerMode
       // A detected profile can gain or lose mouse support in the exchange
       // below. Do not arm one coordinate system and then decode another.
       let checkOutput =
@@ -342,7 +374,8 @@ public enum TerminalHostError: Error, Equatable, Sendable, CustomStringConvertib
         && controller.isATTY(outputFileDescriptor)
       sessionState.activate(
         snapshot: snapshot,
-        mouseCoordinateMode: readerMode || checkOutput ? .disabled : resolvedMouseCoordinateMode(),
+        mouseCoordinateMode: readerMode || checkOutput || bottomRegion != nil
+          ? .disabled : resolvedMouseCoordinateMode(),
         inputFileDescriptor: inputFileDescriptor,
         outputFileDescriptor: outputFileDescriptor
       )
@@ -357,11 +390,13 @@ public enum TerminalHostError: Error, Equatable, Sendable, CustomStringConvertib
             sessionState.ownsScreen = false
           }
           let restorePlan = sessionState.restorePlan
+          let release =
+            bottomRegion?.release(controller: controller, output: outputFileDescriptor) ?? ""
           outputSession.reset()
           var restoredOutput = false
           do {
             try controller.write(
-              restorePlan.resetOutput, to: outputFileDescriptor,
+              release + restorePlan.resetOutput, to: outputFileDescriptor,
               budget: TerminalWriteBudget(deadline: ContinuousClock.now + .milliseconds(250)))
             restoredOutput = true
             recordOutputReset()
@@ -401,15 +436,39 @@ public enum TerminalHostError: Error, Equatable, Sendable, CustomStringConvertib
         return
       }
       refreshAppearanceIfNeeded()
-      try writeInvalidatingBaseline(TerminalEscapeSequences.enterAlternateScreen)
+      if bottomRegion == nil {
+        try writeInvalidatingBaseline(TerminalEscapeSequences.enterAlternateScreen)
+      }
       DiagnosticScreenOwnership.acquire(outputFileDescriptor)
       sessionState.ownsScreen = true
-      try writeInvalidatingBaseline(TerminalEscapeSequences.clearScreen)
-      try writeInvalidatingBaseline(TerminalEscapeSequences.cursor(to: .zero))
+      if bottomRegion == nil {
+        try writeInvalidatingBaseline(TerminalEscapeSequences.clearScreen)
+        try writeInvalidatingBaseline(TerminalEscapeSequences.cursor(to: .zero))
+      }
       try writeInvalidatingBaseline(TerminalEscapeSequences.hideCursor)
-      if !checkOutput { try enableSessionMouse() }
+      if !checkOutput {
+        if bottomRegion != nil {
+          sessionState.mouseCoordinateMode = resolvedMouseCoordinateMode()
+          synchronizeReader()
+          refreshProcessExitCleanupRegistration()
+        }
+        try enableSessionMouse()
+      }
+      if !sessionState.bracketedPaste {
+        sessionState.bracketedPaste = true
+        refreshProcessExitCleanupRegistration()
+      }
       try writeInvalidatingBaseline(TerminalEscapeSequences.enableBracketedPaste)
       try negotiateSessionCapabilities(checkOutput: checkOutput)
+      if let region = bottomRegion, region.isInline,
+        let measured = region.measure(controller: controller, output: outputFileDescriptor),
+        measured.physical.height > 2
+      {
+        region.beginInsertionProbe()
+        let position = try queryInlineCursor()
+        region.measure(controller: controller, output: outputFileDescriptor)
+        region.locateInsertion(at: position, measured: measured)
+      }
       shouldRestoreOnFailure = false
     }
 
@@ -437,7 +496,7 @@ public enum TerminalHostError: Error, Equatable, Sendable, CustomStringConvertib
       try enableSessionMouse()
     }
 
-    /// Scope the complete exchange to this alternate screen and one
+    /// Scope the complete exchange to this terminal session and one
     /// suspension of the descriptor's regular reader. Each push changes the
     /// rollback plan before its write, which itself may fail partway through.
     private func negotiateSessionCapabilities(checkOutput: Bool) throws {
@@ -452,8 +511,8 @@ public enum TerminalHostError: Error, Equatable, Sendable, CustomStringConvertib
         }
         // Avoid wrapping (or generating row-1 reports indistinguishable from F3)
         // when the terminal is too small for the width samples.
-        let size = checkOutput ? surfaceSize : .zero
-        let measureWidths = size.height >= 4 && size.width >= 6
+        let size = checkOutput ? capabilityGrid : .zero
+        let measureWidths = bottomRegion == nil && size.height >= 4 && size.width >= 6
         let queryMouse = if case .automatic = mouseInputResolution { true } else { false }
         let query: TerminalInputCapabilityQuery =
           checkOutput
@@ -465,6 +524,9 @@ public enum TerminalHostError: Error, Equatable, Sendable, CustomStringConvertib
         if checkOutput, let reports {
           sessionState.profile = initialCapabilityProfile.negotiated(
             reports, measuredWidths: measureWidths, environment: environment)
+          // A supported mode can already belong to the shell. Only acquire
+          // and release a mutable mode reported off on this screen.
+          sessionState.canSynchronizeBoundedOutput = reports.modeReplies[2026] == .reset
           // Only change modes reported as mutable and currently off. Record
           // each inverse before writing so failed entry and crash cleanup agree.
           for mode in [2027, 2031, 1004] where reports.modeReplies[mode] == .reset {
@@ -550,11 +612,15 @@ public enum TerminalHostError: Error, Equatable, Sendable, CustomStringConvertib
       }
       do {
         if !restorePlan.outputAlreadyReset {
-          let clear =
-            restorePlan.readerMode
-            ? ""
-            : TerminalEscapeSequences.clearScreen
-              + TerminalEscapeSequences.cursor(to: .zero)
+          let clear: String
+          if restorePlan.readerMode {
+            bottomRegion?.reset()
+            clear = ""
+          } else if let region = bottomRegion {
+            clear = region.release(controller: controller, output: outputFileDescriptor)
+          } else {
+            clear = TerminalEscapeSequences.clearScreen + TerminalEscapeSequences.cursor(to: .zero)
+          }
           let reset = restorePlan.resetOutput(
             endingSynchronizedOutput: outputWriter?.needsSynchronizedOutputReset == true)
           try controller.write(
@@ -596,6 +662,9 @@ public enum TerminalHostError: Error, Equatable, Sendable, CustomStringConvertib
       try drainPendingOutput(deadline: deadline)
       // Even a throwing controller may already have written a prefix.
       invalidateOutputState()
+      if let region = bottomRegion, region.ownsRows || region.geometry?.insertion != nil {
+        region.forgetFrame()
+      }
       try controller.write(
         output, to: outputFileDescriptor, budget: TerminalWriteBudget(deadline: deadline))
     }
@@ -612,6 +681,7 @@ public enum TerminalHostError: Error, Equatable, Sendable, CustomStringConvertib
           output, to: outputFileDescriptor, budget: TerminalWriteBudget(deadline: deadline))
       } catch {
         invalidateOutputState()
+        bottomRegion?.forgetFrame()
         throw error
       }
     }
@@ -626,16 +696,30 @@ public enum TerminalHostError: Error, Equatable, Sendable, CustomStringConvertib
     }
 
     public func clearScreen() throws {
+      if let region = bottomRegion {
+        try region.apply(.clear, controller: controller, output: outputFileDescriptor)
+        return
+      }
       try writeInvalidatingBaseline(TerminalEscapeSequences.clearScreen)
     }
 
     public func moveCursor(to point: CellPoint) throws {
+      if let region = bottomRegion {
+        try region.apply(.move(point), controller: controller, output: outputFileDescriptor)
+        return
+      }
       try writeControl(TerminalEscapeSequences.cursor(to: point))
     }
 
     package func withCursorFocus(
       at point: CellPoint?, presenting frame: () throws -> HostOutputMetrics
     ) throws -> HostOutputMetrics {
+      if let region = bottomRegion {
+        let previous = region.frameCursor
+        region.frameCursor = point
+        defer { region.frameCursor = previous }
+        return try frame()
+      }
       let previous = frameCursorOutput
       frameCursorOutput = TerminalEscapeSequences.cursorFocus(to: point)
       defer { frameCursorOutput = previous }
@@ -643,6 +727,10 @@ public enum TerminalHostError: Error, Equatable, Sendable, CustomStringConvertib
     }
 
     package func presentAccessibilityCursorFocus(at point: CellPoint?) throws {
+      if let region = bottomRegion {
+        try region.apply(.focus(point), controller: controller, output: outputFileDescriptor)
+        return
+      }
       let outputWriter = outputWriterIfNeeded()
       try consumePendingErrorInvalidatingOnFailure(outputWriter)
       outputWriter.submitSupplementalOutput(
@@ -690,6 +778,23 @@ public enum TerminalHostError: Error, Equatable, Sendable, CustomStringConvertib
       _ surface: RasterSurface,
       damage: HostDamage?
     ) throws -> HostOutputMetrics {
+      if let region = bottomRegion {
+        guard hasInteractiveSession, !readerMode else { return .init() }
+        let prepared = imageRenderer.preparedSurface(
+          for: surface, capabilityProfile: capabilityProfile, graphicsCapabilities: .none,
+          fallbackBackground: appearance.backgroundColor)
+        let renderer = TerminalSurfaceRenderer(
+          capabilityProfile: capabilityProfile, terminalBackgroundColor: appearance.backgroundColor)
+        let metrics = try region.present(
+          prepared, renderer: renderer, controller: controller, output: outputFileDescriptor,
+          canSynchronize: sessionState.canSynchronizeBoundedOutput
+        ) { pending in
+          sessionState.boundedSyncPending = pending
+          refreshProcessExitCleanupRegistration()
+        }
+        synchronizeReader()
+        return metrics
+      }
       try synchronizeOutputState()
       if !surface.imageAttachments.isEmpty, !capabilityProbe.hasProbedGraphicsCapabilities {
         try drainPendingOutput()

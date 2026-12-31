@@ -27,7 +27,9 @@
 /// Acquires only the process terminal. The run loop owns balanced session entry and exit.
 @MainActor
 enum PrimaryTerminal {
-  static func makeResources(configuration: RuntimeConfiguration) -> SceneSessionResources {
+  static func makeResources(
+    configuration: RuntimeConfiguration, selection: SelectedWindowScene
+  ) -> SceneSessionResources {
     // Keep diagnostics off the terminal even before the first frame is presented.
     DiagnosticScreenOwnership.protectTerminal(of: STDOUT_FILENO)
     DebugBundle.prepareIfNeeded(configuration: configuration)
@@ -46,6 +48,9 @@ enum PrimaryTerminal {
     )
     .applying(configuration)
     let terminalHost = POSIXTerminalHost(detectedCapabilityProfile: capabilityProfile)
+    if configuration.output == .tui {
+      terminalHost.configurePlacement(selection.placement, window: selection.identifier)
+    }
     RunLog.current.noteForDebugRun(
       "terminal: size=\(terminalHost.surfaceSize) capabilities=\(capabilityProfile)")
     #if os(Windows)

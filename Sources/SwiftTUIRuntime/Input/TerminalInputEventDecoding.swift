@@ -42,6 +42,8 @@ struct TerminalInputEventDecoder<Event: Sendable> {
     if let currentInputCapabilities {
       let capabilities = currentInputCapabilities()
       parser.updateMouseCoordinateMode(capabilities.mouseCoordinateMode)
+      // Replay can contain mouse bytes read before the current grid existed.
+      parser.terminalGeneration = keyboardProtocol == nil ? capabilities.terminalGeneration : nil
       parser.updateKeyboardProtocol(keyboardProtocol ?? capabilities.keyboardProtocol)
       parser.reportsRejectedPastes = capabilities.reportsRejectedPastes
     } else if let keyboardProtocol {
