@@ -33,7 +33,8 @@ struct TerminalImageOcclusionEmissionTests {
       outputFileDescriptor: 1,
       fallbackSize: .init(width: 20, height: 5),
       controller: controller,
-      capabilityProfile: .trueColor
+      capabilityProfile: .trueColor,
+      environment: ["TERM": "xterm-256color"]
     )
 
     let pngBytes = try makePNGBytes(
