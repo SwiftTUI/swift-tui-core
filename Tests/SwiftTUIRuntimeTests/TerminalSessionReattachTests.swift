@@ -130,9 +130,7 @@ private struct TaskHoldingView: View {
     Text("holding")
       .task {
         dismissSession()
-        while !Task.isCancelled {
-          try? await Task.sleep(for: .milliseconds(5))
-        }
+        await suspendUntilCancelled()
         cancelled.increment()
       }
   }
@@ -364,13 +362,8 @@ struct TerminalSessionReattachTests {
     #expect(cancelled.value == 1)
 
     session = nil
-    try await waitUntil(
-      "session released",
-      lastObservation: {
-        "runLoop=\(runLoop != nil) graph=\(graph != nil) cancelled=\(cancelled.value)"
-      }
-    ) {
-      runLoop == nil && graph == nil && cancelled.value == 1
-    }
+    #expect(runLoop == nil)
+    #expect(graph == nil)
+    #expect(cancelled.value == 1)
   }
 }

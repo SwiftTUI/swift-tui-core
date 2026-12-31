@@ -30,13 +30,16 @@ private struct IsolatedCounterView: View {
   }
 }
 
+/// Runs off the caller's actor, so that the caller resumes after a hop.
+@concurrent private func leaveTheActor() async {}
+
 private struct CooperativeTaskProbeView: View {
   @State private var status = "waiting"
 
   var body: some View {
     Text(status)
       .task {
-        try? await Task.sleep(for: .milliseconds(20))
+        await leaveTheActor()
         status = "cooperative-task-ok"
       }
   }

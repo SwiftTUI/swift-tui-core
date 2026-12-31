@@ -581,8 +581,11 @@ struct TerminalSessionTests {
     await first.recorder.changed.wait { first.recorder.screenContains("Second") }
     let sceneStateStore = try #require(session.sceneStateStore)
     let focusTracker = try #require(session.focusTracker)
+    // Moving the focus redraws the focused button.
+    let firstWrites = first.recorder.writes
     first.send("\t")
-    try await waitUntil("focus moved") { focusTracker.currentFocusIdentity != nil }
+    await first.recorder.changed.wait { first.recorder.writes > firstWrites }
+    #expect(focusTracker.currentFocusIdentity != nil)
     first.finish()
     #expect(try await firstRun.value == .terminated(.inputEnded))
 
@@ -592,10 +595,10 @@ struct TerminalSessionTests {
     await second.recorder.changed.wait { second.recorder.screenContains("Second") }
     #expect(session.sceneStateStore === sceneStateStore)
     #expect(session.focusTracker === focusTracker)
+    let secondWrites = second.recorder.writes
     second.send("\t")
-    try await waitUntil("focus moves in the second run") {
-      focusTracker.currentFocusIdentity != nil
-    }
+    await second.recorder.changed.wait { second.recorder.writes > secondWrites }
+    #expect(focusTracker.currentFocusIdentity != nil)
 
     second.finish()
     #expect(try await secondRun.value == .terminated(.inputEnded))
