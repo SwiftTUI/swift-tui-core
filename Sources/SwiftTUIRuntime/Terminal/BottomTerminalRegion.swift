@@ -26,6 +26,15 @@
           environment: currentProcessEnvironment())
       }
     }
+
+    /// A session has no source that reports every resize of the physical
+    /// terminal, so it cannot prove which rows it still owns. It must not take
+    /// the whole screen instead.
+    func requireFullScreen(window: WindowIdentifier) throws {
+      guard let rows else { return }
+      throw BottomTerminalRegion(window: window, rows: rows, isInline: isInline)
+        .error("A TerminalSession and App.run(on:) support only full-screen placement.")
+    }
   }
 
   /// A terminal resize can reflow the normal buffer even if the last size in a

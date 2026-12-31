@@ -138,6 +138,10 @@ public final class TerminalSession {
   /// The transport's event sequence must end when the iterating task is
   /// cancelled (`AsyncStream` does), or the run cannot return.
   ///
+  /// A window that asks for ``TerminalPlacement/bottom(rows:)`` or
+  /// ``TerminalPlacement/inline(rows:)`` fails to run: only the ordinary
+  /// terminal launch can reserve rows of the normal screen.
+  ///
   /// - Returns: ``SessionExit/dismissed`` when the session can be run again,
   ///   otherwise ``SessionExit/terminated(_:)``.
   public func run(
@@ -145,6 +149,16 @@ public final class TerminalSession {
   ) async throws(TerminalSessionError) -> SessionExit {
     let retained = try beginRun()
     defer { isRunning = false }
+
+    #if !canImport(WASILibc)
+      if configuration.runtime.output == .tui {
+        do {
+          try retained.selection.placement.requireFullScreen(window: retained.selection.identifier)
+        } catch {
+          throw .runtime(error)
+        }
+      }
+    #endif
 
     if let native = transport as? any NativeTerminalTransport {
       var resources: SceneSessionResources

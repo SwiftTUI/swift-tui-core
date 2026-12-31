@@ -104,6 +104,8 @@ requires an interactive macOS or Linux terminal, a recognized cursor-addressable
 `TERM` and positive dimensions. The error identifies the window and the
 failed requirement. Restore an interactive TTY or use a noninteractive
 output mode. A bounded launch never falls back to the alternate screen.
+`TerminalSession` and `App.run(on:configuration:)` support only full screen and
+report the same error for a bounded window.
 Secondary attachments use full screen. Standalone web, WASI, JSON, tests
 and one-shot renderers keep their own sizes.
 

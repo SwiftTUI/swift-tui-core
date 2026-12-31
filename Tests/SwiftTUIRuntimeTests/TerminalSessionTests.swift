@@ -506,6 +506,28 @@ struct TerminalSessionTests {
     #expect(queue.reconcileBeforePlanning() == 4)
   }
 
+  @Test(
+    "a window that asks for bounded rows is rejected before any output",
+    arguments: [TerminalPlacement.bottom(rows: 3), .inline(rows: 3)])
+  func boundedPlacementIsRejected(placement: TerminalPlacement) async throws {
+    let session = TerminalSession {
+      WindowGroup(id: "prompt") { Text("bounded") }.terminalPlacement(placement)
+    }
+    let transport = FakeTransport()
+    defer { transport.finish() }
+    do {
+      _ = try await session.run(on: transport)
+      Issue.record("Expected a placement error")
+    } catch {
+      guard case .runtime(let reason as TerminalPlacementError) = error else {
+        Issue.record("Expected a placement error, got \(error)")
+        return
+      }
+      #expect(reason.description.contains("prompt"))
+    }
+    #expect(transport.recorder.writes == 0)
+  }
+
   @Test("a second concurrent run is rejected")
   func secondConcurrentRunIsRejected() async throws {
     let session = TerminalSession { WindowGroup { Text("only once") } }
