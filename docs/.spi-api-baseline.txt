@@ -49,6 +49,7 @@ SwiftTUIRuntime.EnvFrameTraceSink.fromEnvironment(debug:)
 SwiftTUIRuntime.EnvFrameTraceSink.record(_:)
 SwiftTUIRuntime.FrameDiagnosticSink
 SwiftTUIRuntime.FrameDiagnosticSink.record(_:)
+SwiftTUIRuntime.FrameDiagnosticWork.discardedMeasuredNodes
 SwiftTUIRuntime.FrameDiagnosticWork.layoutBranchingCounters
 SwiftTUIRuntime.FrameDiagnosticWork.lifetimeAnchorCounters
 SwiftTUIRuntime.FrameDiagnosticWork.retainedValidationCounters

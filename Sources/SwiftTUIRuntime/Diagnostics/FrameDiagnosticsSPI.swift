@@ -52,6 +52,10 @@ extension FrameDiagnosticWork {
 }
 
 extension FrameDiagnosticWork {
+  /// The nodes that discarded layout passes measured. A pass is discarded when
+  /// it reaches content that only the frame head can realize.
+  @_spi(Launch) public var discardedMeasuredNodes: Int { realizationDiscardedMeasures }
+
   @_spi(Launch) public var layoutBranchingCounters: LayoutBranchingCounterSnapshot {
     LayoutBranchingCounterSnapshot(
       builtinContainerMeasures: layoutBranching.builtinContainerMeasureComputations,
