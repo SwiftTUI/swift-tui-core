@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+## [1.0.0-alpha.12] - 2026-12-31
+
+- Bottom and inline prompts wait for 200 ms of quiet before repainting
+  after a resize. This reduces repeated copies during a continuous drag.
+  Editing continues while the terminal waits. An earlier frame can remain
+  visible to protect shell output. See [terminal placement](docs/HOSTS-AND-PLATFORMS.md#terminal-placement).
+- Use launcher and companion packages `1.0.0-alpha.11` with this Core version.
+
 ## [1.0.0-alpha.11] - 2026-12-30
 
 - A primary window can use `.terminalPlacement(.inline(rows: 3))` near
