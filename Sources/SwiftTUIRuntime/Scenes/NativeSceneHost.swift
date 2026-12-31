@@ -64,7 +64,7 @@
 
     package static func run(
       selections: [SelectedWindowScene], configuration: RuntimeConfiguration, lifetime: Lifetime,
-      prepare: @MainActor (NativeSceneHost) async throws -> Void
+      prepare: (NativeSceneHost) async throws -> Void
     ) async throws {
       let launch = try NativeSceneHost(
         selections: selections, configuration: configuration, lifetime: lifetime)

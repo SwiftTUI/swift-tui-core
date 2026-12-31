@@ -1131,8 +1131,8 @@ private struct NamedDragWrapper: Gesture {
   typealias Value = DragGesture.Value
   typealias Body = _EndedGesture<_ChangedGesture<DragGesture>>
 
-  let onChanged: @MainActor (DragGesture.Value) -> Void
-  let onEnded: @MainActor (DragGesture.Value) -> Void
+  let onChanged: (DragGesture.Value) -> Void
+  let onEnded: (DragGesture.Value) -> Void
 
   var body: Body {
     DragGesture(minimumDistance: 1)

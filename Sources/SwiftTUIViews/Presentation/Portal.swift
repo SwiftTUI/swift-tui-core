@@ -1,31 +1,59 @@
 import SwiftTUICore
 
 /// Destination-owned content, scheduled at its placement context.
-@MainActor
+/// Authored attachment content. The authored view is not `Sendable`, so it is
+/// held in the session's ``ConfinedValueTable`` and named by handle.
 package struct PortalAttachmentPayload: Sendable {
   package let hasDeclaredContent: Bool
-  private let elements:
-    @MainActor @Sendable (ResolveContext, ResolveContext) -> ResolveWork<[ResolvedNode]>
+  private let source: ConfinedValue<any PortalAttachmentContentSource>
 
   package init<V: View>(
     stateOwnerScope: StateOwnerScope? = currentStateOwnerScope(),
-    @ViewBuilder content: @escaping @MainActor () -> V
+    @ViewBuilder content: @escaping () -> V
   ) {
     let output = withStateOwnerScope(stateOwnerScope) { content() }
     hasDeclaredContent = !(output is EmptyView)
-    elements = { context, _ in resolveNodeWork(output, in: context).map { [$0] } }
+    source = ConfinedValue(ViewPortalAttachmentContentSource(output: output))
   }
 
   package init(
     hasDeclaredContent: Bool = true,
     resolveElementsWork:
-      @escaping @MainActor @Sendable (ResolveContext, ResolveContext) -> ResolveWork<[ResolvedNode]>
+      @escaping (ResolveContext, ResolveContext) -> ResolveWork<[ResolvedNode]>
   ) {
-    self.hasDeclaredContent = hasDeclaredContent
-    elements = resolveElementsWork
+    self.init(hasDeclaredContent: hasDeclaredContent, capturing: ()) { _, context, root in
+      resolveElementsWork(context, root)
+    }
   }
 
-  package func resolveElements(in context: ResolveContext, placementRoot: ResolveContext? = nil)
+  /// Content resolved from a non-`Sendable` value handed back to the closure
+  /// (see `ScopedContentPayload.init(capturing:resolveElementsWork:)`).
+  package init<Captured>(
+    hasDeclaredContent: Bool = true,
+    capturing captured: Captured,
+    resolveElementsWork:
+      @escaping (Captured, ResolveContext, ResolveContext) -> ResolveWork<[ResolvedNode]>
+  ) {
+    self.hasDeclaredContent = hasDeclaredContent
+    source = ConfinedValue(
+      CapturingPortalAttachmentContentSource(captured: captured, resolve: resolveElementsWork)
+    )
+  }
+
+  private func elements(_ context: ResolveContext, _ placementRoot: ResolveContext)
+    -> ResolveWork<[ResolvedNode]>
+  {
+    guard let source = source.value(preferring: context.confinedValueTable) else {
+      assertionFailure("PortalAttachmentPayload resolved outside the session that made it")
+      return .value([])
+    }
+    return source.elements(context, placementRoot)
+  }
+
+  package func resolveElements(
+    in context: ResolveContext,
+    placementRoot: ResolveContext? = nil
+  )
     -> [ResolvedNode]
   {
     resolveElementsWork(in: context, placementRoot: placementRoot).run()
@@ -52,7 +80,32 @@ package struct PortalAttachmentPayload: Sendable {
   }
 }
 
-@MainActor
+private protocol PortalAttachmentContentSource {
+  func elements(_ context: ResolveContext, _ placementRoot: ResolveContext)
+    -> ResolveWork<[ResolvedNode]>
+}
+
+private struct ViewPortalAttachmentContentSource<V: View>: PortalAttachmentContentSource {
+  let output: V
+
+  func elements(_ context: ResolveContext, _ placementRoot: ResolveContext)
+    -> ResolveWork<[ResolvedNode]>
+  {
+    resolveNodeWork(output, in: context).map { [$0] }
+  }
+}
+
+private struct CapturingPortalAttachmentContentSource<Captured>: PortalAttachmentContentSource {
+  let captured: Captured
+  let resolve: (Captured, ResolveContext, ResolveContext) -> ResolveWork<[ResolvedNode]>
+
+  func elements(_ context: ResolveContext, _ placementRoot: ResolveContext)
+    -> ResolveWork<[ResolvedNode]>
+  {
+    resolve(captured, context, placementRoot)
+  }
+}
+
 package struct PortalAttachmentView: PrimitiveView, IterativeResolvableView {
   package var payload: PortalAttachmentPayload
   package var placementRoot: ResolveContext? = nil
@@ -66,7 +119,6 @@ package struct PortalAttachmentView: PrimitiveView, IterativeResolvableView {
 /// payloads. Unlike an implementation-only `ForEach` over payload indices, the
 /// sequence adds no competing entity route; every deferred payload resolves
 /// relative to the stable sequence slot and keeps its declaration-side ID.
-@MainActor
 package struct PortalAttachmentSequenceView: PrimitiveView, IterativeResolvableView,
   DeclaredChildrenView
 {
@@ -145,9 +197,9 @@ package struct PortalAttachmentSequenceView: PrimitiveView, IterativeResolvableV
     )
     nextIndex += 1
     children.append(
-      ScopedContentPayload(resolveElementsWork: { _, placementRoot in
-        makeResolveWork(in: sequenceContext.applying(to: placementRoot))
-      })
+      ScopedContentPayload(capturing: self) { view, _, placementRoot in
+        view.makeResolveWork(in: sequenceContext.applying(to: placementRoot))
+      }
     )
   }
 
@@ -178,7 +230,7 @@ package struct PortalAttachmentSequenceView: PrimitiveView, IterativeResolvableV
     visitor: (
       _ child: Any,
       _ childContext: ResolveContext,
-      _ resolveOne: @escaping @MainActor () -> ResolvedNode
+      _ resolveOne: @escaping () -> ResolvedNode
     ) -> Void
   ) {
     let sequenceContext = context.indexedChild(
@@ -202,7 +254,6 @@ package struct PortalAttachmentSequenceView: PrimitiveView, IterativeResolvableV
   }
 }
 
-@MainActor
 package func appendPortalDeclaredBuilderChildren<V: View>(
   from view: V,
   into children: inout [PortalAttachmentPayload]
@@ -217,7 +268,6 @@ package func appendPortalDeclaredBuilderChildren<V: View>(
   )
 }
 
-@MainActor
 package func appendPortalDeclaredBuilderChildren<V: View>(
   from view: V,
   in context: DeclaredPayloadTraversalContext,
@@ -243,7 +293,6 @@ package func appendPortalDeclaredBuilderChildren<V: View>(
   )
 }
 
-@MainActor
 package func portalDeclaredBuilderChildren<V: View>(
   from view: V
 ) -> [PortalAttachmentPayload] {
@@ -255,7 +304,6 @@ package func portalDeclaredBuilderChildren<V: View>(
   return children
 }
 
-@MainActor
 package struct PortalAttachmentGroupView: PrimitiveView, IterativeResolvableView {
   package var kindName: ViewKind
   package var payloads: [PortalAttachmentPayload]

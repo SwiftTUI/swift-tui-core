@@ -483,7 +483,8 @@ private final class SetBActionBox {
 
 // MARK: - Fixtures
 
-private struct SetBProgrammaticFixture: View {
+@MainActor
+private struct SetBProgrammaticFixture: @MainActor View {
   let value: Int
   let recorder: SetBTerminationRecorder
   let box: SetBActionBox
@@ -503,7 +504,8 @@ private struct SetBProgrammaticFixture: View {
   }
 }
 
-private struct SetBReentrantFixture: View {
+@MainActor
+private struct SetBReentrantFixture: @MainActor View {
   let recorder: SetBTerminationRecorder
   let vetoReentry: Bool
   @Environment(\.requestTermination) private var requestTermination
@@ -524,7 +526,8 @@ private struct SetBReentrantFixture: View {
   }
 }
 
-private struct SetBChainFixture: View {
+@MainActor
+private struct SetBChainFixture: @MainActor View {
   let value: Int
   let recorder: SetBTerminationRecorder
   @State private var chain = 0
@@ -541,7 +544,8 @@ private struct SetBChainFixture: View {
   }
 }
 
-private struct SetBEndOfInputFixture: View {
+@MainActor
+private struct SetBEndOfInputFixture: @MainActor View {
   let value: Int
   let recorder: SetBTerminationRecorder
   let state: SceneStateStore<Int>
@@ -560,7 +564,8 @@ private struct SetBEndOfInputFixture: View {
   }
 }
 
-private struct SetBLateHandlerFixture: View {
+@MainActor
+private struct SetBLateHandlerFixture: @MainActor View {
   let value: Int
   let recorder: SetBTerminationRecorder
   let vetoProgrammatic: Bool
@@ -583,7 +588,7 @@ private struct SetBLateHandlerFixture: View {
 // MARK: - Frame sink
 
 @MainActor
-private final class SetBResizeOnCommitSink: FrameDiagnosticSink {
+private final class SetBResizeOnCommitSink: MainActorFrameSink {
   private let surface: SetBTerminalHost
   private let signals: InProcessSignalReader
   var isArmed = false
@@ -594,7 +599,7 @@ private final class SetBResizeOnCommitSink: FrameDiagnosticSink {
     self.signals = signals
   }
 
-  func record(_ sample: RuntimeFrameSample) {
+  func recordOnMainActor(_ sample: RuntimeFrameSample) {
     guard case .committed = sample, isArmed, !fired else { return }
     fired = true
     surface.surfaceSize = CellSize(width: 12, height: 2)
@@ -633,7 +638,7 @@ private final class SetBTerminalHost: TerminalHost {
 /// One source pull forwards every queued event together, so a handled key and
 /// the exit that follows it land in the same drained batch.
 @MainActor
-private final class SetBPullingInputReader: SynchronousInputPulling {
+private final class SetBPullingInputReader: @MainActor SynchronousInputPulling {
   private var queue: [InputEvent] = []
   private var sink: InputPullDeliverySink?
   private var hasFinished = false

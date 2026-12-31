@@ -235,7 +235,7 @@ struct AnimationVelocityChannelTests {
 // MARK: - Fixtures
 
 @MainActor
-private struct VelocityDragFixture: View {
+private struct VelocityDragFixture: @MainActor View {
   @State private var offsetX = 0
 
   var body: some View {

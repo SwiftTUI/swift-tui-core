@@ -8,7 +8,6 @@ package enum BuiltInButtonStyleKind {
   case link
 }
 
-@MainActor
 package func resolvedLinkButtonChrome(
   styleEnvironment: StyleEnvironmentSnapshot,
   isEnabled: Bool,
@@ -29,7 +28,6 @@ package func resolvedLinkButtonChrome(
   )
 }
 
-@MainActor
 package func resolvedBuiltInButtonChrome(
   kind: BuiltInButtonStyleKind,
   configuration: ButtonStyleConfiguration
@@ -46,7 +44,6 @@ package func resolvedBuiltInButtonChrome(
   )
 }
 
-@MainActor
 private func resolvedBuiltInButtonChrome(
   kind: BuiltInButtonStyleKind,
   styleEnvironment: StyleEnvironmentSnapshot,
@@ -93,7 +90,6 @@ private func resolvedBuiltInButtonChrome(
   }
 }
 
-@MainActor
 private func resolvedPlainButtonChrome(
   styleEnvironment: StyleEnvironmentSnapshot,
   isEnabled: Bool,
@@ -120,7 +116,6 @@ private func resolvedPlainButtonChrome(
   )
 }
 
-@MainActor
 private func resolvedLinkChrome(
   styleEnvironment: StyleEnvironmentSnapshot,
   isEnabled: Bool,
@@ -155,7 +150,6 @@ private func resolvedLinkChrome(
   )
 }
 
-@MainActor
 private func plainForegroundStyle(
   styleEnvironment: StyleEnvironmentSnapshot,
   role: ButtonRole?
@@ -172,7 +166,6 @@ private func plainForegroundStyle(
   }
 }
 
-@MainActor
 private func linkForegroundStyle(
   styleEnvironment: StyleEnvironmentSnapshot,
   role: ButtonRole?
@@ -223,7 +216,6 @@ package struct ButtonPlainStyleBody<Label: View>: View {
     self.reservesRailGutter = reservesRailGutter
   }
 
-  @MainActor
   package var body: some View {
     // The focus rail is the leading cell of an HStack with the rail
     // gutter permanently reserved (`reservesRailSpaceWhenHidden`). Two
@@ -273,7 +265,6 @@ package struct ButtonLinkStyleBody<Label: View>: View {
   let chrome: ControlChrome
   let showsFocus: Bool
 
-  @MainActor
   package var body: some View {
     ButtonPlainStyleBody(
       label: label.underline(),
@@ -298,7 +289,6 @@ package struct ButtonChromeStyleBody<Label: View>: View {
   let needsMinimumHeight: Bool
   let showsFocus: Bool
 
-  @MainActor
   package var body: some View {
     let styledLabel =
       ButtonPlainStyleBody(

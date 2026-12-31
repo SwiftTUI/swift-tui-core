@@ -18,7 +18,7 @@ import Testing
 /// This drives a real `RunLoop` on the synchronous frame path and asserts the
 /// observable runtime fact: `lifecycleCoordinator.activeTaskCount` returns to
 /// zero after the active geometry-backed tab leaves. That is the distinction
-/// the coverage report calls for — the earlier `DefaultRenderer().render()`
+/// the coverage report calls for — the earlier `DefaultRenderer(liveGraphs: .mainActor).render()`
 /// snapshot form could only inspect a `.taskCancel` *plan entry* (the snapshot
 /// renderer never starts or cancels real tasks), and it tripped the latent
 /// run-loop memory-corruption crash (`SwiftTUI/swift-tui#12`) on TabView trees.
@@ -71,7 +71,7 @@ private struct GeometryBoundsID: Equatable, Sendable {
 }
 
 @MainActor
-private struct GeometryTaskProbe: View {
+private struct GeometryTaskProbe: @MainActor View {
   @State private var selection = "logo"
 
   var body: some View {

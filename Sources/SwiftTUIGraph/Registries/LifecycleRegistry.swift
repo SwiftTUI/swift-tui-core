@@ -25,7 +25,7 @@ package enum LifecycleHandlerID: Hashable, Sendable, CustomStringConvertible,
 
   package init(stringLiteral value: String) { self = .legacy(value) }
 
-  @MainActor package static func current(_ identity: Identity, _ suffix: LifecycleHandlerKeySuffix)
+  package static func current(_ identity: Identity, _ suffix: LifecycleHandlerKeySuffix)
     -> Self
   {
     .registered(
@@ -41,7 +41,7 @@ package enum LifecycleHandlerID: Hashable, Sendable, CustomStringConvertible,
   }
 }
 
-package struct LifecycleHandlerRegistration: Sendable {
+package struct LifecycleHandlerRegistration {
   package let identity: Identity
   package let handlerID: LifecycleHandlerID
   package let handler: LifecycleRegistry.Handler
@@ -55,7 +55,7 @@ package struct LifecycleHandlerRegistration: Sendable {
   }
 }
 
-package struct LifecycleHandlerSnapshot: Sendable {
+package struct LifecycleHandlerSnapshot {
   package var appearRegistrations: [LifecycleHandlerID: LifecycleHandlerRegistration]
   package var disappearRegistrations: [LifecycleHandlerID: LifecycleHandlerRegistration]
   package var changeRegistrations: [LifecycleHandlerID: LifecycleHandlerRegistration]
@@ -162,9 +162,9 @@ package struct LifecycleHandlerSnapshot: Sendable {
 
 }
 
-@MainActor
 package final class LifecycleRegistry: Equatable {
-  package typealias Handler = @MainActor @Sendable () -> Void
+  package let registryIdentityToken = RuntimeRegistryIdentityToken.issue()
+  package typealias Handler = () -> Void
 
   private var appearRegistrations: [LifecycleHandlerID: LifecycleHandlerRegistration] = [:]
   private var disappearRegistrations: [LifecycleHandlerID: LifecycleHandlerRegistration] = [:]
@@ -332,3 +332,7 @@ package final class LifecycleRegistry: Equatable {
     }
   }
 }
+
+// Confined to the isolation domain that owns it, not to an actor.
+@available(*, unavailable)
+extension LifecycleRegistry: Sendable {}

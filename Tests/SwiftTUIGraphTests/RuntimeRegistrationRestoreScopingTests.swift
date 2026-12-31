@@ -2825,7 +2825,6 @@ private enum RuntimeRegistrationProbeGestureBinding {
   }
 }
 
-@MainActor
 private final class RuntimeRegistrationProbeGesture: GestureRecognizer {
   typealias Value = String
 

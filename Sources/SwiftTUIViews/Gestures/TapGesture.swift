@@ -1,4 +1,5 @@
 public import SwiftTUICore
+import Synchronization
 
 /// A discrete gesture that recognizes `count` taps on a view.
 ///
@@ -28,9 +29,13 @@ public struct TapGesture: Gesture {
   /// A DEBUG first render alone can exceed the window.
   /// Thus, gesture-dispatch tests widen the window instead of using wall-clock timing.
   /// A `nil` value uses ``interTapWindow``.
-  @MainActor package static var interTapWindowOverride: Duration?
+  package static var interTapWindowOverride: Duration? {
+    get { interTapOverride.withLock { $0 } }
+    set { interTapOverride.withLock { $0 = newValue } }
+  }
+  private static let interTapOverride = Mutex<Duration?>(nil)
 
-  @MainActor static var effectiveInterTapWindow: Duration {
+  static var effectiveInterTapWindow: Duration {
     interTapWindowOverride ?? interTapWindow
   }
   public typealias Value = Void
@@ -66,7 +71,6 @@ public struct TapGesture: Gesture {
 
 /// The tap count of a gesture that attaches: 1 in place of a lower one, which it
 /// reports.
-@MainActor
 func usableTapCount(_ count: Int, in context: GestureRecognizerBuildContext) -> Int {
   guard count < 1 else { return count }
   RuntimeIssueMailbox.record(
@@ -74,17 +78,16 @@ func usableTapCount(_ count: Int, in context: GestureRecognizerBuildContext) -> 
   return 1
 }
 
-@MainActor
 final class TapGestureRecognizer: GestureRecognizer {
   typealias Value = Void
 
   private(set) var requiredCount: Int
   var competingTapCount: Int? { requiredCount }
-  private let cancelDeadline: @MainActor @Sendable () -> Void
+  private let cancelDeadline: () -> Void
   private(set) var phase: GestureRecognizerPhase = .possible
   private var completedTaps: Int = 0
   private var pressStart: Point?
-  private let requestDeadline: @MainActor @Sendable (MonotonicInstant) -> Void
+  private let requestDeadline: (MonotonicInstant) -> Void
   /// Resolved at construction (from `TapGesture.effectiveInterTapWindow` in
   /// `_makeRecognizer`) so a mid-interaction recognizer keeps one window
   /// even if the test-seam override changes around it.
@@ -97,8 +100,8 @@ final class TapGestureRecognizer: GestureRecognizer {
   init(
     count: Int,
     interTapWindow: Duration = TapGesture.interTapWindow,
-    requestDeadline: @escaping @MainActor @Sendable (MonotonicInstant) -> Void = { _ in },
-    cancelDeadline: @escaping @MainActor @Sendable () -> Void = {}
+    requestDeadline: @escaping (MonotonicInstant) -> Void = { _ in },
+    cancelDeadline: @escaping () -> Void = {}
   ) {
     self.requiredCount = count
     self.interTapWindow = interTapWindow

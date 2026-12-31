@@ -14,7 +14,6 @@ import Testing
 @MainActor
 @Suite
 struct GestureRearmTests {
-  @MainActor
   final class SideEffectCounter {
     private(set) var count = 0
     func record() { count += 1 }

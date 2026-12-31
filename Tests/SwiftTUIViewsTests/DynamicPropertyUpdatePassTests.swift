@@ -15,7 +15,6 @@ import Testing
 // composed wrapper hold distinct @State storage. SwiftTUI's narrowed public
 // contract makes update nonmutating and custom evaluation-visible storage
 // reference-backed, so extracted value copies cannot discard promised writes.
-@MainActor
 private final class PassEventLog {
   private(set) var events: [String] = []
 
@@ -25,7 +24,6 @@ private final class PassEventLog {
 }
 
 @propertyWrapper
-@MainActor
 private struct UpdateRecorder: DynamicProperty {
   private let log: PassEventLog
   private let tag: String
@@ -54,7 +52,6 @@ private struct UpdateRecorder: DynamicProperty {
 /// A wrapper composing another dynamic property, to pin nested-first update
 /// ordering (the container's update(in:) must observe updated composed state).
 @propertyWrapper
-@MainActor
 private struct NestingRecorder: DynamicProperty {
   private let log: PassEventLog
   private var inner: UpdateRecorder
@@ -78,7 +75,6 @@ private struct NestingRecorder: DynamicProperty {
 /// state write must deny reuse for the reading subtree exactly like a
 /// directly-declared `@State` write.
 @propertyWrapper
-@MainActor
 private struct ComposedTick: DynamicProperty {
   private let state: State<Int>
   private let log: PassEventLog
@@ -117,7 +113,6 @@ extension EnvironmentValues {
 /// reads resolve against the injected ambient values and stay
 /// reader-attributed.
 @propertyWrapper
-@MainActor
 private struct EnvironmentProbeReader: DynamicProperty {
   @Environment(\.passProbeValue) private var value
   private let updateLog: PassEventLog?
@@ -136,7 +131,6 @@ private struct EnvironmentProbeReader: DynamicProperty {
   }
 }
 
-@MainActor
 private final class AuthoredValueLog {
   var values: [Int] = []
 }
@@ -151,7 +145,7 @@ private final class AuthoredReplacementModel: Observable {
 }
 
 @MainActor
-private struct BindingReplacementChild: View {
+private struct BindingReplacementChild: @MainActor View {
   @Binding private var value: Int
   let log: AuthoredValueLog
 
@@ -167,7 +161,7 @@ private struct BindingReplacementChild: View {
 }
 
 @MainActor
-private struct BindingReplacementRoot: View {
+private struct BindingReplacementRoot: @MainActor View {
   let value: Int
   let log: AuthoredValueLog
 
@@ -179,7 +173,7 @@ private struct BindingReplacementRoot: View {
 }
 
 @MainActor
-private struct BindableReplacementChild: View {
+private struct BindableReplacementChild: @MainActor View {
   @Bindable private var model: AuthoredReplacementModel
   let log: AuthoredValueLog
 
@@ -195,7 +189,7 @@ private struct BindableReplacementChild: View {
 }
 
 @MainActor
-private struct BindableReplacementRoot: View {
+private struct BindableReplacementRoot: @MainActor View {
   let model: AuthoredReplacementModel
   let log: AuthoredValueLog
 
@@ -206,14 +200,12 @@ private struct BindableReplacementRoot: View {
   }
 }
 
-@MainActor
 private final class ScopeOwnerCapture {
   var updateOwner: ViewNodeID?
   var bodyOwner: ViewNodeID?
 }
 
 @propertyWrapper
-@MainActor
 private struct ScopeOwnerRecorder: DynamicProperty {
   let capture: ScopeOwnerCapture
 
@@ -226,7 +218,7 @@ private struct ScopeOwnerRecorder: DynamicProperty {
 }
 
 @MainActor
-private struct ScopeOwnerHost: View {
+private struct ScopeOwnerHost: @MainActor View {
   @ScopeOwnerRecorder private var value: Int
   let capture: ScopeOwnerCapture
 
@@ -241,7 +233,6 @@ private struct ScopeOwnerHost: View {
   }
 }
 
-@MainActor
 private struct ScopeOwnerPrimitive: PrimitiveView, ResolvableView {
   @ScopeOwnerRecorder private var value: Int
   let capture: ScopeOwnerCapture
@@ -270,7 +261,6 @@ private struct ScopeOwnerPrimitive: PrimitiveView, ResolvableView {
   }
 }
 
-@MainActor
 private struct DynamicPropertyOutput: View, DynamicProperty {
   @UpdateRecorder private var nested: String
   let log: PassEventLog
@@ -291,7 +281,6 @@ private struct DynamicPropertyOutput: View, DynamicProperty {
   }
 }
 
-@MainActor
 private struct DynamicPropertyModifier: ViewModifier, DynamicProperty {
   @UpdateRecorder private var nested: String
   let log: PassEventLog
@@ -313,7 +302,7 @@ private struct DynamicPropertyModifier: ViewModifier, DynamicProperty {
 }
 
 @MainActor
-private struct ComposedPassthroughModifier: ViewModifier {
+private struct ComposedPassthroughModifier: @MainActor ViewModifier {
   func body(content: Content) -> some View {
     content
   }
@@ -325,7 +314,7 @@ private final class ComposedBodyCount {
 }
 
 @MainActor
-private struct PlainComposedMemoModifier: ViewModifier {
+private struct PlainComposedMemoModifier: @MainActor ViewModifier {
   let count: ComposedBodyCount
 
   func body(content: Content) -> some View {
@@ -340,7 +329,6 @@ extension PlainComposedMemoModifier: @MainActor Equatable {
   }
 }
 
-@MainActor
 private struct OwnerCapturingDynamicPropertyOutput: View, DynamicProperty {
   let capture: ScopeOwnerCapture
 
@@ -355,13 +343,11 @@ private struct OwnerCapturingDynamicPropertyOutput: View, DynamicProperty {
   }
 }
 
-@MainActor
 private final class StatefulDynamicPropertyLog {
   var updateValues: [Int] = []
   var bodyValues: [Int] = []
 }
 
-@MainActor
 private struct StatefulDynamicPropertyOutput: View, DynamicProperty {
   @State private var count = 0
   let log: StatefulDynamicPropertyLog
@@ -378,7 +364,6 @@ private struct StatefulDynamicPropertyOutput: View, DynamicProperty {
   }
 }
 
-@MainActor
 private struct StatefulDynamicPropertyModifier: ViewModifier, DynamicProperty {
   @State private var count = 0
   let log: StatefulDynamicPropertyLog
@@ -619,7 +604,8 @@ struct DynamicPropertyUpdatePassTests {
     #expect(log.events == ["update:plain", "body", "update:plain", "body"])
   }
 
-  private struct ComposedTickHost: View {
+  @MainActor
+  private struct ComposedTickHost: @MainActor View {
     @ComposedTick private var tick: Int
     private let log: PassEventLog
     private let capture: ComposedTickCapture
@@ -687,7 +673,8 @@ struct DynamicPropertyUpdatePassTests {
     #expect(log.events.suffix(2) == ["update:composed-tick", "body:3"])
   }
 
-  private struct EnvironmentReaderHost: View {
+  @MainActor
+  private struct EnvironmentReaderHost: @MainActor View {
     @EnvironmentProbeReader private var probe: String
     private let capture: EnvironmentCapture
 

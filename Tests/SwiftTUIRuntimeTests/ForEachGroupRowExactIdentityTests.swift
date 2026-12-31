@@ -121,7 +121,7 @@ private func groupRowShape<V: View>(_ harness: StressRuntimeHarness<V>) throws -
 }
 
 @MainActor
-private struct GroupRowFixture: View {
+private struct GroupRowFixture: @MainActor View {
   let appearances: AppearanceLedger
 
   var body: some View {

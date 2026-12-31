@@ -51,10 +51,9 @@ extension View {
   /// available to handlers closer to the focused target and then to default
   /// control behavior. Enclosing handlers run first; handlers stacked on the
   /// same identity run outermost modifier first.
-  @MainActor
   public func onKeyPress(
     _ match: KeyPressMatch = .any,
-    perform action: @escaping @MainActor @Sendable (KeyPress) -> KeyPressResult
+    perform action: @escaping (KeyPress) -> KeyPressResult
   ) -> ModifiedContent<Self, KeyPressModifier> {
     modifier(
       KeyPressModifier(
@@ -65,31 +64,65 @@ extension View {
     )
   }
 
+  /// Registers a key handler whose outcome can carry main-actor work that runs
+  /// right after the handler (framework controls that perform main-actor
+  /// actions from a key press).
+  package func onKeyPress(
+    _ match: KeyPressMatch = .any,
+    performWithFollowUp action: @escaping (KeyPress) -> KeyPressOutcome
+  ) -> ModifiedContent<Self, KeyPressModifier> {
+    modifier(
+      KeyPressModifier(
+        match: match,
+        stateOwnerScope: currentImperativeStateOwnerScopeSnapshot(),
+        outcome: action
+      )
+    )
+  }
+
   /// Registers a key handler for an exact key plus modifier combination while
   /// this view or its hosted content has focus.
-  @MainActor
   public func onKeyPress(
     _ key: Key,
     modifiers: EventModifiers = [],
-    perform action: @escaping @MainActor @Sendable (KeyPress) -> KeyPressResult
+    perform action: @escaping (KeyPress) -> KeyPressResult
   ) -> ModifiedContent<Self, KeyPressModifier> {
     onKeyPress(.key(key, modifiers: modifiers), perform: action)
   }
 }
 
-public struct KeyPressModifier: IterativePrimitiveViewModifier, Sendable {
+/// A key handler's result plus work to run after it, in the handler's isolation.
+package struct KeyPressOutcome {
+  package var result: KeyPressResult
+  package var followUp: (() -> Void)?
+
+  package init(_ result: KeyPressResult, followUp: (() -> Void)? = nil) {
+    self.result = result
+    self.followUp = followUp
+  }
+}
+
+public struct KeyPressModifier: IterativePrimitiveViewModifier {
   package let match: KeyPressMatch
   package let stateOwnerScope: ImperativeStateOwnerScopeSnapshot?
-  package let action: @MainActor @Sendable (KeyPress) -> KeyPressResult
+  package let outcome: (KeyPress) -> KeyPressOutcome
 
   package init(
     match: KeyPressMatch,
     stateOwnerScope: ImperativeStateOwnerScopeSnapshot?,
-    action: @escaping @MainActor @Sendable (KeyPress) -> KeyPressResult
+    action: @escaping (KeyPress) -> KeyPressResult
+  ) {
+    self.init(match: match, stateOwnerScope: stateOwnerScope) { KeyPressOutcome(action($0)) }
+  }
+
+  package init(
+    match: KeyPressMatch,
+    stateOwnerScope: ImperativeStateOwnerScopeSnapshot?,
+    outcome: @escaping (KeyPress) -> KeyPressOutcome
   ) {
     self.match = match
     self.stateOwnerScope = stateOwnerScope
-    self.action = action
+    self.outcome = outcome
   }
 
   package func makeResolveWork<Content: View>(
@@ -116,7 +149,9 @@ public struct KeyPressModifier: IterativePrimitiveViewModifier, Sendable {
         guard match.matches(keyPress) else {
           return false
         }
-        return action(keyPress) == .handled
+        let outcome = outcome(keyPress)
+        outcome.followUp?()
+        return outcome.result == .handled
       }
       return [node]
 

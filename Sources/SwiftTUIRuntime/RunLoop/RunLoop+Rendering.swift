@@ -29,16 +29,27 @@ extension RunLoop {
   package func renderPendingFramesSync(
     acquiredFrames: inout Int,
     eventPump: EventPump? = nil,
-    drainPolicy: FrameDrainPolicy = .normal
+    drainPolicy: FrameDrainPolicy = .normal,
+    isolation: isolated (any Actor)? = #isolation
   ) throws {
+    let taskIsolation: (any Actor)? = isolation
     try TextWidthPolicy.$current.withValue(textWidthPolicy) {
-      try renderMeasuredFramesSync(
-        acquiredFrames: &acquiredFrames, eventPump: eventPump, drainPolicy: drainPolicy)
+      try LiveViewGraphRegistry.withBound(renderer.viewGraph.liveGraphs) {
+        try renderMeasuredFramesSync(
+          acquiredFrames: &acquiredFrames,
+          eventPump: eventPump,
+          drainPolicy: drainPolicy,
+          taskIsolation: taskIsolation
+        )
+      }
     }
   }
 
   private func renderMeasuredFramesSync(
-    acquiredFrames: inout Int, eventPump: EventPump?, drainPolicy: FrameDrainPolicy
+    acquiredFrames: inout Int,
+    eventPump: EventPump?,
+    drainPolicy: FrameDrainPolicy,
+    taskIsolation: (any Actor)?
   ) throws {
     guard beginTerminalRenderPassIfAvailable() else {
       return
@@ -60,7 +71,9 @@ extension RunLoop {
     }
 
     observationBridge.attachInvalidator(scheduler)
-    registerLiveFocusedValuesProvider()
+    drainPendingFocusResets()
+    renderer.drainPendingPortalCommands()
+    publishLiveFocusedValues()
 
     let hasFrameSink = frameSink != nil
     renderer.setElidedFrameTimingDiagnosticsEnabled(
@@ -191,7 +204,8 @@ extension RunLoop {
         answeredInputs: inputs.answered,
         hasFrameSink: hasFrameSink,
         acquiredFrames: &acquiredFrames,
-        drainPolicy: drainPolicy
+        drainPolicy: drainPolicy,
+        taskIsolation: taskIsolation
       )
       previousRenderedState = currentState
       callbackInvalidations = callbackInvalidations.merging(appliedFrameInvalidations)
@@ -376,16 +390,18 @@ extension RunLoop {
     return frameInstant
   }
 
-  /// Publishes this run loop's `currentFocusedValues` as the live
-  /// focused-values source for its graph scope, so imperative callbacks
-  /// (key commands, gesture handlers) re-materialize their state owner scope
-  /// against current focus state instead of their registration-time snapshot.
-  private func registerLiveFocusedValuesProvider() {
-    LiveFocusedValuesRegistry.register(
-      scope: StateGraphScopeID(renderer.viewGraph),
-      provider: { [weak self] in
-        self?.currentFocusedValues
-      }
+  /// Publishes this run loop's `currentFocusedValues` as the live focused
+  /// values for its graph, so contexts resolved against the graph and
+  /// imperative callbacks (key commands, gesture handlers) read current focus
+  /// state instead of a registration-time snapshot. Called whenever the
+  /// focused values change.
+  package func publishLiveFocusedValues() {
+    let graph = renderer.viewGraph
+    LiveFocusedValuesRegistry.publish(
+      currentFocusedValues,
+      for: StateGraphScopeID(graph),
+      owner: self,
+      in: graph.liveGraphs
     )
   }
 
@@ -409,7 +425,8 @@ extension RunLoop {
     answeredInputs: AnsweredInputs?,
     hasFrameSink: Bool,
     acquiredFrames: inout Int,
-    drainPolicy: FrameDrainPolicy
+    drainPolicy: FrameDrainPolicy,
+    taskIsolation: (any Actor)? = nil
   ) throws -> FrameCallbackInvalidations {
     var artifacts = acquiredArtifacts
     reportRuntimeIssues(artifacts.diagnostics.runtime.issues)
@@ -438,7 +455,9 @@ extension RunLoop {
         frameOrdinal: acquiredFrames + 1
       ),
       hasFrameSink: hasFrameSink,
-      frameOrdinal: acquiredFrames + 1
+      frameOrdinal: acquiredFrames + 1,
+      executorHops: (answeredInputs?.executorHops ?? 0)
+        + (artifacts.diagnostics.timing.workerTimings != nil ? 2 : 0)
     )
     presentedSemanticSnapshot = artifacts.semanticSnapshot
     recordPresentedRasterSurface(artifacts.rasterSurface)
@@ -452,7 +471,9 @@ extension RunLoop {
         plan: artifacts.commitEffects,
         currentLifecycleRegistry: liveLifecycleRegistry,
         currentTaskRegistry: liveTaskRegistry,
-        carriedEntryCount: convergence.lifecycleCarryForward.count
+        carriedEntryCount: convergence.lifecycleCarryForward.count,
+        taskIsolation: taskIsolation,
+        taskLiveGraphs: taskIsolation != nil ? renderer.viewGraph.liveGraphs : nil
       )
     }
     lifecycleCoordinator.pruneDepartedRegistrations(
@@ -593,8 +614,24 @@ extension RunLoop {
     drainPolicy: FrameDrainPolicy = .normal
   ) async throws -> RunLoopExitReason? {
     try await TextWidthPolicy.$current.withValue(textWidthPolicy) {
-      try await renderMeasuredFramesAsync(
-        acquiredFrames: &acquiredFrames, eventPump: eventPump, drainPolicy: drainPolicy)
+      // `run()` binds the session. A run loop that is driven by hand has none.
+      guard LiveViewGraphRegistry.current == nil else {
+        return try await renderMeasuredFramesAsync(
+          acquiredFrames: &acquiredFrames,
+          eventPump: eventPump,
+          drainPolicy: drainPolicy
+        )
+      }
+      return try await LiveViewGraphRegistry.withSession(
+        renderer.viewGraph.liveGraphs,
+        owner: #isolation
+      ) {
+        try await renderMeasuredFramesAsync(
+          acquiredFrames: &acquiredFrames,
+          eventPump: eventPump,
+          drainPolicy: drainPolicy
+        )
+      }
     }
   }
 
@@ -604,7 +641,9 @@ extension RunLoop {
     guard beginTerminalRenderPassIfAvailable() else {
       return nil
     }
+    let previousTaskScopeIsolation = lifecycleCoordinator.setTaskScopeIsolation(#isolation)
     defer {
+      _ = lifecycleCoordinator.setTaskScopeIsolation(previousTaskScopeIsolation)
       endTerminalRenderPass()
       reportNewSoundnessProbeViolations()
     }
@@ -622,7 +661,9 @@ extension RunLoop {
     }
 
     observationBridge.attachInvalidator(scheduler)
-    registerLiveFocusedValuesProvider()
+    drainPendingFocusResets()
+    renderer.drainPendingPortalCommands()
+    publishLiveFocusedValues()
 
     let hasFrameSink = frameSink != nil
     renderer.setElidedFrameTimingDiagnosticsEnabled(

@@ -11,7 +11,6 @@
 /// (The stateful per-node image cache is ``NodeCheckpointImageStore``; the
 /// checkpoint **write** path, `restoreCheckpointGraphFields`, stays on
 /// ``ViewGraph``.)
-@MainActor
 package enum GraphCheckpointStore {
   /// Assembles a whole-field-group checkpoint around prebuilt per-node images.
   /// Pure read of the passed groups; the images come from the caller's

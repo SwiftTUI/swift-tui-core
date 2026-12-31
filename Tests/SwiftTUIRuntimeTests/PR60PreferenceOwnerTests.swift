@@ -52,7 +52,8 @@ private enum PR60FocusPreferenceKey: PreferenceKey {
   }
 }
 
-private struct PR60PreferenceOwnerApp: App {
+@MainActor
+private struct PR60PreferenceOwnerApp: @MainActor App {
   let usesValueArguments: Bool
   let probe: PR60PreferenceOwnerProbe
 
@@ -74,7 +75,7 @@ private struct PR60PreferenceOwnerApp: App {
 }
 
 @MainActor
-private struct PR60PreferenceOwnerView: View {
+private struct PR60PreferenceOwnerView: @MainActor View {
   @Environment(\.terminalSize) private var terminalSize
   @State private var revision = 0
   @State private var name = "Name"
@@ -146,7 +147,7 @@ private struct PR60PreferenceOwnerView: View {
 }
 
 @MainActor
-private struct PR60PreferenceOwnerField<Content: View>: View {
+private struct PR60PreferenceOwnerField<Content: View>: @MainActor View {
   @Environment(\.terminalSize) private var terminalSize
   let title: String
   let content: Content

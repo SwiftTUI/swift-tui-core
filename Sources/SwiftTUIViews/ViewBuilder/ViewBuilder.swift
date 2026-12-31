@@ -3,7 +3,6 @@
 ///
 /// `ViewBuilder` mirrors SwiftUI's builder shape closely so authored APIs can
 /// stay body-driven and declarative.
-@MainActor
 public enum ViewBuilder {
   public static func buildBlock() -> EmptyView {
     EmptyView()

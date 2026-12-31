@@ -1,7 +1,6 @@
 import SwiftTUICore
 import SwiftTUIViews
 
-@MainActor
 package final class LifecycleCoordinator {
   private let taskRunner: TaskRunner
   private let assertsOnTaskStartSkip: Bool
@@ -104,7 +103,9 @@ package final class LifecycleCoordinator {
     plan: CommitEffects,
     currentLifecycleRegistry: LifecycleRegistry,
     currentTaskRegistry: TaskRegistry,
-    carriedEntryCount: Int = 0
+    carriedEntryCount: Int = 0,
+    taskIsolation: (any Actor)? = nil,
+    taskLiveGraphs: LiveViewGraphRegistry? = nil
   ) -> [RuntimeIssue] {
     var skipIssues: [RuntimeIssue] = []
     var disappearedIdentities: [Identity] = []
@@ -125,7 +126,9 @@ package final class LifecycleCoordinator {
         currentLifecycleRegistry: currentLifecycleRegistry,
         currentTaskRegistry: currentTaskRegistry,
         isCarried: index < carriedEntryCount,
-        skipIssues: &skipIssues
+        skipIssues: &skipIssues,
+        taskIsolation: taskIsolation,
+        taskLiveGraphs: taskLiveGraphs
       )
     }
 
@@ -289,6 +292,20 @@ package final class LifecycleCoordinator {
     taskRunner.hostedViewTasks = tasks
   }
 
+  /// Records the caller's isolation for unstructured tasks started without a
+  /// full `withTaskScope`, returning the previous isolation to restore on exit.
+  func setTaskScopeIsolation(_ isolation: (any Actor)?) -> (any Actor)? {
+    taskRunner.setScopeIsolation(isolation)
+  }
+
+  /// Runs `body` as the run's task scope: `.task` bodies started meanwhile are
+  /// child tasks of the caller, cancelled and awaited when `body` ends.
+  func withTaskScope<Result>(
+    _ body: () async throws -> Result
+  ) async rethrows -> Result {
+    try await taskRunner.withTaskScope(body)
+  }
+
   /// Ends the coordinator. Cancels the tasks as ``cancelTasksForShutdown()``
   /// does, then clears the retained handlers and task registrations.
   package func shutdown() {
@@ -314,7 +331,9 @@ package final class LifecycleCoordinator {
     currentLifecycleRegistry: LifecycleRegistry,
     currentTaskRegistry: TaskRegistry,
     isCarried: Bool,
-    skipIssues: inout [RuntimeIssue]
+    skipIssues: inout [RuntimeIssue],
+    taskIsolation: (any Actor)? = nil,
+    taskLiveGraphs: LiveViewGraphRegistry? = nil
   ) {
     switch entry.operation {
     case .appear(let handlerIDs):
@@ -394,7 +413,9 @@ package final class LifecycleCoordinator {
       taskRunner.start(
         viewNodeID: viewNodeID,
         identity: entry.identity,
-        registration: registration
+        registration: registration,
+        isolation: taskIsolation,
+        liveGraphs: taskLiveGraphs
       )
     case .taskCancel(let descriptor):
       guard let viewNodeID = entry.viewNodeID else {

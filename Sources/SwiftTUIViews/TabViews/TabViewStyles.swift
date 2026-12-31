@@ -6,7 +6,7 @@
 /// ``TabViewStyle/snapshotLabel``. The built-in labels are spelled after this
 /// eraser rather than after the protocol, as `"AnyTabViewStyle.underline"`,
 /// where the other style families spell theirs after the protocol.
-public struct AnyTabViewStyle: Sendable, CustomStringConvertible, CustomDebugStringConvertible {
+public struct AnyTabViewStyle: CustomStringConvertible, CustomDebugStringConvertible {
   package let snapshotLabel: String
   private let box: any AnyTabViewStyleBox
 
@@ -59,7 +59,6 @@ public struct AnyTabViewStyle: Sendable, CustomStringConvertible, CustomDebugStr
     Self(PowerlineTabViewStyle())
   }
 
-  @MainActor
   package func resolveStyle(
     for configuration: TabViewStyleConfiguration
   ) -> ResolvedTabViewStyle {
@@ -71,7 +70,6 @@ public struct AnyTabViewStyle: Sendable, CustomStringConvertible, CustomDebugStr
   /// `style.invalidResolution` issue naming this style and the tab view at
   /// `identity`, and the automatic style drives this resolve. The
   /// style's body still renders; only the resolved style is replaced.
-  @MainActor
   package func validatedResolvedStyle(
     for configuration: TabViewStyleConfiguration,
     identity: Identity
@@ -91,7 +89,6 @@ public struct AnyTabViewStyle: Sendable, CustomStringConvertible, CustomDebugStr
     return validated
   }
 
-  @MainActor
   package func resolveBody(
     configuration: TabViewStyleBodyConfiguration,
     in context: ResolveContext
@@ -189,7 +186,7 @@ public struct PowerlineTabViewStyle: Sendable {
 /// ``AnyTabViewStyle/powerline``; `.automatic` is a fixed alias of
 /// `.underline`.
 ///
-/// A conforming type must be a value type, a struct or an enum, and `Sendable`;
+/// A conforming type must be a value type, a struct or an enum;
 /// a class conformance fails to compile.
 ///
 /// Each control has its own copy of the `State` that a style declares, in the
@@ -227,7 +224,7 @@ public struct PowerlineTabViewStyle: Sendable {
 ///   }
 /// }
 /// ```
-public protocol TabViewStyle: Sendable {
+public protocol TabViewStyle {
   /// The view type ``makeBody(configuration:)`` returns, inferred from the
   /// body's `@ViewBuilder` result.
   associatedtype Body: View
@@ -250,7 +247,6 @@ public protocol TabViewStyle: Sendable {
   ///   and overflow-expansion state for this resolve.
   /// - Returns: The strip height, the option indices to draw in the strip, and
   ///   the overflow menu, if any.
-  @MainActor
   func resolveStyle(
     for configuration: TabViewStyleConfiguration
   ) -> ResolvedTabViewStyle
@@ -266,7 +262,7 @@ public protocol TabViewStyle: Sendable {
   /// - Parameter configuration: The items, resolved style, overflow trigger, and
   ///   active-tab content slot for this resolve.
   /// - Returns: The rendered tab view.
-  @ViewBuilder @MainActor
+  @ViewBuilder
   func makeBody(
     configuration: TabViewStyleBodyConfiguration
   ) -> Body
@@ -331,7 +327,7 @@ public struct TabViewStyleOption: Sendable {
 /// style. Every stored member is read-only render state; there is no
 /// binding here, because changing the selection is the tab view's own job. The
 /// two route wrappers are what add pointer targets.
-public struct TabViewStyleItemConfiguration: Sendable {
+public struct TabViewStyleItemConfiguration {
   /// The tab's position in ``TabViewStyleConfiguration/options``.
   ///
   /// This is the tab's identity across the strip, the overflow menu, and the
@@ -394,7 +390,7 @@ public struct TabViewStyleItemConfiguration: Sendable {
   ///
   /// - Parameter content: The item's rendered appearance.
   /// - Returns: `content` with the item's pointer target around it.
-  @ViewBuilder @MainActor
+  @ViewBuilder
   public func route<Content: View>(
     @ViewBuilder content: () -> Content
   ) -> some View {
@@ -417,7 +413,7 @@ public struct TabViewStyleItemConfiguration: Sendable {
   ///
   /// - Parameter content: The overflow row's rendered appearance.
   /// - Returns: `content` with the overflow row's pointer target around it.
-  @ViewBuilder @MainActor
+  @ViewBuilder
   public func overflowRoute<Content: View>(
     @ViewBuilder content: () -> Content
   ) -> some View {
@@ -444,7 +440,7 @@ extension TabViewStyleItemConfiguration: Equatable {}
 /// style carries an overflow menu, mirroring that menu's fields. Every
 /// stored member is read-only render state; ``route(content:)`` is what adds the
 /// pointer target that toggles the menu.
-public struct TabViewOverflowTriggerConfiguration: Sendable {
+public struct TabViewOverflowTriggerConfiguration {
   /// The text to draw for the trigger, copied from
   /// ``ResolvedTabViewOverflowMenu/triggerLabel``.
   public var label: String
@@ -515,7 +511,7 @@ public struct TabViewOverflowTriggerConfiguration: Sendable {
   ///
   /// - Parameter content: The trigger's rendered appearance.
   /// - Returns: `content` with the trigger's pointer target around it.
-  @ViewBuilder @MainActor
+  @ViewBuilder
   public func route<Content: View>(
     @ViewBuilder content: () -> Content
   ) -> some View {
@@ -737,7 +733,7 @@ extension ResolvedTabViewStyle {
 /// is the input to ``TabViewStyle/resolveStyle(for:)``; the richer
 /// ``TabViewStyleBodyConfiguration`` is the input to
 /// ``TabViewStyle/makeBody(configuration:)``.
-public struct TabViewStyleConfiguration: Sendable {
+public struct TabViewStyleConfiguration {
   /// The authored tabs in declaration order. Their positions are the indices the
   /// resolved style's index lists refer to.
   public var options: [TabViewStyleOption]
@@ -807,7 +803,7 @@ public struct TabViewStyleConfiguration: Sendable {
 /// option; ``visibleItems`` and ``overflowItems`` are the subsets the
 /// resolved style named, in the resolved style's order, with any index that does not
 /// address an item dropped.
-public struct TabViewStyleBodyConfiguration: Sendable {
+public struct TabViewStyleBodyConfiguration {
   /// The active tab's authored content, as a view a style places in its body.
   ///
   /// Placing it in the body renders the selected tab's authored content with its
@@ -816,7 +812,9 @@ public struct TabViewStyleBodyConfiguration: Sendable {
   /// strip with nothing under it.
   public struct Content: PrimitiveView, IterativeResolvableView, Sendable {
     package var payload: LazySubviewPayload?
-    package var restoreActiveContent: (@MainActor @Sendable () -> Void)?
+    /// Held in the session's confined-value table, like the sink below: the
+    /// `Sendable` content slot carries only handles.
+    package var restoreActiveContent: ConfinedAction<Void>?
     /// The declaring `TabView`'s control identity — the identity focus rests
     /// on while the tab strip is focused. Recorded so the content slot can
     /// declare itself focus-indicator-inert for that control: the values
@@ -836,24 +834,22 @@ public struct TabViewStyleBodyConfiguration: Sendable {
     /// Reports a value-only locator for the freshly resolved payload back to
     /// its declaring TabView. The sink captures the owner weakly, so retained
     /// style/evaluator values cannot form a graph-node cycle.
-    package var dormantArchiveLocatorSink:
-      (@MainActor @Sendable (DormantStateArchiveLocator) -> Void)?
+    package var dormantArchiveLocatorSink: ConfinedAction<DormantStateArchiveLocator>?
 
     package init(
       payload: LazySubviewPayload?,
       controlIdentity: Identity? = nil,
       payloadEntityIdentity: EntityIdentity? = nil,
       payloadStructuralIdentity: TabDormantPayloadStructuralIdentity? = nil,
-      restoreActiveContent: (@MainActor @Sendable () -> Void)? = nil,
-      dormantArchiveLocatorSink:
-        (@MainActor @Sendable (DormantStateArchiveLocator) -> Void)? = nil
+      restoreActiveContent: (() -> Void)? = nil,
+      dormantArchiveLocatorSink: ((DormantStateArchiveLocator) -> Void)? = nil
     ) {
       self.payload = payload
-      self.restoreActiveContent = restoreActiveContent
+      self.restoreActiveContent = restoreActiveContent.map { ConfinedAction(perform: $0) }
       self.controlIdentity = controlIdentity
       self.payloadEntityIdentity = payloadEntityIdentity
       self.payloadStructuralIdentity = payloadStructuralIdentity
-      self.dormantArchiveLocatorSink = dormantArchiveLocatorSink
+      self.dormantArchiveLocatorSink = dormantArchiveLocatorSink.map { ConfinedAction($0) }
     }
 
     /// An empty content slot for a fixture-constructed configuration: it
@@ -868,7 +864,7 @@ public struct TabViewStyleBodyConfiguration: Sendable {
     /// declaring tab view, so no dormant-state archive is involved.
     @_spi(StyleFixtures)
     public init<V: View>(
-      @ViewBuilder content: @escaping @MainActor () -> V
+      @ViewBuilder content: @escaping () -> V
     ) {
       self.init(
         payload: LazySubviewPayload(
@@ -905,9 +901,12 @@ public struct TabViewStyleBodyConfiguration: Sendable {
           placementContext.replacingIdentity(with: $0.child(.named("TabContentPayload")))
         } ?? placementContext
       if let restoreActiveContent {
-        restoreActiveContent()
+        restoreActiveContent(preferring: context.confinedValueTable)
         payloadContext.withinChurnedSubtree = true
       }
+      let dormantArchiveLocatorSink = dormantArchiveLocatorSink?.action(
+        preferring: context.confinedValueTable
+      )
       let payloadRoute = payloadEntityIdentity.map {
         ResolveEntityRoute(
           identity: $0,
@@ -927,7 +926,7 @@ public struct TabViewStyleBodyConfiguration: Sendable {
             placementRoot: context
           )
         }
-      }.map { @MainActor completed in
+      }.map { completed in
         var child = completed
         if child.entityIdentity == nil, let payloadEntityIdentity {
           child.attachingEntityIdentity(

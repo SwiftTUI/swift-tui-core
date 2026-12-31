@@ -933,6 +933,12 @@ if lane_runs_unsharded; then
     Scripts/check_value_type_invariant.sh
 
   run_step \
+    "Check session isolation (negative compile)" \
+    "$repo_root" \
+    "Scripts/check_isolation_compile_fail.sh --strict" \
+    Scripts/check_isolation_compile_fail.sh --strict
+
+  run_step \
     "Build supported public import consumers" \
     "$repo_root" \
     "bash Scripts/check_public_import_consumers.sh" \

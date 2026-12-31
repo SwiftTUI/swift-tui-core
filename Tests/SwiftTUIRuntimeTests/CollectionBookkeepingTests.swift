@@ -189,7 +189,7 @@ struct CollectionBookkeepingTests {
 }
 
 @MainActor
-private struct TallViewportList: View {
+private struct TallViewportList: @MainActor View {
   @State private var selection: Int? = 0
 
   var body: some View {

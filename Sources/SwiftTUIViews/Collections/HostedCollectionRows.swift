@@ -21,7 +21,6 @@ package struct HostedCollectionRowSelection: Sendable {
 /// A collection that resolved every row answers from memory. A windowed one
 /// answers for one row at a time, and realizes a row only when nothing cheaper
 /// tells its tag: a read never costs the whole dataset.
-@MainActor
 struct HostedCollectionRows<SelectionValue: Hashable & Sendable> {
   /// The rows of one `ForEach`, or of the views beside it.
   private struct Segment {
@@ -159,7 +158,7 @@ struct HostedCollectionRows<SelectionValue: Hashable & Sendable> {
     case .resolved(let rows):
       return rows[index].isEnabled
     case .indexed(_, let joined):
-      let row = joined.child(at: index)
+      let row = joined.realizingChild(at: index, preferring: nil)
       return row.environmentSnapshot.style.isEnabled
         && row.semanticMetadata.interactionAvailability.isEnabled
     }

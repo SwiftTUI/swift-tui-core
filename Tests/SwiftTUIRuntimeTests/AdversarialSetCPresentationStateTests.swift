@@ -430,7 +430,8 @@ private final class SetCPSLog {
   }
 }
 
-private struct SetCPSLeaf: View {
+@MainActor
+private struct SetCPSLeaf: @MainActor View {
   @State private var value = 0
   let log: SetCPSLog
 
@@ -442,7 +443,8 @@ private struct SetCPSLeaf: View {
 
 /// The STUI-1174 shape: a conditional at the body root whose branch carries
 /// the initial observer beside a sibling observer.
-private struct SetCPSInitialProbe: View {
+@MainActor
+private struct SetCPSInitialProbe: @MainActor View {
   @State private var value = 1
   @State private var sibling = 1
   let flag: Bool
@@ -459,7 +461,8 @@ private struct SetCPSInitialProbe: View {
   }
 }
 
-private struct SetCPSRowProbe: View {
+@MainActor
+private struct SetCPSRowProbe: @MainActor View {
   let index: Int
   let log: SetCPSLog
 
@@ -472,7 +475,8 @@ private struct SetCPSRowProbe: View {
   }
 }
 
-private struct SetCPSSheetContent: View {
+@MainActor
+private struct SetCPSSheetContent: @MainActor View {
   @Binding var isPresented: Bool
   @Binding var presenter: Int
   let log: SetCPSLog
@@ -503,7 +507,8 @@ private struct SetCPSSheetContent: View {
   }
 }
 
-private struct SetCPSSheetRoot: View {
+@MainActor
+private struct SetCPSSheetRoot: @MainActor View {
   let log: SetCPSLog
   var initialProbe = false
   var taskProbe = false
@@ -524,7 +529,8 @@ private struct SetCPSSheetRoot: View {
   }
 }
 
-private struct SetCPSNavigationRoot: View {
+@MainActor
+private struct SetCPSNavigationRoot: @MainActor View {
   let log: SetCPSLog
   var initialProbe = false
   var taskProbe = false
@@ -550,7 +556,8 @@ private struct SetCPSNavigationRoot: View {
   }
 }
 
-private struct SetCPSTabsRoot: View {
+@MainActor
+private struct SetCPSTabsRoot: @MainActor View {
   let log: SetCPSLog
   var initialProbeInB = false
   var plainInitialInA = false
@@ -578,7 +585,8 @@ private struct SetCPSTabsRoot: View {
   }
 }
 
-private struct SetCPSPopoverRoot: View {
+@MainActor
+private struct SetCPSPopoverRoot: @MainActor View {
   let log: SetCPSLog
   @State private var shown = false
 
@@ -595,7 +603,8 @@ private struct SetCPSPopoverRoot: View {
   }
 }
 
-private struct SetCPSAlertRoot: View {
+@MainActor
+private struct SetCPSAlertRoot: @MainActor View {
   let log: SetCPSLog
   @State private var alert = false
   @State private var count = 0
@@ -633,7 +642,8 @@ private struct SetCPSAutoPresentRoot: View {
   }
 }
 
-private struct SetCPSSelfDismissRoot: View {
+@MainActor
+private struct SetCPSSelfDismissRoot: @MainActor View {
   let log: SetCPSLog
   @State private var shown = false
 

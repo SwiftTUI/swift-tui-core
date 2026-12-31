@@ -20,8 +20,8 @@ extension View {
   public func keyframeAnimator<Value: Sendable, KeyframePath: Keyframes, Content: View>(
     initialValue: Value,
     trigger: some Equatable,
-    @ViewBuilder content: @escaping @MainActor (PlaceholderContentView<Self>, Value) -> Content,
-    @KeyframesBuilder<Value> keyframes: @escaping @MainActor (Value) -> KeyframePath
+    @ViewBuilder content: @escaping (PlaceholderContentView<Self>, Value) -> Content,
+    @KeyframesBuilder<Value> keyframes: @escaping (Value) -> KeyframePath
   ) -> some View where KeyframePath.Value == Value {
     KeyframeAnimator(
       initialValue: initialValue,
@@ -38,8 +38,8 @@ extension View {
   public func keyframeAnimator<Value: Sendable, KeyframePath: Keyframes, Content: View>(
     initialValue: Value,
     repeating: Bool = true,
-    @ViewBuilder content: @escaping @MainActor (PlaceholderContentView<Self>, Value) -> Content,
-    @KeyframesBuilder<Value> keyframes: @escaping @MainActor (Value) -> KeyframePath
+    @ViewBuilder content: @escaping (PlaceholderContentView<Self>, Value) -> Content,
+    @KeyframesBuilder<Value> keyframes: @escaping (Value) -> KeyframePath
   ) -> some View where KeyframePath.Value == Value {
     KeyframeAnimator(
       initialValue: initialValue,
@@ -54,7 +54,7 @@ extension View {
   public func phaseAnimator<Phase: Equatable & Sendable, Content: View>(
     _ phases: [Phase],
     trigger: some Hashable & Sendable,
-    @ViewBuilder content: @escaping @MainActor (PlaceholderContentView<Self>, Phase) -> Content,
+    @ViewBuilder content: @escaping (PlaceholderContentView<Self>, Phase) -> Content,
     animation: @escaping @Sendable (Phase) -> Animation? = { _ in .default }
   ) -> some View {
     PhaseAnimator(
@@ -69,7 +69,7 @@ extension View {
   /// the modifier form of ``PhaseAnimator``'s loop mode.
   public func phaseAnimator<Phase: Equatable & Sendable, Content: View>(
     _ phases: [Phase],
-    @ViewBuilder content: @escaping @MainActor (PlaceholderContentView<Self>, Phase) -> Content,
+    @ViewBuilder content: @escaping (PlaceholderContentView<Self>, Phase) -> Content,
     animation: @escaping @Sendable (Phase) -> Animation? = { _ in .default }
   ) -> some View {
     PhaseAnimator(

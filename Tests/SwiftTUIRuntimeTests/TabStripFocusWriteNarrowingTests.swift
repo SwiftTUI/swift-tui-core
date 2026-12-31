@@ -132,7 +132,8 @@ private final class EvaluationCounter {
   }
 }
 
-private struct ContentEvaluationProbe: View {
+@MainActor
+private struct ContentEvaluationProbe: @MainActor View {
   let counter: EvaluationCounter
 
   var body: some View {
@@ -144,7 +145,8 @@ private struct ContentEvaluationProbe: View {
 /// Binding-free and handler-free, with no focusables: initial focus adoption
 /// lands on the TabView container, so arrow keypresses dispatch to its key
 /// handler and the probe measures only the write's invalidation cone.
-private struct StripWriteTabRoot: View {
+@MainActor
+private struct StripWriteTabRoot: @MainActor View {
   let contentCounter: EvaluationCounter
   var style = AnyTabViewStyle(MarkerTabViewStyle(routesItems: true))
   @State private var selection = 0
@@ -169,7 +171,8 @@ private struct StripWriteTabRoot: View {
 }
 
 /// The focus indicators outside the pointer targets must track the item markers.
-private struct MarkerTabViewStyle: TabViewStyle, Equatable {
+@MainActor
+private struct MarkerTabViewStyle: @MainActor TabViewStyle, @MainActor Equatable {
   var routesItems: Bool
 
   var snapshotLabel: String {
@@ -187,7 +190,6 @@ private struct MarkerTabViewStyle: TabViewStyle, Equatable {
     )
   }
 
-  @MainActor
   func makeBody(
     configuration: TabViewStyleBodyConfiguration
   ) -> some View {
@@ -210,7 +212,6 @@ private struct MarkerTabViewStyle: TabViewStyle, Equatable {
     }
   }
 
-  @MainActor
   private func markerText(for item: TabViewStyleItemConfiguration) -> Text {
     Text(item.isFocused ? ">\(item.label.displayText)" : " \(item.label.displayText)")
   }
@@ -224,7 +225,8 @@ private struct StripFocusLabel: View {
   }
 }
 
-private struct StripWriteUnroutedStyleTabRoot: View {
+@MainActor
+private struct StripWriteUnroutedStyleTabRoot: @MainActor View {
   let contentCounter: EvaluationCounter
   @State private var selection = 0
 

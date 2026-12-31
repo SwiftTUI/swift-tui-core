@@ -28,9 +28,8 @@ extension View {
   ///
   /// Return ``ScrollWheelResult/ignored`` when the view cannot move farther so
   /// an enclosing handler or scroll view can consume the event.
-  @MainActor
   public func onScrollWheel(
-    perform action: @escaping @MainActor @Sendable (ScrollWheelEvent) -> ScrollWheelResult
+    perform action: @escaping (ScrollWheelEvent) -> ScrollWheelResult
   ) -> some View {
     modifier(
       ScrollWheelModifier(
@@ -41,14 +40,13 @@ extension View {
   }
 }
 
-@MainActor
-public struct ScrollWheelModifier: IterativePrimitiveViewModifier, Sendable {
+public struct ScrollWheelModifier: IterativePrimitiveViewModifier {
   let stateOwnerScope: ImperativeStateOwnerScopeSnapshot?
-  let action: @MainActor @Sendable (ScrollWheelEvent) -> ScrollWheelResult
+  let action: (ScrollWheelEvent) -> ScrollWheelResult
 
   package init(
     stateOwnerScope: ImperativeStateOwnerScopeSnapshot? = nil,
-    action: @escaping @MainActor @Sendable (ScrollWheelEvent) -> ScrollWheelResult
+    action: @escaping (ScrollWheelEvent) -> ScrollWheelResult
   ) {
     self.stateOwnerScope = stateOwnerScope
     self.action = action

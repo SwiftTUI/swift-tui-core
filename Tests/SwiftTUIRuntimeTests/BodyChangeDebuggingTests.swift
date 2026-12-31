@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import Synchronization
 import Testing
 
 @testable import SwiftTUICore
@@ -120,11 +121,18 @@ struct BodyChangeDebuggingTests {
 private final class DebugBodyProbe {
   var evaluations = 0
   var binding: Binding<Int>?
-  var records: [BodyChangeRecord] = []
-  var sink: BodyChangeSink { BodyChangeSink { [self] record, _ in records.append(record) } }
+  nonisolated let recordStore = Mutex<[BodyChangeRecord]>([])
+  var records: [BodyChangeRecord] {
+    get { recordStore.withLock { $0 } }
+    set { recordStore.withLock { $0 = newValue } }
+  }
+  var sink: BodyChangeSink {
+    .init { [self] record, _ in recordStore.withLock { $0.append(record) } }
+  }
 }
 
-private struct DebugBodyRoot: View {
+@MainActor
+private struct DebugBodyRoot: @MainActor View {
   let probe: DebugBodyProbe
   let tick: Int
   let enabled: Bool
@@ -136,7 +144,8 @@ private struct DebugBodyRoot: View {
   }
 }
 
-private struct DebugCounter: View, Equatable {
+@MainActor
+private struct DebugCounter: @MainActor View, Equatable {
   let probe: DebugBodyProbe
   let enabled: Bool
   @State private var value = 7

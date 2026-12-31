@@ -231,7 +231,7 @@ struct GestureRegistryTests {
 }
 
 @MainActor
-private final class NoopRecognizer: GestureRecognizer {
+private final class NoopRecognizer: @MainActor GestureRecognizer {
   typealias Value = Int
   var phase: GestureRecognizerPhase = .possible
   func handle(event: LocalPointerEvent) -> GestureRecognizerEventDisposition { .ignored }
@@ -248,7 +248,7 @@ private final class FiredLog {
 }
 
 @MainActor
-private final class CallbackRecognizer: GestureRecognizer {
+private final class CallbackRecognizer: @MainActor GestureRecognizer {
   typealias Value = Int
   var phase: GestureRecognizerPhase = .possible
   private(set) var action: @MainActor () -> Void
@@ -278,7 +278,7 @@ private final class CallbackRecognizer: GestureRecognizer {
 }
 
 @MainActor
-private final class TearDownTracker: GestureRecognizer {
+private final class TearDownTracker: @MainActor GestureRecognizer {
   typealias Value = Int
   var phase: GestureRecognizerPhase = .possible
   var tornDown = false

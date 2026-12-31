@@ -1153,12 +1153,10 @@ struct Phase4ObservationAndEnvironmentTests {
   }
 }
 
-@MainActor
 private struct WindowGroupAuthoringScopeSelection {
   let artifacts: RenderResult
 }
 
-@MainActor
 private struct WindowGroupAuthoringScopeVisitor: WindowSceneConfigurationVisitor {
   let renderer: DefaultRenderer
   let actionRegistry: ActionRegistry

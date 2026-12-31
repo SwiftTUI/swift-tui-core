@@ -1,6 +1,5 @@
 import SwiftTUICore
 
-@MainActor
 package struct DismissStack {
   package var entries: [DismissStackEntry<String>]
 
@@ -8,7 +7,7 @@ package struct DismissStack {
     self.entries = entries
   }
 
-  package func topmostEscapeDismissAction() -> (@MainActor @Sendable () -> Void)? {
+  package func topmostEscapeDismissAction() -> (() -> Void)? {
     entries
       .filter(\.acceptsEscape)
       .max { lhs, rhs in

@@ -46,7 +46,7 @@ struct LiveStateOwnerNodeTests {
     let handle = try #require(registered.stateOwnerHandle)
 
     #expect(graph.nodeForViewNodeID(handle.ownerNodeID) === registered)
-    #expect(LiveViewGraphRegistry.node(for: handle) === registered)
+    #expect(LiveViewGraphRegistry.mainActor.node(for: handle) === registered)
   }
 
   @Test("a same-identity re-mint cannot capture the retired handle")
@@ -62,8 +62,8 @@ struct LiveStateOwnerNodeTests {
     let reminted = try #require(graph.node(at: childIdentity))
     #expect(reminted !== registered)
     #expect(reminted.viewNodeID != registered.viewNodeID)
-    #expect(LiveViewGraphRegistry.node(for: registeredHandle) == nil)
-    #expect(LiveViewGraphRegistry.node(for: reminted.stateOwnerHandle!) === reminted)
+    #expect(LiveViewGraphRegistry.mainActor.node(for: registeredHandle) == nil)
+    #expect(LiveViewGraphRegistry.mainActor.node(for: reminted.stateOwnerHandle!) === reminted)
   }
 
   @Test("a retired owner handle resolves nil")
@@ -73,6 +73,6 @@ struct LiveStateOwnerNodeTests {
     let handle = try #require(registered.stateOwnerHandle)
 
     removeChild(from: graph)
-    #expect(LiveViewGraphRegistry.node(for: handle) == nil)
+    #expect(LiveViewGraphRegistry.mainActor.node(for: handle) == nil)
   }
 }

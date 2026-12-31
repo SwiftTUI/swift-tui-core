@@ -633,7 +633,8 @@ private struct ProbeCanvasDrawing: CanvasDrawing, Equatable {
   }
 }
 
-private struct OnAppearRepeatForeverProbe: View {
+@MainActor
+private struct OnAppearRepeatForeverProbe: @MainActor View {
   @State private var phase: Double = 0
 
   var body: some View {
@@ -656,7 +657,8 @@ private struct OnAppearRepeatForeverProbe: View {
   }
 }
 
-private struct TabHostedRepeatForeverProbe: View {
+@MainActor
+private struct TabHostedRepeatForeverProbe: @MainActor View {
   @State private var selection = 0
 
   var body: some View {
@@ -680,7 +682,8 @@ private struct TabHostedRepeatForeverProbe: View {
   }
 }
 
-private struct NestedChildOwnedRepeatForeverHost: View {
+@MainActor
+private struct NestedChildOwnedRepeatForeverHost: @MainActor View {
   var body: some View {
     VStack(alignment: .leading, spacing: 1) {
       Text("host")
@@ -689,7 +692,8 @@ private struct NestedChildOwnedRepeatForeverHost: View {
   }
 }
 
-private struct NestedChildOwnedRepeatForeverCard: View {
+@MainActor
+private struct NestedChildOwnedRepeatForeverCard: @MainActor View {
   @State private var phase: Double = 0
 
   var body: some View {

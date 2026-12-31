@@ -178,7 +178,7 @@ struct AnimationCompletionLifecycleOrderTests {
 /// completion lowers the flag. `progress` is parent-owned so the re-raise
 /// path can reset it before a re-mount re-animates it.
 @MainActor
-private struct CompletionOnChangeRaceFixture: View {
+private struct CompletionOnChangeRaceFixture: @MainActor View {
   @State private var count = 0
   @State private var activeRipple = false
   @State private var progress: Double = 0

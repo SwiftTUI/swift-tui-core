@@ -1,6 +1,7 @@
 import SwiftTUICore
 @_spi(Testing) import SwiftTUITestSupport
 import SwiftTUIViews
+import Synchronization
 import Testing
 
 @_spi(Launch) @testable import SwiftTUIRuntime
@@ -181,20 +182,23 @@ private final class CollectionProbeHarness {
   }
 }
 
-@MainActor
 private final class RecordingCollectionProbeSink: FrameDiagnosticSink {
-  private(set) var committedSamples: [CommittedFrameSample] = []
+  private let _committedSamples = Mutex<[CommittedFrameSample]>([])
 
-  nonisolated init() {}
+  var committedSamples: [CommittedFrameSample] {
+    _committedSamples.withLock { $0 }
+  }
+
+  init() {}
 
   func record(_ sample: RuntimeFrameSample) {
     if case .committed(let committed) = sample {
-      committedSamples.append(committed)
+      _committedSamples.withLock { $0.append(committed) }
     }
   }
 
   func reset() {
-    committedSamples.removeAll()
+    _committedSamples.withLock { $0.removeAll() }
   }
 }
 

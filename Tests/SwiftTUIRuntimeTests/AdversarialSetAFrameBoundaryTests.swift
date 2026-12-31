@@ -511,7 +511,9 @@ struct AdversarialSetAFrameBoundaryTests {
         }
         return key == KeyPress(.escape) ? .exit(.programmatic) : .ignored
       },
-      runtimeConfiguration: .init(motion: .reduced), exitKeyBindings: .none,
+      runtimeConfiguration: .init(motion: .reduced),
+      exitKeyBindings: .none,
+      liveGraphs: .mainActor,
       viewBuilder: .init { input in
         FrameBoundaryConditionalTask(visible: input.state == 1, probe: probe)
       })
@@ -587,7 +589,9 @@ struct AdversarialSetAFrameBoundaryTests {
       sceneStateStore: SceneStateStore(initialState: 0, invalidationIdentities: [root]),
       focusTracker: FocusTracker(invalidationIdentities: [root]),
       runtimeConfiguration: .init(motion: .reduced),
-      viewBuilder: .init { _ in FrameBoundaryThreadReader(model: model) })
+      liveGraphs: .mainActor,
+      viewBuilder: .init { _ in FrameBoundaryThreadReader(model: model) }
+    )
     let exited = AsyncEvent()
     let running = Task {
       defer { exited.fire() }
@@ -711,7 +715,8 @@ private final class FrameBoundaryProbe {
   let release = AsyncEvent()
 }
 
-private struct FrameBoundaryConditionalTask: View {
+@MainActor
+private struct FrameBoundaryConditionalTask: @MainActor View {
   let visible: Bool
   let probe: FrameBoundaryProbe
   var body: some View {
@@ -735,7 +740,8 @@ extension EnvironmentValues {
   }
 }
 
-private struct FrameBoundaryEnvironmentCounter: View {
+@MainActor
+private struct FrameBoundaryEnvironmentCounter: @MainActor View {
   let probe: FrameBoundaryProbe
   @Environment(\.frameBoundaryTag) private var tag
   @State private var count = 0
@@ -753,12 +759,14 @@ private final class FrameBoundaryObservable {
   init(value: Int) { self.value = value }
 }
 
-private struct FrameBoundaryModelReader: View {
+@MainActor
+private struct FrameBoundaryModelReader: @MainActor View {
   let model: FrameBoundaryObservable
   var body: some View { Text("model=\(model.value)") }
 }
 
-private struct FrameBoundaryConditionalReader: View {
+@MainActor
+private struct FrameBoundaryConditionalReader: @MainActor View {
   let model: FrameBoundaryObservable
   var body: some View { Text("selected=\(model.readsFirst ? model.value : model.second)") }
 }
@@ -805,7 +813,8 @@ private final class FrameBoundarySurfaceHolder {
   var sequences: [SemanticFrameSequence] = []
 }
 
-private struct FrameBoundaryDisappearWriter: View {
+@MainActor
+private struct FrameBoundaryDisappearWriter: @MainActor View {
   let probe: FrameBoundaryProbe
   @State private var visible = true
   @State private var departures = 0

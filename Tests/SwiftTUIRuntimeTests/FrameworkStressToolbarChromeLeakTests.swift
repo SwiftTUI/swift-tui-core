@@ -94,7 +94,8 @@ struct FrameworkStressToolbarChromeLeakTests {
   }
 }
 
-private struct ToolbarItemCountChurnFixture: View {
+@MainActor
+private struct ToolbarItemCountChurnFixture: @MainActor View {
   @State private var count = 0
   @State private var showsExtras = true
 
@@ -121,7 +122,8 @@ private struct ToolbarItemCountChurnFixture: View {
   }
 }
 
-private struct ToolbarChromeChurnFixture: View {
+@MainActor
+private struct ToolbarChromeChurnFixture: @MainActor View {
   @State private var count = 0
   @State private var showsToolbarTab = true
 

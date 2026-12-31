@@ -73,7 +73,6 @@ extension EnvironmentValues {
 
 /// The ambient text decorations a `Text` leaf stamps where its own value
 /// styling left them unset (untracked reads; see ``ambientTextLayoutMetadata``).
-@MainActor
 package func ambientTextDecorations(
   in context: ResolveContext
 ) -> (underline: TextLineStyle?, strikethrough: TextLineStyle?) {
@@ -90,7 +89,6 @@ package func ambientTextDecorations(
 /// Reads are untracked (see the `untracked` subscript): a changed value
 /// re-resolves the writer's subtree through snapshot inequality, and tracked
 /// reads would stamp framework noise into every text node's dependency set.
-@MainActor
 package func ambientTextLayoutMetadata(
   in context: ResolveContext
 ) -> LayoutMetadata {

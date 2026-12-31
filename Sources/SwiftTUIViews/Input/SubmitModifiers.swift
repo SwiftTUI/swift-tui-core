@@ -33,9 +33,8 @@ extension View {
   /// Enclosing actions run from outermost to innermost. A blocking
   /// `submitScope(_:)` excludes actions above that boundary. With no
   /// eligible action, Return keeps its default routing.
-  @MainActor
   public func onSubmit(
-    _ action: @escaping @MainActor @Sendable () -> Void
+    _ action: @escaping () -> Void
   ) -> ModifiedContent<Self, SubmitActionModifier> {
     modifier(
       SubmitActionModifier(
@@ -47,7 +46,6 @@ extension View {
 
   /// Prevents text-input submissions inside this view from reaching
   /// `onSubmit` actions declared above it.
-  @MainActor
   public func submitScope(
     _ isBlocking: Bool = true
   ) -> ModifiedContent<Self, SubmitScopeModifier> {
@@ -56,14 +54,14 @@ extension View {
 }
 
 public struct SubmitActionModifier: IterativePrimitiveViewModifier,
-  ContextEditingPrimitiveViewModifier, Sendable
+  ContextEditingPrimitiveViewModifier
 {
   package let stateOwnerScope: ImperativeStateOwnerScopeSnapshot?
-  package let action: @MainActor @Sendable () -> Void
+  package let action: () -> Void
 
   package init(
     stateOwnerScope: ImperativeStateOwnerScopeSnapshot?,
-    action: @escaping @MainActor @Sendable () -> Void
+    action: @escaping () -> Void
   ) {
     self.stateOwnerScope = stateOwnerScope
     self.action = action

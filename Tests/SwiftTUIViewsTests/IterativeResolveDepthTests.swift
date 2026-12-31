@@ -83,7 +83,8 @@ struct IterativeResolveDepthTests {
 @MainActor
 private final class ResolveDepthProbe { var evaluations = 0 }
 
-private struct DeepResolveBody: View {
+@MainActor
+private struct DeepResolveBody: @MainActor View {
   let depth: Int
   let probe: ResolveDepthProbe
 
@@ -99,7 +100,8 @@ private struct DeepResolveBody: View {
   }
 }
 
-private struct DeepResolveCollection: View {
+@MainActor
+private struct DeepResolveCollection: @MainActor View {
   let depth: Int
   let probe: ResolveDepthProbe
 

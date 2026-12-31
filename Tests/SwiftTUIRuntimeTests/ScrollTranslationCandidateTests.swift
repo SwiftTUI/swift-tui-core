@@ -1,6 +1,7 @@
 import SwiftTUICore
 @_spi(Testing) import SwiftTUITestSupport
 import SwiftTUIViews
+import Synchronization
 import Testing
 
 @_spi(Launch) @testable import SwiftTUIRuntime
@@ -376,15 +377,18 @@ private final class ScrollTranslationHarness {
   }
 }
 
-@MainActor
 private final class RecordingTranslationSink: FrameDiagnosticSink {
-  private(set) var committedSamples: [CommittedFrameSample] = []
+  private let _committedSamples = Mutex<[CommittedFrameSample]>([])
 
-  nonisolated init() {}
+  var committedSamples: [CommittedFrameSample] {
+    _committedSamples.withLock { $0 }
+  }
+
+  init() {}
 
   func record(_ sample: RuntimeFrameSample) {
     if case .committed(let committed) = sample {
-      committedSamples.append(committed)
+      _committedSamples.withLock { $0.append(committed) }
     }
   }
 }

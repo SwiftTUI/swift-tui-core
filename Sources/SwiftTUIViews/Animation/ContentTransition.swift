@@ -89,7 +89,6 @@ extension EnvironmentValues {
 /// (`ambientTextLayoutMetadata`): a changed value re-resolves the writer's
 /// subtree through snapshot inequality, and a tracked read would stamp
 /// framework noise into every text node's dependency set.
-@MainActor
 package func ambientContentTransition(
   in context: ResolveContext
 ) -> TextContentTransition? {

@@ -1,6 +1,5 @@
 import SwiftTUICore
 
-@MainActor
 func registerTextInputBinding(
   _ binding: Binding<String>,
   value: Binding<TextInputValue>,
@@ -31,7 +30,6 @@ func registerTextInputBinding(
 /// One dispatch target for built-in controls, accessibility actions, menus,
 /// native edits, and pointer interactions. Stored handlers own this object.
 /// References to the registries that own them are weak.
-@MainActor
 final class TextInputController: TextEditingEndpoint {
   let text: Binding<String>
   let retained: Binding<TextInputValue>
@@ -131,9 +129,18 @@ final class TextInputController: TextEditingEndpoint {
       let effective = TextEditorSelection(value.selection)
       if supplied != effective {
         // Publishing while resolving a view would be a render-time write.
-        // The task rechecks both the target and the external request.
+        // Schedule through the session's task registry so it runs on the
+        // owning actor isolation (never a detached global-pool Task) and
+        // rechecks both the target and the external request.
         let expected = revision
-        Task { @MainActor [weak session] in
+        let descriptor = TaskDescriptor(
+          id: "text-selection-clamp-\(expected)",
+          priority: .userInitiated
+        )
+        HandlerDescriptorIntake(context: context).registerTask(
+          identity: context.identity,
+          descriptor: descriptor
+        ) { [weak session] in
           guard let self = session?.controller, self.revision == expected,
             self.token === session?.documentToken, self.selection?.wrappedValue == supplied,
             self.value.selection == effective.clamped(to: self.value.source.count)

@@ -1,9 +1,9 @@
 import SwiftTUIRuntime
+import Synchronization
 
 /// File-backed sink. `tsv` writes the frame signal as the legacy
 /// tab-separated columns (memory/cpu are not column-shaped and are skipped).
 /// `jsonl` writes one JSON object per record for every signal.
-@MainActor
 package final class FileProfileSink: ProfileSink {
   package enum Format: Sendable {
     case tsv
@@ -12,7 +12,8 @@ package final class FileProfileSink: ProfileSink {
 
   private let file: ProfileOutputFile
   private let format: Format
-  private var tsvHeaderWritten = false
+  /// Also serializes the writes to `file`.
+  private let headerWritten = Mutex(false)
 
   package init?(path: String, format: Format) {
     self.format = format
@@ -25,7 +26,8 @@ package final class FileProfileSink: ProfileSink {
     case .tsv:
       emitTSV(record)
     case .jsonl:
-      file.writeLine(jsonLine(for: record))
+      let line = jsonLine(for: record)
+      headerWritten.withLock { _ in file.writeLine(line) }
     }
   }
 
@@ -33,11 +35,13 @@ package final class FileProfileSink: ProfileSink {
     guard case .frame(let frame) = record else {
       return
     }
-    if !tsvHeaderWritten {
-      file.writeLine(FrameDiagnosticsTSVFormatting.headerFields.joined(separator: "\t"))
-      tsvHeaderWritten = true
+    headerWritten.withLock { written in
+      if !written {
+        file.writeLine(FrameDiagnosticsTSVFormatting.headerFields.joined(separator: "\t"))
+        written = true
+      }
+      file.writeLine(FrameDiagnosticsTSVFormatting.fields(for: frame).joined(separator: "\t"))
     }
-    file.writeLine(FrameDiagnosticsTSVFormatting.fields(for: frame).joined(separator: "\t"))
   }
 
   private func jsonLine(for record: ProfileRecord) -> String {

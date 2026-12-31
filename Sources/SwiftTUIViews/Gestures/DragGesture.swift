@@ -89,7 +89,6 @@ public struct DragGesture: Gesture {
   }
 }
 
-@MainActor
 final class DragGestureRecognizer: GestureRecognizer {
   typealias Value = DragGesture.Value
 

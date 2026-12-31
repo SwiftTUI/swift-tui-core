@@ -216,7 +216,7 @@ private func numericScrollFrame(list: Bool, anchor: UnitPoint?, name: String) th
 }
 
 @MainActor
-private struct NumericScrollFixture: View {
+private struct NumericScrollFixture: @MainActor View {
   let list: Bool
   let anchor: UnitPoint?
 
@@ -243,7 +243,7 @@ private struct NumericScrollFixture: View {
 }
 
 @MainActor
-private struct BoundaryCurrencySmallTable: View {
+private struct BoundaryCurrencySmallTable: @MainActor View {
   let showsHeaders: Bool
   @State private var selection: Int? = 0
   var body: some View {
@@ -254,7 +254,7 @@ private struct BoundaryCurrencySmallTable: View {
 }
 
 @MainActor
-private struct BoundaryCurrencyRows: View {
+private struct BoundaryCurrencyRows: @MainActor View {
   let table: Bool
   let height: Int
   @State private var selected: Int? = 0
@@ -276,7 +276,7 @@ private struct BoundaryCurrencyRows: View {
 }
 
 @MainActor
-private struct BoundaryCurrencyRow: View {
+private struct BoundaryCurrencyRow: @MainActor View {
   let row: Int
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
@@ -285,7 +285,8 @@ private struct BoundaryCurrencyRow: View {
   }
 }
 
-private struct BoundaryCurrencyListStyle: ListStyle, Equatable {
+@MainActor
+private struct BoundaryCurrencyListStyle: @MainActor ListStyle, @MainActor Equatable {
   @MainActor
   func resolveStyle(for configuration: ListStyleConfiguration) -> ResolvedListStyle {
     ResolvedListStyle(

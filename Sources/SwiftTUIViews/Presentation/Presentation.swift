@@ -42,7 +42,7 @@ extension View {
     surfaceBackground: some ShapeStyle = .terminalSurfaceBackground,
     dismissOn: PresentationDismissalTriggers? = nil,
     transition: AnyTransition? = nil,
-    onDismiss: (@MainActor @Sendable () -> Void)? = nil,
+    onDismiss: (() -> Void)? = nil,
     @ViewBuilder content: () -> Content
   ) -> some View {
     modifier(
@@ -71,8 +71,8 @@ extension View {
     surfaceBackground: some ShapeStyle = .terminalSurfaceBackground,
     dismissOn: PresentationDismissalTriggers? = nil,
     transition: AnyTransition? = nil,
-    onDismiss: (@MainActor @Sendable () -> Void)? = nil,
-    @ViewBuilder content: @escaping @MainActor (Item) -> Content
+    onDismiss: (() -> Void)? = nil,
+    @ViewBuilder content: @escaping (Item) -> Content
   ) -> some View where Item.ID: Sendable {
     modifier(
       BuiltinItemSheetPresentationModifier(

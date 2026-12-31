@@ -2,7 +2,6 @@ import SwiftTUICore
 
 /// Indexed rows resolve after the head has collected ordinary transitions.
 /// The layout draft records only declarations in rows it actually realizes.
-@MainActor
 package protocol IndexedRowTransitionSink: AnyObject {
   func prepareRowInsertion(
     _ transition: AnyTransition, row: IndexedRowContext, in context: ResolveContext)
@@ -54,7 +53,7 @@ public struct TransitionRegistrationModifier: IterativePrimitiveViewModifier, Se
     // content directly and adds no node.
     let row = IndexedRowContext.current
     let rowSink =
-      row == nil ? nil : AnimatableValueStorage.effectiveSink as? any IndexedRowTransitionSink
+      row == nil ? nil : SessionSinkLookup.animatableValue as? any IndexedRowTransitionSink
     let elements: ResolveWork<[ResolvedNode]>
     if let bodyBox = transition.bodyBox {
       if let row, let rowSink {
@@ -86,7 +85,7 @@ public struct TransitionRegistrationModifier: IterativePrimitiveViewModifier, Se
             registered, row: row, root: node,
             nodeID: node.viewNodeID ?? ViewNodeContext.current?.viewNodeID)
         }
-      } else if let sink = TransitionRegistrationStorage.effectiveSink {
+      } else if let sink = SessionSinkLookup.transitionRegistration {
         // A transition with a body registers with what the animation engine
         // needs to evaluate another phase of that body after this resolve:
         // this context without its graph, and the boundaries that enclose

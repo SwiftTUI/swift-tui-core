@@ -122,7 +122,8 @@ struct ToolbarStripPublicationTests {
   }
 }
 
-private struct ToolbarStripShrinkRoot: View {
+@MainActor
+private struct ToolbarStripShrinkRoot: @MainActor View {
   var body: some View {
     // A stable root above the state-owning host: the toggle's write
     // invalidates the host subtree, not the root, so the shrink frame's
@@ -134,7 +135,8 @@ private struct ToolbarStripShrinkRoot: View {
   }
 }
 
-private struct ToolbarStripShrinkHost: View {
+@MainActor
+private struct ToolbarStripShrinkHost: @MainActor View {
   // Owned ABOVE the toolbar scope but never read here: the host body only
   // projects the binding. The gallery's `TabView(selection:)` has the same
   // shape — `GalleryView` owns the selection, the TabView below the
@@ -150,7 +152,8 @@ private struct ToolbarStripShrinkHost: View {
   }
 }
 
-private struct ToolbarStripShrinkContent: View {
+@MainActor
+private struct ToolbarStripShrinkContent: @MainActor View {
   let showsExtra: Binding<Bool>
 
   var body: some View {

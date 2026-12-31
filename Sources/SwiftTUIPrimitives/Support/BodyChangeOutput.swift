@@ -8,10 +8,9 @@ package enum BodyChangeFormat: Sendable {
 /// The host can install a session sink without adding a Runtime dependency to
 /// the authoring products. Only the sink is inherited by tasks, never a body.
 package struct BodyChangeSink: Sendable {
-  package var emit: @MainActor @Sendable (BodyChangeRecord, BodyChangeFormat) -> Void
+  package var emit: @Sendable (BodyChangeRecord, BodyChangeFormat) -> Void
 
-  package init(_ emit: @escaping @MainActor @Sendable (BodyChangeRecord, BodyChangeFormat) -> Void)
-  {
+  package init(_ emit: @escaping @Sendable (BodyChangeRecord, BodyChangeFormat) -> Void) {
     self.emit = emit
   }
 }
@@ -19,7 +18,6 @@ package struct BodyChangeSink: Sendable {
 package enum BodyChangeOutput {
   @TaskLocal package static var sink: BodyChangeSink?
 
-  @MainActor
   package static func emit(_ record: BodyChangeRecord, format: BodyChangeFormat) {
     #if DEBUG
       if let sink {

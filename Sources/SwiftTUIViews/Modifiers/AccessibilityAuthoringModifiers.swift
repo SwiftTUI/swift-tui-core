@@ -36,7 +36,7 @@ extension View {
 
   /// Replaces the default assistive activation without synthesizing keyboard input.
   public func accessibilityAction(
-    _ action: @escaping @MainActor @Sendable () -> Void
+    _ action: @escaping () -> Void
   ) -> some View {
     modifier(
       AccessibilityAuthoredActionModifier(
@@ -47,7 +47,8 @@ extension View {
   /// Adds a named operation. Browsers expose named operations as associated buttons.
   /// Names identify operations within a control; an outer duplicate replaces the inner one.
   public func accessibilityAction(
-    named name: String, _ action: @escaping @MainActor @Sendable () -> Void
+    named name: String,
+    _ action: @escaping () -> Void
   ) -> some View {
     modifier(
       AccessibilityAuthoredActionModifier(
@@ -57,7 +58,7 @@ extension View {
 
   /// Adds increment and decrement operations. The application owns bounds and mutation.
   public func accessibilityAdjustableAction(
-    _ action: @escaping @MainActor @Sendable (AccessibilityAdjustmentDirection) -> Void
+    _ action: @escaping (AccessibilityAdjustmentDirection) -> Void
   ) -> some View {
     modifier(
       AccessibilityAuthoredActionModifier(
@@ -76,7 +77,8 @@ extension View {
 
   /// Presentation operations stay outside ordinary keyboard traversal.
   package func accessibilityPresentationAction(
-    named name: String, _ action: @escaping @MainActor @Sendable () -> Void
+    named name: String,
+    _ action: @escaping () -> Void
   ) -> some View {
     modifier(
       AccessibilityAuthoredActionModifier(
@@ -89,7 +91,7 @@ private struct AccessibilityAuthoredActionModifier: IterativePrimitiveViewModifi
   let kinds: [AccessibilityActionKind]
   let name: String?
   let scope: ImperativeStateOwnerScopeSnapshot?
-  let action: @MainActor @Sendable (AccessibilityAction) -> Void
+  let action: (AccessibilityAction) -> Void
   var includesKeyboardFocus = true
 
   func makeResolveWork<Base: View>(

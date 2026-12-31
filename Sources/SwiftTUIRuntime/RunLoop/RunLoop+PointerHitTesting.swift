@@ -192,6 +192,20 @@ extension RunLoop {
     identity: Identity,
     event: LocalPointerEvent
   ) -> RoutedPointerDispatch {
+    LiveViewGraphRegistry.withBound(renderer.viewGraph.liveGraphs) {
+      dispatchPointerEventResolvingHandlerBound(
+        preferredRoute: preferredRoute,
+        identity: identity,
+        event: event
+      )
+    }
+  }
+
+  private func dispatchPointerEventResolvingHandlerBound(
+    preferredRoute: OwnedRoute,
+    identity: Identity,
+    event: LocalPointerEvent
+  ) -> RoutedPointerDispatch {
     let resolvedPreferredRoute = livePointerHandlerRegistry.handlerRoute(
       pairingWith: preferredRoute
     )

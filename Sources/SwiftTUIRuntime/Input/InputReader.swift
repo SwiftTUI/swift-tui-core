@@ -864,9 +864,8 @@ extension InputReader: TerminalInputHandoffSuspending {
 
   /// Suspends every live read source for an awaited terminal handoff, then
   /// balances every source on success, failure, and cooperative cancellation.
-  @MainActor
   package func withInputSuspended<T: Sendable>(
-    _ body: @MainActor @Sendable () async throws -> T
+    _ body: () async throws -> T
   ) async rethrows -> T {
     #if canImport(WASILibc) || canImport(ucrt)
       pollGate.suspend()

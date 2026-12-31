@@ -1060,23 +1060,21 @@ private struct PopoverTipStressTip: PopoverTip {
   var actions: [PopoverTipAction]
   var isEligible: Bool
 
-  @MainActor
   var title: Text {
     Text(titleText)
   }
 
-  @MainActor
   var message: Text? {
     messageText.map { Text($0) }
   }
 
-  @MainActor
   var icon: Text? {
     iconText.map { Text($0) }
   }
 }
 
-private struct PopoverTipStressRoot: View {
+@MainActor
+private struct PopoverTipStressRoot: @MainActor View {
   let model: PopoverTipStressModel
   let bindingless: Bool
 
@@ -1154,7 +1152,8 @@ private final class PopoverTipDuplicateStressModel {
   }
 }
 
-private struct PopoverTipDuplicateStressRoot: View {
+@MainActor
+private struct PopoverTipDuplicateStressRoot: @MainActor View {
   let model: PopoverTipDuplicateStressModel
 
   var body: some View {

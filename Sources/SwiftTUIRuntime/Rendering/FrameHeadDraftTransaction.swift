@@ -14,7 +14,6 @@ import SwiftTUIViews
 /// revisit freeze: an input frame completed around a tab-revisit commit was
 /// dropped and its stale baseline restore orphaned the fresh tab's auto-tick
 /// state box, leaving a permanent empty-frame invalidation loop).
-@MainActor
 package final class FrameCommitSequence {
   /// One reading of the sequence. A reading can only be compared with another
   /// reading: two readings are equal exactly when no frame committed between
@@ -43,7 +42,6 @@ package final class FrameCommitSequence {
 /// Run of consecutive completed frames dropped visual-only. One instance per
 /// renderer; feeds the forward-progress guard in
 /// ``CompletedFramePolicy/decide``.
-@MainActor
 final class VisualOnlyDropRunCounter {
   private(set) var count = 0
 
@@ -89,7 +87,6 @@ package struct FrameHeadCheckpoints {
   let preparedFrameInputs: FrameResolveInputBox.Checkpoint
 }
 
-@MainActor
 package final class FrameHeadTransaction {
   package let graphDraft: ViewGraphFrameDraft
   package let registrationDraft: FrameHeadRegistrationDraft
@@ -100,7 +97,9 @@ package final class FrameHeadTransaction {
   private let frameHeadTimingRecorder: FrameHeadTimingRecorder
   package let checkpoints: FrameHeadCheckpoints?
 
-  private let viewGraph: ViewGraph
+  /// The graph the frame resolves; its session sinks answer the frame's
+  /// asynchronous stages.
+  package let viewGraph: ViewGraph
   private let frameState: FrameResolveState
   private let frameInputs: FrameResolveInputBox
   private let commitSequence: FrameCommitSequence
@@ -280,13 +279,13 @@ package final class FrameHeadTransaction {
   package func withPreparedStateLive<Result>(_ work: () -> Result) -> Result? {
     precondition(!didCommit && !didDiscard)
     guard checkpoints != nil else {
-      return work()
+      return LiveViewGraphRegistry.withBound(viewGraph.liveGraphs, work)
     }
     guard !baselineIsStale else {
       return nil
     }
     materializePreparedState()
-    let result = work()
+    let result = LiveViewGraphRegistry.withBound(viewGraph.liveGraphs, work)
     recordPreparedGraphState()
     suspendPreparedState()
     return result
@@ -405,5 +404,5 @@ package struct FrameHeadDraft {
 
   var graphDraft: ViewGraphFrameDraft { transaction.graphDraft }
   var animationDraft: AnimationFrameDraft { transaction.animationDraft }
-  @MainActor var headTimings: FrameHeadTimings { transaction.headTimings }
+  var headTimings: FrameHeadTimings { transaction.headTimings }
 }

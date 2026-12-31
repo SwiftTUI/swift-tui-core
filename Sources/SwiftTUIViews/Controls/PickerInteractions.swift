@@ -8,7 +8,6 @@ import SwiftTUICore
 /// the instance alive, so a handler that fires after the pass still acts on
 /// the options and style of the frame that registered it. A menu's expansion
 /// lives in the owner node's state slot, which the handlers read and write.
-@MainActor
 final class PickerInteractions<SelectionValue: Hashable> {
   /// Preserve the lifetime of the resolve pass's registries for as long
   /// as its handlers are installed.

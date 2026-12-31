@@ -164,7 +164,8 @@ struct TransactionContinuityTests {
 
 /// Writes through `withTransaction` with an animation AND `isContinuous`
 /// set, so the segment is explicit and the flag has a vehicle to ride.
-private struct ContinuousWriteProbe: View {
+@MainActor
+private struct ContinuousWriteProbe: @MainActor View {
   @State private var level = 0.0
   let observed: LockedBox<[Bool]>
 

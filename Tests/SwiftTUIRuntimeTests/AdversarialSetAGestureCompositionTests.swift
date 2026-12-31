@@ -549,7 +549,7 @@ private final class SetAGestureLog {
 }
 
 @MainActor
-private struct SetAWrappedDrag: Gesture {
+private struct SetAWrappedDrag: @MainActor Gesture {
   typealias Value = Int
 
   var body: some Gesture<Int> { DragGesture().map { Int($0.translation.dx) } }

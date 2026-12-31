@@ -9,7 +9,8 @@ import Testing
 // under content mutation, input batches, disabling and a modal cover.
 // Brief 04 in the coordination root's evidence directory.
 
-private struct SetDAppendLog: View {
+@MainActor
+private struct SetDAppendLog: @MainActor View {
   let offset: SetDOffsetBox
   let lazy: Bool
   @State private var lines: [String]
@@ -49,7 +50,8 @@ private struct SetDAppendLog: View {
   }
 }
 
-private struct SetDVariableLazy: View {
+@MainActor
+private struct SetDVariableLazy: @MainActor View {
   let offset: SetDOffsetBox
   var body: some View {
     ScrollView(.vertical, position: offset.binding) {

@@ -1,5 +1,6 @@
 @_spi(Testing) import SwiftTUICore
 import SwiftTUIViews
+import Synchronization
 
 /// The part of a custom transition that needs a placed rectangle. It uses
 /// one ordinary property clock at the transition root. Both sides of a
@@ -15,12 +16,21 @@ struct TransitionBodyDrawing: Animatable, Equatable, Sendable {
     let removing: Bool
     let readers: [ResolvedNode]
     /// Like other insertion origins, capture the starting paint just once.
-    @MainActor var readerOrigins: [Identity: [Identity: Double]] = [:]
+    /// The realizers of the scratch body's `GeometryReader` contents. They
+    /// evaluate authored closures, so they stay in the session's table.
+    let contentTable: ConfinedValue<LayoutDependentContentTable>?
+    let readerOrigins = Mutex<[Identity: [Identity: Double]]>([:])
 
     init(
-      source: ResolvedNode, frozen: PlacedNode?, outgoing: [Identity],
-      incoming: [Identity], effects: [Identity: TransitionModifiers], readers: [ResolvedNode]
+      source: ResolvedNode,
+      frozen: PlacedNode?,
+      outgoing: [Identity],
+      incoming: [Identity],
+      effects: [Identity: TransitionModifiers],
+      readers: [ResolvedNode],
+      contentTable: LayoutDependentContentTable?
     ) {
+      self.contentTable = contentTable.map { ConfinedValue($0) }
       self.source = outgoing.isEmpty || frozen != nil ? nil : source
       self.frozen = outgoing.isEmpty && readers.isEmpty ? nil : frozen
       self.readers = readers
@@ -40,10 +50,12 @@ struct TransitionBodyDrawing: Animatable, Equatable, Sendable {
 
   /// Stop at the transition's own content. Live content and the scratch
   /// stand-in are the same placement, even though their subtrees differ.
-  @MainActor
   static func change(
-    from source: ResolvedNode, to destination: ResolvedNode, frozen: PlacedNode?,
-    boundaries: Set<Identity>
+    from source: ResolvedNode,
+    to destination: ResolvedNode,
+    frozen: PlacedNode?,
+    boundaries: Set<Identity>,
+    contentTable: LayoutDependentContentTable?
   ) -> AnimationTransitionBodyInsertion.SlotChange? {
     guard source.identity == destination.identity else { return nil }
     var effects: [Identity: TransitionModifiers] = [:]
@@ -62,7 +74,8 @@ struct TransitionBodyDrawing: Animatable, Equatable, Sendable {
       // On removal a full-tree resolve can already know the reader's own
       // boundary, so compare it against the actual frozen placement.
       if old.kind == .view(.geometryReader), old.kind == new.kind,
-        frozen.map({ readerChangesOpacity(active, in: $0) }) ?? boundaries.isEmpty
+        frozen.map({ readerChangesOpacity(active, in: $0, contentTable: contentTable) })
+          ?? boundaries.isEmpty
       {
         readers.append(active)
       }
@@ -103,8 +116,14 @@ struct TransitionBodyDrawing: Animatable, Equatable, Sendable {
       return nil
     }
     let plan = Plan(
-      source: source, frozen: frozen, outgoing: outgoing, incoming: incoming, effects: effects,
-      readers: readers)
+      source: source,
+      frozen: frozen,
+      outgoing: outgoing,
+      incoming: incoming,
+      effects: effects,
+      readers: readers,
+      contentTable: contentTable
+    )
     func snapshot(_ progress: Double) -> AnimatableSnapshot {
       .init(values: [
         .transitionBodyDrawing: AnyAnimatable(Self(plan: plan, animatableData: progress))
@@ -126,9 +145,13 @@ struct TransitionBodyDrawing: Animatable, Equatable, Sendable {
   }
 
   /// Returns false if placement revealed that no drawing needs this clock.
-  @MainActor
   @discardableResult
-  func decorate(_ root: PlacedNode, in overlay: inout PlacedAnimationOverlaySnapshot) -> Bool {
+  func decorate(
+    _ root: PlacedNode,
+    in overlay: inout PlacedAnimationOverlaySnapshot,
+    confinedValues: ConfinedValueTable?
+  ) -> Bool {
+    let contentTable = plan.contentTable?.value(preferring: confinedValues)
     var usesClock = !plan.incoming.isEmpty || !plan.outgoing.isEmpty || !plan.effects.isEmpty
     let fraction = min(1, max(0, animatableData))
     for reader in plan.readers {
@@ -136,7 +159,7 @@ struct TransitionBodyDrawing: Animatable, Equatable, Sendable {
       else { continue }
       let end = Self.contentOpacities(in: target)
       guard !end.isEmpty else { continue }
-      let start = readerOrigin(reader, at: target.bounds)
+      let start = readerOrigin(reader, at: target.bounds, contentTable: contentTable)
       for (identity, to) in end {
         guard
           let from = start[identity]
@@ -171,7 +194,9 @@ struct TransitionBodyDrawing: Animatable, Equatable, Sendable {
             identity: identity, scale: scale.scale, anchor: scale.anchor))
       }
     }
-    guard fraction < 1, !plan.outgoing.isEmpty, let source = placedSource(in: root) else {
+    guard fraction < 1, !plan.outgoing.isEmpty,
+      let source = placedSource(in: root, contentTable: contentTable)
+    else {
       return usesClock
     }
     for identity in plan.outgoing {
@@ -203,48 +228,62 @@ struct TransitionBodyDrawing: Animatable, Equatable, Sendable {
 
   /// Only the root effect needs a clock when a reader merely forwards
   /// content. Compare both phases, since an exit may add the only opacity.
-  @MainActor
-  private static func readerChangesOpacity(_ phase: ResolvedNode, in frozen: PlacedNode) -> Bool {
+  private static func readerChangesOpacity(
+    _ phase: ResolvedNode,
+    in frozen: PlacedNode,
+    contentTable: LayoutDependentContentTable?
+  ) -> Bool {
     guard let reader = AnimationTreeQueries.findPlacedSubtree(in: frozen, identity: phase.identity)
     else { return false }
     let start = contentOpacities(in: reader)
     guard !start.isEmpty else { return false }
-    let end = contentOpacities(in: placedReader(phase, at: reader.bounds))
+    let end = contentOpacities(
+      in: placedReader(phase, at: reader.bounds, contentTable: contentTable))
     if start.count == 1 && end.count == 1 { return start.values.first != end.values.first }
     return end.contains { identity, to in start[identity].map { $0 != to } ?? false }
   }
 
-  @MainActor
-  private static func placedReader(_ reader: ResolvedNode, at bounds: CellRect) -> PlacedNode {
+  private static func placedReader(
+    _ reader: ResolvedNode,
+    at bounds: CellRect,
+    contentTable: LayoutDependentContentTable?
+  ) -> PlacedNode {
     TransitionPhaseScratchScope.evaluate {
-      let engine = LayoutEngine()
-      let measured = engine.measure(
-        reader, proposal: .init(width: bounds.size.width, height: bounds.size.height))
-      return engine.place(reader, measured: measured, origin: bounds.origin)
+      LayoutEngine().measureAndPlaceRealizing(
+        reader,
+        proposal: .init(width: bounds.size.width, height: bounds.size.height),
+        origin: bounds.origin,
+        contentTable: contentTable
+      ).placed
     }
   }
 
-  @MainActor
-  private func readerOrigin(_ reader: ResolvedNode, at bounds: CellRect) -> [Identity: Double] {
-    if let cached = plan.readerOrigins[reader.identity] { return cached }
+  private func readerOrigin(
+    _ reader: ResolvedNode,
+    at bounds: CellRect,
+    contentTable: LayoutDependentContentTable?
+  ) -> [Identity: Double] {
+    if let cached = plan.readerOrigins.withLock({ $0[reader.identity] }) { return cached }
     let source: PlacedNode?
     if let frozen = plan.frozen {
       source = AnimationTreeQueries.findPlacedSubtree(in: frozen, identity: reader.identity)
     } else {
       // The reader's proposal is unavailable when the phase is registered.
       // Evaluate only its detached willAppear tree at the first live bounds.
-      source = Self.placedReader(reader, at: bounds)
+      source = Self.placedReader(reader, at: bounds, contentTable: contentTable)
     }
     let origins = source.map(Self.contentOpacities(in:)) ?? [:]
-    plan.readerOrigins[reader.identity] = origins
+    plan.readerOrigins.withLock { $0[reader.identity] = origins }
     return origins
   }
 
   /// A removal already has the last placed body. On entry, measure only
   /// the scratch body. Give its content stand-ins their current placed sizes
   /// so an outgoing label beside the content starts in the right column.
-  @MainActor
-  private func placedSource(in root: PlacedNode) -> PlacedNode? {
+  private func placedSource(
+    in root: PlacedNode,
+    contentTable: LayoutDependentContentTable?
+  ) -> PlacedNode? {
     if let frozen = plan.frozen { return frozen }
     guard let source = plan.source else { return nil }
     var sizes: [Identity: CellSize] = [:]
@@ -259,9 +298,12 @@ struct TransitionBodyDrawing: Animatable, Equatable, Sendable {
     }
     let sized = AnimationTransitionBodyRemoval.resizingStandIns(in: source, to: sizes)
     return AnimatableValueStorage.withSink(nil) {
-      let engine = LayoutEngine()
-      let measured = engine.measure(sized, proposal: .unspecified)
-      return engine.place(sized, measured: measured, origin: root.bounds.origin)
+      LayoutEngine().measureAndPlaceRealizing(
+        sized,
+        proposal: .unspecified,
+        origin: root.bounds.origin,
+        contentTable: contentTable
+      ).placed
     }
   }
 }

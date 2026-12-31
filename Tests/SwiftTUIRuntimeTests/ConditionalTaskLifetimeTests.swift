@@ -133,7 +133,8 @@ struct ConditionalTaskLifetimeTests {
     var outerAppearances = 0
   }
 
-  private struct RemovalProbe: View {
+  @MainActor
+  private struct RemovalProbe: @MainActor View {
     let placement: Placement
     let log: Log
     @State private var mounted = true
@@ -150,7 +151,8 @@ struct ConditionalTaskLifetimeTests {
     }
   }
 
-  private struct Probe: View {
+  @MainActor
+  private struct Probe: @MainActor View {
     let placement: Placement
     let log: Log
     let suspendFirst: Bool

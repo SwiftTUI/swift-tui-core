@@ -1,12 +1,10 @@
 import SwiftTUICore
 
 /// Reads declaration metadata without executing custom DynamicProperty updates.
-@MainActor
 package protocol HotReloadSlotDeclaring {
   func hotReloadDeclaration(path: StateSlotPath) -> (StateSlotIdentifier, String)?
 }
 
-@MainActor
 package func validateDormantHotReloadDeclarations<Value>(in value: Value) {
   guard let context = currentStateOwnerScope(),
     let owner = context.stateOwnerHandle,

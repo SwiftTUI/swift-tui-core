@@ -47,7 +47,8 @@ private final class MovingModelRecorder {
   var completions = 0
 }
 
-private struct MovingModelScene: View {
+@MainActor
+private struct MovingModelScene: @MainActor View {
   static let curve = Animation.linear(duration: .milliseconds(800))
   let model: MovingModel
   let recorder: MovingModelRecorder

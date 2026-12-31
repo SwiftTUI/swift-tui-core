@@ -256,7 +256,7 @@ struct AdversarialSetBAccessibilityStructureTests {
 }
 
 @MainActor
-private struct SetBAssistiveFocusFixture: View {
+private struct SetBAssistiveFocusFixture: @MainActor View {
   @AccessibilityFocusState private var review: String?
 
   var body: some View {
@@ -271,7 +271,7 @@ private struct SetBAssistiveFocusFixture: View {
 }
 
 @MainActor
-private struct SetBHideableFixture: View {
+private struct SetBHideableFixture: @MainActor View {
   @AccessibilityFocusState private var bound: Bool
   @State private var hidden = false
 

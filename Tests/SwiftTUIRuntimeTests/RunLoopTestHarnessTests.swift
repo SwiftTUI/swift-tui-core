@@ -526,16 +526,16 @@ struct RunLoopTestHarnessTests {
     try Self.expectLinearRun(of: harness, log, from: start, completions: 0)
   }
 
-  @Test("a withAnimation completion registered in the test body is not called")
-  func completionRegisteredOutsideIsNotCalled() throws {
+  @Test("a withAnimation completion in the test body reaches the written state's run loop")
+  func completionRegisteredOutsideReachesTheWrittenState() throws {
     let log = HarnessLog()
     let harness = try RunLoopTestHarness(size: Self.gaugeSize) { HarnessGaugeScene(log: log) }
     defer { harness.shutdown() }
     let level = try #require(log.level)
 
-    // A documented limit. A completion is registered with the run loop that
-    // is in scope, and in the test body, outside a call of the harness, none
-    // is. The animation plays and the completion is dropped.
+    // The write carries the completion to the run loop of the state it
+    // writes, so it fires when the animation ends, though no run loop is in
+    // scope in the test body.
     withAnimation(HarnessTiming.linear) {
       level.wrappedValue = 1
     } completion: {
@@ -546,7 +546,7 @@ struct RunLoopTestHarnessTests {
     #expect(log.values.last == 1)
     #expect(harnessRow(harness, 1) == HarnessGauge.text(1))
     #expect(harness.nextWake == nil)
-    #expect(log.completions == 0)
+    #expect(log.completions == 1)
   }
 
   @Test("the requestTermination action reports false, and the harness goes on")
@@ -1088,7 +1088,8 @@ private struct HarnessOpacityScene: View {
 
 /// A gauge whose level animates from 0 to 1 over 800 ms, with a completion,
 /// when the focused view gets the `g` key.
-private struct HarnessGaugeScene: View {
+@MainActor
+private struct HarnessGaugeScene: @MainActor View {
   @State private var sibling = false
   @State private var level = 0.0
   let log: HarnessLog
@@ -1122,7 +1123,8 @@ private struct HarnessGaugeScene: View {
 
 /// A view that conforms to `Animatable`: its body runs with the sample of
 /// every frame, records it, and draws it as a number of hundred-thousandths.
-private struct HarnessGauge: View, Animatable {
+@MainActor
+private struct HarnessGauge: @MainActor View, Animatable {
   var level: Double
   let log: HarnessLog
 
@@ -1147,7 +1149,7 @@ private struct HarnessShift: ViewModifier, Animatable {
   var progress: Double
   let log: HarnessLog
 
-  nonisolated var animatableData: Double {
+  var animatableData: Double {
     get { progress }
     set { progress = newValue }
   }
@@ -1157,14 +1159,18 @@ private struct HarnessShift: ViewModifier, Animatable {
   }
 
   func body(content: Content) -> some View {
-    let _ = log.values.append(progress)
+    let progress = progress
+    let log = log
+    // This harness resolves bodies on the main actor.
+    let _ = MainActor.assumeIsolated { log.values.append(progress) }
     content.padding(.leading, Self.indent(progress))
   }
 }
 
 /// A view under `transition(_:)` that the `t` key inserts and removes inside
 /// an 800 ms linear animation with a completion.
-private struct HarnessTransitionScene: View {
+@MainActor
+private struct HarnessTransitionScene: @MainActor View {
   @State private var isShown = false
   let log: HarnessLog
 
@@ -1224,7 +1230,7 @@ private struct HarnessHoldScene: View {
   var body: some View {
     Text("Hold")
       .onLongPressGesture(minimumDuration: .milliseconds(500)) {
-        log.count += 1
+        MainActor.assumeIsolated { log.count += 1 }
       }
       .frame(width: 20, height: 3, alignment: .topLeading)
   }
@@ -1244,7 +1250,8 @@ private struct HarnessFieldScene: View {
 
 /// A view whose state the test writes through a binding it captured, beside
 /// a value the view graph cannot observe.
-private struct HarnessNumberScene: View {
+@MainActor
+private struct HarnessNumberScene: @MainActor View {
   @State private var number = 0
   let log: HarnessLog
 
@@ -1261,7 +1268,8 @@ private struct HarnessNumberScene: View {
 
 /// A view whose `q` key asks the session to end and records the answer. It
 /// records every other key it gets.
-private struct HarnessTerminationScene: View {
+@MainActor
+private struct HarnessTerminationScene: @MainActor View {
   @Environment(\.requestTermination) private var requestTermination
   let log: HarnessLog
 
@@ -1284,7 +1292,8 @@ private struct HarnessTerminationScene: View {
 /// A view whose `l` key opens a link and whose `w` key writes to the
 /// clipboard, each through the action the run loop put in the environment.
 /// It records what the action answered.
-private struct HarnessHostActionsScene: View {
+@MainActor
+private struct HarnessHostActionsScene: @MainActor View {
   @Environment(\.openLinkAction) private var openLinkAction
   @Environment(\.clipboardWriteAction) private var clipboardWriteAction
   let log: HarnessLog
@@ -1308,7 +1317,8 @@ private struct HarnessHostActionsScene: View {
 }
 
 /// A view whose `c` key runs whatever the test put in the log.
-private struct HarnessCallbackScene: View {
+@MainActor
+private struct HarnessCallbackScene: @MainActor View {
   let log: HarnessLog
 
   var body: some View {
@@ -1347,7 +1357,8 @@ private final class HarnessModel {
   var count = 0
 }
 
-private struct HarnessModelScene: View {
+@MainActor
+private struct HarnessModelScene: @MainActor View {
   let model: HarnessModel
 
   var body: some View {

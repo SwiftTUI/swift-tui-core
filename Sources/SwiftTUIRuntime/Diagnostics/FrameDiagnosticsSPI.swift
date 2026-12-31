@@ -52,6 +52,10 @@ extension FrameDiagnosticWork {
 }
 
 extension FrameDiagnosticWork {
+  /// The nodes that discarded layout passes measured. A pass is discarded when
+  /// it reaches content that only the frame head can realize.
+  @_spi(Launch) public var discardedMeasuredNodes: Int { realizationDiscardedMeasures }
+
   @_spi(Launch) public var layoutBranchingCounters: LayoutBranchingCounterSnapshot {
     LayoutBranchingCounterSnapshot(
       builtinContainerMeasures: layoutBranching.builtinContainerMeasureComputations,
@@ -94,7 +98,7 @@ extension FrameDiagnosticWork {
 /// Collection is opt-in and intended for one-shot benchmarks, not normal rendering.
 /// The count is captured after the operation returns. This API does not wait for
 /// separately scheduled work.
-@_spi(Testing) @MainActor public enum TextRasterWorkProbe {
+@_spi(Testing) public enum TextRasterWorkProbe {
   /// Runs synchronous rendering work and counts text-line paint-loop iterations.
   ///
   /// Lines excluded before the loop do not count. Lines visited but later skipped

@@ -198,7 +198,7 @@ package final class SharedSceneHost: LayoutConfigurationHost, BrowserEditingHost
     (terminal as? any TerminalReaderResponseReceiving)?.receiveReaderResponse(response) ?? false
   }
 
-  @MainActor @discardableResult
+  @discardableResult
   package func writeClipboard(_ text: String) throws -> Bool {
     if InputDispatchContext.origin == .terminal,
       let reader = terminal as? TerminalReaderHost, reader.externalReaderOutput != nil
@@ -213,17 +213,14 @@ package final class SharedSceneHost: LayoutConfigurationHost, BrowserEditingHost
     return try host.writeClipboard(text)
   }
 
-  @MainActor
   package func readClipboard() throws -> String? {
     try readClipboard(primary: false)
   }
 
-  @MainActor
   package func readPrimarySelection() throws -> String? {
     try readClipboard(primary: true)
   }
 
-  @MainActor
   private func readClipboard(primary: Bool) throws -> String? {
     // Browser paste arrives from that browser. Never read the server's clipboard
     // on behalf of an attached browser or a task launched by its input. While no
@@ -243,7 +240,6 @@ package final class SharedSceneHost: LayoutConfigurationHost, BrowserEditingHost
 }
 
 extension SharedSceneHost: EditorClipboardWritingHost {
-  @MainActor
   package func writeEditorClipboard(_ text: String) throws -> EditorClipboardOutcome {
     if InputDispatchContext.origin == .terminal,
       let reader = terminal as? TerminalReaderHost, reader.externalReaderOutput != nil

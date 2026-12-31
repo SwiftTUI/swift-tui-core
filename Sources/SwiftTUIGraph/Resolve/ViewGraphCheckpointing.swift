@@ -1,4 +1,3 @@
-@MainActor
 enum ViewGraphNodeCheckpointing {
   static func makeNodeCheckpoints(
     _ nodesByNodeID: [ViewNodeID: ViewNode]

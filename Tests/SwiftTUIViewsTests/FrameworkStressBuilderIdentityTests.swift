@@ -260,7 +260,7 @@ private func builderNodes(_ node: ResolvedNode) -> [ResolvedNode] {
   [node] + node.children.flatMap(builderNodes)
 }
 
-@MainActor private struct Builder001Probe: View {
+@MainActor private struct Builder001Probe: @MainActor View {
   var body: some View {
     VStack {
       for _ in 0..<0 { Text("never") }
@@ -268,7 +268,7 @@ private func builderNodes(_ node: ResolvedNode) -> [ResolvedNode] {
     }
   }
 }
-@MainActor private struct Builder002Probe: View {
+@MainActor private struct Builder002Probe: @MainActor View {
   var body: some View {
     VStack {
       for index in 0..<1 { Text("array-\(index)") }
@@ -276,15 +276,15 @@ private func builderNodes(_ node: ResolvedNode) -> [ResolvedNode] {
     }
   }
 }
-@MainActor private struct Builder003Probe: View {
+@MainActor private struct Builder003Probe: @MainActor View {
   var body: some View { VStack { for index in 0..<3 { Text("array-\(index)") } } }
 }
-@MainActor private struct Builder004Probe: View {
+@MainActor private struct Builder004Probe: @MainActor View {
   var body: some View {
     VStack { for row in 0..<2 { Group { for column in 0..<2 { Text("\(row)-\(column)") } } } }
   }
 }
-@MainActor private struct Builder005Probe: View {
+@MainActor private struct Builder005Probe: @MainActor View {
   let showOptional: Bool
   var body: some View {
     VStack {
@@ -293,15 +293,15 @@ private func builderNodes(_ node: ResolvedNode) -> [ResolvedNode] {
     }
   }
 }
-@MainActor private struct Builder007Probe: View {
+@MainActor private struct Builder007Probe: @MainActor View {
   let showContent: Bool
   var body: some View { VStack { if showContent { Text("content") } else { EmptyView() } } }
 }
-@MainActor private struct Builder008Probe: View {
+@MainActor private struct Builder008Probe: @MainActor View {
   let useFirst: Bool
   var body: some View { VStack { if useFirst { Text("same") } else { Text("same") } } }
 }
-@MainActor private struct Builder009Probe: View {
+@MainActor private struct Builder009Probe: @MainActor View {
   let showOuter: Bool
   let showInner: Bool
   var body: some View {
@@ -311,7 +311,7 @@ private func builderNodes(_ node: ResolvedNode) -> [ResolvedNode] {
     }
   }
 }
-@MainActor private struct Builder010Probe: View {
+@MainActor private struct Builder010Probe: @MainActor View {
   var body: some View {
     VStack {
       Text("item-0")
@@ -329,7 +329,7 @@ private func builderNodes(_ node: ResolvedNode) -> [ResolvedNode] {
     }
   }
 }
-@MainActor private struct Builder011Probe: View {
+@MainActor private struct Builder011Probe: @MainActor View {
   var body: some View {
     VStack {
       Text("A")
@@ -344,7 +344,7 @@ private func builderNodes(_ node: ResolvedNode) -> [ResolvedNode] {
     }
   }
 }
-@MainActor private struct Builder012Probe: View {
+@MainActor private struct Builder012Probe: @MainActor View {
   let expanded: Bool
   var body: some View {
     VStack {
@@ -359,7 +359,7 @@ private func builderNodes(_ node: ResolvedNode) -> [ResolvedNode] {
     }
   }
 }
-@MainActor private struct Builder013Probe: View {
+@MainActor private struct Builder013Probe: @MainActor View {
   var body: some View {
     VStack {
       Group { Text("left-0") }
@@ -375,7 +375,7 @@ private func builderNodes(_ node: ResolvedNode) -> [ResolvedNode] {
   }
   Text("D")
 }
-@MainActor private struct Builder016Probe: View {
+@MainActor private struct Builder016Probe: @MainActor View {
   let values: [String]
   var body: some View { VStack { ForEach(values, id: \.self) { Text($0) } } }
 }
@@ -383,7 +383,7 @@ private struct Builder017Value {
   let id: String
   let label: String
 }
-@MainActor private struct Builder017Probe: View {
+@MainActor private struct Builder017Probe: @MainActor View {
   var body: some View {
     VStack {
       ForEach(
@@ -395,7 +395,7 @@ private struct Builder017Value {
     }
   }
 }
-@MainActor private struct Builder018Probe: View {
+@MainActor private struct Builder018Probe: @MainActor View {
   var body: some View {
     VStack {
       ForEach(["X"], id: \.self) { Text("left-\($0)") }
@@ -403,7 +403,7 @@ private struct Builder017Value {
     }
   }
 }
-@MainActor private struct Builder019Probe: View {
+@MainActor private struct Builder019Probe: @MainActor View {
   var body: some View {
     VStack {
       ForEach(["A", "B"], id: \.self) { outer in
@@ -416,7 +416,7 @@ private struct Builder020Value {
   let id: String
   let visible: Bool
 }
-@MainActor private struct Builder020Probe: View {
+@MainActor private struct Builder020Probe: @MainActor View {
   var body: some View {
     VStack {
       ForEach(
@@ -426,7 +426,7 @@ private struct Builder020Value {
     }
   }
 }
-@MainActor private struct Builder021Probe: View {
+@MainActor private struct Builder021Probe: @MainActor View {
   var body: some View {
     VStack {
       ForEach(["row"], id: \.self) { _ in
@@ -438,7 +438,7 @@ private struct Builder020Value {
     }
   }
 }
-@MainActor private struct Builder022Probe: View {
+@MainActor private struct Builder022Probe: @MainActor View {
   var body: some View {
     VStack {
       ForEach(["row"], id: \.self) { _ in
@@ -448,13 +448,13 @@ private struct Builder020Value {
     }
   }
 }
-@MainActor private struct Builder023Probe: View {
+@MainActor private struct Builder023Probe: @MainActor View {
   let values: ArraySlice<String>
   var body: some View { VStack { ForEach(values, id: \.self) { Text($0) } } }
 }
-@MainActor private struct Builder025IdentityModifier: ViewModifier {
+@MainActor private struct Builder025IdentityModifier: @MainActor ViewModifier {
   func body(content: Content) -> some View { content.padding(1).id("inner") }
 }
-@MainActor private struct Builder025OffsetModifier: ViewModifier {
+@MainActor private struct Builder025OffsetModifier: @MainActor ViewModifier {
   func body(content: Content) -> some View { content.offset(x: 2, y: 1) }
 }

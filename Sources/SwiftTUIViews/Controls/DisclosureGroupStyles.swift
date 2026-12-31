@@ -25,7 +25,7 @@ public import SwiftTUICore
 /// Apply a style with `disclosureGroupStyle(_:)`, which stores it in
 /// the environment for that subtree; the nearest modifier wins.
 ///
-/// A conformance is a `Sendable` value type; a class cannot conform. A style
+/// A conformance is a value type; a class cannot conform. A style
 /// may store dynamic properties, which are prepared before `makeBody` runs.
 ///
 /// Each control has its own copy of the `State` that a style declares, in the
@@ -52,7 +52,9 @@ public import SwiftTUICore
 /// DisclosureGroup("Details", isExpanded: $expanded) { detail }
 ///   .disclosureGroupStyle(PlusMinusDisclosureGroupStyle())
 /// ```
-public protocol DisclosureGroupStyle: Sendable {
+///
+/// See <doc:Style-System> and <doc:Authoring-Styles>.
+public protocol DisclosureGroupStyle {
   /// The view type ``DisclosureGroupStyle/makeBody(configuration:)`` returns.
   associatedtype Body: View
   /// The name this style reports in snapshots, debug bundles, and style
@@ -72,7 +74,7 @@ public protocol DisclosureGroupStyle: Sendable {
   /// - Parameter configuration: The captured label and content, the expansion
   ///   binding, the render state, and the trigger wrapper for this group.
   /// - Returns: The view that renders in the disclosure group's place.
-  @ViewBuilder @MainActor
+  @ViewBuilder
   func makeBody(configuration: DisclosureGroupStyleConfiguration) -> Body
 
   /// Value-type conformance guard; use its default implementation.
@@ -116,8 +118,9 @@ extension DisclosureGroupStyle where Self: AnyObject {
 /// so a style can place `content` unconditionally and use `isExpanded` only for
 /// spacing and glyphs. The framework builds this value while it resolves a
 /// ``DisclosureGroup``; test targets build one directly through the fixture
-/// initializer, whose trigger wrapper installs nothing.
-public struct DisclosureGroupStyleConfiguration: Sendable {
+/// initializer, whose trigger wrapper installs nothing (see
+/// <doc:Testing-Styles>).
+public struct DisclosureGroupStyleConfiguration {
   /// The captured authored label.
   ///
   /// Placing this view in the body renders the title the group was declared
@@ -130,7 +133,7 @@ public struct DisclosureGroupStyleConfiguration: Sendable {
     package init<V: View>(
       stateOwnerScope: StateOwnerScope?,
       accessibilityContext: ResolveContext? = nil,
-      @ViewBuilder content: @escaping @MainActor () -> V
+      @ViewBuilder content: @escaping () -> V
     ) {
       payload = CapturedSubviewPayload(stateOwnerScope: stateOwnerScope, content: content)
         .anchored(in: accessibilityContext, slotName: "AuthoredLabel")
@@ -141,7 +144,7 @@ public struct DisclosureGroupStyleConfiguration: Sendable {
     /// - Parameter content: The view builder standing in for the authored
     ///   label.
     @_spi(StyleFixtures)
-    public init<V: View>(@ViewBuilder content: @escaping @MainActor () -> V) {
+    public init<V: View>(@ViewBuilder content: @escaping () -> V) {
       payload = CapturedSubviewPayload(content: content)
     }
 
@@ -165,7 +168,7 @@ public struct DisclosureGroupStyleConfiguration: Sendable {
 
     package init<V: View>(
       stateOwnerScope: StateOwnerScope?,
-      @ViewBuilder content: @escaping @MainActor () -> V
+      @ViewBuilder content: @escaping () -> V
     ) {
       payload = CapturedSubviewPayload(stateOwnerScope: stateOwnerScope, content: content)
     }
@@ -175,7 +178,7 @@ public struct DisclosureGroupStyleConfiguration: Sendable {
     /// - Parameter content: The view builder standing in for the authored
     ///   content.
     @_spi(StyleFixtures)
-    public init<V: View>(@ViewBuilder content: @escaping @MainActor () -> V) {
+    public init<V: View>(@ViewBuilder content: @escaping () -> V) {
       payload = CapturedSubviewPayload(content: content)
     }
 
@@ -260,7 +263,7 @@ public struct DisclosureGroupStyleConfiguration: Sendable {
   ///   normally the disclosure glyph and the label.
   /// - Returns: The trigger row, with the group's pointer route installed
   ///   around it.
-  @ViewBuilder @MainActor
+  @ViewBuilder
   public func trigger<Trigger: View>(@ViewBuilder content: () -> Trigger) -> some View {
     styleRoute(
       target: controlIdentity.map { controlIdentity in
@@ -316,7 +319,7 @@ private struct DisclosureAccessibilityContent: PrimitiveView, IterativeResolvabl
 /// built-in is available as a static on this type. The value participates in
 /// retained reuse: the stateless built-ins compare equal by type, and a custom
 /// style compares by value when it conforms to `Equatable`.
-public struct AnyDisclosureGroupStyle: Sendable, CustomStringConvertible,
+public struct AnyDisclosureGroupStyle: CustomStringConvertible,
   CustomDebugStringConvertible
 {
   package let snapshotLabel: String
@@ -347,7 +350,6 @@ public struct AnyDisclosureGroupStyle: Sendable, CustomStringConvertible,
     Self(CompactDisclosureGroupStyle())
   }
 
-  @MainActor
   package func resolveBody(
     configuration: DisclosureGroupStyleConfiguration, in context: ResolveContext
   ) -> ResolveWork<ResolvedNode> {
@@ -382,7 +384,6 @@ public struct AutomaticDisclosureGroupStyle: DisclosureGroupStyle {
   /// - Parameter configuration: The captured slots, render state, and trigger
   ///   wrapper for this group.
   /// - Returns: The column that renders in the group's place.
-  @MainActor
   public func makeBody(configuration: DisclosureGroupStyleConfiguration) -> some View {
     DisclosureGroupStyleBody(configuration: configuration, compact: false)
   }
@@ -414,7 +415,6 @@ public struct CompactDisclosureGroupStyle: DisclosureGroupStyle {
   /// - Parameter configuration: The captured slots, render state, and trigger
   ///   wrapper for this group.
   /// - Returns: The column that renders in the group's place.
-  @MainActor
   public func makeBody(configuration: DisclosureGroupStyleConfiguration) -> some View {
     DisclosureGroupStyleBody(configuration: configuration, compact: true)
   }
@@ -429,14 +429,12 @@ extension CompactDisclosureGroupStyle: ReuseTransparentStyle {}
 
 private protocol AnyDisclosureGroupStyleBox: AnyStyleBox {
 
-  @MainActor
   func resolveBody(configuration: DisclosureGroupStyleConfiguration, in context: ResolveContext)
     -> ResolveWork<ResolvedNode>
 }
 
 extension ConcreteStyleBox: AnyDisclosureGroupStyleBox where S: DisclosureGroupStyle {
 
-  @MainActor
   func resolveBody(configuration: DisclosureGroupStyleConfiguration, in context: ResolveContext)
     -> ResolveWork<ResolvedNode>
   {
@@ -479,7 +477,6 @@ private struct DisclosureGroupStyleBody: View {
 
 /// The previous placement knows the content's full height even if the
 /// reveal clipped it. Collapse needs that number, never the live controls.
-@MainActor
 package protocol DisclosureHeightSource: AnyObject {
   func disclosureHeight(at identity: Identity) -> Int
 }
@@ -495,7 +492,7 @@ private struct DisclosureReveal: PrimitiveView, IterativeResolvableView {
     let expanded = configuration.isExpanded
     let target = expanded ? 1.0 : 0.0
     let progress = AnimatableSiteResolver.layoutSample(target, in: context)
-    let source = AnimatableValueStorage.effectiveSink as? any DisclosureHeightSource
+    let source = SessionSinkLookup.animatableValue as? any DisclosureHeightSource
     let layout = DisclosureRevealLayout(
       progress: min(1, max(0, progress)),
       lastHeight: expanded ? 0 : source?.disclosureHeight(at: context.identity) ?? 0)

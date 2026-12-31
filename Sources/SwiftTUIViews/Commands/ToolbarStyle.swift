@@ -49,7 +49,7 @@ public enum ToolbarPlacement: Hashable, Sendable {
 /// ``AnyToolbarStyle/defaultTop``, so applying `.defaultTop` explicitly changes
 /// nothing.
 ///
-/// A conforming type must be a value type and `Sendable`, because the
+/// A conforming type must be a value type, because the
 /// environment carries it across resolves.
 ///
 /// There is no additional validator of a resolved style: placement is a closed
@@ -64,7 +64,7 @@ public enum ToolbarPlacement: Hashable, Sendable {
 ///   var placement: ToolbarPlacement { .bottom }
 /// }
 /// ```
-public protocol ToolbarStyle: Sendable {
+public protocol ToolbarStyle {
   /// The concrete `Layout` type that arranges the strip's items.
   ///
   /// It stays concrete rather than erased so the strip's signature cache can key on
@@ -162,7 +162,6 @@ private protocol AnyToolbarStyleBox: AnyStyleBox {
   /// rather than recomputed downstream.
   var layoutSignature: String? { get }
 
-  @MainActor
   func itemLayout() -> AnyLayout
 }
 
@@ -180,7 +179,6 @@ extension ConcreteStyleBox: AnyToolbarStyleBox where S: ToolbarStyle {
     toolbarLayoutSignature(style.itemLayout)
   }
 
-  @MainActor
   func itemLayout() -> AnyLayout {
     AnyLayout(style.itemLayout)
   }
@@ -192,11 +190,10 @@ extension ConcreteStyleBox: AnyToolbarStyleBox where S: ToolbarStyle {
 /// The concrete style stays boxed rather than being flattened at
 /// construction: the box keeps the concrete item layout available for the
 /// strip's reuse signature, and it keeps this initializer free of actor
-/// isolation (`AnyLayout`'s is `@MainActor`) so the environment key can
-/// hold a `static let` default.
+/// isolation so the environment key can hold a `static let` default.
 ///
 /// Both `toolbarStyle(_:)` overloads store this type in the environment.
-public struct AnyToolbarStyle: Sendable, CustomStringConvertible, CustomDebugStringConvertible {
+public struct AnyToolbarStyle: CustomStringConvertible, CustomDebugStringConvertible {
   private let box: any AnyToolbarStyleBox
 
   /// Wraps a concrete toolbar style for storage in the environment.
@@ -247,7 +244,6 @@ public struct AnyToolbarStyle: Sendable, CustomStringConvertible, CustomDebugStr
     box.layoutSignature
   }
 
-  @MainActor
   package var itemLayout: AnyLayout {
     box.itemLayout()
   }

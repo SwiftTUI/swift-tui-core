@@ -46,7 +46,6 @@ package enum ResolveEntityRouteStorage {
   @TaskLocal package static var current: ResolveEntityRoute?
 }
 
-@MainActor
 package protocol EntityRouteProvidingView {
   func resolveEntityRouteIdentity(in context: ResolveContext) -> EntityIdentity?
   var providesHostEscapingEntityRoute: Bool { get }
@@ -56,7 +55,6 @@ extension EntityRouteProvidingView {
   package var providesHostEscapingEntityRoute: Bool { false }
 }
 
-@MainActor
 package protocol EntityRouteProvidingModifier {
   func resolveEntityRouteIdentity(in context: ResolveContext) -> EntityIdentity
   var providesHostEscapingEntityRoute: Bool { get }
@@ -66,7 +64,6 @@ extension EntityRouteProvidingModifier {
   package var providesHostEscapingEntityRoute: Bool { false }
 }
 
-@MainActor
 package func withResolveEntityRoute<Result>(
   _ route: ResolveEntityRoute?,
   _ body: () -> Result
@@ -76,7 +73,6 @@ package func withResolveEntityRoute<Result>(
   }
 }
 
-@MainActor
 package func currentEntityRouteIdentity(
   in context: ResolveContext
 ) -> EntityIdentity? {
@@ -90,7 +86,6 @@ package func currentEntityRouteIdentity(
   return route.identity
 }
 
-@MainActor
 package func entityRouteIdentity<V: View>(
   for view: V,
   in context: ResolveContext

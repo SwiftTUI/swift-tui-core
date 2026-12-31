@@ -10,7 +10,7 @@ public import SwiftTUIViews
   package let placement: TerminalPlacement
   package let keyCommandBuilders: [SceneKeyCommandBuilder]
   package let appStorageStore: SettingsStore?
-  private let makeScopedRootViewClosure: @MainActor () -> ScopedBuilder<Content>
+  private let makeScopedRootViewClosure: () -> ScopedBuilder<Content>
 
   package init(
     identifier: WindowIdentifier,
@@ -20,7 +20,7 @@ public import SwiftTUIViews
     exitKeyBindings: ExitKeyBindings = .default,
     keyCommandBuilders: [SceneKeyCommandBuilder] = [],
     appStorageStore: SettingsStore? = nil,
-    makeRootView: @escaping @MainActor () -> ScopedBuilder<Content>
+    makeRootView: @escaping () -> ScopedBuilder<Content>
   ) {
     self.identifier = identifier
     self.title = title
@@ -32,11 +32,10 @@ public import SwiftTUIViews
     makeScopedRootViewClosure = makeRootView
   }
 
-  @_spi(Launch) @MainActor public func makeRootView() -> Content {
+  @_spi(Launch) public func makeRootView() -> Content {
     makeScopedRootViewClosure().build()
   }
 
-  @MainActor
   package func makeScopedRootView() -> ScopedBuilder<Content> {
     makeScopedRootViewClosure()
   }

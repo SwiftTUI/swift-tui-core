@@ -30,13 +30,39 @@ where Data: RandomAccessCollection, ID: Hashable & Sendable, Content: View {
   }
 
   func child(at index: Int) -> ResolvedNode {
-    let (element, row) = address(index)
-    let views = elements.childElements(at: element)
+    let element = address(index).element
+    return row(at: index, of: elements.childElements(at: element)) {
+      elements.child(at: element)
+    } ?? elements.child(at: element)
+  }
+
+  var indexedChildRealizer: (any IndexedChildRealizer)? {
+    elements.indexedChildRealizer == nil ? nil : self
+  }
+
+  func availableChild(at index: Int) -> ResolvedNode? {
+    let element = address(index).element
+    guard let views = elements.availableChildElements(at: element) else { return nil }
+    return row(at: index, of: views) { elements.availableChild(at: element) }
+  }
+
+  func availableChildElements(at index: Int) -> [ResolvedNode]? {
+    availableChild(at: index).map { [$0] }
+  }
+
+  /// The row at `index` among the views of its element. `whole` gives the
+  /// element as one node.
+  private func row(
+    at index: Int,
+    of views: [ResolvedNode],
+    whole: () -> ResolvedNode?
+  ) -> ResolvedNode? {
+    let row = address(index).row
     if views.count == rowsPerElement { return views[row] }
     // The type of the content counted views that did not resolve. The rows
     // have their places by then, so the first one takes what the element has.
     return row == 0
-      ? elements.child(at: element)
+      ? whole()
       : ResolvedNode(identity: elementIdentity(at: index), kind: .view(.emptyView))
   }
 
@@ -75,5 +101,20 @@ extension ElementRowSource: CollectionRowSource {
     of valueType: Value.Type
   ) -> RowValueIndex<Value>? {
     elements.rowValueIndex(of: valueType)
+  }
+}
+
+extension ElementRowSource: IndexedChildRealizer {
+  func realizeChild(at index: Int, preferring table: ConfinedValueTable?) -> ResolvedNode {
+    let element = address(index).element
+    let views = elements.realizingChildElements(at: element, preferring: table)
+    let whole = { elements.realizingChild(at: element, preferring: table) }
+    return row(at: index, of: views, whole: whole) ?? whole()
+  }
+
+  func realizeChildElements(at index: Int, preferring table: ConfinedValueTable?)
+    -> [ResolvedNode]
+  {
+    [realizeChild(at: index, preferring: table)]
   }
 }

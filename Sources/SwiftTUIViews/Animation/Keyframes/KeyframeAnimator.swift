@@ -73,8 +73,8 @@ where KeyframePath.Value == Value {
 
   private let initialValue: Value
   private let mode: Mode
-  private let content: @MainActor (Value) -> Content
-  private let keyframes: @MainActor (Value) -> KeyframePath
+  private let content: (Value) -> Content
+  private let keyframes: (Value) -> KeyframePath
   /// The state owner scope of the body that created `content`. The closure
   /// is evaluated inside this animator's body, where the ambient context is
   /// the animator's own; a `@State` the enclosing view owns must still read
@@ -97,8 +97,8 @@ where KeyframePath.Value == Value {
   public init(
     initialValue: Value,
     trigger: some Equatable,
-    @ViewBuilder content: @escaping @MainActor (Value) -> Content,
-    @KeyframesBuilder<Value> keyframes: @escaping @MainActor (Value) -> KeyframePath
+    @ViewBuilder content: @escaping (Value) -> Content,
+    @KeyframesBuilder<Value> keyframes: @escaping (Value) -> KeyframePath
   ) {
     self.initialValue = initialValue
     let triggerKey = KeyframeTriggerKey(trigger)
@@ -118,8 +118,8 @@ where KeyframePath.Value == Value {
   public init(
     initialValue: Value,
     repeating: Bool = true,
-    @ViewBuilder content: @escaping @MainActor (Value) -> Content,
-    @KeyframesBuilder<Value> keyframes: @escaping @MainActor (Value) -> KeyframePath
+    @ViewBuilder content: @escaping (Value) -> Content,
+    @KeyframesBuilder<Value> keyframes: @escaping (Value) -> KeyframePath
   ) {
     self.initialValue = initialValue
     mode = .onAppear(repeating: repeating)
@@ -147,7 +147,6 @@ where KeyframePath.Value == Value {
     case .trigger(let trigger):
       keyframeContent
         .task(id: KeyframeTriggerTaskKey(trigger: trigger, reduceMotion: reduceMotion)) {
-          @MainActor in
           await runTriggered(trigger, reduceMotion: reduceMotion)
         }
     case .onAppear(let repeating):
@@ -157,7 +156,7 @@ where KeyframePath.Value == Value {
           // change does, rather than resting at a start the keyframes leave.
           let end = oneShotSettled ? value : oneShotEndValue
           keyframeContent(showing: end)
-            .task { @MainActor in
+            .task {
               guard !Task.isCancelled, !oneShotSettled else { return }
               value = end
               flight = nil
@@ -165,7 +164,7 @@ where KeyframePath.Value == Value {
             }
         } else if flight != nil {
           keyframeContent
-            .task { @MainActor in
+            .task {
               guard !Task.isCancelled else { return }
               value = initialValue
               flight = nil
@@ -177,7 +176,7 @@ where KeyframePath.Value == Value {
         keyframeContent
       } else {
         keyframeContent
-          .task { @MainActor in
+          .task {
             await runFromAppearance(repeating: repeating)
           }
       }
@@ -210,7 +209,6 @@ where KeyframePath.Value == Value {
 
   // MARK: - Drivers
 
-  @MainActor
   private func runTriggered(_ trigger: KeyframeTriggerKey, reduceMotion: Bool) async {
     guard let previous = lastRunTrigger else {
       // Defensively establish a baseline for uninitialized trigger history.
@@ -247,7 +245,6 @@ where KeyframePath.Value == Value {
     await drive(timeline, from: start, repeating: false)
   }
 
-  @MainActor
   private func runFromAppearance(repeating: Bool) async {
     let start = MonotonicInstant.now()
     let timeline = KeyframeTimeline(
@@ -263,7 +260,6 @@ where KeyframePath.Value == Value {
   /// once. Lag recovery follows ``TimelineView``: a tick that is already due
   /// renders now and re-anchors the grid so the loop always suspends before
   /// its next write.
-  @MainActor
   private func drive(
     _ timeline: KeyframeTimeline<Value>,
     from start: MonotonicInstant,

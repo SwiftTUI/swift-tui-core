@@ -11,7 +11,6 @@ import SwiftTUICore
 // They build on the
 // selection-tag matching helpers in `PickerSelectionSupport.swift`.
 
-@MainActor
 func setBoundSelection<SelectionValue: Hashable>(
   _ binding: Binding<SelectionValue>,
   to tag: SelectionTag
@@ -25,7 +24,6 @@ func setBoundSelection<SelectionValue: Hashable>(
   return true
 }
 
-@MainActor
 func stepBoundSelection<SelectionValue: Hashable>(
   _ binding: Binding<SelectionValue>,
   orderedTags: [SelectionTag],

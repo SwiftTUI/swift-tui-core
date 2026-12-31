@@ -405,7 +405,6 @@ package enum AnimationPropertyValueApplication {
   /// runs for a sample. Every later write of the sample, including the
   /// re-projection after a late-preference pass, uses that geometry. Any
   /// other slot's sample is written as it is.
-  @MainActor
   package static func sampledValue(
     of sample: AnyAnimatable,
     for slot: AnimatableSlot

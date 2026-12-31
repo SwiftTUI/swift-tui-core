@@ -91,7 +91,7 @@ struct DeclaredViewCountTests {
     func check<V: View>(@ViewBuilder _ content: @escaping () -> V) {
       let source = ForEach(0..<1) { _ in content() }
         .indexedChildSource(in: .init(identity: testIdentity("DeclaredViewCount")))
-      let resolved = source?.childElements(at: 0).count
+      let resolved = source?.realizingChildElements(at: 0, preferring: nil).count
       #expect(
         declaredViewCount(of: V.self) == resolved.map(DeclaredViewCount.fixed), "\(V.self)")
     }

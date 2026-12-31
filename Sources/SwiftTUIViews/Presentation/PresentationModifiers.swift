@@ -12,7 +12,7 @@ public struct BuiltinPromptPresentationModifier<Actions: View, Message: View>:
   var actionsStateOwnerScope: StateOwnerScope?
   var messageStateOwnerScope: StateOwnerScope?
   var dismissStateOwnerScope: StateOwnerScope?
-  var onDismiss: (@MainActor @Sendable () -> Void)? = nil
+  var onDismiss: (() -> Void)? = nil
   var onDismissStateOwnerScope: StateOwnerScope? = nil
 
   package func makeResolveWork<Base: View>(
@@ -22,7 +22,8 @@ public struct BuiltinPromptPresentationModifier<Actions: View, Message: View>:
     let dismissInvalidator = context.invalidationProxy?.invalidator
     let onDismiss = presentationDismissObserver(
       onDismiss,
-      stateOwnerScope: onDismissStateOwnerScope
+      stateOwnerScope: onDismissStateOwnerScope,
+      in: context
     )
     let surface = spec.prepareSurface(context)
     return resolvePresentationModifier(
@@ -32,7 +33,7 @@ public struct BuiltinPromptPresentationModifier<Actions: View, Message: View>:
     ) { background, triggerIdentity in
       let backgroundIdentity = background.identity
       let portalEntryID = presentationAttachment(for: background, token: .family(spec.token))
-      let dismiss: @MainActor @Sendable () -> Void = {
+      let dismiss: () -> Void = {
         [isPresented, dismissStateOwnerScope, dismissInvalidator, triggerIdentity] in
         withStateOwnerScope(dismissStateOwnerScope) {
           isPresented.wrappedValue = false
@@ -83,7 +84,7 @@ public struct BuiltinSheetPresentationModifier<SheetContent: View>: IterativePri
   var sheetContent: SheetContent
   var sheetContentStateOwnerScope: StateOwnerScope?
   var dismissStateOwnerScope: StateOwnerScope?
-  var onDismiss: (@MainActor @Sendable () -> Void)? = nil
+  var onDismiss: (() -> Void)? = nil
   var onDismissStateOwnerScope: StateOwnerScope? = nil
 
   package func makeResolveWork<Base: View>(
@@ -93,7 +94,8 @@ public struct BuiltinSheetPresentationModifier<SheetContent: View>: IterativePri
     let dismissInvalidator = context.invalidationProxy?.invalidator
     let onDismiss = presentationDismissObserver(
       onDismiss,
-      stateOwnerScope: onDismissStateOwnerScope
+      stateOwnerScope: onDismissStateOwnerScope,
+      in: context
     )
     let surface = spec.prepareSurface(context)
     return resolvePresentationModifier(
@@ -149,12 +151,12 @@ package struct BuiltinItemPromptPresentationModifier<
   var title: String
   var item: Binding<Item?>
   var spec: PromptPresentationSpec
-  var actions: @MainActor (Item) -> Actions
-  var message: @MainActor (Item) -> Message
+  var actions: (Item) -> Actions
+  var message: (Item) -> Message
   var actionsStateOwnerScope: StateOwnerScope?
   var messageStateOwnerScope: StateOwnerScope?
   var dismissStateOwnerScope: StateOwnerScope?
-  var onDismiss: (@MainActor @Sendable () -> Void)?
+  var onDismiss: (() -> Void)?
   var onDismissStateOwnerScope: StateOwnerScope?
 
   package func makeResolveWork<Base: View>(
@@ -165,7 +167,8 @@ package struct BuiltinItemPromptPresentationModifier<
     let dismissInvalidator = context.invalidationProxy?.invalidator
     let onDismiss = presentationDismissObserver(
       onDismiss,
-      stateOwnerScope: onDismissStateOwnerScope
+      stateOwnerScope: onDismissStateOwnerScope,
+      in: context
     )
     let surface = spec.prepareSurface(context)
     return resolveItemPresentationModifier(
@@ -178,7 +181,7 @@ package struct BuiltinItemPromptPresentationModifier<
         for: background,
         token: .item(spec.token, AnyID(currentItem.id))
       )
-      let dismiss: @MainActor @Sendable () -> Void = {
+      let dismiss: () -> Void = {
         [itemBinding, dismissStateOwnerScope, dismissInvalidator, triggerIdentity] in
         withStateOwnerScope(dismissStateOwnerScope) {
           itemBinding.wrappedValue = nil
@@ -224,10 +227,10 @@ package struct BuiltinItemSheetPresentationModifier<
   var title: String
   var item: Binding<Item?>
   var spec: PromptPresentationSpec
-  var sheetContent: @MainActor (Item) -> SheetContent
+  var sheetContent: (Item) -> SheetContent
   var sheetContentStateOwnerScope: StateOwnerScope?
   var dismissStateOwnerScope: StateOwnerScope?
-  var onDismiss: (@MainActor @Sendable () -> Void)?
+  var onDismiss: (() -> Void)?
   var onDismissStateOwnerScope: StateOwnerScope?
 
   package func makeResolveWork<Base: View>(
@@ -239,7 +242,8 @@ package struct BuiltinItemSheetPresentationModifier<
     let dismissInvalidator = context.invalidationProxy?.invalidator
     let onDismiss = presentationDismissObserver(
       onDismiss,
-      stateOwnerScope: onDismissStateOwnerScope
+      stateOwnerScope: onDismissStateOwnerScope,
+      in: context
     )
     let surface = spec.prepareSurface(context)
     return resolveItemPresentationModifier(
@@ -367,7 +371,7 @@ public struct BuiltinPaletteSheetPresentationModifier: IterativePrimitiveViewMod
   package let isPresented: Binding<Bool>
   package let sheetContentStateOwnerScope: StateOwnerScope?
   package let dismissStateOwnerScope: StateOwnerScope?
-  package let onDismiss: (@MainActor @Sendable () -> Void)?
+  package let onDismiss: (() -> Void)?
   package let onDismissStateOwnerScope: StateOwnerScope?
 
   package init(
@@ -376,7 +380,7 @@ public struct BuiltinPaletteSheetPresentationModifier: IterativePrimitiveViewMod
     isPresented: Binding<Bool>,
     sheetContentStateOwnerScope: StateOwnerScope?,
     dismissStateOwnerScope: StateOwnerScope?,
-    onDismiss: (@MainActor @Sendable () -> Void)?,
+    onDismiss: (() -> Void)?,
     onDismissStateOwnerScope: StateOwnerScope?
   ) {
     self.title = title
@@ -395,7 +399,8 @@ public struct BuiltinPaletteSheetPresentationModifier: IterativePrimitiveViewMod
     let dismissInvalidator = context.invalidationProxy?.invalidator
     let onDismiss = presentationDismissObserver(
       onDismiss,
-      stateOwnerScope: onDismissStateOwnerScope
+      stateOwnerScope: onDismissStateOwnerScope,
+      in: context
     )
     let spec = palettePromptPresentationSpec(transition: transition)
     // Read while closed too, so a retained declaration observes style changes
@@ -421,7 +426,7 @@ public struct BuiltinPaletteSheetPresentationModifier: IterativePrimitiveViewMod
     ) { background, triggerIdentity in
       let backgroundIdentity = background.identity
       let portalEntryID = presentationAttachment(for: background, token: .family(spec.token))
-      let dismiss: @MainActor @Sendable () -> Void = {
+      let dismiss: () -> Void = {
         [isPresented, dismissStateOwnerScope, dismissInvalidator, triggerIdentity] in
         withStateOwnerScope(dismissStateOwnerScope) {
           isPresented.wrappedValue = false
@@ -483,22 +488,20 @@ extension View {
   /// each resolve, so an open palette stays in sync with subtree changes.
   ///
   /// Apply `paletteStyle(_:)` to the result to style this sheet.
-  @MainActor
   public func paletteSheet<S: StringProtocol>(
     _ title: S,
     isPresented: Binding<Bool>,
-    onDismiss: (@MainActor @Sendable () -> Void)? = nil
+    onDismiss: (() -> Void)? = nil
   ) -> some View {
     paletteSheet(title, isPresented: isPresented, transition: nil, onDismiss: onDismiss)
   }
 
   /// Presents the collected commands with an explicit transition on the dropdown.
-  @MainActor
   public func paletteSheet<S: StringProtocol>(
     _ title: S,
     isPresented: Binding<Bool>,
     transition: AnyTransition?,
-    onDismiss: (@MainActor @Sendable () -> Void)? = nil
+    onDismiss: (() -> Void)? = nil
   ) -> some View {
     modifier(
       BuiltinPaletteSheetPresentationModifier(

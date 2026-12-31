@@ -108,7 +108,7 @@ public struct VariadicView<Content: View>: PrimitiveView, IterativeResolvableVie
     visitor: (
       _ child: Any,
       _ childContext: ResolveContext,
-      _ resolveOne: @escaping @MainActor () -> ResolvedNode
+      _ resolveOne: @escaping () -> ResolvedNode
     ) -> Void
   ) {
     let slotContext = context.indexedChild(

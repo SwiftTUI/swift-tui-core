@@ -41,7 +41,9 @@ struct ImperativeStateOwnerScopeDispatchTests {
     )
     try renderInitial(secondary.runLoop)
 
-    command.action()
+    // The command's action lives in its session's confined-value table;
+    // dispatch runs on that session, as the palette style's activation does.
+    command.action(preferring: primary.runLoop.renderer.viewGraph.liveGraphs.confinedValues)
     try renderPending(primary.runLoop)
     try renderPending(secondary.runLoop)
 
@@ -605,7 +607,11 @@ struct ImperativeStateOwnerScopeDispatchTests {
     try renderInitial(primary.runLoop)
     try renderInitial(secondary.runLoop)
 
-    #expect(primary.runLoop.liveActionRegistry.dispatch(identity: testIdentity("ScopedLink")))
+    #expect(
+      primary.runLoop.renderer.withOwnRegistry {
+        primary.runLoop.liveActionRegistry.dispatch(identity: testIdentity("ScopedLink"))
+      }
+    )
     try renderPending(primary.runLoop)
     try renderPending(secondary.runLoop)
 
@@ -615,7 +621,7 @@ struct ImperativeStateOwnerScopeDispatchTests {
 }
 
 @MainActor
-private struct KeyCommandScopeFixture: View {
+private struct KeyCommandScopeFixture: @MainActor View {
   @State private var value = "idle"
 
   var body: some View {
@@ -646,7 +652,8 @@ private enum KeyCommandFocusField: Hashable {
   case second
 }
 
-private struct KeyCommandFocusWriteFixture: View {
+@MainActor
+private struct KeyCommandFocusWriteFixture: @MainActor View {
   @FocusState private var focusedField: KeyCommandFocusField?
 
   var body: some View {
@@ -679,14 +686,16 @@ private struct KeyCommandFocusWriteFixture: View {
   }
 }
 
-private struct KeyCommandEnvironmentReadFixture: View {
+@MainActor
+private struct KeyCommandEnvironmentReadFixture: @MainActor View {
   var body: some View {
     KeyCommandEnvironmentReadContent()
       .environment(\.dispatchContextProbe, "injected")
   }
 }
 
-private struct KeyCommandEnvironmentReadContent: View {
+@MainActor
+private struct KeyCommandEnvironmentReadContent: @MainActor View {
   @Environment(\.dispatchContextProbe) private var probe
   @State private var actionRead = "unread"
 
@@ -728,14 +737,16 @@ private struct ButtonEnvironmentReadContent: View {
   }
 }
 
-private struct GestureEnvironmentReadFixture: View {
+@MainActor
+private struct GestureEnvironmentReadFixture: @MainActor View {
   var body: some View {
     GestureEnvironmentReadContent()
       .environment(\.dispatchContextProbe, "injected")
   }
 }
 
-private struct GestureEnvironmentReadContent: View {
+@MainActor
+private struct GestureEnvironmentReadContent: @MainActor View {
   @Environment(\.dispatchContextProbe) private var probe
   @State private var changedRead = "unread"
   @State private var endedRead = "unread"
@@ -755,14 +766,16 @@ private struct GestureEnvironmentReadContent: View {
   }
 }
 
-private struct PointerHoverEnvironmentReadFixture: View {
+@MainActor
+private struct PointerHoverEnvironmentReadFixture: @MainActor View {
   var body: some View {
     PointerHoverEnvironmentReadContent()
       .environment(\.dispatchContextProbe, "injected")
   }
 }
 
-private struct PointerHoverEnvironmentReadContent: View {
+@MainActor
+private struct PointerHoverEnvironmentReadContent: @MainActor View {
   @Environment(\.dispatchContextProbe) private var probe
   @State private var hovers = 0
   @State private var hoverRead = "unread"
@@ -787,14 +800,16 @@ private enum ProbeStringPreferenceKey: PreferenceKey {
   }
 }
 
-private struct PreferenceChangeEnvironmentReadFixture: View {
+@MainActor
+private struct PreferenceChangeEnvironmentReadFixture: @MainActor View {
   var body: some View {
     PreferenceChangeEnvironmentReadContent()
       .environment(\.dispatchContextProbe, "injected")
   }
 }
 
-private struct PreferenceChangeEnvironmentReadContent: View {
+@MainActor
+private struct PreferenceChangeEnvironmentReadContent: @MainActor View {
   @Environment(\.dispatchContextProbe) private var probe
   @State private var flag = false
   @State private var changes = 0
@@ -824,7 +839,7 @@ private struct PreferenceChangeEnvironmentReadContent: View {
 }
 
 @MainActor
-private struct PaletteCommandScopeFixture: View {
+private struct PaletteCommandScopeFixture: @MainActor View {
   static let absorbed = PaletteCommandFixtureCaptureBox()
 
   @State private var value = "idle"
@@ -847,7 +862,7 @@ private final class PaletteCommandFixtureCaptureBox {
 }
 
 @MainActor
-private struct ToolbarScopeFixture: View {
+private struct ToolbarScopeFixture: @MainActor View {
   @State private var value = "idle"
 
   var body: some View {
@@ -865,7 +880,7 @@ private struct ToolbarScopeFixture: View {
 }
 
 @MainActor
-private struct ToolbarNilConstructionContextFixture: View {
+private struct ToolbarNilConstructionContextFixture: @MainActor View {
   @State private var value = "idle"
 
   var body: some View {
@@ -885,7 +900,7 @@ private struct ToolbarNilConstructionContextFixture: View {
 }
 
 @MainActor
-private struct DropDestinationScopeFixture: View {
+private struct DropDestinationScopeFixture: @MainActor View {
   @State private var value = "idle"
 
   var body: some View {
@@ -898,7 +913,7 @@ private struct DropDestinationScopeFixture: View {
 }
 
 @MainActor
-private struct GestureCallbackScopeFixture: View {
+private struct GestureCallbackScopeFixture: @MainActor View {
   @State private var status = "idle"
   @State private var commits = 0
   @GestureState private var dragOffset = Vector.zero
@@ -923,7 +938,7 @@ private struct GestureCallbackScopeFixture: View {
 }
 
 @MainActor
-private struct AppearLifecycleScopeFixture: View {
+private struct AppearLifecycleScopeFixture: @MainActor View {
   @State private var showsChild = false
   @State private var status = "idle"
 
@@ -949,7 +964,7 @@ private struct AppearLifecycleScopeFixture: View {
 }
 
 @MainActor
-private struct DisappearLifecycleScopeFixture: View {
+private struct DisappearLifecycleScopeFixture: @MainActor View {
   @State private var showsChild = true
   @State private var status = "idle"
 
@@ -975,7 +990,7 @@ private struct DisappearLifecycleScopeFixture: View {
 }
 
 @MainActor
-private struct ChangeLifecycleScopeFixture: View {
+private struct ChangeLifecycleScopeFixture: @MainActor View {
   @State private var count = 0
   @State private var status = "idle"
 
@@ -996,7 +1011,7 @@ private struct ChangeLifecycleScopeFixture: View {
 }
 
 @MainActor
-private struct TaskLifecycleScopeFixture: View {
+private struct TaskLifecycleScopeFixture: @MainActor View {
   @State private var showsChild = false
   @State private var status = "idle"
 
@@ -1023,7 +1038,7 @@ private struct TaskLifecycleScopeFixture: View {
 }
 
 @MainActor
-private struct MenuScopeFixture: View {
+private struct MenuScopeFixture: @MainActor View {
   var body: some View {
     Menu("Actions") {
       Text("Action 1")
@@ -1033,7 +1048,7 @@ private struct MenuScopeFixture: View {
 }
 
 @MainActor
-private struct ToggleScopeFixture: View {
+private struct ToggleScopeFixture: @MainActor View {
   @State private var isOn = false
 
   var body: some View {
@@ -1046,7 +1061,7 @@ private struct ToggleScopeFixture: View {
 }
 
 @MainActor
-private struct DisclosureScopeFixture: View {
+private struct DisclosureScopeFixture: @MainActor View {
   @State private var isExpanded = false
 
   var body: some View {
@@ -1061,7 +1076,7 @@ private struct DisclosureScopeFixture: View {
 }
 
 @MainActor
-private struct TextFieldScopeFixture: View {
+private struct TextFieldScopeFixture: @MainActor View {
   @State private var value = ""
 
   var body: some View {
@@ -1074,7 +1089,7 @@ private struct TextFieldScopeFixture: View {
 }
 
 @MainActor
-private struct TextEditorScopeFixture: View {
+private struct TextEditorScopeFixture: @MainActor View {
   @State private var value = ""
 
   var body: some View {
@@ -1088,7 +1103,7 @@ private struct TextEditorScopeFixture: View {
 }
 
 @MainActor
-private struct StepperScopeFixture: View {
+private struct StepperScopeFixture: @MainActor View {
   @State private var value = 0
 
   var body: some View {
@@ -1101,7 +1116,7 @@ private struct StepperScopeFixture: View {
 }
 
 @MainActor
-private struct SliderScopeFixture: View {
+private struct SliderScopeFixture: @MainActor View {
   @State private var value = 0
 
   var body: some View {
@@ -1114,7 +1129,7 @@ private struct SliderScopeFixture: View {
 }
 
 @MainActor
-private struct PickerScopeFixture: View {
+private struct PickerScopeFixture: @MainActor View {
   @State private var selection = "one"
 
   var body: some View {
@@ -1130,7 +1145,7 @@ private struct PickerScopeFixture: View {
 }
 
 @MainActor
-private struct ScrollViewScopeFixture: View {
+private struct ScrollViewScopeFixture: @MainActor View {
   @State private var position = ScrollCellOffset.zero
 
   var body: some View {
@@ -1150,7 +1165,7 @@ private struct ScrollViewScopeFixture: View {
 }
 
 @MainActor
-private struct LinkScopeFixture: View {
+private struct LinkScopeFixture: @MainActor View {
   @State private var opens = 0
 
   var body: some View {

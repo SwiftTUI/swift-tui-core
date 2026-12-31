@@ -192,7 +192,6 @@ package final class HostWireTransport: LayoutConfigurationHost, BrowserEditingHo
   }
 
   @discardableResult
-  @MainActor
   package func writeClipboard(_ text: String) throws -> Bool {
     let output = HostWireFrameEncoder.encodeClipboard(text)
     guard output != HostWireBudget.rejectionRecord else {

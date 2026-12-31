@@ -657,7 +657,8 @@ private final class KeyboardUntrackedBox {
 
 // MARK: - Styles
 
-private struct KeyboardRecordingButtonStyle: ButtonStyle {
+@MainActor
+private struct KeyboardRecordingButtonStyle: @MainActor ButtonStyle {
   let log: KeyboardActivationLog
 
   func makeBody(configuration: ButtonStyleConfiguration) -> some View {
@@ -669,7 +670,8 @@ private struct KeyboardRecordingButtonStyle: ButtonStyle {
   }
 }
 
-private struct KeyboardRecordingToggleStyle: ToggleStyle {
+@MainActor
+private struct KeyboardRecordingToggleStyle: @MainActor ToggleStyle {
   let log: KeyboardActivationLog
 
   func makeBody(configuration: ToggleStyleConfiguration) -> some View {
@@ -682,7 +684,8 @@ private struct KeyboardRecordingToggleStyle: ToggleStyle {
   }
 }
 
-private struct KeyboardRecordingLinkStyle: LinkStyle {
+@MainActor
+private struct KeyboardRecordingLinkStyle: @MainActor LinkStyle {
   let log: KeyboardActivationLog
 
   func resolveStyle(for configuration: LinkStyleConfiguration) -> ResolvedLinkStyle {
@@ -691,7 +694,8 @@ private struct KeyboardRecordingLinkStyle: LinkStyle {
   }
 }
 
-private struct KeyboardRecordingMenuStyle: MenuStyle {
+@MainActor
+private struct KeyboardRecordingMenuStyle: @MainActor MenuStyle {
   let log: KeyboardActivationLog
 
   func makeBody(configuration: MenuStyleConfiguration) -> some View {
@@ -708,7 +712,8 @@ private struct KeyboardRecordingMenuStyle: MenuStyle {
   }
 }
 
-private struct KeyboardRecordingDisclosureGroupStyle: DisclosureGroupStyle {
+@MainActor
+private struct KeyboardRecordingDisclosureGroupStyle: @MainActor DisclosureGroupStyle {
   let log: KeyboardActivationLog
 
   func makeBody(configuration: DisclosureGroupStyleConfiguration) -> some View {
@@ -731,7 +736,8 @@ private struct KeyboardRecordingDisclosureGroupStyle: DisclosureGroupStyle {
 // MARK: - Fixtures
 
 /// A Button whose action writes `@State` that the view draws.
-private struct KeyboardStateButtonFixture: View {
+@MainActor
+private struct KeyboardStateButtonFixture: @MainActor View {
   let log: KeyboardActivationLog
   @State private var count = 0
 
@@ -749,7 +755,8 @@ private struct KeyboardStateButtonFixture: View {
 
 /// A Button whose action changes only a plain reference box that the view
 /// reads, so the graph sees no write.
-private struct KeyboardUntrackedButtonFixture: View {
+@MainActor
+private struct KeyboardUntrackedButtonFixture: @MainActor View {
   let log: KeyboardActivationLog
   let box: KeyboardUntrackedBox
 
@@ -765,7 +772,8 @@ private struct KeyboardUntrackedButtonFixture: View {
   }
 }
 
-private struct KeyboardTwoButtonFixture: View {
+@MainActor
+private struct KeyboardTwoButtonFixture: @MainActor View {
   let held: KeyboardActivationLog
   let activated: KeyboardActivationLog
   @State private var count = 0
@@ -786,7 +794,8 @@ private struct KeyboardTwoButtonFixture: View {
   }
 }
 
-private struct KeyboardToggleFixture: View {
+@MainActor
+private struct KeyboardToggleFixture: @MainActor View {
   let log: KeyboardActivationLog
   @State private var isOn = false
 
@@ -807,7 +816,8 @@ private struct KeyboardToggleFixture: View {
 }
 
 /// A Link whose open-link action is replaced, so no program is started.
-private struct KeyboardLinkFixture: View {
+@MainActor
+private struct KeyboardLinkFixture: @MainActor View {
   let log: KeyboardActivationLog
   @State private var opened = 0
 
@@ -858,7 +868,8 @@ private struct KeyboardMenuAndButtonFixture: View {
   }
 }
 
-private struct KeyboardDisclosureFixture: View {
+@MainActor
+private struct KeyboardDisclosureFixture: @MainActor View {
   let log: KeyboardActivationLog
   @State private var isExpanded = false
 

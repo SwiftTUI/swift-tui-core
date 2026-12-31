@@ -12,32 +12,78 @@ import SwiftTUICore
 /// imperative handlers observe stale (or empty) values. The run loop
 /// registers a provider for its graph scope; snapshot re-materialization
 /// substitutes the live set when one is available.
-@MainActor
 package enum LiveFocusedValuesRegistry {
-  private static var providersByScope: [StateGraphScopeID: @MainActor () -> FocusedValues?] = [:]
-  private(set) static var overrideFocusedValues: FocusedValues?
+  /// One run loop's published focused values. The owner reference is weak so
+  /// a torn-down run loop's entry is dropped at the next publish.
+  private final class Entry {
+    weak var owner: AnyObject?
+    var values: FocusedValues
 
-  /// Records the live provider for `scope`, sweeping entries whose provider
-  /// has died (returns `nil`). Idempotent — a run loop re-registers under the
-  /// same key.
-  package static func register(
-    scope: StateGraphScopeID,
-    provider: @escaping @MainActor () -> FocusedValues?
-  ) {
-    providersByScope = providersByScope.filter { $0.value() != nil }
-    providersByScope[scope] = provider
+    init(owner: AnyObject, values: FocusedValues) {
+      self.owner = owner
+      self.values = values
+    }
   }
 
-  /// The live focused values for `scope`, or `nil` when no live provider is
-  /// registered (snapshot values remain the best available). An active
-  /// ``withFocusedValuesOverride(_:_:)`` scope wins over the provider.
+  /// Per-graph-registry storage: focused values stay with the registry bound
+  /// to the thread or graph that publishes and reads them.
+  private final class Store {
+    var entries: [StateGraphScopeID: Entry] = [:]
+  }
+
+  private static let overrideSlot = ThreadScopedValue<FocusedValues>()
+
+  package static var overrideFocusedValues: FocusedValues? {
+    overrideSlot.current
+  }
+
+  private static func store(in registry: LiveViewGraphRegistry) -> Store {
+    registry.attachment(Store.self) { Store() }
+  }
+
+  /// Publishes `owner`'s current focused values as the live set for `scope`.
+  /// The run loop calls this whenever its focused values change.
+  package static func publish(
+    _ values: FocusedValues,
+    for scope: StateGraphScopeID,
+    owner: AnyObject,
+    in registry: LiveViewGraphRegistry
+  ) {
+    let store = store(in: registry)
+    store.entries = store.entries.filter { $0.value.owner != nil }
+    if let entry = store.entries[scope], entry.owner === owner {
+      entry.values = values
+    } else {
+      store.entries[scope] = Entry(owner: owner, values: values)
+    }
+  }
+
+  /// The set `graph`'s run loop last published, or `nil` when none did.
+  package static func publishedFocusedValues(for graph: ViewGraph) -> FocusedValues? {
+    guard let entry = store(in: graph.liveGraphs).entries[graph.stateGraphScopeID],
+      entry.owner != nil
+    else {
+      return nil
+    }
+    return entry.values
+  }
+
+  /// The live focused values for `scope`, or `nil` when no run loop published
+  /// any (snapshot values remain the best available). An active
+  /// ``withFocusedValuesOverride(_:_:)`` scope wins over the published set.
   package static func currentFocusedValues(
-    for scope: StateGraphScopeID
+    for scope: StateGraphScopeID,
+    in registry: LiveViewGraphRegistry? = LiveViewGraphRegistry.current
   ) -> FocusedValues? {
-    if let overrideFocusedValues {
+    if let overrideFocusedValues = overrideSlot.current {
       return overrideFocusedValues
     }
-    return providersByScope[scope]?()
+    guard let registry,
+      let entry = store(in: registry).entries[scope], entry.owner != nil
+    else {
+      return nil
+    }
+    return entry.values
   }
 
   /// Runs `body` with `values` substituted as the live focused values for
@@ -56,9 +102,14 @@ package enum LiveFocusedValuesRegistry {
     guard let values else {
       return try body()
     }
-    let saved = overrideFocusedValues
-    overrideFocusedValues = values
-    defer { overrideFocusedValues = saved }
-    return try body()
+    return try overrideSlot.withValue(values, body)
+  }
+}
+
+extension ViewGraph {
+  /// Publishes `values` as this graph's live focused values, standing in for a
+  /// run loop. For tests that resolve a graph without one.
+  package func publishFocusedValuesForTesting(_ values: FocusedValues) {
+    LiveFocusedValuesRegistry.publish(values, for: stateGraphScopeID, owner: self, in: liveGraphs)
   }
 }

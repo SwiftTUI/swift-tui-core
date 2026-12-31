@@ -154,7 +154,7 @@ struct CollectionViewportRecoveryTests {
 }
 
 @MainActor
-private struct ViewportRecoveryGrowingTable: View {
+private struct ViewportRecoveryGrowingTable: @MainActor View {
   var multiple = false
   @State private var grown = false
   var body: some View {
@@ -178,7 +178,7 @@ private struct ViewportRecoveryGrowingTable: View {
 }
 
 @MainActor
-private struct ViewportRecoveryTable: View {
+private struct ViewportRecoveryTable: @MainActor View {
   let heights: [Int]
   let height: Int
   let separators: Bool
@@ -217,7 +217,7 @@ private struct ViewportRecoveryTable: View {
 }
 
 @MainActor
-private struct ViewportRecoveryGrowingList: View {
+private struct ViewportRecoveryGrowingList: @MainActor View {
   let countChange: Int
   var removesFocusedRow = false
   @State private var grown = false
@@ -248,7 +248,8 @@ private struct ViewportRecoveryGrowingList: View {
   }
 }
 
-private struct ViewportRecoveryListStyle: ListStyle {
+@MainActor
+private struct ViewportRecoveryListStyle: @MainActor ListStyle {
   @MainActor
   func resolveStyle(for configuration: ListStyleConfiguration) -> ResolvedListStyle {
     ResolvedListStyle(

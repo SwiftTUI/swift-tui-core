@@ -51,7 +51,8 @@ private final class RowCapture {
   var third: Binding<Person>?
 }
 
-private struct DuplicateRowsHost: View {
+@MainActor
+private struct DuplicateRowsHost: @MainActor View {
   @State private var people = [
     Person(id: 0, name: "Other"), Person(id: 1, name: "Ada"),
     Person(id: 1, name: "Brian"), Person(id: 1, name: "Cora"),

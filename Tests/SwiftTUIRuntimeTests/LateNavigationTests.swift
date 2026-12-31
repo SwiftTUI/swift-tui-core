@@ -157,7 +157,8 @@ struct LateNavigationTests {
     var secondPath = [2]
   }
 
-  private struct LiveStack: View {
+  @MainActor
+  private struct LiveStack: @MainActor View {
     let log: Log
     @State private var path: [Int] = []
     @State private var revision = 0
@@ -232,7 +233,8 @@ struct LateNavigationTests {
     #expect(h.runLoop.renderer.viewGraph.debugTeardownCoherenceViolation() == nil)
   }
 
-  private struct Removal: View {
+  @MainActor
+  private struct Removal: @MainActor View {
     let form: Form
     let late: Bool
     let log: Log

@@ -6,9 +6,8 @@ extension View {
   /// Return `.cancel` to keep the session alive for cancellable requests such
   /// as configured exit keys and host termination signals. Input-stream EOF
   /// still ends the session after handlers run.
-  @MainActor
   public func onTerminationRequest(
-    perform action: @escaping @MainActor @Sendable (TerminationRequest) -> TerminationDisposition
+    perform action: @escaping (TerminationRequest) -> TerminationDisposition
   ) -> ModifiedContent<Self, TerminationRequestModifier> {
     modifier(
       TerminationRequestModifier(
@@ -19,13 +18,13 @@ extension View {
   }
 }
 
-public struct TerminationRequestModifier: IterativePrimitiveViewModifier, Sendable {
+public struct TerminationRequestModifier: IterativePrimitiveViewModifier {
   package let stateOwnerScope: ImperativeStateOwnerScopeSnapshot?
-  package let action: @MainActor @Sendable (TerminationRequest) -> TerminationDisposition
+  package let action: (TerminationRequest) -> TerminationDisposition
 
   package init(
     stateOwnerScope: ImperativeStateOwnerScopeSnapshot?,
-    action: @escaping @MainActor @Sendable (TerminationRequest) -> TerminationDisposition
+    action: @escaping (TerminationRequest) -> TerminationDisposition
   ) {
     self.stateOwnerScope = stateOwnerScope
     self.action = action
@@ -43,7 +42,7 @@ public struct TerminationRequestModifier: IterativePrimitiveViewModifier, Sendab
       )
       intake.registerTerminationHandler(
         identity: node.identity,
-        handler: action
+        handler: { request in action(request) }
       )
       return [node]
 

@@ -23,7 +23,7 @@ extension View {
   /// Passing `nil` disables animation for the modifiers in `body`.
   public func animation<Content: View>(
     _ animation: Animation?,
-    @ViewBuilder body: @escaping @MainActor (PlaceholderContentView<Self>) -> Content
+    @ViewBuilder body: @escaping (PlaceholderContentView<Self>) -> Content
   ) -> some View {
     ScopedTransactionContent(
       base: self,
@@ -39,7 +39,7 @@ extension View {
   /// See ``View/animation(_:body:)``.
   public func transaction<Content: View>(
     _ transform: @escaping @Sendable (inout Transaction) -> Void,
-    @ViewBuilder body: @escaping @MainActor (PlaceholderContentView<Self>) -> Content
+    @ViewBuilder body: @escaping (PlaceholderContentView<Self>) -> Content
   ) -> some View {
     ScopedTransactionContent(base: self, transform: transform, content: body)
   }
@@ -56,13 +56,13 @@ package struct ScopedTransactionContent<Base: View, Content: View>: PrimitiveVie
 {
   package let base: Base
   package let transform: @Sendable (inout Transaction) -> Void
-  package let content: @MainActor (PlaceholderContentView<Base>) -> Content
+  package let content: (PlaceholderContentView<Base>) -> Content
   private let stateOwnerScope: StateOwnerScope?
 
   package init(
     base: Base,
     transform: @escaping @Sendable (inout Transaction) -> Void,
-    content: @escaping @MainActor (PlaceholderContentView<Base>) -> Content
+    content: @escaping (PlaceholderContentView<Base>) -> Content
   ) {
     self.base = base
     self.transform = transform

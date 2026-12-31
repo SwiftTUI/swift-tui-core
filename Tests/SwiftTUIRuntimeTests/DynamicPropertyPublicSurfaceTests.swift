@@ -13,7 +13,6 @@ import Testing
 /// an imperative mutator through its projection. Conforming to
 /// `DynamicProperty` is what gives each instance distinct composed storage.
 @propertyWrapper
-@MainActor
 private struct CountedBumps: DynamicProperty {
   @State private var count = 0
 
@@ -36,7 +35,8 @@ private struct CountedBumps: DynamicProperty {
   }
 }
 
-private struct BumpPairView: View {
+@MainActor
+private struct BumpPairView: @MainActor View {
   @CountedBumps private var left: Int
   @CountedBumps private var right: Int
 

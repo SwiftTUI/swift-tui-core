@@ -1718,10 +1718,6 @@
       "category": "runtime-integration",
       "reason": "Exercises the composed renderer, run loop, host, or a runtime-backed fixture."
     },
-    "Tests/SwiftTUIRuntimeTests/FrameTailWorkerFallbackTests.swift": {
-      "category": "source-policy",
-      "reason": "Reads repository sources or manifests to check a structural contract."
-    },
     "Tests/SwiftTUIRuntimeTests/FrameworkStressAccessibilityFocusTests.swift": {
       "category": "runtime-integration",
       "reason": "Exercises the composed renderer, run loop, host, or a runtime-backed fixture."
@@ -4741,6 +4737,82 @@
     "Tests/SwiftTUIViewsTests/GlyphReferenceTests.swift": {
       "category": "view-authoring",
       "reason": "Compare the four host glyph tables, border sets, spinner presets and fill ladders to the public reference."
+    },
+    "Tests/SwiftTUICoreTests/CacheIsolationTests.swift": {
+      "category": "core-rendering",
+      "reason": "Drives the shared layout and text caches from concurrent tasks."
+    },
+    "Tests/SwiftTUIGraphTests/ConcurrentViewGraphIsolationTests.swift": {
+      "category": "graph",
+      "reason": "Runs frames of independent view graphs in turn and compares their state."
+    },
+    "Tests/SwiftTUIGraphTests/ConfinedValueTableTests.swift": {
+      "category": "graph",
+      "reason": "Drives the table that holds one session's confined values."
+    },
+    "Tests/SwiftTUIGraphTests/GraphScopeIsolationTests.swift": {
+      "category": "graph",
+      "reason": "Resolves graph scopes in the registry of their own isolation."
+    },
+    "Tests/SwiftTUIViewsTests/TwoActorViewGraphTests.swift": {
+      "category": "view-authoring",
+      "reason": "Writes authored state in two view graphs on two actors, without a run loop."
+    },
+    "Tests/SwiftTUIRuntimeTests/ConcurrentSessionIsolationTests.swift": {
+      "category": "runtime-integration",
+      "reason": "Drives two composed run loops in turn and compares their output."
+    },
+    "Tests/SwiftTUIRuntimeTests/DedicatedThreadExecutorTests.swift": {
+      "category": "target-contract",
+      "reason": "Drives the dedicated thread executor directly."
+    },
+    "Tests/SwiftTUIRuntimeTests/FrameTailPolicyTests.swift": {
+      "category": "runtime-integration",
+      "reason": "Renders frames with each placement of the frame tail."
+    },
+    "Tests/SwiftTUIRuntimeTests/LayoutRealizationRequestTests.swift": {
+      "category": "runtime-integration",
+      "reason": "Lays out authored collections and fulfils their realization requests."
+    },
+    "Tests/SwiftTUIRuntimeTests/MainActorActionIsolationTests.swift": {
+      "category": "runtime-integration",
+      "reason": "Dispatches main-actor view actions through the run loop."
+    },
+    "Tests/SwiftTUIRuntimeTests/RunLoopWakeStreamTests.swift": {
+      "category": "runtime-integration",
+      "reason": "Wakes a running run loop from its input, signal and scheduler sources."
+    },
+    "Tests/SwiftTUIRuntimeTests/SessionPresentationClockTests.swift": {
+      "category": "runtime-integration",
+      "reason": "Runs sessions and the event pump on an injected clock."
+    },
+    "Tests/SwiftTUIRuntimeTests/StandardIOTransportTests.swift": {
+      "category": "target-contract",
+      "reason": "Drives the standard I/O transport against pipes and a fake controller."
+    },
+    "Tests/SwiftTUIRuntimeTests/StreamTransportTests.swift": {
+      "category": "target-contract",
+      "reason": "Drives the stream transport and its input buffer directly."
+    },
+    "Tests/SwiftTUIRuntimeTests/TaskRunnerStructuredScopeTests.swift": {
+      "category": "runtime-integration",
+      "reason": "Runs view tasks as child tasks of a run."
+    },
+    "Tests/SwiftTUIRuntimeTests/TerminalSessionReattachTests.swift": {
+      "category": "runtime-integration",
+      "reason": "Dismisses and resumes sessions over fake transports."
+    },
+    "Tests/SwiftTUIRuntimeTests/TerminalSessionTests.swift": {
+      "category": "runtime-integration",
+      "reason": "Runs sessions over fake transports."
+    },
+    "Tests/SwiftTUIRuntimeTests/ConfinedActionOwnerTests.swift": {
+      "category": "runtime-integration",
+      "reason": "Calls a kept environment action from the session's actor and from another actor."
+    },
+    "Tests/SwiftTUIRuntimeTests/TwoSessionIsolationTests.swift": {
+      "category": "runtime-integration",
+      "reason": "Runs two sessions on different actors and executors at the same time."
     }
   }
 }

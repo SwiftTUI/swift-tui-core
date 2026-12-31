@@ -52,7 +52,7 @@ else
       grep -v '^$' |
       grep -v '^//' |
       grep -vFx 'associatedtype Body: View' |
-      grep -vFx '@ViewBuilder @MainActor' |
+      grep -vFx '@ViewBuilder' |
       grep -vFx 'var body: Body { get }' |
       grep -vFx '@_documentation(visibility: internal)' |
       grep -vFx 'static var _viewValueTypeWitness: Void { get }' ||
@@ -92,14 +92,16 @@ Scene:Sources/SwiftTUIRuntime/Scenes/App.swift
 App:Sources/SwiftTUIRuntime/Scenes/App.swift
 EOF
 
-if ! rg -U -n -P --quiet -- '(?:@preconcurrency\s+)?@MainActor(?:\s+@preconcurrency)?\s+public protocol View \{' \
+# A session runs its app, scenes and views on the isolation of its caller, so
+# the authoring protocols name no actor.
+if rg -U -n -P --quiet -- '@MainActor(?:\s+@preconcurrency)?\s+public protocol View \{' \
   Sources/SwiftTUIViews/Resolution/ViewProtocols.swift; then
-  fail "The public View protocol must stay @MainActor-annotated."
+  fail "The public View protocol must stay nonisolated."
 fi
 
-if ! rg -U -n -P --quiet -- '@ViewBuilder\s+(?:@preconcurrency\s+)?@MainActor(?:\s+@preconcurrency)?\s+var body: Body \{ get \}' \
+if ! rg -U -n -P --quiet -- '@ViewBuilder\s+var body: Body \{ get \}' \
   Sources/SwiftTUIViews/Resolution/ViewProtocols.swift; then
-  fail "View.body must stay @ViewBuilder and @MainActor-annotated."
+  fail "View.body must stay @ViewBuilder and nonisolated."
 fi
 
 if rg -U -n -P --quiet -- 'extension\s+View\s*(?:where[^{]+)?\{\s*public\s+var\s+body\s*:\s*Never' \
@@ -107,29 +109,24 @@ if rg -U -n -P --quiet -- 'extension\s+View\s*(?:where[^{]+)?\{\s*public\s+var\s
   fail "Public primitive body witnesses must not be declared directly on extension View."
 fi
 
-if ! rg -U -n -P --quiet -- '(?:@preconcurrency\s+)?@MainActor(?:\s+@preconcurrency)?\s+public protocol Scene \{' \
+if rg -U -n -P --quiet -- '@MainActor(?:\s+@preconcurrency)?\s+public protocol Scene \{' \
   Sources/SwiftTUIRuntime/Scenes/App.swift; then
-  fail "The public Scene protocol must stay @MainActor-annotated."
+  fail "The public Scene protocol must stay nonisolated."
 fi
 
-if ! rg -U -n -P --quiet -- '(?:@preconcurrency\s+)?@MainActor(?:\s+@preconcurrency)?\s+var body: Body \{ get \}' \
+if rg -U -n -P --quiet -- '@MainActor(?:\s+@preconcurrency)?\s+var body: Body \{ get \}' \
   Sources/SwiftTUIRuntime/Scenes/App.swift; then
-  fail "Scene.body must stay @MainActor-annotated."
+  fail "Scene.body and App.body must stay nonisolated."
 fi
 
-if ! rg -U -n -P --quiet -- '(?:@preconcurrency\s+)?@MainActor(?:\s+@preconcurrency)?\s+public protocol App \{' \
+if rg -U -n -P --quiet -- '@MainActor(?:\s+@preconcurrency)?\s+public protocol App \{' \
   Sources/SwiftTUIRuntime/Scenes/App.swift; then
-  fail "The public App protocol must stay @MainActor-annotated."
+  fail "The public App protocol must stay nonisolated."
 fi
 
-if ! rg -U -n -P --quiet -- 'nonisolated\s+init\(\)' \
+if ! rg -U -n -P --quiet -- '@SceneBuilder\s+var body: Body \{ get \}' \
   Sources/SwiftTUIRuntime/Scenes/App.swift; then
-  fail "App.init must stay nonisolated so runner/argument protocols can compose with App."
-fi
-
-if ! rg -U -n -P --quiet -- '@SceneBuilder\s+(?:@preconcurrency\s+)?@MainActor(?:\s+@preconcurrency)?\s+var body: Body \{ get \}' \
-  Sources/SwiftTUIRuntime/Scenes/App.swift; then
-  fail "App.body must stay @SceneBuilder and @MainActor-annotated."
+  fail "App.body must stay @SceneBuilder and nonisolated."
 fi
 
 if ! rg -U -n -P --quiet -- 'package struct Resolver\s*\{' \
@@ -142,16 +139,16 @@ if rg -U -n -P --quiet -- '@MainActor\s+public func resolve<' \
   fail "Resolver.resolve must not be public; render phase IR stays package-only."
 fi
 
-# The type gives `render` and `renderAsync` their isolation. A member opts out
-# of it with `nonisolated` or `@concurrent`.
-if ! rg -U -n -P --quiet -- '@MainActor\s+public final class DefaultRenderer\s*\{' \
+# A renderer is confined to the isolation that makes it: it names no actor and is
+# not Sendable. No render call may leave the caller's isolation.
+if ! rg -U -n -P --quiet -- '(?<!@MainActor)\n(?:@safe )?public final class DefaultRenderer\s*\{' \
   Sources/SwiftTUIRuntime/DefaultRenderer.swift; then
-  fail "DefaultRenderer must stay a @MainActor final class."
+  fail "DefaultRenderer must stay a nonisolated final class that is not Sendable."
 fi
 
-if rg -U -n -P --quiet -- '(nonisolated(\(nonsending\))?|@concurrent)(\s+(public|package|nonisolated))*\s+func render' \
+if rg -U -n -P --quiet -- '(@MainActor|@concurrent)(\s+(public|package|nonisolated))*\s+func render' \
   Sources/SwiftTUIRuntime/DefaultRenderer.swift; then
-  fail "DefaultRenderer.render must stay @MainActor."
+  fail "DefaultRenderer.render must stay on the isolation of its caller."
 fi
 
 if ! rg -U -n -P --quiet -- 'public struct RenderResult\s*:\s*Equatable,\s*Sendable\s*\{' \
@@ -192,14 +189,14 @@ public\s+enum\s+SemanticRole\b
 public\s+struct\s+ArtifactTextPrinter\b
 EOF
 
-if ! rg -U -n -P --quiet -- 'public init\s*\(\s*get: @escaping @MainActor @Sendable \(\) -> Value,\s*set: @escaping @MainActor @Sendable \(Value\) -> Void' \
+if ! rg -U -n -P --quiet -- 'public init\s*\(\s*get: @escaping \(\) -> Value,\s*set: @escaping \(Value\) -> Void' \
   Sources/SwiftTUIViews/Resolution/ViewBaseTypes.swift; then
-  fail "Binding.init(get:set:) must keep honest @MainActor get/set closures."
+  fail "Binding.init(get:set:) must keep plain closures, which run on the session."
 fi
 
-if ! rg -n --fixed-strings --quiet -- '@_inheritActorContext' \
+if ! rg -U -n -P --quiet -- 'public func task\(\s*priority: ViewTaskPriority = \.userInitiated,\s*_ action: @escaping \(\) async -> Void' \
   Sources/SwiftTUIViews/Modifiers/ViewLifecycleModifiers.swift; then
-  fail "View.task must keep actor-inheriting task closures."
+  fail "View.task must keep plain closures, which run on the session."
 fi
 
 if ! rg -n --fixed-strings --quiet -- 'public func task<ID: Equatable>(' \
@@ -207,20 +204,21 @@ if ! rg -n --fixed-strings --quiet -- 'public func task<ID: Equatable>(' \
   fail "The public task(id:) overload must stay available."
 fi
 
-if ! rg -n --fixed-strings --quiet -- 'action: @escaping @MainActor @Sendable () -> Void' \
+if ! rg -n --fixed-strings --quiet -- 'action: @escaping () -> Void' \
   Sources/SwiftTUIViews/Controls/Button.swift; then
-  fail "Button public actions must stay @MainActor @Sendable."
+  fail "Button public actions must stay plain closures, which run on the session."
 fi
 
-if ! rg -n --fixed-strings --quiet -- 'private let handler: @MainActor @Sendable (LinkDestination) -> Bool' \
+if ! rg -n --fixed-strings --quiet -- 'private let handler: ConfinedValue<(LinkDestination) -> Bool>?' \
   Sources/SwiftTUIViews/Environment/EnvironmentActions.swift; then
-  fail "OpenLinkAction must stay main-actor-aware."
+  fail "OpenLinkAction must hold its handler by a handle into the session."
 fi
 
 while IFS= read -r doc_file; do
   [ -z "$doc_file" ] && continue
-  if ! rg -n --fixed-strings --quiet -- '@MainActor' "$doc_file"; then
-    fail "$doc_file should document the @MainActor authoring model."
+  if ! rg -n --fixed-strings --quiet -- 'nonisolated authoring protocols' "$doc_file" &&
+    ! rg -n --fixed-strings --quiet -- 'authoring protocols are nonisolated' "$doc_file"; then
+    fail "$doc_file should document the nonisolated authoring model."
   fi
 done <<'EOF'
 docs/ARCHITECTURE.md

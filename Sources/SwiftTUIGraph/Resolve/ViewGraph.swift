@@ -155,7 +155,6 @@ extension ViewGraph {
   }
 }
 
-@MainActor
 package final class ViewGraph {
   // CHECKPOINT TOTALITY CONTRACT (audit finding F4):
   // The mutable graph state is grouped into the value-typed field groups in
@@ -166,13 +165,28 @@ package final class ViewGraph {
   // so the groups carry the totality contract by construction.
   package internal(set) var root: ViewNode?
   /// Immutable graph-lifetime identity used by callback-facing state handles.
-  /// Issued globally and deliberately excluded from checkpoint restore.
+  /// Issued globally and deliberately excluded from checkpoint restore. Set
+  /// only in `init`: once to a fresh scope, then to that scope anchored to
+  /// this graph (which needs `self`).
   package let stateGraphScopeID: StateGraphScopeID
+  /// The registry of the isolation domain that owns this graph.
+  package let liveGraphs: LiveViewGraphRegistry
+  /// Lease fires waiting for this graph's session. Deliberately excluded
+  /// from checkpoint restore: a fire names a registration token, which the
+  /// drain checks against the restored node.
+  package let dynamicPropertyLeaseInbox = DynamicPropertyLeaseInbox()
+  /// The animation and announcement sinks of the session this graph is bound
+  /// to. Deliberately excluded from checkpoint restore.
+  package let sessionSinks = ViewGraphSessionSinks()
 
   /// Per-frame diagnostics tallies (anchor-projection walk counters).
   /// Deliberately outside the checkpointed field groups: diagnostics, not
   /// graph state — a checkpoint restore must not rewind them.
   package let resolveDiagnostics = ViewGraphResolveDiagnostics()
+  /// The head-side realizers of this graph's layout-dependent content. Entries
+  /// retire with their handles, so the table never outlives the resolved trees
+  /// that name it.
+  package let layoutDependentContentTable = LayoutDependentContentTable()
 
   #if DEBUG
     /// Separate diagnostic history; checkpointed without changing production dependencies.
@@ -299,7 +313,7 @@ package final class ViewGraph {
     set { index.effectRegistrationOwnerNodeIDs = newValue }
     _modify { yield &index.effectRegistrationOwnerNodeIDs }
   }
-  var rootEvaluator: (@MainActor () -> Void)? {
+  var rootEvaluator: (() -> Void)? {
     get { rootEvaluation.rootEvaluator }
     set { rootEvaluation.rootEvaluator = newValue }
     _modify { yield &rootEvaluation.rootEvaluator }
@@ -549,8 +563,13 @@ package final class ViewGraph {
     )
   }
 
-  package init() {
+  /// Creates a graph confined to the caller's isolation domain and registers
+  /// it with `liveGraphs`, that domain's registry, so `@State` reads and
+  /// writes that fire outside a resolve pass (tasks, gestures, imperative
+  /// actions) can reach the live owner node — see `LiveViewGraphRegistry`.
+  package init(liveGraphs: LiveViewGraphRegistry) {
     stateGraphScopeID = StateGraphScopeID.issue()
+    self.liveGraphs = liveGraphs
     index = GraphIndex()
     rootEvaluation = RootEvaluation()
     viewportLifecycle = ViewportLifecycleState()
@@ -564,7 +583,14 @@ package final class ViewGraph {
     // Make this graph recoverable from its scope identity so `@State` reads and
     // writes that fire outside a resolve pass (tasks, gestures, imperative
     // actions) can reach the live owner node — see `LiveViewGraphRegistry`.
-    LiveViewGraphRegistry.register(self)
+    liveGraphs.register(self)
+  }
+
+  /// Creates a graph on the main actor, registered with the main actor's
+  /// registry (``LiveViewGraphRegistry/mainActor``).
+  @MainActor
+  package convenience init() {
+    self.init(liveGraphs: .mainActor)
   }
 
   package func debugTotalStateSnapshot() -> DebugTotalStateSnapshot {
@@ -653,6 +679,32 @@ package final class ViewGraph {
     frameRuntimeIssues.append(issue)
   }
 
+  /// Returns identities of current owners whose dynamic property leases fired
+  /// since the last drain.
+  package func drainDynamicPropertyLeaseInvalidations() -> Set<Identity> {
+    Set(currentDynamicPropertyLeaseOwners().map(\.identity))
+  }
+
+  /// Drains lease fires into each current owner's own invalidator, one
+  /// request per fire, for a graph whose session has no frame head that
+  /// drains them.
+  package func deliverDynamicPropertyLeaseInvalidations() {
+    for node in currentDynamicPropertyLeaseOwners() {
+      node.invalidator?.requestInvalidation(of: [node.identity])
+    }
+  }
+
+  private func currentDynamicPropertyLeaseOwners() -> [ViewNode] {
+    dynamicPropertyLeaseInbox.drain().compactMap { fire in
+      guard let node = nodeForViewNodeID(fire.nodeID),
+        node.isDynamicPropertyLeaseCurrent(fire.key, token: fire.token)
+      else {
+        return nil
+      }
+      return node
+    }
+  }
+
   package func beginFrame() {
     // Diagnostic: flush the just-finished frame's reuse-denial histogram before
     // starting the next one (inert unless the `reuse` trace is armed).
@@ -731,3 +783,7 @@ package final class ViewGraph {
     index.nodeIDByIdentity[identity] = nodeID
   }
 }
+
+// Confined to the isolation domain that owns it, not to an actor.
+@available(*, unavailable)
+extension ViewGraph: Sendable {}

@@ -13,7 +13,8 @@ import Testing
     var indices: Set<Int> = []
   }
 
-  private struct Scene: View {
+  @MainActor
+  private struct Scene: @MainActor View {
     let list: Bool
     let mode: Mode
     let realized: Realizations
@@ -110,7 +111,8 @@ extension RealizedRowAnimationTests {
     }
   }
 
-  private struct MembershipScene: View {
+  @MainActor
+  private struct MembershipScene: @MainActor View {
     let control: Control
     let count: Int
     let log: RowLog
@@ -265,12 +267,14 @@ extension RealizedRowAnimationTests {
     }
 
     func body(content: Content) -> some View {
-      let _ = log.progress.append(progress)
+      // This harness's frames run on the main actor.
+      let _ = MainActor.assumeIsolated { log.progress.append(progress) }
       content.padding(.leading, Int((10 * (1 - progress)).rounded()))
     }
   }
 
-  private struct ChildScene: View {
+  @MainActor
+  private struct ChildScene: @MainActor View {
     let lazy: Bool
     let log: RowLog
     @State private var shown = false
@@ -368,7 +372,8 @@ extension RealizedRowAnimationTests {
     }
   }
 
-  private struct RowLayoutScene: View {
+  @MainActor
+  private struct RowLayoutScene: @MainActor View {
     let control: Control
     let change: Change
     let log: RowLog

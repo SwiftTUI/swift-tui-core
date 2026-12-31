@@ -33,7 +33,8 @@ struct CaptureBindingChurnJourneyTests {
 
   // MARK: - Journey 1: list reshape between stash and fire
 
-  private struct ReshapeRow: View {
+  @MainActor
+  private struct ReshapeRow: @MainActor View {
     @State private var text = ""
     let item: Int
     let log: ChurnClosureLog
@@ -57,7 +58,8 @@ struct CaptureBindingChurnJourneyTests {
     }
   }
 
-  private struct ReshapeRoot: View {
+  @MainActor
+  private struct ReshapeRoot: @MainActor View {
     @State private var items = [1, 2, 3]
     let log: ChurnClosureLog
 
@@ -132,7 +134,8 @@ struct CaptureBindingChurnJourneyTests {
 
   // MARK: - Journey 2: unmount/remount between stash and fire
 
-  private struct RemountChild: View {
+  @MainActor
+  private struct RemountChild: @MainActor View {
     @State private var text = ""
     let log: ChurnClosureLog
 
@@ -151,7 +154,8 @@ struct CaptureBindingChurnJourneyTests {
     }
   }
 
-  private struct RemountRoot: View {
+  @MainActor
+  private struct RemountRoot: @MainActor View {
     @State private var showsChild = true
     let log: ChurnClosureLog
 

@@ -1,9 +1,9 @@
 import SwiftTUICore
+import Synchronization
 
 /// One hosted run's unfinished tasks. A removal or ID change retires a task
 /// from the runner immediately, but its cancellation cleanup can outlive both
 /// that registration and the run loop itself.
-@MainActor
 final class HostedViewTasks {
   private var tasks: [Int: Task<Void, Never>] = [:]
 
@@ -23,7 +23,6 @@ final class HostedViewTasks {
   }
 }
 
-@MainActor
 final class TaskRunner {
   private struct ActiveTaskKey: Hashable {
     var identity: Identity?
@@ -40,12 +39,36 @@ final class TaskRunner {
     var identity: Identity
     var descriptor: TaskDescriptor
     var generation: Int
-    var task: Task<Void, Never>
+    var handle: TaskHandle
     var ownership: TaskOwnership
   }
 
+  /// How a started `.task` is cancelled: an unstructured task (no run in
+  /// progress) or a child of the run's task scope, cancelled by signal.
+  private enum TaskHandle {
+    case unstructured(Task<Void, Never>)
+    case child(AsyncStream<Void>.Continuation)
+
+    func cancel() {
+      switch self {
+      case .unstructured(let task): task.cancel()
+      case .child(let signal):
+        signal.yield()
+        signal.finish()
+      }
+    }
+  }
+
+  /// One `.task` body handed to the run's task scope.
+  private struct ChildJob: Sendable {
+    var priority: _Concurrency.TaskPriority
+    var registration: TaskRegistration
+    var isolation: (any Actor)?
+    var cancellation: AsyncStream<Void>
+    var finish: @Sendable () async -> Void
+  }
+
   /// Completion follows the current owner while the generation guards replacements.
-  @MainActor
   private final class TaskOwnership {
     var key: ActiveTaskKey
 
@@ -55,10 +78,32 @@ final class TaskRunner {
   }
 
   private var activeTasks: [ActiveTaskKey: ActiveTask] = [:]
+  private var keyByGeneration: [Int: ActiveTaskKey] = [:]
   private var keysByNode: [ViewNodeID: Set<ActiveTaskKey>] = [:]
   private var keyByLogicalTask: [LogicalTaskKey: ActiveTaskKey] = [:]
   private var nextGeneration = 0
   var hostedViewTasks: HostedViewTasks?
+  private final class CompletedGenerations: Sendable {
+    private let storage = Mutex<[Int]>([])
+
+    func append(_ generation: Int) {
+      storage.withLock { $0.append(generation) }
+    }
+
+    func drain() -> [Int] {
+      storage.withLock { pending in
+        guard !pending.isEmpty else { return [] }
+        defer { pending.removeAll(keepingCapacity: true) }
+        return pending
+      }
+    }
+  }
+
+  private let completedGenerations = CompletedGenerations()
+  /// Feeds the run's task scope while a run is in progress; `nil` otherwise.
+  private var childSpawner: AsyncStream<ChildJob>.Continuation?
+  /// The caller's actor isolation captured by `withTaskScope`.
+  private var scopeIsolation: (any Actor)?
 
   private(set) var isShuttingDown = false
   package private(set) var refusedStartsAfterShutdownCount = 0
@@ -81,16 +126,97 @@ final class TaskRunner {
     // Owner release is also shutdown: dropping unstructured task handles
     // alone does not cancel the work that they represent.
     for activeTask in activeTasks.values {
-      activeTask.task.cancel()
+      activeTask.handle.cancel()
     }
+  }
+
+  func setScopeIsolation(_ isolation: (any Actor)?) -> (any Actor)? {
+    let previous = scopeIsolation
+    scopeIsolation = isolation
+    return previous
+  }
+
+  /// Runs `body` with a task scope: every `.task` started while `body` runs is
+  /// a child task of the caller's task, so the scope cancels and awaits them
+  /// when `body` returns or throws. A task cancelled individually (disappear,
+  /// identity churn, shutdown) is cancelled through its own signal. Starts made
+  /// outside any scope (manually driven sessions) and those of a hosted
+  /// session, whose host awaits them separately, are unstructured
+  /// tasks that `cancelTasksForShutdown`/`deinit` cancel.
+  func withTaskScope<Result>(
+    _ body: () async throws -> Result
+  ) async rethrows -> Result {
+    let isolation = #isolation
+    // A hosted session reports that it stopped before its view tasks have
+    // cleaned up, and its host awaits them through `hostedViewTasks`. As
+    // children they would hold the run open until then.
+    guard hostedViewTasks == nil else {
+      scopeIsolation = isolation
+      defer {
+        scopeIsolation = nil
+        cancelAll()
+      }
+      return try await body()
+    }
+    let (jobs, spawner) = AsyncStream<ChildJob>.makeStream()
+    childSpawner = spawner
+    scopeIsolation = isolation
+    return try await withBackgroundWorkers(
+      [
+        {
+          await withTaskGroup(of: Void.self) { children in
+            for await job in jobs {
+              children.addTask(priority: job.priority) {
+                await Self.runChild(job)
+              }
+            }
+          }
+        }
+      ],
+      onFinish: {
+        childSpawner = nil
+        scopeIsolation = nil
+        spawner.finish()
+        self.cancelAll()
+      },
+      body
+    )
+  }
+
+  private static func runChild(_ job: ChildJob) async {
+    await withTaskGroup(of: Void.self) { group in
+      group.addTask {
+        // Removal or shutdown can cancel this task before its first actor
+        // turn. A retired operation must not enter user code.
+        guard !Task.isCancelled else { return }
+        await Self.runRegistration(job.registration, on: job.isolation)
+      }
+      group.addTask {
+        for await _ in job.cancellation { return }
+      }
+      await group.next()
+      group.cancelAll()
+      await group.waitForAll()
+    }
+    await job.finish()
+  }
+
+  private static func runRegistration(
+    _ registration: TaskRegistration,
+    on isolation: isolated (any Actor)?
+  ) async {
+    await registration.run(on: isolation)
   }
 
   @discardableResult
   func start(
     viewNodeID: ViewNodeID,
     identity: Identity,
-    registration: TaskRegistration
+    registration: TaskRegistration,
+    isolation: (any Actor)? = nil,
+    liveGraphs: LiveViewGraphRegistry? = nil
   ) -> Task<Void, Never>? {
+    drainCompletedTasks()
     guard !refuseStartIfShuttingDown() else { return nil }
     let descriptor = registration.descriptor
     let key = ActiveTaskKey(
@@ -110,29 +236,60 @@ final class TaskRunner {
     nextGeneration += 1
     let generation = nextGeneration
     let ownership = TaskOwnership(key: key)
-    let task = Task(priority: taskPriority(for: descriptor.priority)) {
-      [weak self, weak hostedViewTasks] in
-      defer {
-        self?.finish(key: ownership.key, generation: generation)
-        hostedViewTasks?.finished(generation: generation)
+    let priority = taskPriority(for: descriptor.priority)
+    let handle: TaskHandle
+    var unstructured: Task<Void, Never>?
+    let finished = completedGenerations
+    if let childSpawner {
+      let (cancellation, signal) = AsyncStream<Void>.makeStream()
+      childSpawner.yield(
+        ChildJob(
+          priority: priority,
+          registration: registration,
+          isolation: scopeIsolation,
+          cancellation: cancellation,
+          finish: {
+            finished.append(generation)
+          }
+        )
+      )
+      handle = .child(signal)
+    } else {
+      let targetIsolation = isolation ?? scopeIsolation
+      let sessionRegistry = targetIsolation.flatMap { owner in
+        liveGraphs.map { ExecutorConfined($0, owner: owner) }
       }
-      // Removal or shutdown can cancel this task before its first actor turn.
-      // A retired operation must not enter user code and read released state.
-      guard !Task.isCancelled else { return }
-      await registration.run()
+      let task = Task(priority: priority) {
+        defer { finished.append(generation) }
+        // Removal or shutdown can cancel this task before its first actor turn.
+        // A retired operation must not enter user code and read released state.
+        guard !Task.isCancelled else { return }
+        if let sessionRegistry {
+          await LiveViewGraphRegistry.withSession(sessionRegistry) {
+            await Self.runRegistration(registration, on: targetIsolation)
+          }
+        } else {
+          await Self.runRegistration(registration, on: targetIsolation)
+        }
+      }
+      unstructured = task
+      handle = .unstructured(task)
     }
 
-    hostedViewTasks?.track(task, generation: generation)
+    if let unstructured {
+      hostedViewTasks?.track(unstructured, generation: generation)
+    }
     activeTasks[key] = ActiveTask(
       identity: identity,
       descriptor: descriptor,
       generation: generation,
-      task: task,
+      handle: handle,
       ownership: ownership
     )
+    keyByGeneration[generation] = key
     keysByNode[viewNodeID, default: []].insert(key)
     keyByLogicalTask[logicalKey] = key
-    return task
+    return unstructured
   }
 
   func transfer(
@@ -158,6 +315,7 @@ final class TaskRunner {
     _ = remove(key: sourceKey)
     activeTask.ownership.key = destinationKey
     activeTasks[destinationKey] = activeTask
+    keyByGeneration[activeTask.generation] = destinationKey
     keysByNode[destination, default: []].insert(destinationKey)
     keyByLogicalTask[LogicalTaskKey(identity: identity, descriptorID: descriptor.id)] =
       destinationKey
@@ -193,11 +351,12 @@ final class TaskRunner {
     guard let activeTask = remove(key: key) else {
       return
     }
-    activeTask.task.cancel()
+    activeTask.handle.cancel()
   }
 
   private func remove(key: ActiveTaskKey) -> ActiveTask? {
     guard let activeTask = activeTasks.removeValue(forKey: key) else { return nil }
+    keyByGeneration.removeValue(forKey: activeTask.generation)
     keysByNode[key.viewNodeID]?.remove(key)
     if keysByNode[key.viewNodeID]?.isEmpty == true {
       keysByNode.removeValue(forKey: key.viewNodeID)
@@ -208,8 +367,10 @@ final class TaskRunner {
   }
 
   func cancelAll() {
-    let tasks = activeTasks.values.map(\.task)
+    drainCompletedTasks()
+    let tasks = activeTasks.values.map(\.handle)
     activeTasks.removeAll(keepingCapacity: true)
+    keyByGeneration.removeAll(keepingCapacity: true)
     keysByNode.removeAll(keepingCapacity: true)
     keyByLogicalTask.removeAll(keepingCapacity: true)
     for task in tasks {
@@ -218,7 +379,8 @@ final class TaskRunner {
   }
 
   package var activeTaskDescriptors: [Identity: [TaskDescriptor]] {
-    activeTasks.values.reduce(into: [Identity: [TaskDescriptor]]()) { partial, task in
+    drainCompletedTasks()
+    return activeTasks.values.reduce(into: [Identity: [TaskDescriptor]]()) { partial, task in
       partial[task.identity, default: []].append(task.descriptor)
     }
   }
@@ -226,7 +388,16 @@ final class TaskRunner {
   /// Raw count of live task handles (keyed by `viewNodeID` plus task
   /// descriptor). Used by tests to detect tasks that should have been cancelled.
   package var activeTaskCount: Int {
-    activeTasks.count
+    drainCompletedTasks()
+    return activeTasks.count
+  }
+
+  private func drainCompletedTasks() {
+    for generation in completedGenerations.drain() {
+      hostedViewTasks?.finished(generation: generation)
+      guard let key = keyByGeneration[generation] else { continue }
+      finish(key: key, generation: generation)
+    }
   }
 
   private func finish(

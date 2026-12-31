@@ -281,16 +281,16 @@ private final class BoundStyleCapture {
 private struct CapturingToggleStyle: ToggleStyle {
   let capture: BoundStyleCapture
   func makeBody(configuration: ToggleStyleConfiguration) -> some View {
-    capture.toggle = configuration
-    return configuration.label
+    configuration.label.recordingOnResolve(configuration) { [capture] in capture.toggle = $0 }
   }
 }
 
 private struct CapturingDisclosureStyle: DisclosureGroupStyle {
   let capture: BoundStyleCapture
   func makeBody(configuration: DisclosureGroupStyleConfiguration) -> some View {
-    capture.disclosure = configuration
-    return configuration.label
+    configuration.label.recordingOnResolve(configuration) { [capture] in
+      capture.disclosure = $0
+    }
   }
 }
 

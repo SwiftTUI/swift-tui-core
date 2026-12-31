@@ -84,7 +84,6 @@ package enum ValueGatedTransactionSupport {
     /// Records the value after the content resolved, for a gate that found
     /// no node to hold it before (a resolve with no evaluating node). A gate
     /// that recorded before resolving does nothing here.
-    @MainActor
     package func storeFirstAppearanceBaseline<Value: Equatable & Sendable>(
       _ value: Value,
       in context: ResolveContext
@@ -103,7 +102,6 @@ package enum ValueGatedTransactionSupport {
   /// value-gated forms apply only when the value changes. Without a node to
   /// hold values (a resolve outside a view graph) every resolve counts as a
   /// change, as before.
-  @MainActor
   package static func openGate<Value: Equatable & Sendable>(
     value: Value,
     in context: ResolveContext
@@ -149,7 +147,6 @@ package enum ValueGatedTransactionSupport {
   /// the controller purges any active animation whose box carries no
   /// registration in the same render pass, so an unregistered curve dies
   /// before its first tick).
-  @MainActor
   package static func registeredRequest(
     for animation: Animation?,
     reduceMotion: Bool
@@ -158,14 +155,13 @@ package enum ValueGatedTransactionSupport {
       return .disabled
     }
     let box = animation.animationBox
-    AnimationRegistrationStorage.effectiveSink?.registerAnimationBox(box, payload: animation)
+    SessionSinkLookup.animationRegistration?.registerAnimationBox(box, payload: animation)
     return .animate(box)
   }
 
   /// The request a transformed transaction authors: its own request, with a
   /// public `Animation` re-registered on the sink so the curve survives its
   /// first tick.
-  @MainActor
   package static func registeredRequest(
     for transaction: Transaction,
     reduceMotion: Bool
@@ -176,7 +172,7 @@ package enum ValueGatedTransactionSupport {
     if case .animate(let box) = transaction.request,
       let animation = box.unwrap(as: Animation.self)
     {
-      AnimationRegistrationStorage.effectiveSink?.registerAnimationBox(box, payload: animation)
+      SessionSinkLookup.animationRegistration?.registerAnimationBox(box, payload: animation)
     }
     return transaction.request
   }
@@ -226,7 +222,6 @@ package struct ValueGateRecords {
   /// The node that holds the records of the modifiers resolving in
   /// `context`: the evaluating node when it belongs to the context's graph,
   /// else the identity's node.
-  @MainActor
   static func owner(in context: ResolveContext) -> SwiftTUICore.ViewNode? {
     guard let viewGraph = context.viewGraph else {
       return nil
@@ -241,7 +236,6 @@ package struct ValueGateRecords {
   /// records it. Returns whether it changed. A missing or departed record,
   /// or one of another value type, is a first appearance and reports no
   /// change.
-  @MainActor
   static func observe<Value: Equatable & Sendable>(
     _ value: Value,
     at key: Key,
@@ -275,7 +269,6 @@ package struct ValueGateRecords {
   /// written for: the identity is in the graph's identity index, or in the
   /// output `owner` committed last (a branch content without a node of its
   /// own). A branch that was replaced by its sibling is in neither.
-  @MainActor
   static func isLive(
     _ identity: Identity,
     owner: SwiftTUICore.ViewNode,
@@ -304,7 +297,6 @@ package struct ValueGateRecords {
   /// absorber after the first commit. The candidates are the nodes at the
   /// identities the owner's evaluation spans down to the key's identity
   /// (index occupants and flattening's authored owners).
-  @MainActor
   private static func adoptRecord(
     at key: Key,
     into gates: inout ValueGateRecords,
@@ -337,7 +329,6 @@ package struct ValueGateRecords {
     }
   }
 
-  @MainActor
   private static func records(on node: SwiftTUICore.ViewNode) -> ValueGateRecords {
     guard let slot = node.stateSlotStorage(ordinal: StateSlotOrdinals.valueGateRecords),
       slot.stores(ValueGateRecords.self)

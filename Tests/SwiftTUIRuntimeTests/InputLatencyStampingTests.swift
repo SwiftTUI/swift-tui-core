@@ -1,6 +1,7 @@
 import SwiftTUICore
 @_spi(Testing) import SwiftTUITestSupport
 import SwiftTUIViews
+import Synchronization
 import Testing
 
 @_spi(Launch) @_spi(Testing) @testable import SwiftTUIRuntime
@@ -76,7 +77,7 @@ struct InputLatencyStampingTests {
   @Test("The pump fuses a merged notch cluster's arrivals instead of dropping them")
   func mergedNotchClusterKeepsEveryArrival() {
     let clock = VirtualFrameClock()
-    let buffer = EventPumpBuffer(clock: { MainActor.assumeIsolated { clock.now } })
+    let buffer = EventPumpBuffer(clock: { clock.now })
     let firstArrival = clock.now
 
     for _ in 0..<3 {
@@ -377,20 +378,23 @@ private final class LatencyHarness {
   }
 }
 
-@MainActor
 private final class RecordingCommittedFrameSink: FrameDiagnosticSink {
-  private(set) var committedSamples: [CommittedFrameSample] = []
+  private let _committedSamples = Mutex<[CommittedFrameSample]>([])
 
-  nonisolated init() {}
+  var committedSamples: [CommittedFrameSample] {
+    _committedSamples.withLock { $0 }
+  }
+
+  init() {}
 
   func record(_ sample: RuntimeFrameSample) {
     if case .committed(let committed) = sample {
-      committedSamples.append(committed)
+      _committedSamples.withLock { $0.append(committed) }
     }
   }
 
   func reset() {
-    committedSamples.removeAll()
+    _committedSamples.withLock { $0.removeAll() }
   }
 }
 

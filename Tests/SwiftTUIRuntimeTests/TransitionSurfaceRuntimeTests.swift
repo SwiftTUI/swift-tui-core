@@ -228,7 +228,8 @@ struct TransitionSurfaceRuntimeTests {
     }
   }
 
-  private struct PositionScene: View {
+  @MainActor
+  private struct PositionScene: @MainActor View {
     let effect: PositionEffect
     let animatedWrite: Bool
     @State private var visible = false
@@ -298,7 +299,8 @@ struct TransitionSurfaceRuntimeTests {
     var completions = 0
   }
 
-  private struct CombinedScene: View {
+  @MainActor
+  private struct CombinedScene: @MainActor View {
     let transition: AnyTransition
     let write: CombinedWrite
     let log: CombinedLog
@@ -808,7 +810,8 @@ private final class TransitionProbe {
   }
 }
 
-private struct TransitionProbeRoot: View {
+@MainActor
+private struct TransitionProbeRoot: @MainActor View {
   @State private var shown: Bool
   let transition: AnyTransition
   let log: TransitionProbeLog

@@ -16,7 +16,6 @@ package protocol BrowserEditingHost: AnyObject {
   var browserEditingConnection: BrowserEditingConnection? { get }
 }
 
-@MainActor
 struct BrowserEditingState {
   struct Focus: Equatable {
     let identity: Identity?

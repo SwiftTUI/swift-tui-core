@@ -4,7 +4,6 @@ private struct ViewGraphViewportLifecycleEventPlan {
   var order: [ViewportLifecycleKey]
 }
 
-@MainActor
 enum ViewGraphLifecyclePlanner {
   static func plan(
     resolved: ResolvedNode,

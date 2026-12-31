@@ -2,7 +2,6 @@ import SwiftTUICore
 
 // MARK: - Built-In Coordinators
 
-@MainActor
 package final class AlertPresentationCoordinator:
   StoredPresentationCoordinator<PromptPresentationItem>,
   ManagedPresentationCoordinator
@@ -40,12 +39,11 @@ package final class AlertPresentationCoordinator:
 
   package func dismissAction(
     for item: PromptPresentationItem
-  ) -> (@MainActor @Sendable () -> Void)? {
+  ) -> ConfinedAction<Void>? {
     item.dismiss
   }
 }
 
-@MainActor
 package final class ConfirmationDialogPresentationCoordinator:
   StoredPresentationCoordinator<PromptPresentationItem>,
   ManagedPresentationCoordinator
@@ -83,12 +81,11 @@ package final class ConfirmationDialogPresentationCoordinator:
 
   package func dismissAction(
     for item: PromptPresentationItem
-  ) -> (@MainActor @Sendable () -> Void)? {
+  ) -> ConfinedAction<Void>? {
     item.dismiss
   }
 }
 
-@MainActor
 package final class SheetPresentationCoordinator:
   StoredPresentationCoordinator<PromptPresentationItem>,
   ManagedPresentationCoordinator
@@ -124,12 +121,11 @@ package final class SheetPresentationCoordinator:
 
   package func dismissAction(
     for item: PromptPresentationItem
-  ) -> (@MainActor @Sendable () -> Void)? {
+  ) -> ConfinedAction<Void>? {
     item.dismiss
   }
 }
 
-@MainActor
 package final class PopoverPresentationCoordinator:
   StoredPresentationCoordinator<PopoverPresentationItem>,
   ManagedPresentationCoordinator
@@ -165,7 +161,7 @@ package final class PopoverPresentationCoordinator:
 
   package func dismissAction(
     for item: PopoverPresentationItem
-  ) -> (@MainActor @Sendable () -> Void)? {
+  ) -> ConfinedAction<Void>? {
     item.surfaceItem.dismiss
   }
 
@@ -176,7 +172,6 @@ package final class PopoverPresentationCoordinator:
   }
 }
 
-@MainActor
 package final class MenuPresentationCoordinator:
   StoredPresentationCoordinator<PromptPresentationItem>,
   ManagedPresentationCoordinator
@@ -212,12 +207,11 @@ package final class MenuPresentationCoordinator:
 
   package func dismissAction(
     for item: PromptPresentationItem
-  ) -> (@MainActor @Sendable () -> Void)? {
+  ) -> ConfinedAction<Void>? {
     item.dismiss
   }
 }
 
-@MainActor
 package final class ToastPresentationCoordinator:
   StoredPresentationCoordinator<ToastPresentationItem>,
   ManagedPresentationCoordinator
@@ -257,7 +251,7 @@ package final class ToastPresentationCoordinator:
 
   package func dismissAction(
     for _: ToastPresentationItem
-  ) -> (@MainActor @Sendable () -> Void)? {
+  ) -> ConfinedAction<Void>? {
     nil
   }
 }

@@ -78,7 +78,7 @@ struct DirtyTrackingCoherenceTests {
 }
 
 @MainActor
-private struct DirtyTrackingCounterView: View {
+private struct DirtyTrackingCounterView: @MainActor View {
   @State private var count = 0
 
   var body: some View {

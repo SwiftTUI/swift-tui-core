@@ -12,26 +12,43 @@ package struct StateReadCertificate: Equatable {
 
 /// The observation owner supplies synchronized callback and registration
 /// currency. Checkpoint copies share the witness: firing cannot be rolled back.
-@MainActor
 package final class MemoObservationCertificate: Equatable {
-  private let check: @MainActor () -> Bool
+  private let check: () -> Bool
 
-  package init(isCurrent: @escaping @MainActor () -> Bool) { check = isCurrent }
+  /// `isCurrent` runs in the isolation domain that owns the graph recording
+  /// the certificate; the certificate is confined there with it.
+  package init(isCurrent: @escaping () -> Bool) { check = isCurrent }
   package var isCurrent: Bool { check() }
 
   #if DEBUG
     // A retired registration is not evidence of a model mutation. The
     // framework's bridge supplies a separate diagnostic-only witness.
-    package var observedChangeWhileRegistered: (@MainActor () -> Bool)?
+    package var observedChangeWhileRegistered: (() -> Bool)?
   #endif
 
-  nonisolated package static func == (
-    lhs: MemoObservationCertificate, rhs: MemoObservationCertificate
+  package static func == (
+    lhs: MemoObservationCertificate,
+    rhs: MemoObservationCertificate
   )
     -> Bool
   { lhs === rhs }
 }
 
+@available(*, unavailable)
+extension MemoObservationCertificate: Sendable {}
+
+/// The certificate of the observation-tracked body evaluating on this thread.
+/// Bound only around synchronous evaluation, so it is thread-confined
+/// (``ThreadScopedReference``) rather than task-local.
 package enum MemoObservationCertificateScope {
-  @TaskLocal package static var current: MemoObservationCertificate?
+  private static let slot = ThreadScopedReference<MemoObservationCertificate>()
+
+  package static var current: MemoObservationCertificate? { slot.current }
+
+  package static func withValue<Result>(
+    _ certificate: MemoObservationCertificate?,
+    _ body: () throws -> Result
+  ) rethrows -> Result {
+    try slot.withValue(certificate, body)
+  }
 }

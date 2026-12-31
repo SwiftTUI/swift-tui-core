@@ -7,7 +7,7 @@ import SwiftTUICore
 extension BodyChangeSink {
   /// Inherited only within this renderer invocation. Standalone authoring
   /// consumers retain the portable sink; nested renderers preserve injection.
-  @MainActor package static var nativeRuntime: BodyChangeSink {
+  package static var nativeRuntime: BodyChangeSink {
     BodyChangeSink { record, format in
       #if canImport(os)
         if format == .json, DebugLogRouter.activeDebugDirectory() == nil {

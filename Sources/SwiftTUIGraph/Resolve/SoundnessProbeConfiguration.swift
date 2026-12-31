@@ -1,4 +1,5 @@
 import SwiftTUIPrimitives
+import Synchronization
 
 /// A complete point-in-time mirror of the soundness probe's process-global
 /// counters.
@@ -44,7 +45,6 @@ package struct SoundnessCounterSnapshot: Sendable, Equatable {
   package var layoutShadowDepthExclusionCount: Int
   package var lastViolationDetailByKind: [SoundnessViolationKind: String]
 
-  @MainActor
   package static func current() -> Self {
     Self(
       stampCoherenceViolationCount: SoundnessProbeConfiguration.stampCoherenceViolationCount,
@@ -318,14 +318,14 @@ package struct SoundnessCounterGrowth: Sendable, Equatable {
 /// each other's decision.
 ///
 /// The switch, the rate, the trace switch and the counters stay process-global
-/// (F119): they are `@MainActor` statics, so two live graphs in one process
-/// share the counters, and a trace line does not name its graph. Note-only
-/// until multi-scene hosting is real; the fix shape is scoping them to the
-/// `ViewGraph` instance (or task-locals, the animation-sink storages' shape).
+/// (F119): they are `Atomic`/`Mutex` statics shared by every session in the
+/// process, so recording is safe from any isolation domain and two live graphs
+/// add into one tally, and a trace line does not name its graph. The fix shape,
+/// if multi-session tracing needs it, is scoping them to the `ViewGraph`
+/// instance.
 ///
 /// The canonical invariant, enforcement, sampling, and test-owner map is
 /// maintained in `docs/SOUNDNESS-ORACLES.md`.
-@MainActor
 package enum SoundnessProbeConfiguration {
   package static let environmentVariableName = FeatureGate.soundnessProbe.environmentVariableName
   package static let sampleEnvironmentVariableName = SwiftTUIEnvironmentVariable
@@ -334,13 +334,19 @@ package enum SoundnessProbeConfiguration {
   /// The sampler behind the reconciliation oracles: the probe's switch and its
   /// rate. ``OracleFrameSampling/latched(frameID:)`` asks it once per frame of
   /// each graph.
-  package static var sampler = OracleFrameSampler(
-    isEnabled: environmentDefault(),
-    sampleEveryNFrames: OracleFrameSampler.initialSampleEveryNFrames(
-      environmentVariableName: sampleEnvironmentVariableName,
-      trace: .soundness
+  private static let _sampler = Mutex(
+    OracleFrameSampler(
+      isEnabled: environmentDefault(),
+      sampleEveryNFrames: OracleFrameSampler.initialSampleEveryNFrames(
+        environmentVariableName: sampleEnvironmentVariableName,
+        trace: .soundness
+      )
     )
   )
+  package static var sampler: OracleFrameSampler {
+    get { _sampler.withLock { $0 } }
+    set { _sampler.withLock { $0 = newValue } }
+  }
 
   /// Whether the probe is active at all. On in every configuration (F34);
   /// release runs the oracles on sampled frames only.
@@ -348,60 +354,176 @@ package enum SoundnessProbeConfiguration {
   /// a graph's oracle call sites at that graph's next `beginFrame`.
   package static var isEnabled: Bool {
     get { sampler.isEnabled }
-    set { sampler.isEnabled = newValue }
+    set { _sampler.withLock { $0.isEnabled = newValue } }
   }
 
   /// Run the oracles on 1-in-`N` frames. Clamped to `>= 1` at read time so a
   /// `0` can never produce a `% 0` trap.
   package static var sampleEveryNFrames: Int {
     get { sampler.sampleEveryNFrames }
-    set { sampler.sampleEveryNFrames = newValue }
+    set { _sampler.withLock { $0.sampleEveryNFrames = newValue } }
   }
 
   /// Soundness alarms. Guarded suites attribute growth to tests, and the run
   /// loop reports sampled violations through the host's runtime issue sink.
-  package static var stampCoherenceViolationCount = 0
-  package static var deltaCheckpointViolationCount = 0
-  package static var checkpointStoreViolationCount = 0
-  package static var rasterDamageMismatchCount = 0
-  package static var teardownCoherenceViolationCount = 0
+  private static let _stampCoherenceViolationCount = Atomic<Int>(0)
+  package static var stampCoherenceViolationCount: Int {
+    get { _stampCoherenceViolationCount.load(ordering: .relaxed) }
+    set { _stampCoherenceViolationCount.store(newValue, ordering: .relaxed) }
+  }
+  private static let _deltaCheckpointViolationCount = Atomic<Int>(0)
+  package static var deltaCheckpointViolationCount: Int {
+    get { _deltaCheckpointViolationCount.load(ordering: .relaxed) }
+    set { _deltaCheckpointViolationCount.store(newValue, ordering: .relaxed) }
+  }
+  private static let _checkpointStoreViolationCount = Atomic<Int>(0)
+  package static var checkpointStoreViolationCount: Int {
+    get { _checkpointStoreViolationCount.load(ordering: .relaxed) }
+    set { _checkpointStoreViolationCount.store(newValue, ordering: .relaxed) }
+  }
+  private static let _rasterDamageMismatchCount = Atomic<Int>(0)
+  package static var rasterDamageMismatchCount: Int {
+    get { _rasterDamageMismatchCount.load(ordering: .relaxed) }
+    set { _rasterDamageMismatchCount.store(newValue, ordering: .relaxed) }
+  }
+  private static let _teardownCoherenceViolationCount = Atomic<Int>(0)
+  package static var teardownCoherenceViolationCount: Int {
+    get { _teardownCoherenceViolationCount.load(ordering: .relaxed) }
+    set { _teardownCoherenceViolationCount.store(newValue, ordering: .relaxed) }
+  }
   /// The under-removal (leak) subclass of `teardownCoherenceViolationCount`:
   /// stored nodes unreachable from the committed root. Guarded suites report
   /// leaks separately and subtract them from combined teardown growth.
-  package static var teardownCoherenceLeakCount = 0
-  package static var barrierNonConvergenceCount = 0
-  package static var automaticLifetimeAnchorCount = 0
-  package static var unclassifiedResolvedNodeCount = 0
+  private static let _teardownCoherenceLeakCount = Atomic<Int>(0)
+  package static var teardownCoherenceLeakCount: Int {
+    get { _teardownCoherenceLeakCount.load(ordering: .relaxed) }
+    set { _teardownCoherenceLeakCount.store(newValue, ordering: .relaxed) }
+  }
+  private static let _barrierNonConvergenceCount = Atomic<Int>(0)
+  package static var barrierNonConvergenceCount: Int {
+    get { _barrierNonConvergenceCount.load(ordering: .relaxed) }
+    set { _barrierNonConvergenceCount.store(newValue, ordering: .relaxed) }
+  }
+  private static let _automaticLifetimeAnchorCount = Atomic<Int>(0)
+  package static var automaticLifetimeAnchorCount: Int {
+    get { _automaticLifetimeAnchorCount.load(ordering: .relaxed) }
+    set { _automaticLifetimeAnchorCount.store(newValue, ordering: .relaxed) }
+  }
+  private static let _unclassifiedResolvedNodeCount = Atomic<Int>(0)
+  package static var unclassifiedResolvedNodeCount: Int {
+    get { _unclassifiedResolvedNodeCount.load(ordering: .relaxed) }
+    set { _unclassifiedResolvedNodeCount.store(newValue, ordering: .relaxed) }
+  }
   /// Number of unreachable nodes in the most recent leak, for diagnostics.
-  package static var lastTeardownLeakUnreachableCount = 0
-  package static var registrationPublicationViolationCount = 0
-  package static var memoUnsoundSkipCount = 0
-  package static var duplicateRegistrationOverwriteCount = 0
-  package static var stateSlotRestorationDropCount = 0
-  package static var plannerTargetlessFrontierEscalationCount = 0
-  package static var lifecycleHandlerSkipCount = 0
-  package static var ambientEnvironmentFallbackReadCount = 0
-  package static var committedHandlerResolutionViolationCount = 0
-  package static var actionResolutionViolationCount = 0
-  package static var keyHandlerResolutionViolationCount = 0
-  package static var dropScopeResolutionViolationCount = 0
-  package static var gestureRouteResolutionViolationCount = 0
-  package static var actionDispatchMissCount = 0
-  package static var strandedListingViolationCount = 0
-  package static var stateSeedFallbackViolationCount = 0
-  package static var stateCaptureMissViolationCount = 0
+  private static let _lastTeardownLeakUnreachableCount = Atomic<Int>(0)
+  package static var lastTeardownLeakUnreachableCount: Int {
+    get { _lastTeardownLeakUnreachableCount.load(ordering: .relaxed) }
+    set { _lastTeardownLeakUnreachableCount.store(newValue, ordering: .relaxed) }
+  }
+  private static let _registrationPublicationViolationCount = Atomic<Int>(0)
+  package static var registrationPublicationViolationCount: Int {
+    get { _registrationPublicationViolationCount.load(ordering: .relaxed) }
+    set { _registrationPublicationViolationCount.store(newValue, ordering: .relaxed) }
+  }
+  private static let _memoUnsoundSkipCount = Atomic<Int>(0)
+  package static var memoUnsoundSkipCount: Int {
+    get { _memoUnsoundSkipCount.load(ordering: .relaxed) }
+    set { _memoUnsoundSkipCount.store(newValue, ordering: .relaxed) }
+  }
+  private static let _duplicateRegistrationOverwriteCount = Atomic<Int>(0)
+  package static var duplicateRegistrationOverwriteCount: Int {
+    get { _duplicateRegistrationOverwriteCount.load(ordering: .relaxed) }
+    set { _duplicateRegistrationOverwriteCount.store(newValue, ordering: .relaxed) }
+  }
+  private static let _stateSlotRestorationDropCount = Atomic<Int>(0)
+  package static var stateSlotRestorationDropCount: Int {
+    get { _stateSlotRestorationDropCount.load(ordering: .relaxed) }
+    set { _stateSlotRestorationDropCount.store(newValue, ordering: .relaxed) }
+  }
+  private static let _plannerTargetlessFrontierEscalationCount = Atomic<Int>(0)
+  package static var plannerTargetlessFrontierEscalationCount: Int {
+    get { _plannerTargetlessFrontierEscalationCount.load(ordering: .relaxed) }
+    set { _plannerTargetlessFrontierEscalationCount.store(newValue, ordering: .relaxed) }
+  }
+  private static let _lifecycleHandlerSkipCount = Atomic<Int>(0)
+  package static var lifecycleHandlerSkipCount: Int {
+    get { _lifecycleHandlerSkipCount.load(ordering: .relaxed) }
+    set { _lifecycleHandlerSkipCount.store(newValue, ordering: .relaxed) }
+  }
+  private static let _ambientEnvironmentFallbackReadCount = Atomic<Int>(0)
+  package static var ambientEnvironmentFallbackReadCount: Int {
+    get { _ambientEnvironmentFallbackReadCount.load(ordering: .relaxed) }
+    set { _ambientEnvironmentFallbackReadCount.store(newValue, ordering: .relaxed) }
+  }
+  private static let _committedHandlerResolutionViolationCount = Atomic<Int>(0)
+  package static var committedHandlerResolutionViolationCount: Int {
+    get { _committedHandlerResolutionViolationCount.load(ordering: .relaxed) }
+    set { _committedHandlerResolutionViolationCount.store(newValue, ordering: .relaxed) }
+  }
+  private static let _actionResolutionViolationCount = Atomic<Int>(0)
+  package static var actionResolutionViolationCount: Int {
+    get { _actionResolutionViolationCount.load(ordering: .relaxed) }
+    set { _actionResolutionViolationCount.store(newValue, ordering: .relaxed) }
+  }
+  private static let _keyHandlerResolutionViolationCount = Atomic<Int>(0)
+  package static var keyHandlerResolutionViolationCount: Int {
+    get { _keyHandlerResolutionViolationCount.load(ordering: .relaxed) }
+    set { _keyHandlerResolutionViolationCount.store(newValue, ordering: .relaxed) }
+  }
+  private static let _dropScopeResolutionViolationCount = Atomic<Int>(0)
+  package static var dropScopeResolutionViolationCount: Int {
+    get { _dropScopeResolutionViolationCount.load(ordering: .relaxed) }
+    set { _dropScopeResolutionViolationCount.store(newValue, ordering: .relaxed) }
+  }
+  private static let _gestureRouteResolutionViolationCount = Atomic<Int>(0)
+  package static var gestureRouteResolutionViolationCount: Int {
+    get { _gestureRouteResolutionViolationCount.load(ordering: .relaxed) }
+    set { _gestureRouteResolutionViolationCount.store(newValue, ordering: .relaxed) }
+  }
+  private static let _actionDispatchMissCount = Atomic<Int>(0)
+  package static var actionDispatchMissCount: Int {
+    get { _actionDispatchMissCount.load(ordering: .relaxed) }
+    set { _actionDispatchMissCount.store(newValue, ordering: .relaxed) }
+  }
+  private static let _strandedListingViolationCount = Atomic<Int>(0)
+  package static var strandedListingViolationCount: Int {
+    get { _strandedListingViolationCount.load(ordering: .relaxed) }
+    set { _strandedListingViolationCount.store(newValue, ordering: .relaxed) }
+  }
+  private static let _stateSeedFallbackViolationCount = Atomic<Int>(0)
+  package static var stateSeedFallbackViolationCount: Int {
+    get { _stateSeedFallbackViolationCount.load(ordering: .relaxed) }
+    set { _stateSeedFallbackViolationCount.store(newValue, ordering: .relaxed) }
+  }
+  private static let _stateCaptureMissViolationCount = Atomic<Int>(0)
+  package static var stateCaptureMissViolationCount: Int {
+    get { _stateCaptureMissViolationCount.load(ordering: .relaxed) }
+    set { _stateCaptureMissViolationCount.store(newValue, ordering: .relaxed) }
+  }
   /// One `update(in:)` whose stored mutation the framework could not write
   /// back: the container is an enum, or the field's *static* type is
   /// existential, so the update ran on an extracted copy (plan
   /// 2026-08-30-001 §3.6). Detected in DEBUG only.
-  package static var dynamicPropertyMutationDiscardedCount = 0
-  package static var layoutShadowDivergenceCount = 0
+  private static let _dynamicPropertyMutationDiscardedCount = Atomic<Int>(0)
+  package static var dynamicPropertyMutationDiscardedCount: Int {
+    get { _dynamicPropertyMutationDiscardedCount.load(ordering: .relaxed) }
+    set { _dynamicPropertyMutationDiscardedCount.store(newValue, ordering: .relaxed) }
+  }
+  private static let _layoutShadowDivergenceCount = Atomic<Int>(0)
+  package static var layoutShadowDivergenceCount: Int {
+    get { _layoutShadowDivergenceCount.load(ordering: .relaxed) }
+    set { _layoutShadowDivergenceCount.store(newValue, ordering: .relaxed) }
+  }
   /// T-info currency for the layout shadow oracle's windowed carve-out:
   /// subtrees under a windowed lazy/hosted product are excluded from the
   /// sampled comparison (their stride is a running refinement the cold shadow
   /// pass legitimately cannot reproduce). Keeps the blind spot's size
   /// measured; an exclusion is not a violation.
-  package static var layoutShadowWindowedExclusionCount = 0
+  private static let _layoutShadowWindowedExclusionCount = Atomic<Int>(0)
+  package static var layoutShadowWindowedExclusionCount: Int {
+    get { _layoutShadowWindowedExclusionCount.load(ordering: .relaxed) }
+    set { _layoutShadowWindowedExclusionCount.store(newValue, ordering: .relaxed) }
+  }
   /// T-info currency for the layout shadow oracle's depth carve-out: a
   /// sampled frame whose SHADOW pass hit the engine re-entry depth budget
   /// (`layout.customLayoutDepthLimitExceeded`) is excluded whole. The
@@ -410,22 +532,30 @@ package enum SoundnessProbeConfiguration {
   /// budget boundary the shadow truncates geometry production computed —
   /// the 2026-08-11 mrkdwn false-alarm class. An exclusion is not a
   /// violation.
-  package static var layoutShadowDepthExclusionCount = 0
-  package static var lastViolationDetailByKind: [SoundnessViolationKind: String] = [:]
-  private static var lastViolationDetailStorage: String?
+  private static let _layoutShadowDepthExclusionCount = Atomic<Int>(0)
+  package static var layoutShadowDepthExclusionCount: Int {
+    get { _layoutShadowDepthExclusionCount.load(ordering: .relaxed) }
+    set { _layoutShadowDepthExclusionCount.store(newValue, ordering: .relaxed) }
+  }
+  private static let _lastViolationDetailByKind = Mutex<[SoundnessViolationKind: String]>([:])
+  package static var lastViolationDetailByKind: [SoundnessViolationKind: String] {
+    get { _lastViolationDetailByKind.withLock { $0 } }
+    set { _lastViolationDetailByKind.withLock { $0 = newValue } }
+  }
+  private static let lastViolationDetailStorage = Mutex<String?>(nil)
   package static var lastViolationDetail: String? {
-    get { lastViolationDetailStorage }
-    set { lastViolationDetailStorage = newValue }
+    get { lastViolationDetailStorage.withLock { $0 } }
+    set { lastViolationDetailStorage.withLock { $0 = newValue } }
   }
 
   package static func recordStampCoherenceViolation(_ detail: @autoclosure () -> String) {
-    stampCoherenceViolationCount += 1
+    _stampCoherenceViolationCount.add(1, ordering: .relaxed)
     recordViolationDetail(detail(), for: .stampCoherence)
     emitTrace(.stampCoherence)
   }
 
   package static func recordDeltaCheckpointViolation(_ detail: @autoclosure () -> String) {
-    deltaCheckpointViolationCount += 1
+    _deltaCheckpointViolationCount.add(1, ordering: .relaxed)
     let detail = detail()
     recordViolationDetail(detail, for: .deltaCheckpoint)
     emitTrace(.deltaCheckpoint)
@@ -436,7 +566,7 @@ package enum SoundnessProbeConfiguration {
   /// just-created store-built checkpoint changed graph state — a store image
   /// went stale without its owner's generation moving, or membership drifted.
   package static func recordCheckpointStoreViolation(_ detail: @autoclosure () -> String) {
-    checkpointStoreViolationCount += 1
+    _checkpointStoreViolationCount.add(1, ordering: .relaxed)
     let detail = detail()
     recordViolationDetail(detail, for: .checkpointStore)
     emitTrace(.checkpointStore)
@@ -445,11 +575,11 @@ package enum SoundnessProbeConfiguration {
 
   /// Records one caught incremental-raster mismatch (the F13 oracle repaired a
   /// surface whose proven damage was incomplete). The rasterizer itself may run
-  /// on the frame-tail worker where this `@MainActor` state is unreachable, so
+  /// on the frame-tail worker, off the session that owns the graph, so
   /// the mismatch rides ``Rasterizer/RasterizationResult`` back to the frame
   /// coordinator, which records it here.
   package static func recordRasterDamageMismatch(_ detail: @autoclosure () -> String) {
-    rasterDamageMismatchCount += 1
+    _rasterDamageMismatchCount.add(1, ordering: .relaxed)
     recordViolationDetail(detail(), for: .rasterDamage)
     emitTrace(.rasterDamage)
   }
@@ -457,12 +587,12 @@ package enum SoundnessProbeConfiguration {
   /// Records one sampled layout-shadow divergence: production measure/place
   /// geometry did not equal a fresh all-reuse-disabled pass over the same
   /// resolved tree and proposal. The layout stage may run on the frame-tail
-  /// worker where this `@MainActor` state is unreachable, so the comparison
+  /// worker, off the session that owns the graph, so the comparison
   /// summary rides the frame-tail layout output back to the frame coordinator,
   /// which records it here. The production value is never repaired before
   /// recording — the alarm, not a heal, is the deliverable.
   package static func recordLayoutShadowDivergence(_ detail: @autoclosure () -> String) {
-    layoutShadowDivergenceCount += 1
+    _layoutShadowDivergenceCount.add(1, ordering: .relaxed)
     recordViolationDetail(detail(), for: .layoutShadowDivergence)
     emitTrace(.layoutShadowDivergence)
   }
@@ -472,7 +602,7 @@ package enum SoundnessProbeConfiguration {
   /// Deliberately no trace line and no violation detail — an exclusion is a
   /// measured blind spot, not a violation.
   package static func recordLayoutShadowWindowedExclusions(_ count: Int) {
-    layoutShadowWindowedExclusionCount += count
+    _layoutShadowWindowedExclusionCount.add(count, ordering: .relaxed)
   }
 
   /// Accumulates the layout shadow oracle's depth-exclusion currency
@@ -480,7 +610,7 @@ package enum SoundnessProbeConfiguration {
   /// hit the engine re-entry depth budget that production's serve-assisted
   /// pass stayed under. Deliberately no trace line and no violation detail.
   package static func recordLayoutShadowDepthExclusions(_ count: Int) {
-    layoutShadowDepthExclusionCount += count
+    _layoutShadowDepthExclusionCount.add(count, ordering: .relaxed)
   }
 
   /// Records one caught teardown-coherence violation from the post-finalize
@@ -490,7 +620,7 @@ package enum SoundnessProbeConfiguration {
   /// mode (removing live re-adopted nodes) was invisible to everything but
   /// fixture-enumerated stress shapes.
   package static func recordTeardownCoherenceViolation(_ detail: @autoclosure () -> String) {
-    teardownCoherenceViolationCount += 1
+    _teardownCoherenceViolationCount.add(1, ordering: .relaxed)
     recordViolationDetail(detail(), for: .teardownCoherence)
     emitTrace(.teardownCoherence)
   }
@@ -503,8 +633,8 @@ package enum SoundnessProbeConfiguration {
     _ detail: @autoclosure () -> String,
     unreachableCount: Int
   ) {
-    teardownCoherenceViolationCount += 1
-    teardownCoherenceLeakCount += 1
+    _teardownCoherenceViolationCount.add(1, ordering: .relaxed)
+    _teardownCoherenceLeakCount.add(1, ordering: .relaxed)
     lastTeardownLeakUnreachableCount = unreachableCount
     let detail = detail()
     recordViolationDetail(detail, for: .teardownCoherence)
@@ -515,19 +645,19 @@ package enum SoundnessProbeConfiguration {
   package static func recordBarrierNonConvergence(
     _ detail: @autoclosure () -> String
   ) {
-    barrierNonConvergenceCount += 1
+    _barrierNonConvergenceCount.add(1, ordering: .relaxed)
     recordViolationDetail(detail(), for: .teardownBarrierNonConvergence)
     emitTrace(.teardownBarrierNonConvergence)
   }
 
   package static func recordAutomaticLifetimeAnchor() {
-    automaticLifetimeAnchorCount += 1
+    _automaticLifetimeAnchorCount.add(1, ordering: .relaxed)
   }
 
   package static func recordUnclassifiedResolvedNode(
     _ detail: @autoclosure () -> String
   ) {
-    unclassifiedResolvedNodeCount += 1
+    _unclassifiedResolvedNodeCount.add(1, ordering: .relaxed)
     recordViolationDetail(detail(), for: .resolveLifetimeScopeUnclassified)
     emitTrace(.resolveLifetimeScopeUnclassified)
   }
@@ -538,7 +668,7 @@ package enum SoundnessProbeConfiguration {
   package static func recordRegistrationPublicationViolation(
     _ detail: @autoclosure () -> String
   ) {
-    registrationPublicationViolationCount += 1
+    _registrationPublicationViolationCount.add(1, ordering: .relaxed)
     recordViolationDetail(detail(), for: .registrationPublication)
     emitTrace(.registrationPublication)
   }
@@ -553,7 +683,7 @@ package enum SoundnessProbeConfiguration {
   /// occurrence re-stamps) stay in `MemoSkipTrace`'s histogram and do not
   /// raise this alarm.
   package static func recordMemoUnsoundSkip(_ detail: @autoclosure () -> String) {
-    memoUnsoundSkipCount += 1
+    _memoUnsoundSkipCount.add(1, ordering: .relaxed)
     let detail = detail()
     recordViolationDetail(detail, for: .memoUnsoundSkip)
     emitTrace(.memoUnsoundSkip)
@@ -571,7 +701,7 @@ package enum SoundnessProbeConfiguration {
   package static func recordDuplicateRegistrationOverwrite(
     _ detail: @autoclosure () -> String
   ) {
-    duplicateRegistrationOverwriteCount += 1
+    _duplicateRegistrationOverwriteCount.add(1, ordering: .relaxed)
     recordViolationDetail(detail(), for: .duplicateRegistration)
     emitTrace(.duplicateRegistration)
   }
@@ -587,7 +717,7 @@ package enum SoundnessProbeConfiguration {
   package static func recordPlannerTargetlessFrontierEscalation(
     _ detail: @autoclosure () -> String
   ) {
-    plannerTargetlessFrontierEscalationCount += 1
+    _plannerTargetlessFrontierEscalationCount.add(1, ordering: .relaxed)
     recordViolationDetail(detail(), for: .plannerTargetlessFrontier)
     emitTrace(.plannerTargetlessFrontier)
   }
@@ -601,7 +731,7 @@ package enum SoundnessProbeConfiguration {
   package static func recordLifecycleHandlerSkip(
     _ detail: @autoclosure () -> String
   ) {
-    lifecycleHandlerSkipCount += 1
+    _lifecycleHandlerSkipCount.add(1, ordering: .relaxed)
     recordViolationDetail(detail(), for: .lifecycleHandlerSkip)
     emitTrace(.lifecycleHandlerSkip)
   }
@@ -618,7 +748,7 @@ package enum SoundnessProbeConfiguration {
   package static func recordAmbientEnvironmentFallbackRead(
     _ detail: @autoclosure () -> String
   ) {
-    ambientEnvironmentFallbackReadCount += 1
+    _ambientEnvironmentFallbackReadCount.add(1, ordering: .relaxed)
     recordViolationDetail(detail(), for: .ambientEnvironmentFallback)
     emitTrace(.ambientEnvironmentFallback)
   }
@@ -634,7 +764,7 @@ package enum SoundnessProbeConfiguration {
   package static func recordStateSeedFallbackViolation(
     _ detail: @autoclosure () -> String
   ) {
-    stateSeedFallbackViolationCount += 1
+    _stateSeedFallbackViolationCount.add(1, ordering: .relaxed)
     recordViolationDetail(detail(), for: .stateSeedFallback)
     emitTrace(.stateSeedFallback)
   }
@@ -654,7 +784,7 @@ package enum SoundnessProbeConfiguration {
   package static func recordDynamicPropertyMutationDiscardedViolation(
     _ detail: @autoclosure () -> String
   ) {
-    dynamicPropertyMutationDiscardedCount += 1
+    _dynamicPropertyMutationDiscardedCount.add(1, ordering: .relaxed)
     recordViolationDetail(detail(), for: .dynamicPropertyMutationDiscarded)
     emitTrace(.dynamicPropertyMutationDiscarded)
   }
@@ -662,7 +792,7 @@ package enum SoundnessProbeConfiguration {
   package static func recordStateCaptureMissViolation(
     _ detail: @autoclosure () -> String
   ) {
-    stateCaptureMissViolationCount += 1
+    _stateCaptureMissViolationCount.add(1, ordering: .relaxed)
     recordViolationDetail(detail(), for: .stateCaptureMiss)
     emitTrace(.stateCaptureMiss)
   }
@@ -674,7 +804,7 @@ package enum SoundnessProbeConfiguration {
   /// class). Recorded unconditionally: the path is rare and every hit is a
   /// potential user-visible lost write.
   package static func recordStateSlotRestorationDrop(_ detail: @autoclosure () -> String) {
-    stateSlotRestorationDropCount += 1
+    _stateSlotRestorationDropCount.add(1, ordering: .relaxed)
     let detail = detail()
     recordViolationDetail(detail, for: .stateSlotRestorationDrop)
     emitTrace(.stateSlotRestorationDrop)
@@ -692,7 +822,7 @@ package enum SoundnessProbeConfiguration {
   package static func recordCommittedHandlerResolutionViolation(
     _ detail: @autoclosure () -> String
   ) {
-    committedHandlerResolutionViolationCount += 1
+    _committedHandlerResolutionViolationCount.add(1, ordering: .relaxed)
     let detail = detail()
     recordViolationDetail(detail, for: .committedHandlerResolution)
     emitTrace(.committedHandlerResolution)
@@ -709,13 +839,13 @@ package enum SoundnessProbeConfiguration {
   ) {
     switch family {
     case .action:
-      actionResolutionViolationCount += 1
+      _actionResolutionViolationCount.add(1, ordering: .relaxed)
     case .key:
-      keyHandlerResolutionViolationCount += 1
+      _keyHandlerResolutionViolationCount.add(1, ordering: .relaxed)
     case .drop:
-      dropScopeResolutionViolationCount += 1
+      _dropScopeResolutionViolationCount.add(1, ordering: .relaxed)
     case .gesture:
-      gestureRouteResolutionViolationCount += 1
+      _gestureRouteResolutionViolationCount.add(1, ordering: .relaxed)
     }
     let detail = detail()
     recordViolationDetail(detail, for: family.traceKind)
@@ -728,7 +858,7 @@ package enum SoundnessProbeConfiguration {
   package static func recordActionDispatchMiss(
     _ detail: @autoclosure () -> String
   ) {
-    actionDispatchMissCount += 1
+    _actionDispatchMissCount.add(1, ordering: .relaxed)
     let detail = detail()
     recordViolationDetail(detail, for: .actionDispatchMiss)
     emitTrace(.actionDispatchMiss)
@@ -744,7 +874,7 @@ package enum SoundnessProbeConfiguration {
   package static func recordStrandedListingViolation(
     _ detail: @autoclosure () -> String
   ) {
-    strandedListingViolationCount += 1
+    _strandedListingViolationCount.add(1, ordering: .relaxed)
     recordViolationDetail(detail(), for: .strandedListing)
     emitTrace(.strandedListing)
   }
@@ -754,8 +884,21 @@ package enum SoundnessProbeConfiguration {
   /// `soundness.log` in the debug bundle or in the run's directory. Counters
   /// alone are invisible outside the test process; a CI soak lane needs the
   /// violations in its log.
-  package static var isTraceEnabled: Bool = DebugTraceSelection.current.isArmed(
-    .soundness, switch: .soundnessProbeTrace, file: .soundnessProbeTraceFile)
+  package static let traceEnvironmentVariableName = SwiftTUIEnvironmentVariable.soundnessProbeTrace
+    .rawValue
+  package static let traceFileEnvironmentVariableName = SwiftTUIEnvironmentVariable
+    .soundnessProbeTraceFile.rawValue
+  private static let _isTraceEnabled = Atomic<Bool>(
+    DebugTraceSelection.current.isArmed(
+      .soundness,
+      switch: .soundnessProbeTrace,
+      file: .soundnessProbeTraceFile
+    )
+  )
+  package static var isTraceEnabled: Bool {
+    get { _isTraceEnabled.load(ordering: .relaxed) }
+    set { _isTraceEnabled.store(newValue, ordering: .relaxed) }
+  }
 
   private static func emitTrace(_ kind: SoundnessViolationKind) {
     guard isTraceEnabled else {
@@ -768,8 +911,8 @@ package enum SoundnessProbeConfiguration {
   }
 
   private static func recordViolationDetail(_ detail: String, for kind: SoundnessViolationKind) {
-    lastViolationDetailByKind[kind] = detail
-    lastViolationDetailStorage = detail
+    _lastViolationDetailByKind.withLock { $0[kind] = detail }
+    lastViolationDetailStorage.withLock { $0 = detail }
   }
 
   /// S2 promotion tier: the 2026-07-28 full-gate census observed no

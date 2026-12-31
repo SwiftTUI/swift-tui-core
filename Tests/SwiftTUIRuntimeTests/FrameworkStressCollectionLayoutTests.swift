@@ -51,7 +51,7 @@ extension FrameworkStressCollectionLayoutTests {
 }
 
 @MainActor
-private struct CollectionLayout001Root: View {
+private struct CollectionLayout001Root: @MainActor View {
   let lowerBound: Int
 
   var body: some View {
@@ -108,7 +108,7 @@ private struct CollectionLayout002Row: Identifiable {
 }
 
 @MainActor
-private struct CollectionLayout002Root: View {
+private struct CollectionLayout002Root: @MainActor View {
   let expanded: Bool
 
   private var rows: [CollectionLayout002Row] {
@@ -172,7 +172,7 @@ private struct CollectionLayout003Row: Identifiable {
 }
 
 @MainActor
-private struct CollectionLayout003Root: View {
+private struct CollectionLayout003Root: @MainActor View {
   let rotated: Bool
 
   private var rows: [CollectionLayout003Row] {
@@ -234,7 +234,7 @@ extension FrameworkStressCollectionLayoutTests {
 }
 
 @MainActor
-private struct CollectionLayout004Root: View {
+private struct CollectionLayout004Root: @MainActor View {
   let count: Int
 
   var body: some View {
@@ -284,7 +284,7 @@ extension FrameworkStressCollectionLayoutTests {
 }
 
 @MainActor
-private struct CollectionLayout005Root: View {
+private struct CollectionLayout005Root: @MainActor View {
   let values: [Int]
 
   var body: some View {
@@ -342,7 +342,7 @@ private struct CollectionLayout006Row: Identifiable {
 }
 
 @MainActor
-private struct CollectionLayout006Root: View {
+private struct CollectionLayout006Root: @MainActor View {
   let expanded: Bool
 
   private var rows: [CollectionLayout006Row] {
@@ -401,7 +401,7 @@ extension FrameworkStressCollectionLayoutTests {
 }
 
 @MainActor
-private struct CollectionLayout007Root: View {
+private struct CollectionLayout007Root: @MainActor View {
   let alternate: Bool
 
   var body: some View {
@@ -459,7 +459,7 @@ extension FrameworkStressCollectionLayoutTests {
 }
 
 @MainActor
-private struct CollectionLayout008Root: View {
+private struct CollectionLayout008Root: @MainActor View {
   let values: [Int]
 
   var body: some View {
@@ -512,7 +512,7 @@ extension FrameworkStressCollectionLayoutTests {
 }
 
 @MainActor
-private struct CollectionLayout009Root: View {
+private struct CollectionLayout009Root: @MainActor View {
   let outer: [Int]
   let inner: [Int]
 
@@ -576,7 +576,7 @@ private final class CollectionLayout010ScrollBox {
 }
 
 @MainActor
-private struct CollectionLayout010Root: View {
+private struct CollectionLayout010Root: @MainActor View {
   let rotated: Bool
   let position: CollectionLayout010ScrollBox
 
@@ -637,7 +637,7 @@ extension FrameworkStressCollectionLayoutTests {
 }
 
 @MainActor
-private struct CollectionLayout011Root: View {
+private struct CollectionLayout011Root: @MainActor View {
   let values: [Int]
 
   var body: some View {
@@ -695,7 +695,7 @@ private struct CollectionLayout012Row: Identifiable {
 }
 
 @MainActor
-private struct CollectionLayout012Root: View {
+private struct CollectionLayout012Root: @MainActor View {
   let swapped: Bool
 
   private var rows: [CollectionLayout012Row] {
@@ -753,7 +753,7 @@ extension FrameworkStressCollectionLayoutTests {
 }
 
 @MainActor
-private struct CollectionLayout013Root: View {
+private struct CollectionLayout013Root: @MainActor View {
   let expanded: Bool
 
   var body: some View {
@@ -811,7 +811,7 @@ extension FrameworkStressCollectionLayoutTests {
 }
 
 @MainActor
-private struct CollectionLayout014Root: View {
+private struct CollectionLayout014Root: @MainActor View {
   let mixed: Bool
 
   var body: some View {
@@ -876,7 +876,7 @@ private struct CollectionLayout015Row: Identifiable {
 }
 
 @MainActor
-private struct CollectionLayout015Root: View {
+private struct CollectionLayout015Root: @MainActor View {
   let trailing: Bool
 
   private var rows: [CollectionLayout015Row] {
@@ -948,7 +948,7 @@ private final class CollectionLayout016ScrollBox {
 }
 
 @MainActor
-private struct CollectionLayout016Root: View {
+private struct CollectionLayout016Root: @MainActor View {
   let count: Int
   let position: CollectionLayout016ScrollBox
 
@@ -1013,7 +1013,7 @@ private final class CollectionLayout017ScrollBox {
 }
 
 @MainActor
-private struct CollectionLayout017Root: View {
+private struct CollectionLayout017Root: @MainActor View {
   let height: Int
   let position: CollectionLayout017ScrollBox
 
@@ -1080,7 +1080,7 @@ private final class CollectionLayout018ScrollBox {
 }
 
 @MainActor
-private struct CollectionLayout018Root: View {
+private struct CollectionLayout018Root: @MainActor View {
   let values: [Int]
   let position: CollectionLayout018ScrollBox
 
@@ -1148,7 +1148,7 @@ private final class CollectionLayout019ScrollBox {
 }
 
 @MainActor
-private struct CollectionLayout019Root: View {
+private struct CollectionLayout019Root: @MainActor View {
   let values: [String]
   let position: CollectionLayout019ScrollBox
 
@@ -1252,7 +1252,7 @@ private struct CollectionLayout020Row: Identifiable {
 }
 
 @MainActor
-private struct CollectionLayout020Root: View {
+private struct CollectionLayout020Root: @MainActor View {
   let generation: Int
   let reordered: Bool
   let selection: CollectionLayout020SelectionBox
@@ -1339,7 +1339,7 @@ private struct CollectionLayout021Section: Identifiable {
 }
 
 @MainActor
-private struct CollectionLayout021Root: View {
+private struct CollectionLayout021Root: @MainActor View {
   let generation: Int
   let reversed: Bool
 
@@ -1404,7 +1404,7 @@ extension FrameworkStressCollectionLayoutTests {
 }
 
 @MainActor
-private struct CollectionLayout022Root: View {
+private struct CollectionLayout022Root: @MainActor View {
   let includesMiddle: Bool
 
   var body: some View {
@@ -1463,7 +1463,7 @@ extension FrameworkStressCollectionLayoutTests {
 }
 
 @MainActor
-private struct CollectionLayout023Root: View {
+private struct CollectionLayout023Root: @MainActor View {
   let count: Int
 
   var body: some View {
@@ -1518,7 +1518,7 @@ extension FrameworkStressCollectionLayoutTests {
 }
 
 @MainActor
-private struct CollectionLayout024Root: View {
+private struct CollectionLayout024Root: @MainActor View {
   let grouped: Bool
   let showsIndicators: Bool
 
@@ -1591,7 +1591,7 @@ private struct CollectionLayout025Row: Identifiable {
 }
 
 @MainActor
-private struct CollectionLayout025Root: View {
+private struct CollectionLayout025Root: @MainActor View {
   let rows: [CollectionLayout025Row]
   let listIdentity: Identity
 
@@ -1643,7 +1643,7 @@ extension FrameworkStressCollectionLayoutTests {
 }
 
 @MainActor
-private struct CollectionLayout026Root: View {
+private struct CollectionLayout026Root: @MainActor View {
   let values: [Int]
   let spacing: Int
 
@@ -1695,7 +1695,7 @@ private struct CollectionLayout027Row: Identifiable {
 }
 
 @MainActor
-private struct CollectionLayout027Root: View {
+private struct CollectionLayout027Root: @MainActor View {
   let bottom: Bool
 
   private var rows: [CollectionLayout027Row] {
@@ -1758,7 +1758,7 @@ private struct CollectionLayout028Row: Identifiable {
 }
 
 @MainActor
-private struct CollectionLayout028Root: View {
+private struct CollectionLayout028Root: @MainActor View {
   let alternate: Bool
 
   private var rows: [CollectionLayout028Row] {
@@ -1855,7 +1855,7 @@ private struct CollectionLayout029LinearLayout: Layout {
 }
 
 @MainActor
-private struct CollectionLayout029Root: View {
+private struct CollectionLayout029Root: @MainActor View {
   let values: [Int]
 
   var body: some View {
@@ -1946,7 +1946,7 @@ private struct CollectionLayout030CachedLayout: Layout {
 }
 
 @MainActor
-private struct CollectionLayout030Root: View {
+private struct CollectionLayout030Root: @MainActor View {
   let count: Int
 
   var body: some View {
@@ -2046,7 +2046,7 @@ private struct CollectionLayout031ProposalLayout: Layout {
 }
 
 @MainActor
-private struct CollectionLayout031Root: View {
+private struct CollectionLayout031Root: @MainActor View {
   var body: some View {
     CollectionLayout031ProposalLayout {
       Text("X")
@@ -2093,7 +2093,7 @@ extension FrameworkStressCollectionLayoutTests {
 }
 
 @MainActor
-private struct CollectionLayout032Root: View {
+private struct CollectionLayout032Root: @MainActor View {
   let horizontal: Bool
 
   var body: some View {
@@ -2183,7 +2183,7 @@ private struct CollectionLayout033Row: Identifiable {
 }
 
 @MainActor
-private struct CollectionLayout033Root: View {
+private struct CollectionLayout033Root: @MainActor View {
   let alternate: Bool
 
   private var rows: [CollectionLayout033Row] {

@@ -49,6 +49,7 @@ SwiftTUIRuntime.EnvFrameTraceSink.fromEnvironment(debug:)
 SwiftTUIRuntime.EnvFrameTraceSink.record(_:)
 SwiftTUIRuntime.FrameDiagnosticSink
 SwiftTUIRuntime.FrameDiagnosticSink.record(_:)
+SwiftTUIRuntime.FrameDiagnosticWork.discardedMeasuredNodes
 SwiftTUIRuntime.FrameDiagnosticWork.layoutBranchingCounters
 SwiftTUIRuntime.FrameDiagnosticWork.lifetimeAnchorCounters
 SwiftTUIRuntime.FrameDiagnosticWork.retainedValidationCounters
@@ -59,6 +60,7 @@ SwiftTUIRuntime.HostWireImageFormat.init(rawValue:)
 SwiftTUIRuntime.HostWireImageFormat.jpeg
 SwiftTUIRuntime.HostWireImageFormat.png
 SwiftTUIRuntime.HostedSceneSession
+SwiftTUIRuntime.HostedSceneSession.flushPendingInputEventsForTesting()
 SwiftTUIRuntime.HostedSceneSession.host
 SwiftTUIRuntime.HostedSceneSession.init(for:sceneID:host:runtimeIssueSink:)
 SwiftTUIRuntime.HostedSceneSession.requestSurfaceRefresh()
@@ -245,8 +247,9 @@ SwiftTUIRuntime.TerminalOutputWriteSample.Outcome.init(rawValue:)
 SwiftTUIRuntime.TerminalOutputWriteSample.Outcome.superseded
 SwiftTUIRuntime.TerminalOutputWriteSample.Outcome.written
 SwiftTUIRuntime.TerminalOutputWriteSample.bytes
+SwiftTUIRuntime.TerminalOutputWriteSample.executorHops
 SwiftTUIRuntime.TerminalOutputWriteSample.frame
-SwiftTUIRuntime.TerminalOutputWriteSample.init(frame:submittedAt:writtenAt:bytes:outcome:)
+SwiftTUIRuntime.TerminalOutputWriteSample.init(frame:submittedAt:writtenAt:bytes:outcome:executorHops:)
 SwiftTUIRuntime.TerminalOutputWriteSample.outcome
 SwiftTUIRuntime.TerminalOutputWriteSample.submittedAt
 SwiftTUIRuntime.TerminalOutputWriteSample.writtenAt
@@ -336,6 +339,20 @@ SwiftTUITestSupport.MainActorConditionSignal.init()
 SwiftTUITestSupport.MainActorConditionSignal.notify()
 SwiftTUITestSupport.MainActorConditionSignal.wait(until:)
 SwiftTUITestSupport.MainActorConditionSignal.wait(until:for:within:on:)
+SwiftTUITestSupport.ManualClock
+SwiftTUITestSupport.ManualClock.Instant
+SwiftTUITestSupport.ManualClock.Instant.<(_:_:)
+SwiftTUITestSupport.ManualClock.Instant.advanced(by:)
+SwiftTUITestSupport.ManualClock.Instant.duration(to:)
+SwiftTUITestSupport.ManualClock.Instant.init(offset:)
+SwiftTUITestSupport.ManualClock.Instant.offset
+SwiftTUITestSupport.ManualClock.advance(by:)
+SwiftTUITestSupport.ManualClock.init()
+SwiftTUITestSupport.ManualClock.minimumResolution
+SwiftTUITestSupport.ManualClock.now
+SwiftTUITestSupport.ManualClock.sleep(until:tolerance:)
+SwiftTUITestSupport.ManualClock.sleeperCount
+SwiftTUITestSupport.ManualClock.waitForSleepers(_:)
 SwiftTUITestSupport.ManualStageClock
 SwiftTUITestSupport.ManualStageClock.advance(by:)
 SwiftTUITestSupport.ManualStageClock.currentStage()

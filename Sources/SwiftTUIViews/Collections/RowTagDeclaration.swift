@@ -42,7 +42,6 @@ package struct RowTagDeclaration {
 
 /// A view that a row's tag passes through: it stands for the views it wraps,
 /// and adds no container of its own.
-@MainActor
 protocol RowTagProvidingView {
   /// Adds the tags that the type of this view names.
   static func declareRowTags(in declaration: inout RowTagDeclaration)
@@ -51,7 +50,6 @@ protocol RowTagProvidingView {
 }
 
 /// A modifier that gives its content a tag.
-@MainActor
 protocol RowTagModifier {
   static var rowTagValueType: Any.Type { get }
   var rowTag: SelectionTag { get }
@@ -63,32 +61,32 @@ extension TagValueModifier: RowTagModifier {
 }
 
 /// What the type `V` says about the tags of the rows it makes.
-@MainActor
 func rowTagDeclaration<V: View>(of type: V.Type) -> RowTagDeclaration {
+  let walk = RowTagTypeWalk.current
   let key = ObjectIdentifier(type)
-  if let cached = RowTagTypeWalk.cache[key] { return cached }
+  if let cached = walk.cache[key] { return cached }
   // A view whose body holds a view of its own type ends the walk: the type
   // has already said what it can say.
-  guard RowTagTypeWalk.entered.insert(key).inserted else { return RowTagDeclaration() }
-  defer { RowTagTypeWalk.entered.remove(key) }
+  guard walk.entered.insert(key).inserted else { return RowTagDeclaration() }
+  defer { walk.entered.remove(key) }
   var declaration = RowTagDeclaration()
   if let provider = type as? any RowTagProvidingView.Type {
     provider.declareRowTags(in: &declaration)
   } else if V.Body.self != Never.self {
     declaration.addBody(rowTagDeclaration(of: V.Body.self))
   }
-  if RowTagTypeWalk.entered.count == 1 { RowTagTypeWalk.cache[key] = declaration }
+  if walk.entered.count == 1 { walk.cache[key] = declaration }
   return declaration
 }
 
 /// The types ``rowTagDeclaration(of:)`` has read, and is reading.
-@MainActor
-private enum RowTagTypeWalk {
-  static var entered: Set<ObjectIdentifier> = []
-  static var cache: [ObjectIdentifier: RowTagDeclaration] = [:]
+private final class RowTagTypeWalk {
+  private static let perThread = PerThreadInstance { RowTagTypeWalk() }
+  static var current: RowTagTypeWalk { perThread.instance }
+  var entered: Set<ObjectIdentifier> = []
+  var cache: [ObjectIdentifier: RowTagDeclaration] = [:]
 }
 
-@MainActor
 private func declareRowTags<V: View>(of type: V.Type, in declaration: inout RowTagDeclaration) {
   if let provider = type as? any RowTagProvidingView.Type {
     provider.declareRowTags(in: &declaration)
@@ -99,13 +97,11 @@ private func declareRowTags<V: View>(of type: V.Type, in declaration: inout RowT
 
 /// The tags that one of the rows `view` makes carries as a value, innermost
 /// first.
-@MainActor
 func appendRowTags<V: View>(of view: V, row: Int = 0, to tags: inout [SelectionTag]) {
   (view as? any RowTagProvidingView)?.appendRowTags(ofRow: row, to: &tags)
 }
 
 /// The tags of each row that `view` makes, as far as its value tells.
-@MainActor
 func rowTags<V: View>(of view: V, rowCount: Int) -> [[SelectionTag]] {
   (0..<rowCount).map { row in
     var tags: [SelectionTag] = []

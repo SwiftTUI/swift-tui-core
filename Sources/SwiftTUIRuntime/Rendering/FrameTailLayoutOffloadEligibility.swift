@@ -12,8 +12,8 @@ import SwiftTUICore
 // also guards the handle contract. All current author layouts are worker-safe.
 // DEBUG compares the summary with a recursive scan of the resolved tree.
 extension FrameTailRenderer {
-  /// The deepest engine-re-entry nesting the ~512 KiB frame-tail dispatch
-  /// worker can take: custom layouts (the compatibility recursion) and
+  /// The deepest engine-re-entry nesting a ~512 KiB frame-tail pool thread
+  /// can take: custom layouts (the compatibility recursion) and
   /// hosted-collection windowing containers each re-enter the engine per
   /// nesting level on the native stack, so deeper trees run the tail on the
   /// main actor, whose pass context carries the main-thread depth limit.
@@ -59,7 +59,10 @@ extension FrameTailRenderer {
   ) -> Bool {
     let summary = input.sampledResolved.customLayoutFallbackSummary
     assertOffloadSummaryMatchesScans(input.sampledResolved)
-    return summary.count == 0
+    // The snapshot only lets the tail leave the session's isolation; a policy
+    // that keeps this frame's tail inline lays out the live sources instead.
+    return policyOffloads(input)
+      && summary.count == 0
       && summary.mainActorOnlyIndexedChildSourceCount > 0
       && summary.layoutRealizedContentCount == 0
       && summary.maxEngineReentryNestingDepth <= Self.workerEngineReentryNestingBudget

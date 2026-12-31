@@ -6,69 +6,91 @@ import Testing
 @MainActor
 @Suite("Animation sink storage")
 struct AnimationSinkStorageTests {
-  @Test("the registration sink is task-local only: bound inside withSink, nil outside")
-  func registrationSinkIsTaskLocalOnly() async throws {
+  @Test("the registration override is scoped: bound inside withSink, unbound outside")
+  func registrationOverrideIsScoped() throws {
     // F116: the `static weak var` fallback (assigned only from tests — the
     // last-bound-global anti-pattern) is deleted; outside a binding there is
-    // deliberately NO sink.
-    let taskLocal = RecordingAnimationSink()
+    // deliberately NO override.
+    let sink = RecordingAnimationSink()
 
-    let observedInside = AnimationRegistrationStorage.withSink(taskLocal) {
-      sinkID(AnimationRegistrationStorage.effectiveSink)
+    let observedInside = AnimationRegistrationStorage.withSink(sink) {
+      sinkID(AnimationRegistrationStorage.boundSink)
     }
 
-    #expect(observedInside == ObjectIdentifier(taskLocal))
-    #expect(AnimationRegistrationStorage.effectiveSink == nil)
-
-    let observedSync = AnimationRegistrationStorage.withSink(taskLocal) {
-      sinkID(AnimationRegistrationStorage.effectiveSink)
-    }
-    #expect(observedSync == ObjectIdentifier(taskLocal))
+    #expect(observedInside == ObjectIdentifier(sink))
+    #expect(!AnimationRegistrationStorage.isBound)
+    #expect(AnimationRegistrationStorage.boundSink == nil)
   }
 
-  @Test("task-local animation registration sinks are isolated across concurrent tasks")
-  func taskLocalRegistrationSinksAreIsolatedAcrossConcurrentTasks() async throws {
-    let first = RecordingAnimationSink()
-    let second = RecordingAnimationSink()
+  @Test("a nil override hides an enclosing one")
+  func nilOverrideHidesEnclosingOne() throws {
+    let sink = RecordingAnimationSink()
 
-    async let firstObserved = AnimationRegistrationStorage.withSink(first) {
-      await Task.yield()
-      return await MainActor.run {
-        sinkID(AnimationRegistrationStorage.effectiveSink)
+    let hidden = AnimationRegistrationStorage.withSink(sink) {
+      AnimationRegistrationStorage.withSink(nil) {
+        (AnimationRegistrationStorage.isBound, sinkID(AnimationRegistrationStorage.boundSink))
       }
     }
-    async let secondObserved = AnimationRegistrationStorage.withSink(second) {
+
+    #expect(hidden.0)
+    #expect(hidden.1 == nil)
+  }
+
+  @Test("session sinks are isolated across concurrent tasks")
+  func sessionSinksAreIsolatedAcrossConcurrentTasks() async throws {
+    let first = RecordingAnimationSink()
+    let second = RecordingAnimationSink()
+    let firstGraph = ViewGraph()
+    let secondGraph = ViewGraph()
+    firstGraph.sessionSinks.bindAnimationSinks(first)
+    secondGraph.sessionSinks.bindAnimationSinks(second)
+
+    let firstScope = firstGraph.stateGraphScopeID
+    let secondScope = secondGraph.stateGraphScopeID
+    async let firstObserved = SessionGraphScope.$current.withValue(firstScope) {
       await Task.yield()
-      return await MainActor.run {
-        sinkID(AnimationRegistrationStorage.effectiveSink)
-      }
+      return await MainActor.run { sessionRegistrationSinkID() }
+    }
+    async let secondObserved = SessionGraphScope.$current.withValue(secondScope) {
+      await Task.yield()
+      return await MainActor.run { sessionRegistrationSinkID() }
     }
 
     let (firstID, secondID) = await (firstObserved, secondObserved)
 
     #expect(firstID == ObjectIdentifier(first))
     #expect(secondID == ObjectIdentifier(second))
+    #expect(sessionRegistrationSinkID() == nil)
+    withExtendedLifetime((firstGraph, secondGraph)) {}
   }
 
-  @Test("completion and transition sinks are task-local only")
-  func completionAndTransitionSinksAreTaskLocalOnly() async throws {
-    let taskLocal = RecordingAnimationSink()
+  @Test("completion and transition overrides are scoped")
+  func completionAndTransitionOverridesAreScoped() throws {
+    let sink = RecordingAnimationSink()
 
-    let observedCompletion = AnimationCompletionStorage.withSink(taskLocal) {
-      sinkID(AnimationCompletionStorage.effectiveSink)
+    let observedCompletion = AnimationCompletionStorage.withSink(sink) {
+      sinkID(AnimationCompletionStorage.boundSink)
     }
-    let observedTransition = TransitionRegistrationStorage.withSink(taskLocal) {
-      sinkID(TransitionRegistrationStorage.effectiveSink)
+    let observedTransition = TransitionRegistrationStorage.withSink(sink) {
+      sinkID(TransitionRegistrationStorage.boundSink)
     }
 
-    #expect(observedCompletion == ObjectIdentifier(taskLocal))
-    #expect(observedTransition == ObjectIdentifier(taskLocal))
-    #expect(AnimationCompletionStorage.effectiveSink == nil)
-    #expect(TransitionRegistrationStorage.effectiveSink == nil)
+    #expect(observedCompletion == ObjectIdentifier(sink))
+    #expect(observedTransition == ObjectIdentifier(sink))
+    #expect(!AnimationCompletionStorage.isBound)
+    #expect(!TransitionRegistrationStorage.isBound)
   }
 }
 
 @MainActor
+private func sessionRegistrationSinkID() -> ObjectIdentifier? {
+  sinkID(
+    SessionGraphScope.current
+      .flatMap { LiveViewGraphRegistry.mainActor.graph(for: $0) }?
+      .sessionSinks.animationRegistration
+  )
+}
+
 private final class RecordingAnimationSink:
   AnimationRegistrationSink, AnimationCompletionSink, TransitionRegistrationSink
 {
@@ -77,7 +99,7 @@ private final class RecordingAnimationSink:
   func registerCompletion(
     batchID _: AnimationBatchID,
     barrier _: AnimationCompletionBarrier = .logicallyComplete,
-    closure _: @escaping @MainActor @Sendable () -> Void
+    closure _: @escaping () -> Void
   ) {}
 
   func registerTransition(

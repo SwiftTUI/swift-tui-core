@@ -637,7 +637,7 @@ private final class EngineLog {
 /// Records what the resolver asks for and answers with the target, or with
 /// `override` for `Double` data.
 @MainActor
-private final class RecordingValueSink: AnimatableValueSink {
+private final class RecordingValueSink: @MainActor AnimatableValueSink {
   var sites: [AnimatableValueSite] = []
   var data: [String] = []
   var override: Double?
@@ -658,7 +658,8 @@ private final class RecordingValueSink: AnimatableValueSink {
   }
 }
 
-private struct EngineFade: ViewModifier, Animatable {
+@MainActor
+private struct EngineFade: @MainActor ViewModifier, Animatable {
   var progress: Double
   var log: EngineLog?
 
@@ -716,8 +717,11 @@ private struct EngineWedge: InsettableShape, Animatable {
   }
 
   func path(in rect: Rect) -> Path {
-    log.values.append(fraction)
-    log.marks.append(mark)
+    // This harness draws paths on the main actor.
+    MainActor.assumeIsolated { [log, fraction, mark] in
+      log.values.append(fraction)
+      log.marks.append(mark)
+    }
     return Path(
       Rect(
         origin: rect.origin, size: Size(width: rect.size.width * fraction, height: rect.size.height)

@@ -40,7 +40,7 @@ struct DynamicStylePropertyTests {
   }
 }
 
-@propertyWrapper @MainActor
+@propertyWrapper
 private struct StyleTick: DynamicProperty {
   var wrappedValue = 0
   mutating func update(in context: DynamicPropertyContext) -> DynamicPropertyUpdateResult {
@@ -68,7 +68,7 @@ private struct UpdatingButtonStyle: ButtonStyle {
   @StyleTick private var tick: Int
   @Environment(\.isEnabled) private var enabled
 
-  @MainActor init() {}
+  init() {}
 
   func makeBody(configuration: ButtonStyleConfiguration) -> some View {
     Text("Updated \(tick) enabled \(enabled)")

@@ -1,4 +1,3 @@
-@MainActor
 package struct RuntimeRegistrationNodeFingerprint: Equatable, Sendable {
   package var viewNodeID: ViewNodeID
   package var subtreeRoot: Identity

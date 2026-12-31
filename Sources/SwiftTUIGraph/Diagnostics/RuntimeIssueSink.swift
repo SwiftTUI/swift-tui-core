@@ -1,10 +1,10 @@
 /// A host-owned sink for runtime issue notifications.
 public struct RuntimeIssueSink: Sendable {
-  private let handler: @MainActor @Sendable (RuntimeIssue) -> Void
-  private let repeatsHandler: (@MainActor @Sendable ([RuntimeIssueTally.Entry]) -> Void)?
+  private let handler: @Sendable (RuntimeIssue) -> Void
+  private let repeatsHandler: (@Sendable ([RuntimeIssueTally.Entry]) -> Void)?
 
   public init(
-    _ handler: @escaping @MainActor @Sendable (RuntimeIssue) -> Void
+    _ handler: @escaping @Sendable (RuntimeIssue) -> Void
   ) {
     self.handler = handler
     self.repeatsHandler = nil
@@ -17,20 +17,18 @@ public struct RuntimeIssueSink: Sendable {
   ///   - repeats: Takes, at the end of a session, each issue that occurred
   ///     more than once.
   package init(
-    _ handler: @escaping @MainActor @Sendable (RuntimeIssue) -> Void,
-    repeats: @escaping @MainActor @Sendable ([RuntimeIssueTally.Entry]) -> Void
+    _ handler: @escaping @Sendable (RuntimeIssue) -> Void,
+    repeats: @escaping @Sendable ([RuntimeIssueTally.Entry]) -> Void
   ) {
     self.handler = handler
     self.repeatsHandler = repeats
   }
 
-  @MainActor
   public func report(_ issue: RuntimeIssue) {
     handler(issue)
   }
 
   /// Hands over the issues of a finished session that occurred more than once.
-  @MainActor
   package func reportRepeats(_ entries: [RuntimeIssueTally.Entry]) {
     guard !entries.isEmpty else { return }
     repeatsHandler?(entries)

@@ -106,7 +106,7 @@ private struct CollectionControlUpdateFixture {
   @State private var generation = 0
 }
 
-extension CollectionControlUpdateFixture: View {
+extension CollectionControlUpdateFixture: @MainActor View {
   var body: some View {
     ScrollViewReader { proxy in
       VStack(alignment: .leading, spacing: 0) {
@@ -168,7 +168,6 @@ extension CollectionControlUpdateFixture: View {
 private struct CollectionControlUpdateButtonStyle {}
 
 extension CollectionControlUpdateButtonStyle: ButtonStyle {
-  @MainActor
   func makeBody(configuration: ButtonStyleConfiguration) -> some View {
     configuration.label
   }
@@ -176,7 +175,8 @@ extension CollectionControlUpdateButtonStyle: ButtonStyle {
 
 private struct CollectionControlUpdateListStyle {}
 
-extension CollectionControlUpdateListStyle: ListStyle {
+@MainActor
+extension CollectionControlUpdateListStyle: @MainActor ListStyle {
   @MainActor
   func resolveStyle(for configuration: ListStyleConfiguration) -> ResolvedListStyle {
     ResolvedListStyle(

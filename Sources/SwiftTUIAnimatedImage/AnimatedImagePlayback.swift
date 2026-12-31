@@ -1,5 +1,4 @@
 /// The playback owner shared by the view and deterministic clock tests.
-@MainActor
 enum AnimatedImagePlayback {
   static func run(
     _ sequence: AnimatedImageSequence,

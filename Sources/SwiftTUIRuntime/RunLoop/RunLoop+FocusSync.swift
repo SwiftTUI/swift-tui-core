@@ -617,6 +617,7 @@ extension RunLoop {
     changes.changedFocusedDependencies = resolvedFocusedValues.changedDependencies(
       from: currentFocusedValues)
     currentFocusedValues = resolvedFocusedValues
+    publishLiveFocusedValues()
     changes.scrollPositionChanged = liveScrollPositionRegistry.sync(
       focusedIdentity: focusTracker.currentFocusIdentity,
       focusRegions: snapshot.focusRegions,

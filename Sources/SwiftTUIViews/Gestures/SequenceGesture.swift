@@ -52,7 +52,6 @@ extension Gesture {
   }
 }
 
-@MainActor
 final class SequenceGestureRecognizer<First: Gesture, Second: Gesture>: GestureRecognizer {
   typealias Value = SequenceGesture<First, Second>.Value
 

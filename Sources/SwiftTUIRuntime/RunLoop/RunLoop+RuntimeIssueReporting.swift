@@ -2,12 +2,10 @@ public import SwiftTUICore
 
 extension DefaultRenderer {
   /// Reports the issues of a frame that was rendered without a run loop.
-  @MainActor
   @_spi(Launch) public func reportLaunchIssues(of frame: RenderResult, to sink: RuntimeIssueSink) {
     reportRuntimeIssues(of: frame, to: sink)
   }
 
-  @MainActor
   package func reportRuntimeIssues(of frame: RenderResult, to sink: RuntimeIssueSink) {
     var reported = RuntimeIssueTally()
     for issue in frame.diagnostics.runtime.issues {
@@ -22,7 +20,6 @@ extension DefaultRenderer {
 extension RunLoop {
   /// Reports `issue` to the sink, unless an issue with the same code, reason
   /// and view was reported before. Such a repeat only adds to a count.
-  @MainActor
   package func reportRuntimeIssue(_ issue: RuntimeIssue) {
     let issue = renderer.viewGraph.namingAuthor(of: issue)
     // For the few issues that reach a session by another way than the places
@@ -31,7 +28,9 @@ extension RunLoop {
     guard reportedRuntimeIssues.record(issue) else {
       return
     }
-    runtimeIssueSink.report(issue)
+    LiveViewGraphRegistry.withBound(renderer.viewGraph.liveGraphs) {
+      runtimeIssueSink.report(issue)
+    }
   }
 
   package func reportRuntimeIssues(_ issues: [RuntimeIssue]) {
@@ -42,7 +41,6 @@ extension RunLoop {
 
   /// Reports what the end of the session left unreported, and then the
   /// repeat counts.
-  @MainActor
   package func finishRuntimeIssueReporting() {
     reportRuntimeIssues(RuntimeIssueMailbox.drain())
     reportNewSoundnessProbeViolations()

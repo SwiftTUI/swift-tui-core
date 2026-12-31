@@ -22,7 +22,6 @@ import SwiftTUICore
 // by hand and quietly get it wrong.
 
 /// One declared child, paired with the payload that will resolve it.
-@MainActor
 package struct PairedDeclaredChild {
   /// The raw declared view, boxed so a caller can inspect conformances without
   /// resolving it.
@@ -52,7 +51,6 @@ package struct DeclaredChildTraversalDivergence: Sendable, Equatable {
 
 /// Declared children with their deferred payloads, plus whether the two
 /// traversals that produced them agreed.
-@MainActor
 package struct PairedDeclaredChildren {
   package let children: [PairedDeclaredChild]
 
@@ -75,7 +73,6 @@ package struct PairedDeclaredChildren {
 /// agreement is expected — but it is checked here rather than assumed, and a
 /// short payload list degrades to `nil` payloads *with* a divergence record
 /// instead of silently.
-@MainActor
 package func pairedLazyDeclaredChildren<V: View>(
   from view: V,
   in context: ResolveContext,

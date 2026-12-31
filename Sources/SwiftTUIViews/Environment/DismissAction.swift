@@ -38,22 +38,31 @@ public struct DismissAction: Sendable {
   /// The presentation that the action dismisses, or `nil` when nothing
   /// presents the view.
   private let presentation: AnyID?
-  private let handler: @MainActor @Sendable () -> Void
+  private let handler: ConfinedAction<Void>?
 
   /// - Parameter presentation: The identity of the presentation. Two actions
   ///   with the same identity are equal for reuse: each reads the binding when
   ///   it runs, so an earlier copy does the same.
   package init<ID: Hashable & Sendable>(
     presentation: ID,
-    handler: @escaping @MainActor @Sendable () -> Void
+    handler: ConfinedAction<Void>
   ) {
     self.presentation = AnyID(presentation)
     self.handler = handler
   }
 
+  /// Convenience wrapping a plain caller-isolated handler in the current
+  /// session's ``ConfinedValueTable``.
+  package init<ID: Hashable & Sendable>(
+    presentation: ID,
+    handler: @escaping () -> Void
+  ) {
+    self.init(presentation: presentation, handler: ConfinedAction(perform: handler))
+  }
+
   private init() {
     presentation = nil
-    handler = {}
+    handler = nil
   }
 
   fileprivate static let nothingPresented = Self()
@@ -61,9 +70,11 @@ public struct DismissAction: Sendable {
   fileprivate var hasPresentation: Bool { presentation != nil }
 
   /// Dismisses the presentation, or does nothing when there is none.
-  @MainActor
-  public func callAsFunction() {
-    handler()
+  ///
+  /// Call it on the actor that runs the session. A view can keep the action
+  /// and call it later from other work on that actor.
+  public func callAsFunction(isolation: isolated (any Actor)? = #isolation) {
+    handler?.perform((), on: isolation)
   }
 }
 

@@ -1370,15 +1370,13 @@ struct AppRuntimeTests {
 
     var environmentValues = EnvironmentValues()
     environmentValues.focusedIdentity = testIdentity("FocusedBindingWindow", "Second")
-    environmentValues.focusedValues = focusedValues
-
-    let focusedArtifacts = DefaultRenderer().render(
-      view,
-      context: .init(
-        identity: testIdentity("Root"),
-        environmentValues: environmentValues
-      )
+    var focusedContext = ResolveContext(
+      identity: testIdentity("Root"),
+      environmentValues: environmentValues
     )
+    focusedContext.focusedValues = focusedValues
+
+    let focusedArtifacts = DefaultRenderer().render(view, context: focusedContext)
 
     let surface = focusedArtifacts.rasterSurface.lines.joined(separator: "\n")
     #expect(surface.contains("Focused number: 2"))
@@ -1417,7 +1415,6 @@ private struct AppRuntimeSceneSelection {
   let artifacts: RenderResult
 }
 
-@MainActor
 private struct AppRuntimeSceneVisitor: WindowSceneConfigurationVisitor {
   mutating func visit<Content: View>(
     descriptor _: SceneDescriptor,
@@ -1824,7 +1821,8 @@ extension FocusedValues {
 /// focused-value binding, plus a consumer `Button` that is *disabled whenever
 /// no field is focused* — so the button disables itself as a consequence of
 /// receiving focus (moving focus onto it un-focuses the publishing field).
-private struct GalleryLikeFocusContextTab: View {
+@MainActor
+private struct GalleryLikeFocusContextTab: @MainActor View {
   @State private var firstTitle = "Coverage matrix"
   @State private var secondTitle = "Focused test lane"
   @FocusedBinding(\.galleryLikeFocusedTitle) private var focusedTitle
@@ -1859,7 +1857,8 @@ private struct GalleryLikeFocusContextTab: View {
 
 /// Same 17-tab overflow strip as ``GalleryLikeOverflowNavigationWindow`` but
 /// with the gallery's Focus Context page selected (also in the overflow set).
-private struct GalleryLikeFocusContextWindow: View {
+@MainActor
+private struct GalleryLikeFocusContextWindow: @MainActor View {
   @State private var selection = "focus-context"
 
   var body: some View {
@@ -2137,7 +2136,8 @@ private struct DefaultFocusWindow: View {
   }
 }
 
-private struct NamespaceDefaultFocusWindow: View {
+@MainActor
+private struct NamespaceDefaultFocusWindow: @MainActor View {
   @Namespace private var namespace
   @State private var resetCount = 0
 

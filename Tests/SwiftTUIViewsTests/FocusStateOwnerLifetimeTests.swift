@@ -330,7 +330,7 @@ import Testing
   }
 
   @MainActor
-  private struct FocusOwnerLifetimeProbe: View {
+  private struct FocusOwnerLifetimeProbe: @MainActor View {
     @FocusState(line: 901, column: 17) private var focused: Bool
     let capture: FocusOwnerLifetimeCapture
 
@@ -342,7 +342,7 @@ import Testing
   }
 
   @MainActor
-  private struct FocusOwnerLifetimeReadingProbe: View {
+  private struct FocusOwnerLifetimeReadingProbe: @MainActor View {
     @FocusState(line: 902, column: 17) private var focused: Bool
     let capture: FocusOwnerLifetimeCapture
 

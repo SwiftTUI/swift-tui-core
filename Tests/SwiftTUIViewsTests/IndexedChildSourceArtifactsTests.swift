@@ -133,7 +133,8 @@ struct IndexedChildSourceArtifactsTests {
       scope: context.structuralPath
     )
     for index in rows.indices {
-      #expect(second.child(at: index).entityIdentity == freshIdentities[index])
+      #expect(
+        second.realizingChild(at: index, preferring: nil).entityIdentity == freshIdentities[index])
     }
   }
 
@@ -145,7 +146,7 @@ struct IndexedChildSourceArtifactsTests {
     let first = ViewNodeContext.withCurrentValue(host) {
       makeSource(rows: [Row(id: 1, title: "before")], context: context)
     }
-    #expect(collectedTexts(first.child(at: 0)) == ["before"])
+    #expect(collectedTexts(first.realizingChild(at: 0, preferring: nil)) == ["before"])
 
     // Same id, different element value: identity artifacts adopt, but the
     // realized row must come from the NEW data, not the old source's cache.
@@ -156,7 +157,7 @@ struct IndexedChildSourceArtifactsTests {
       second.measurementSignature.storageIdentifier
         == first.measurementSignature.storageIdentifier
     )
-    #expect(collectedTexts(second.child(at: 0)) == ["after"])
+    #expect(collectedTexts(second.realizingChild(at: 0, preferring: nil)) == ["after"])
   }
 
   @Test("containers retain independently per identity root under one host")

@@ -31,26 +31,23 @@ package struct MemoryMetricSnapshot: Sendable, Equatable {
 /// graph-scoped, so that staying registered never keeps the store alive. A
 /// store whose lifetime ends without its registration token being released is
 /// exactly the leak the occupancy signal is meant to surface.
-/// `snapshot()` is `@MainActor` so providers can read `@MainActor`-isolated
-/// stores (the view graph, the animation controller) directly. The signal is
-/// sampled periodically off the run loop's actor, never on a hot path, so the
-/// main-actor hop costs nothing measurable; lock-guarded stores read fine from
-/// the main actor too.
+/// `snapshot()` is nonisolated and `@Sendable` so providers can be read from
+/// any actor or executor; lock-guarded stores and weak-ref snapshots work
+/// uniformly across main-actor and isolated sessions.
 package protocol MemoryMetricProvider: Sendable {
-  @MainActor func snapshot() -> MemoryMetricSnapshot
+  func snapshot() -> MemoryMetricSnapshot
 }
 
 /// Provider backed by a closure, so a store can register occupancy reporting
 /// without declaring a dedicated provider type. The closure should capture its
 /// store weakly when the store is graph-scoped.
 package struct ClosureMemoryMetricProvider: MemoryMetricProvider {
-  private let body: @MainActor () -> MemoryMetricSnapshot
+  private let body: @Sendable () -> MemoryMetricSnapshot
 
-  package init(_ body: @escaping @MainActor () -> MemoryMetricSnapshot) {
+  package init(_ body: @escaping @Sendable () -> MemoryMetricSnapshot) {
     self.body = body
   }
 
-  @MainActor
   package func snapshot() -> MemoryMetricSnapshot {
     body()
   }
@@ -108,9 +105,8 @@ package final class MemoryMetricRegistry: Sendable {
     state.withLock { $0.providers.count }
   }
 
-  /// Snapshots every registered provider. Order is unspecified. Runs on the
-  /// main actor so providers may read `@MainActor`-isolated stores.
-  @MainActor
+  /// Snapshots every registered provider. Order is unspecified. Safe to call
+  /// from any actor or executor.
   package func snapshotAll() -> [MemoryMetricSnapshot] {
     let providers = state.withLock { Array($0.providers.values) }
     return providers.map { $0.snapshot() }

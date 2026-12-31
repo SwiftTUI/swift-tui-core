@@ -1,5 +1,6 @@
 import Foundation
 import SwiftTUITestSupport
+import Synchronization
 import Testing
 
 @testable import SwiftTUICore
@@ -107,8 +108,8 @@ struct AdversarialSetAProfilingBoundaryTests {
       let b = SetAProfileRecords()
       let activation = ProfileActivation()
       defer { activation.finish() }
-      activation.activate(signals: [.frames], sinks: [HandlerSink { a.records.append($0) }])
-      activation.activate(signals: [.frames], sinks: [HandlerSink { b.records.append($0) }])
+      activation.activate(signals: [.frames], sinks: [HandlerSink { a.append($0) }])
+      activation.activate(signals: [.frames], sinks: [HandlerSink { b.append($0) }])
       ProfilingRegistry.shared.frameSink?.record(sample(3))
       activation.collectMemory()
       #expect(a.records.count == 2)
@@ -124,7 +125,7 @@ struct AdversarialSetAProfilingBoundaryTests {
       defer { activation.finish() }
       activation.activateIfNeeded(config: .init(signals: [], sinks: [.summary]))
       #expect(ProfilingRegistry.shared.frameSink == nil)
-      activation.activate(signals: [.frames], sinks: [HandlerSink { records.records.append($0) }])
+      activation.activate(signals: [.frames], sinks: [HandlerSink { records.append($0) }])
       ProfilingRegistry.shared.frameSink?.record(sample(1))
       #expect(records.records.count == 1)
     }
@@ -136,15 +137,17 @@ struct AdversarialSetAProfilingBoundaryTests {
     let state = SetAProfileProviderState()
     let token = registry.register(
       ClosureMemoryMetricProvider {
-        if state.token == nil {
-          state.token = registry.register(
-            ClosureMemoryMetricProvider { .init(name: "late", count: 2) })
+        if state.token.withLock({ $0 == nil }) {
+          let late = registry.register(
+            ClosureMemoryMetricProvider { .init(name: "late", count: 2) }
+          )
+          state.token.withLock { $0 = late }
         }
         return .init(name: "first", count: 1)
       })
     defer {
       withExtendedLifetime(token) {}
-      state.token = nil
+      state.token.withLock { $0 = nil }
     }
     #expect(registry.snapshotAll().map(\.name) == ["first"])
     #expect(Set(registry.snapshotAll().map(\.name)) == ["first", "late"])
@@ -312,9 +315,9 @@ struct AdversarialSetAProfilingBoundaryTests {
     let fields = rows.dropFirst().map {
       $0.split(separator: "\t", omittingEmptySubsequences: false).map(String.init)
     }
-    #expect(fields.allSatisfy { $0.count == 6 })
+    #expect(fields.allSatisfy { $0.count == TerminalOutputWriteTSVSink.headerFields.count })
     #expect(Set(fields.compactMap { $0.first.flatMap(Int.init) }) == Set(1...64))
-    for row in fields where row.count == 6 {
+    for row in fields where row.count == TerminalOutputWriteTSVSink.headerFields.count {
       let number = try #require(Int(row[0]))
       #expect(row[4] == String(number))
       #expect(row[5] == (number.isMultiple(of: 2) ? "written" : "superseded"))
@@ -362,8 +365,8 @@ struct AdversarialSetAProfilingBoundaryTests {
       h1.shutdown()
       h2.shutdown()
     }
-    h1.runLoop.frameSink = ProfileFrameBridge(sinks: [HandlerSink { a.records.append($0) }])
-    h2.runLoop.frameSink = ProfileFrameBridge(sinks: [HandlerSink { b.records.append($0) }])
+    h1.runLoop.frameSink = ProfileFrameBridge(sinks: [HandlerSink { a.append($0) }])
+    h2.runLoop.frameSink = ProfileFrameBridge(sinks: [HandlerSink { b.append($0) }])
     try h1.clickText("Tick")
     #expect(!a.records.isEmpty && b.records.isEmpty)
     let firstCount = a.records.count
@@ -424,9 +427,17 @@ struct AdversarialSetAProfilingBoundaryTests {
   }
 }
 
-@MainActor private final class SetAProfileRecords { var records: [ProfileRecord] = [] }
-@MainActor private final class SetAProfileProviderState { var token: MemoryMetricRegistry.Token? }
-@MainActor private final class SetAProfileOwner { var value = 7 }
+private final class SetAProfileRecords: Sendable {
+  private let storage = Mutex<[ProfileRecord]>([])
+  var records: [ProfileRecord] { storage.withLock { $0 } }
+  func append(_ record: ProfileRecord) { storage.withLock { $0.append(record) } }
+}
+private final class SetAProfileProviderState: Sendable {
+  let token = Mutex<MemoryMetricRegistry.Token?>(nil)
+}
+private final class SetAProfileOwner: Sendable {
+  let value = 7
+}
 @MainActor private final class SetAProfileClock { var now = MonotonicInstant.zero }
 private enum SetAProfileFailure: Error, Equatable { case operation }
 private struct SetAProfileButton: View {

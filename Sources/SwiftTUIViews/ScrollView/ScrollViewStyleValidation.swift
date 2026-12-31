@@ -1,6 +1,5 @@
 import SwiftTUICore
 
-@MainActor
 func validatedResolvedScrollViewStyle(
   _ proposed: ResolvedScrollViewStyle,
   configuration: ScrollViewStyleConfiguration,

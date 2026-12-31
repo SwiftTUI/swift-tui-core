@@ -659,7 +659,8 @@ private struct IdleSlide: Transition {
 /// A view modifier that conforms to `Animatable`. It records the data of
 /// each evaluation and indents its content by ten columns at 0 and by none
 /// at 1.
-private struct IdleShift: ViewModifier, Animatable {
+@MainActor
+private struct IdleShift: @MainActor ViewModifier, Animatable {
   var progress: Double
   let log: IdleLog
 
@@ -675,7 +676,8 @@ private struct IdleShift: ViewModifier, Animatable {
 }
 
 /// A view under a transition that the `t` key inserts and removes.
-private struct IdleToggleScene: View {
+@MainActor
+private struct IdleToggleScene: @MainActor View {
   @State private var isShown: Bool
   let transition: AnyTransition
   let change: IdleChange
@@ -730,7 +732,8 @@ private struct IdleToggleScene: View {
 
 /// A view under a transition that stays, above a gauge whose level the `g`
 /// key animates from 0 to 1 over 800 ms, with a completion.
-private struct IdleGaugeScene: View {
+@MainActor
+private struct IdleGaugeScene: @MainActor View {
   @State private var level = 0.0
   let transition: AnyTransition
   let log: IdleLog
@@ -764,7 +767,7 @@ private struct IdleFade: ViewModifier, Animatable {
   }
 
   func body(content: Content) -> some View {
-    let _ = log.values.append(progress)
+    let _ = MainActor.assumeIsolated { log.values.append(progress) }
     content.opacity(progress)
   }
 }
@@ -772,7 +775,8 @@ private struct IdleFade: ViewModifier, Animatable {
 /// Two views that hold one matched-geometry key in turn, twenty columns
 /// apart, each under a transition. The `t` key swaps them inside an 800 ms
 /// linear animation with a completion.
-private struct IdleMatchedScene: View {
+@MainActor
+private struct IdleMatchedScene: @MainActor View {
   @State private var isLeading = true
   let log: IdleLog
   let leading: AnyTransition
@@ -810,7 +814,8 @@ private struct IdleMatchedScene: View {
 
 /// A view that conforms to `Animatable`: its body runs with the sample of
 /// every frame, records it, and draws it as a number of hundred-thousandths.
-private struct IdleGauge: View, Animatable {
+@MainActor
+private struct IdleGauge: @MainActor View, Animatable {
   var level: Double
   let log: IdleLog
 

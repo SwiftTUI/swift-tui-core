@@ -647,9 +647,8 @@ private final class WakeInput: TerminalInputReading, TerminalInputHandoffSuspend
 
   func replayProbeInput(_: [UInt8]) {}
 
-  @MainActor
   func withInputSuspended<T: Sendable>(
-    _ body: @MainActor @Sendable () async throws -> T
+    _ body: () async throws -> T
   ) async rethrows -> T {
     try await body()
   }

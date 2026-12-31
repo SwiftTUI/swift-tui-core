@@ -251,7 +251,7 @@ private struct ViewportPassthroughLayout: Layout {
 }
 
 @MainActor
-private struct ViewportChanges: View {
+private struct ViewportChanges: @MainActor View {
   var lazy: Bool
   @State private var count = 0
   @State private var height = 10
@@ -270,7 +270,7 @@ private struct ViewportChanges: View {
 }
 
 @MainActor
-private struct ViewportRows: View {
+private struct ViewportRows: @MainActor View {
   var count: Int
   var lazy = false
   var spacer = false

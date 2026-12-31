@@ -66,7 +66,6 @@ package struct StyleRouteTarget: Sendable, Equatable {
 }
 
 /// The routes one style-body resolve has installed so far.
-@MainActor
 package final class StyleRouteInstallationLedger {
   /// The resolving style's `snapshotLabel`, for the misuse message.
   package let styleLabel: String
@@ -116,38 +115,57 @@ package final class StyleRouteInstallationLedger {
 }
 
 package enum StyleRouteInstallationLedgerStorage {
-  @TaskLocal package static var current: StyleRouteInstallationLedger?
+  private static let slot = ThreadScopedReference<StyleRouteInstallationLedger>()
+  private static let forksSlot = ThreadScopedValue<Bool>()
+
+  /// The ledger of the innermost style-body resolve on this thread. Resolution
+  /// is synchronous, so a thread-confined slot scopes it exactly.
+  package static var current: StyleRouteInstallationLedger? {
+    slot.current
+  }
+
+  package static func withCurrent<Result>(
+    _ ledger: StyleRouteInstallationLedger?,
+    _ body: () -> Result
+  ) -> Result {
+    slot.withValue(ledger, body)
+  }
 
   /// Set while an alternatives container resolves its candidates: each
   /// declared child then claims on its own alternative of `current`.
-  /// Resolution is synchronous on the main actor, so a plain flag scopes
-  /// exactly like the task-local ledger without a lookup per declared child.
-  @MainActor package static var forksPerDeclaredChild = false
+  package static var forksPerDeclaredChild: Bool {
+    forksSlot.current ?? false
+  }
+
+  package static func withForksPerDeclaredChild<Result>(
+    _ forks: Bool,
+    _ body: () -> Result
+  ) -> Result {
+    forksSlot.withValue(forks, body)
+  }
 }
 
 /// Resolves one declared child. Inside `withStyleRouteAlternativesWork` the child
 /// gets its own alternative ledger; containers nested in it resolve normally.
-@MainActor
 package func resolvingStyleRouteAlternative<Result>(_ body: () -> Result) -> Result {
   guard StyleRouteInstallationLedgerStorage.forksPerDeclaredChild,
     let ledger = StyleRouteInstallationLedgerStorage.current
   else {
     return body()
   }
-  StyleRouteInstallationLedgerStorage.forksPerDeclaredChild = false
-  defer { StyleRouteInstallationLedgerStorage.forksPerDeclaredChild = true }
-  return StyleRouteInstallationLedgerStorage.$current.withValue(ledger.makeAlternative()) {
-    body()
+  return StyleRouteInstallationLedgerStorage.withForksPerDeclaredChild(false) {
+    StyleRouteInstallationLedgerStorage.withCurrent(ledger.makeAlternative()) {
+      body()
+    }
   }
 }
 
 /// Runs `body` with a fresh route ledger for one style-body resolve.
-@MainActor
 package func withStyleRouteInstallationLedger<Result>(
   styleLabel: String,
   _ body: () -> Result
 ) -> Result {
-  StyleRouteInstallationLedgerStorage.$current.withValue(
+  StyleRouteInstallationLedgerStorage.withCurrent(
     StyleRouteInstallationLedger(styleLabel: styleLabel)
   ) {
     body()
@@ -156,7 +174,7 @@ package func withStyleRouteInstallationLedger<Result>(
 
 /// Shared live/fixture composition. Keeping the conditional shape here makes
 /// optional routes inert without adding a view node or changing content state.
-@ViewBuilder @MainActor
+@ViewBuilder
 func styleRoute<Content: View>(target: StyleRouteTarget?, content: Content) -> some View {
   if let target {
     StyleRouteView(target: target, content: content)
@@ -223,15 +241,14 @@ package struct StyleRouteView<Content: View>: PrimitiveView, IterativeResolvable
 
 /// Resolves the candidates of an alternatives container so that each declared
 /// child claims routes on its own alternative of the current ledger.
-@MainActor
 package func withStyleRouteAlternativesWork<Result>(_ body: () -> ResolveWork<Result>)
   -> ResolveWork<Result>
 {
   guard let ledger = StyleRouteInstallationLedgerStorage.current else { return body() }
-  let prior = StyleRouteInstallationLedgerStorage.forksPerDeclaredChild
-  StyleRouteInstallationLedgerStorage.forksPerDeclaredChild = true
-  defer { StyleRouteInstallationLedgerStorage.forksPerDeclaredChild = prior }
-  return body().map { result in
+  let work = StyleRouteInstallationLedgerStorage.withForksPerDeclaredChild(true) {
+    body()
+  }
+  return work.map { result in
     ledger.absorbAlternatives()
     return result
   }

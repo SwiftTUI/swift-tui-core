@@ -50,7 +50,7 @@ struct EventPumpBurstTests {
   @Test("the buffer reports its depth and oldest pending arrival for the ingress columns")
   func bufferReportsDepthAndOldestArrival() throws {
     let clock = VirtualFrameClock(MonotonicInstant(offset: .seconds(5)))
-    let buffer = EventPumpBuffer(clock: { MainActor.assumeIsolated { clock.now } })
+    let buffer = EventPumpBuffer(clock: { clock.now })
     #expect(buffer.pendingBatchCount() == 0)
     #expect(buffer.oldestPendingArrival() == nil)
 
@@ -89,7 +89,7 @@ struct EventPumpBurstTests {
       focusTracker: FocusTracker(invalidationIdentities: [root]),
       viewBuilder: { _, _ in Text("Root") }
     )
-    let pump = runLoop.makeEventPump()
+    let pump = runLoop.makeTestEventPump()
     defer { pump.cancel() }
     for _ in 0..<10_000 { scheduler.requestInvalidation(of: [root]) }
     input.finish()

@@ -1,6 +1,7 @@
 import SwiftTUICore
 @_spi(Testing) import SwiftTUITestSupport
 import SwiftTUIViews
+import Synchronization
 import Testing
 
 @_spi(Launch) @testable import SwiftTUIRuntime
@@ -112,8 +113,22 @@ struct MergePressurePacingRuntimeTests {
   }
 }
 
+private final class PacingSampleRecorder: FrameDiagnosticSink {
+  private let storage = Mutex<[CommittedFrameSample]>([])
+
+  var samples: [CommittedFrameSample] {
+    storage.withLock { $0 }
+  }
+
+  func record(_ sample: RuntimeFrameSample) {
+    if case .committed(let frame) = sample {
+      storage.withLock { $0.append(frame) }
+    }
+  }
+}
+
 @MainActor
-private final class PacingHarness: FrameDiagnosticSink {
+private final class PacingHarness {
   var now = MonotonicInstant(offset: .seconds(100))
   var renderCost: Duration = .zero
   let root = testIdentity("PacingRuntime")
@@ -121,7 +136,8 @@ private final class PacingHarness: FrameDiagnosticSink {
   let state: SceneStateStore<Int>
   var loop: RunLoop<Int, AnyView>!
   var frames = 0
-  var samples: [CommittedFrameSample] = []
+  private let recorder = PacingSampleRecorder()
+  var samples: [CommittedFrameSample] { recorder.samples }
 
   init(enabled: Bool = true, profiled: Bool = true, scroll: Bool = false) throws {
     scheduler = FrameScheduler(mergePressurePacingEnabled: enabled)
@@ -145,7 +161,7 @@ private final class PacingHarness: FrameDiagnosticSink {
         return AnyView(Text("motion").offset(x: state, y: 0))
       })
     loop.frameClock = { [unowned self] in now }
-    loop.frameSink = profiled ? self : nil
+    loop.frameSink = profiled ? recorder : nil
     scheduler.requestInvalidation(of: [root])
     try loop.renderPendingFramesSync(acquiredFrames: &frames)
   }
@@ -162,9 +178,6 @@ private final class PacingHarness: FrameDiagnosticSink {
     var count = frames
     defer { frames = count }
     try await loop.renderPendingFramesAsync(acquiredFrames: &count)
-  }
-  func record(_ sample: RuntimeFrameSample) {
-    if case .committed(let frame) = sample { samples.append(frame) }
   }
 }
 

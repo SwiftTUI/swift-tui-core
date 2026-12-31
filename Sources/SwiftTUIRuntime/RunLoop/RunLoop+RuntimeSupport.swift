@@ -42,14 +42,15 @@ extension RunLoop {
   /// no input waits, it runs one more pass and calls this again. The loop's
   /// first wait comes after that.
   ///
-  /// One reading of the clock decides. The scheduler says what is next after
-  /// that instant, and there are three answers:
+  /// One reading of the session clock (``SessionClock``) decides. The
+  /// scheduler says what is next after that instant, and there are three
+  /// answers:
   ///
   /// - Nothing is pending and nothing is armed. The run loop waits. A later
   ///   request for an invalidation, an external wake or a deadline wakes it
   ///   through the scheduler's wake handler.
-  /// - The next wake is later than the reading. The event pump sleeps for the
-  ///   time between the two, measured from that same reading, and then wakes
+  /// - The next wake is later than the reading. The event pump's deadline
+  ///   sleeper sleeps on the session clock until that instant, and then wakes
   ///   the run loop.
   /// - A frame is ready at the reading: a cause is pending, or a deadline is
   ///   due. The run loop must not wait, so the event pump wakes it at once.
@@ -79,7 +80,7 @@ extension RunLoop {
     using eventPump: EventPump,
     acquiredFrames: Int
   ) {
-    let now = MonotonicInstant.now()
+    let now = sessionClock.now()
     guard let nextWake = scheduler.nextWakeInstant(after: now) else {
       if !eventPump.hasPendingEvents(), !hasPendingProgrammaticTermination {
         progressProbe?.record(.runLoopIdle, frameNumber: acquiredFrames)
@@ -87,9 +88,8 @@ extension RunLoop {
       return
     }
 
-    let sleepDuration = now.duration(to: nextWake)
-    guard sleepDuration <= .zero else {
-      eventPump.scheduleDeadlineWake(sleepDuration)
+    guard now.duration(to: nextWake) <= .zero else {
+      eventPump.scheduleDeadlineWake(nextWake)
       return
     }
 

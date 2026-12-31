@@ -59,10 +59,10 @@ private struct PortalSurfaceContents: PrimitiveView, IterativeResolvableView {
   }
 }
 
-@MainActor
 func installPresentationAccessibility(
-  on node: inout ResolvedNode, in context: ResolveContext,
-  dismiss: (@MainActor @Sendable () -> Void)?
+  on node: inout ResolvedNode,
+  in context: ResolveContext,
+  dismiss: ConfinedAction<Void>?
 ) {
   installAccessibilityFocusActions(on: &node)
   guard let dismiss else { return }
@@ -220,14 +220,15 @@ struct FullScreenContentPortalSurface: View {
 private struct PortalHeader: View {
   @Environment(\.chromeGlyphs) private var glyphs
   let title: String
-  let dismiss: @MainActor @Sendable () -> Void
+  let dismiss: ConfinedAction<Void>
   let tone: TerminalTone
 
   var body: some View {
     HStack(alignment: .center, spacing: 1) {
       if !title.isEmpty { Text(title).bold() }
       Spacer(minLength: 0)
-      Button(glyphs.close, role: .close, action: dismiss).buttonStyle(.borderedProminent)
+      Button(glyphs.close, role: .close, action: dismiss.plainAction() ?? {})
+        .buttonStyle(.borderedProminent)
         .accessibilityLabel(title.isEmpty ? "Close" : "Close \(title)")
     }
     .frame(height: 1, alignment: .leading)

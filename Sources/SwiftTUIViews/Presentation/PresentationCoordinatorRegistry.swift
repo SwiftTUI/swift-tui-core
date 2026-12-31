@@ -2,7 +2,6 @@ import SwiftTUICore
 
 // MARK: - Coordinator Registry
 
-@MainActor
 package final class PresentationCoordinatorBox<C: ManagedPresentationCoordinator>
 where C.Item: PortalPresentationItem, C.Item.ID: Sendable {
   package struct Checkpoint: Sendable {
@@ -193,12 +192,11 @@ where C.Item: PortalPresentationItem, C.Item.ID: Sendable {
   }
 }
 
-@MainActor
 private struct AnyPresentationCoordinatorBox {
-  private let beginSynchronizingImpl: @MainActor () -> Void
-  private let endSynchronizingImpl: @MainActor () -> Void
-  private let overlayEntriesImpl: @MainActor () -> [OverlayStackEntry]
-  private let declaredSourceIdentitiesImpl: @MainActor () -> Set<Identity>
+  private let beginSynchronizingImpl: () -> Void
+  private let endSynchronizingImpl: () -> Void
+  private let overlayEntriesImpl: () -> [OverlayStackEntry]
+  private let declaredSourceIdentitiesImpl: () -> Set<Identity>
 
   init<C>(
     _ box: PresentationCoordinatorBox<C>
@@ -217,30 +215,25 @@ private struct AnyPresentationCoordinatorBox {
     }
   }
 
-  @MainActor
   func beginSynchronizing() {
     beginSynchronizingImpl()
   }
 
-  @MainActor
   func endSynchronizing() {
     endSynchronizingImpl()
   }
 
-  @MainActor
   func overlayEntries() -> [OverlayStackEntry] {
     overlayEntriesImpl()
   }
 
-  @MainActor
   func declaredSourceIdentities() -> Set<Identity> {
     declaredSourceIdentitiesImpl()
   }
 }
 
-@MainActor
 package final class PresentationCoordinatorRegistry {
-  package struct Checkpoint: Sendable {
+  package struct Checkpoint {
     fileprivate var alert: PresentationCoordinatorBox<AlertPresentationCoordinator>.Checkpoint
     fileprivate var confirmationDialog:
       PresentationCoordinatorBox<ConfirmationDialogPresentationCoordinator>.Checkpoint
@@ -337,7 +330,7 @@ package final class PresentationCoordinatorRegistry {
     }
 
     for declaration in declarations {
-      declaration.apply(self)
+      declaration.apply.value()?(self)
     }
 
     for box in allBoxes {
@@ -387,14 +380,17 @@ package final class PresentationCoordinatorRegistry {
     }
   }
 
-  package func dismissStack(excluding hidden: Set<PortalEntryID> = []) -> DismissStack {
+  package func dismissStack(
+    excluding hidden: Set<PortalEntryID> = [],
+    confinedValues: ConfinedValueTable? = nil
+  ) -> DismissStack {
     let entries = overlayEntries()
     // A modal that refuses Escape must not expose the dismiss action below it.
     let start = entries.lastIndex { $0.modalPolicy == .disablesBaseInteraction } ?? 0
     return DismissStack(
       entries: entries[start...].compactMap { entry in
         if let id = entry.portalEntryID, hidden.contains(id) { return nil }
-        guard let dismiss = entry.dismiss else {
+        guard let dismiss = entry.dismiss?.plainAction(preferring: confinedValues) else {
           return nil
         }
         return DismissStackEntry(

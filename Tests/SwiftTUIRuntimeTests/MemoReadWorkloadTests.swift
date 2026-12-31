@@ -43,7 +43,7 @@ struct MemoReadWorkloadTests {
 private final class WorkProbe { var evaluations = 0 }
 
 @MainActor
-private struct WorkRoot: View {
+private struct WorkRoot: @MainActor View {
   let probe: WorkProbe
   let frame: Int
   let nonce: Int
@@ -56,7 +56,7 @@ private struct WorkRoot: View {
 }
 
 @MainActor
-private struct WorkBoundary: View, Equatable {
+private struct WorkBoundary: @MainActor View, Equatable {
   let probe: WorkProbe
   let nonce: Int
   @State private var seed: UInt64 = 7

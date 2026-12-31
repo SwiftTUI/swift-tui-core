@@ -2,7 +2,6 @@
 
 /// Owns tab selection, strip focus and overflow slot policy. State stays on
 /// the graph owner so ordinary checkpoint/rollback covers these operations.
-@MainActor
 enum TabSelectionState {
   static func resolvedFocusedTabIndex(
     storedIndex: Int?,

@@ -1,4 +1,5 @@
 @_spi(Testing) import SwiftTUITestSupport
+import Synchronization
 import Testing
 
 @testable import SwiftTUICore
@@ -280,15 +281,18 @@ struct FocusSyncSelectiveRerenderTests {
 
 // MARK: - Harness
 
-@MainActor
 private final class RecordingFrameDiagnosticSink: FrameDiagnosticSink {
-  private(set) var committedSamples: [CommittedFrameSample] = []
+  private let _committedSamples = Mutex<[CommittedFrameSample]>([])
 
-  nonisolated init() {}
+  var committedSamples: [CommittedFrameSample] {
+    _committedSamples.withLock { $0 }
+  }
+
+  init() {}
 
   func record(_ sample: RuntimeFrameSample) {
     if case .committed(let committed) = sample {
-      committedSamples.append(committed)
+      _committedSamples.withLock { $0.append(committed) }
     }
   }
 }
@@ -433,7 +437,8 @@ private final class SelectiveRerenderInputReader: TerminalInputReading {
 
 // MARK: - Shared fixture pieces
 
-private struct StableEvaluationProbe: View {
+@MainActor
+private struct StableEvaluationProbe: @MainActor View {
   let counter: EvaluationCounter
 
   var body: some View {
@@ -468,7 +473,8 @@ private final class LateSheetCommandTrace {
   var calls: [String] = []
 }
 
-private struct LateSheetCommands: View {
+@MainActor
+private struct LateSheetCommands: @MainActor View {
   let trace: LateSheetCommandTrace
   @State private var shown = false
 
@@ -533,7 +539,8 @@ private struct SheetRerenderTrigger: View {
   }
 }
 
-private struct SheetRerenderRoot: View {
+@MainActor
+private struct SheetRerenderRoot: @MainActor View {
   let stableCounter: EvaluationCounter
 
   var body: some View {
@@ -553,7 +560,8 @@ private enum RootEvaluationPlanIDs {
   static let trigger = testIdentity("RootEvaluationPlan", "Trigger")
 }
 
-private struct RootEvaluationPlanRoot: View {
+@MainActor
+private struct RootEvaluationPlanRoot: @MainActor View {
   let stableCounter: EvaluationCounter
 
   var body: some View {
@@ -604,7 +612,8 @@ private struct DepartureRerenderPane: View {
   }
 }
 
-private struct DepartureRerenderRoot: View {
+@MainActor
+private struct DepartureRerenderRoot: @MainActor View {
   let stableCounter: EvaluationCounter
 
   var body: some View {
@@ -621,7 +630,8 @@ private struct DepartureRerenderRoot: View {
 
 // MARK: - Scroll-reveal fixture
 
-private struct ScrollRerenderRoot: View {
+@MainActor
+private struct ScrollRerenderRoot: @MainActor View {
   let stableCounter: EvaluationCounter
 
   var body: some View {

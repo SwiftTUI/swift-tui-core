@@ -26,8 +26,9 @@ struct TerminationRequestTests {
       signalReader: endpoint.resources.signalReader, scheduler: FrameScheduler(),
       sceneStateStore: SceneStateStore(initialState: 0, invalidationIdentities: [root]),
       focusTracker: FocusTracker(invalidationIdentities: [root]),
-      viewBuilder: { _, _ in Text("Ready") })
-    let pump = runLoop.makeEventPump()
+      viewBuilder: { _, _ in Text("Ready") }
+    )
+    let pump = runLoop.makeTestEventPump()
     defer { pump.cancel() }
     let enqueued = BlockingTestSignal()
     let observer = Task.detached { [wakes = pump.stream] in
@@ -470,9 +471,10 @@ struct TerminationRequestTests {
     let rootIdentity = testIdentity("TerminationAnimationRoot")
     let signalReader = InProcessSignalReader()
     let progress = AnimationProgressBox()
+    let host = TerminationTestTerminalHost()
     let runLoop = RunLoop(
       rootIdentity: rootIdentity,
-      host: TerminationTestTerminalHost(),
+      host: host,
       terminalInputReader: TerminationTestInputReader(
         events: [],
         finishAfterEvents: false
@@ -500,7 +502,13 @@ struct TerminationRequestTests {
     // frames (the deadline-arm cut cannot withhold them) and only exits
     // once the animation runs dry.
     #expect(result.exitReason == .signal("SIGTERM"))
-    #expect(!progress.finished.withLock { $0 })
+    // The run then waits for the cancelled task, which ignores the
+    // cancellation, so the frames show where the loop stopped.
+    #expect(progress.finished.withLock { $0 })
+    let lastTick = host.frames.last.flatMap { frame in
+      Int(frame.drop { !$0.isNumber }.prefix { $0.isNumber })
+    }
+    #expect(try #require(lastTick) < 300)
   }
 
   @Test("onTerminationRequest is notified when input ends")
@@ -684,14 +692,14 @@ private final class TerminationTestSignalReader: SignalReading {
 }
 
 @MainActor
-private final class SignalExitFrameSink: FrameDiagnosticSink {
+private final class SignalExitFrameSink: MainActorFrameSink {
   let scheduler: FrameScheduler
   let root: Identity
   init(scheduler: FrameScheduler, root: Identity) {
     self.scheduler = scheduler
     self.root = root
   }
-  func record(_ sample: RuntimeFrameSample) {
+  func recordOnMainActor(_ sample: RuntimeFrameSample) {
     scheduler.requestInvalidation(of: [root])
   }
 }

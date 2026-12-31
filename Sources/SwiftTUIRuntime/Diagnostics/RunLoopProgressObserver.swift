@@ -7,5 +7,5 @@
 /// ``ProfilingRegistry``, which the profiling product implements as its event
 /// log.
 package protocol RunLoopProgressObserver: Sendable {
-  @MainActor func record(_ event: RunLoopProgressEvent)
+  func record(_ event: RunLoopProgressEvent)
 }

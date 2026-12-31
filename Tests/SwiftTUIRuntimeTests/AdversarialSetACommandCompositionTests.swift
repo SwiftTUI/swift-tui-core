@@ -582,7 +582,7 @@ private struct SetACommandEntry: Identifiable, Sendable {
 }
 
 @MainActor
-private struct SetACommandPaletteFixture: View {
+private struct SetACommandPaletteFixture: @MainActor View {
   let model: SetACommandModel
 
   var body: some View {

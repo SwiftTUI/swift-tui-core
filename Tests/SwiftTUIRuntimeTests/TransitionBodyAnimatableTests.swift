@@ -2426,8 +2426,8 @@ private func traceGaugeWidth(_ level: Double) -> Int {
 
 /// A modifier that conforms to `Animatable` and moves its content right by
 /// ten columns at progress 0 and none at progress 1. Its body records the
-/// data it ran with. The modifier is `@MainActor`, as every `ViewModifier`
-/// is, and `Animatable`, which is nonisolated.
+/// data it ran with. The modifier is nonisolated and `Animatable`; its log is
+/// main-actor state, written while bodies run on the main actor.
 private struct TraceShift: ViewModifier, Animatable {
   var progress: Double
   let log: AnimatableValueLog
@@ -2442,7 +2442,7 @@ private struct TraceShift: ViewModifier, Animatable {
   }
 
   func body(content: Content) -> some View {
-    let _ = log.values.append(progress)
+    let _ = MainActor.assumeIsolated { [log, progress] in log.values.append(progress) }
     content.padding(.leading, traceShiftIndent(progress))
   }
 }
@@ -2457,8 +2457,8 @@ private struct TracePair: ViewModifier, Animatable {
   }
 
   func body(content: Content) -> some View {
-    let _ = log.values.append(data.first)
-    let _ = log.secondary.append(data.second)
+    let _ = MainActor.assumeIsolated { log.values.append(data.first) }
+    let _ = MainActor.assumeIsolated { log.secondary.append(data.second) }
     content.padding(.leading, traceShiftIndent(data.first)).opacity(1 - 0.75 * data.second)
   }
 }
@@ -2477,7 +2477,9 @@ private struct TraceFade: ViewModifier, Animatable {
   }
 
   func body(content: Content) -> some View {
-    let _ = isOnlySite ? log.values.append(progress) : log.secondary.append(progress)
+    let _ = MainActor.assumeIsolated { [log, isOnlySite, progress] in
+      isOnlySite ? log.values.append(progress) : log.secondary.append(progress)
+    }
     content.opacity(0.25 + 0.75 * max(0, min(1, progress)))
   }
 }
@@ -2494,7 +2496,7 @@ private struct TraceTint: ViewModifier, Animatable {
   }
 
   func body(content: Content) -> some View {
-    let _ = log.values.append(progress)
+    let _ = MainActor.assumeIsolated { [log, progress] in log.values.append(progress) }
     let amount = max(0, min(1, progress))
     content.foregroundStyle(Color(red: amount, green: 0, blue: 1 - amount))
   }
@@ -2549,7 +2551,7 @@ private struct TraceGauge: View, Animatable {
   }
 
   var body: some View {
-    let _ = log.values.append(level)
+    let _ = MainActor.assumeIsolated { [log, level] in log.values.append(level) }
     Text(String(repeating: "#", count: traceGaugeWidth(level)))
   }
 }
@@ -2648,9 +2650,12 @@ private struct CountedShift: Transition {
   var trace: PhaseTrace? = nil
 
   func body(content: Content, phase: TransitionPhase) -> some View {
-    let _ = trace?.calls.append(phase)
-    let _ = log.count(
-      phase == .willAppear ? "willAppear" : phase == .didDisappear ? "didDisappear" : "identity")
+    let _ = MainActor.assumeIsolated { trace?.calls.append(phase) }
+    let _ = MainActor.assumeIsolated {
+      log.count(
+        phase == .willAppear ? "willAppear" : phase == .didDisappear ? "didDisappear" : "identity"
+      )
+    }
     content.modifier(TraceShift(progress: phase.isIdentity ? 1 : 0, log: log))
   }
 }
@@ -2661,7 +2666,7 @@ private struct CountedDim: Transition {
   let log: AnimatableValueLog
 
   func body(content: Content, phase: TransitionPhase) -> some View {
-    let _ = log.count("body")
+    let _ = MainActor.assumeIsolated { [log] in log.count("body") }
     content.opacity(phase.isIdentity ? 1 : 0.2)
   }
 }
@@ -2678,7 +2683,8 @@ private struct TraceBar: Shape, Animatable {
   }
 
   func path(in rect: Rect) -> Path {
-    log.values.append(fraction)
+    // This harness draws paths on the main actor.
+    MainActor.assumeIsolated { [log, fraction] in log.values.append(fraction) }
     let right = rect.origin.x + rect.size.width * fraction * fraction
     let bottom = rect.origin.y + rect.size.height
     var path = Path()
@@ -2716,7 +2722,8 @@ private struct BarReveal: Transition {
 }
 
 /// Content with state of its own and lifecycle handlers.
-private struct TraceCounter: View {
+@MainActor
+private struct TraceCounter: @MainActor View {
   @State private var count = 0
   let log: AnimatableValueLog
 
@@ -2750,7 +2757,8 @@ private final class FlipBox {
 
 /// A view with state of its own whose body is a conditional: each flip
 /// changes the identity it emits, and no view above it runs.
-private struct Flipper: View {
+@MainActor
+private struct Flipper: @MainActor View {
   @State private var isOn = true
   let box: FlipBox
 
@@ -2770,10 +2778,12 @@ private struct HidingBadge: View {
   let box: FlipBox
 
   var body: some View {
-    let _ = box.capture($isShown)
-    if isShown {
-      Text("BADGE")
+    Group {
+      if isShown {
+        Text("BADGE")
+      }
     }
+    .recordingOnResolve($isShown) { [box] in box.capture($0) }
   }
 }
 
@@ -2872,7 +2882,7 @@ private struct TraceBranchingGauge: View, Animatable {
   }
 
   var body: some View {
-    let _ = log.values.append(level)
+    let _ = MainActor.assumeIsolated { [log, level] in log.values.append(level) }
     if level >= 0 {
       Text(String(repeating: "#", count: traceGaugeWidth(level)))
     } else {
@@ -2925,7 +2935,7 @@ private struct TraceLevelPreference: ViewModifier, Animatable {
   }
 
   func body(content: Content) -> some View {
-    let _ = log.values.append(progress)
+    let _ = MainActor.assumeIsolated { [log, progress] in log.values.append(progress) }
     content.preference(key: TraceLevelKey.self, value: progress)
   }
 }
@@ -3009,7 +3019,7 @@ private final class BodyFrames<Content: View> {
   func valuesAsync(removing: Bool, at offsets: [Int]) async -> [[Double]] {
     var frames: [[Double]] = []
     let animation = animation
-    await withAnimationSinks(controller) {
+    await withAnimationSinks(renderer) {
       controller.register(animation)
       _ = await renderer.renderArtifactsAsync(
         view(removing), context: .init(identity: root, transaction: transaction(false)),
@@ -3039,7 +3049,8 @@ private final class BodyFrames<Content: View> {
   }
 }
 
-private struct BodyFramesHost<Content: View>: View {
+@MainActor
+private struct BodyFramesHost<Content: View>: @MainActor View {
   let shown: Bool
   let log: AnimatableValueLog
   let content: (Bool, AnimatableValueLog) -> Content

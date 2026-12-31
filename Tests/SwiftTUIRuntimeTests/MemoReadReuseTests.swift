@@ -124,7 +124,7 @@ private final class ReadProbe {
 private final class ReadModel { var value = 7 }
 
 @MainActor
-private struct StateRoot: View {
+private struct StateRoot: @MainActor View {
   let probe: ReadProbe
   let tick: Int
   let forceFresh: Bool
@@ -137,7 +137,7 @@ private struct StateRoot: View {
 }
 
 @MainActor
-private struct StateBoundary: View, Equatable {
+private struct StateBoundary: @MainActor View, Equatable {
   let probe: ReadProbe
   let nonce: Int
   @State private var value = 7
@@ -150,7 +150,7 @@ private struct StateBoundary: View, Equatable {
 }
 
 @MainActor
-private struct ObservationRoot: View {
+private struct ObservationRoot: @MainActor View {
   let probe: ReadProbe
   let tick: Int
   var body: some View {
@@ -162,7 +162,7 @@ private struct ObservationRoot: View {
 }
 
 @MainActor
-private struct ObservationBoundary: View, Equatable {
+private struct ObservationBoundary: @MainActor View, Equatable {
   let probe: ReadProbe
   @Environment(ReadModel.self) private var model
   nonisolated static func == (lhs: Self, rhs: Self) -> Bool { true }
@@ -173,7 +173,7 @@ private struct ObservationBoundary: View, Equatable {
 }
 
 @MainActor
-private struct EditorRoot: View {
+private struct EditorRoot: @MainActor View {
   let probe: ReadProbe
   let id: Identity
   @State private var text = "teh"
@@ -190,13 +190,13 @@ private struct EditorRoot: View {
 // A second reader steers invalidation directly to readers. Without one,
 // the graph may fall back to reevaluating the whole owner subtree.
 @MainActor
-private struct EditorStatus: View {
+private struct EditorStatus: @MainActor View {
   let text: Binding<String>
   var body: some View { Text(text.wrappedValue == "teh" ? "before" : "after") }
 }
 
 @MainActor
-private struct EditorBoundary: View, Equatable {
+private struct EditorBoundary: @MainActor View, @MainActor Equatable {
   let probe: ReadProbe
   let id: Identity
   let text: Binding<String>

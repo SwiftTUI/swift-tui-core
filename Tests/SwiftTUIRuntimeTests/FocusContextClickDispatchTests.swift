@@ -176,7 +176,8 @@ extension FocusedValues {
 // The gallery Focus Context page shape, including its (since removed) nested
 // bottom toolbar inside the gallery's own toolbar: the nesting
 // must not perturb focused-value dispatch either.
-private struct GalleryLikeClickTab: View {
+@MainActor
+private struct GalleryLikeClickTab: @MainActor View {
   var movesFocus = false
   @FocusState private var focus: Identity?
   @State private var firstTitle = "Coverage matrix"
@@ -217,7 +218,8 @@ private struct GalleryLikeClickTab: View {
   }
 }
 
-private struct GalleryLikeClickRoot: View {
+@MainActor
+private struct GalleryLikeClickRoot: @MainActor View {
   var movesFocus = false
   @State private var selection = "focus"
 

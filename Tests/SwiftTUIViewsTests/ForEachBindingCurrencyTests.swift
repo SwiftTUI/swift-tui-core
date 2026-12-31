@@ -382,7 +382,8 @@ private final class StateRowsCapture {
   var rows: [Binding<Record>] = []
 }
 
-private struct StateRowsHost: View {
+@MainActor
+private struct StateRowsHost: @MainActor View {
   @State private var records: [Record]
   let capture: StateRowsCapture
 
@@ -468,7 +469,8 @@ private struct CountedRecord {
   var value: Int
 }
 
-private struct CountedRowsHost: View {
+@MainActor
+private struct CountedRowsHost: @MainActor View {
   @State private var records: [CountedRecord]
   let capture: Capture<CountedRecord>
 

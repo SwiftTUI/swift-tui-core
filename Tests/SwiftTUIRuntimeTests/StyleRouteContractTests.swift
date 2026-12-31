@@ -363,7 +363,8 @@ private struct FlatStripResolvedStyle {
 }
 
 /// Installs every item route twice: the misuse the shared rule reports.
-private struct DoubleRouteConsumerTabViewStyle: TabViewStyle {
+@MainActor
+private struct DoubleRouteConsumerTabViewStyle: @MainActor TabViewStyle {
   var snapshotLabel: String {
     "DoubleRouteConsumerTabViewStyle"
   }
@@ -397,7 +398,8 @@ private struct DoubleRouteConsumerTabViewStyle: TabViewStyle {
 }
 
 /// The conforming shape: one route per item.
-private struct RouteOncePerItemTabViewStyle: TabViewStyle {
+@MainActor
+private struct RouteOncePerItemTabViewStyle: @MainActor TabViewStyle {
   var snapshotLabel: String {
     "RouteOncePerItemTabViewStyle"
   }
@@ -428,7 +430,8 @@ private struct RouteOncePerItemTabViewStyle: TabViewStyle {
 }
 
 /// Offers each item route in two layout alternatives; one is placed.
-private struct AlternativesConsumerTabViewStyle: TabViewStyle {
+@MainActor
+private struct AlternativesConsumerTabViewStyle: @MainActor TabViewStyle {
   var snapshotLabel: String {
     "AlternativesConsumerTabViewStyle"
   }
@@ -466,7 +469,8 @@ private struct AlternativesConsumerTabViewStyle: TabViewStyle {
 /// Installs an item route twice inside one alternative, or once in the
 /// alternative and once more after it: both are the misuse the shared rule
 /// reports, and the issue queue folds equal reports into one per item.
-private struct DuplicateAroundAlternativesTabViewStyle: TabViewStyle {
+@MainActor
+private struct DuplicateAroundAlternativesTabViewStyle: @MainActor TabViewStyle {
   let insideCandidate: Bool
 
   var snapshotLabel: String {
@@ -503,7 +507,8 @@ private struct DuplicateAroundAlternativesTabViewStyle: TabViewStyle {
 }
 
 /// Never installs a route: pointer targets vanish, keyboard stays.
-private struct RoutelessConsumerTabViewStyle: TabViewStyle {
+@MainActor
+private struct RoutelessConsumerTabViewStyle: @MainActor TabViewStyle {
   var snapshotLabel: String {
     "RoutelessConsumerTabViewStyle"
   }

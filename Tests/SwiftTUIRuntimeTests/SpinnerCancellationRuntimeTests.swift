@@ -131,7 +131,13 @@ private final class SpinnerCancellationHarness {
         try await sleeper.suspendTick(duration: duration)
       }
     ) {
-      task = runner.start(viewNodeID: nodeID, identity: entry.identity, registration: registration)
+      task = runner.start(
+        viewNodeID: nodeID,
+        identity: entry.identity,
+        registration: registration,
+        isolation: MainActor.shared,
+        liveGraphs: graph.liveGraphs
+      )
     }
     return try #require(task)
   }

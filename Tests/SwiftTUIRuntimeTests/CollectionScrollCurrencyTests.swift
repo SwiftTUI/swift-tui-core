@@ -988,7 +988,7 @@ enum TallRowBottomMove: CustomStringConvertible, Sendable {
 // MARK: - Fixtures
 
 @MainActor
-private struct SectionEdgeCurrencyRows: View {
+private struct SectionEdgeCurrencyRows: @MainActor View {
   @State private var selected: Int? = nil
   @State private var activated: Int? = nil
 
@@ -1040,7 +1040,7 @@ private enum MeasuredCurrencyAnchor: String, CaseIterable, Sendable {
 }
 
 @MainActor
-private struct MeasuredProxyCurrencyRows: View {
+private struct MeasuredProxyCurrencyRows: @MainActor View {
   let anchor: MeasuredCurrencyAnchor
 
   var body: some View {
@@ -1065,7 +1065,7 @@ private enum MeasuredCurrencyCollection: String, CaseIterable, Sendable {
 }
 
 @MainActor
-private struct MeasuredCurrencyRows: View {
+private struct MeasuredCurrencyRows: @MainActor View {
   let collection: MeasuredCurrencyCollection
   let rowHeights: [Int]
   let viewportHeight: Int
@@ -1135,7 +1135,7 @@ private struct MeasuredCurrencyRows: View {
 }
 
 @MainActor
-private struct ChangingCurrencyRows: View {
+private struct ChangingCurrencyRows: @MainActor View {
   @State private var isTall = false
   @State private var selected: Int? = 0
   @State private var activated: Int? = nil
@@ -1164,7 +1164,7 @@ private struct ChangingCurrencyRows: View {
 }
 
 @MainActor
-private struct WrappingCurrencyRows: View {
+private struct WrappingCurrencyRows: @MainActor View {
   let width: Int
   @State private var selected: Int? = 0
   @State private var activated: Int? = nil
@@ -1192,7 +1192,7 @@ private struct WrappingCurrencyRows: View {
 }
 
 @MainActor
-private struct MeasuredCurrencyRow: View {
+private struct MeasuredCurrencyRow: @MainActor View {
   let row: Int
   let lines: Int
 
@@ -1212,7 +1212,7 @@ private enum PaddedCurrencySelection: String, CaseIterable, Sendable {
 }
 
 @MainActor
-private struct PaddedCurrencyList: View {
+private struct PaddedCurrencyList: @MainActor View {
   let selection: PaddedCurrencySelection
   @State private var selected: Int? = 0
   @State private var checked: Set<Int> = []
@@ -1248,7 +1248,7 @@ private struct PaddedCurrencyList: View {
 }
 
 @MainActor
-private struct CompactCurrencyChecklist: View {
+private struct CompactCurrencyChecklist: @MainActor View {
   @State private var selection: Set<Int> = []
 
   var body: some View {
@@ -1264,7 +1264,8 @@ private struct CompactCurrencyChecklist: View {
   }
 }
 
-private struct CompactCurrencyListStyle: ListStyle, Equatable {
+@MainActor
+private struct CompactCurrencyListStyle: @MainActor ListStyle, @MainActor Equatable {
   @MainActor
   func resolveStyle(for configuration: ListStyleConfiguration) -> ResolvedListStyle {
     ResolvedListStyle(
@@ -1276,7 +1277,7 @@ private struct CompactCurrencyListStyle: ListStyle, Equatable {
 }
 
 @MainActor
-private struct TallRowCurrencyCollection: View {
+private struct TallRowCurrencyCollection: @MainActor View {
   let isTable: Bool
   let showsBottomButton: Bool
 
@@ -1302,7 +1303,7 @@ private struct TallRowCurrencyCollection: View {
 }
 
 @MainActor
-private struct TwoLineCurrencyRow: View {
+private struct TwoLineCurrencyRow: @MainActor View {
   let row: Int
 
   var body: some View {
@@ -1314,7 +1315,7 @@ private struct TwoLineCurrencyRow: View {
 }
 
 @MainActor
-private struct SelectableCurrencyList: View {
+private struct SelectableCurrencyList: @MainActor View {
   @State private var selection: Int? = 0
   @State private var bump = 0
 
@@ -1331,7 +1332,7 @@ private struct SelectableCurrencyList: View {
 }
 
 @MainActor
-private struct NonSelectableCurrencyList: View {
+private struct NonSelectableCurrencyList: @MainActor View {
   var body: some View {
     List(0..<10_000, id: \.self) { row in
       Text("«\(row)»")
@@ -1341,7 +1342,7 @@ private struct NonSelectableCurrencyList: View {
 }
 
 @MainActor
-private struct NonSelectableCurrencyTable: View {
+private struct NonSelectableCurrencyTable: @MainActor View {
   var body: some View {
     Table(0..<500, id: \.self, columns: [.init("Value", width: 10)]) { row in
       Text("«\(row)»")
@@ -1351,7 +1352,7 @@ private struct NonSelectableCurrencyTable: View {
 }
 
 @MainActor
-private struct ScrollToCurrencyList: View {
+private struct ScrollToCurrencyList: @MainActor View {
   @State private var result = "none"
 
   var body: some View {

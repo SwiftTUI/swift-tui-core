@@ -115,7 +115,7 @@ private func builderSlotTextNodes(_ node: ResolvedNode) -> [ResolvedNode] {
 }
 
 @MainActor
-private struct BuilderSlotConditionalProbe: View {
+private struct BuilderSlotConditionalProbe: @MainActor View {
   let expanded: Bool
 
   var body: some View {
@@ -130,7 +130,7 @@ private struct BuilderSlotConditionalProbe: View {
 }
 
 @MainActor
-private struct BuilderSlotUnequalBranchProbe: View {
+private struct BuilderSlotUnequalBranchProbe: @MainActor View {
   let usesWideBranch: Bool
 
   var body: some View {
@@ -148,7 +148,7 @@ private struct BuilderSlotUnequalBranchProbe: View {
 }
 
 @MainActor
-private struct BuilderSlotArrayProbe: View {
+private struct BuilderSlotArrayProbe: @MainActor View {
   let count: Int
 
   var body: some View {

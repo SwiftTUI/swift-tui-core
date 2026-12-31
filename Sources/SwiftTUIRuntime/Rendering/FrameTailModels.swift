@@ -83,6 +83,10 @@ struct FrameTailInput {
   var rootIdentity: Identity
   var retained: FrameTailRetainedInput
   var layoutPassContext: LayoutPassContext
+  /// The head-side realizers of the frame's layout-dependent content, by
+  /// handle (the input crosses to the layout worker); the request/fulfill
+  /// loop resolves handles through it on the session.
+  var layoutContentTable: ConfinedValue<LayoutDependentContentTable>
   /// O(1) ViewGraph animation-input currency captured with the canonical tree.
   var graphAnimationInputToken: UInt64
   /// Declarations freshly evaluated while producing the canonical tree. This
@@ -128,7 +132,6 @@ final class FrameMailboxIssues: Sendable {
   private let drained = Mutex<[RuntimeIssue]>([])
 
   /// Drains the mailbox into `context`, this frame's issue channel.
-  @MainActor
   func drainMailbox(into context: LayoutPassContext) {
     for issue in drainMailbox() {
       context.recordRuntimeIssue(issue)
@@ -137,7 +140,6 @@ final class FrameMailboxIssues: Sendable {
 
   /// Drains the mailbox for this frame. The frame does this again when its raster
   /// stage is done, because a style is checked where it is drawn.
-  @MainActor
   func drainMailbox() -> [RuntimeIssue] {
     let issues = RuntimeIssueMailbox.drain()
     if !issues.isEmpty { drained.withLock { $0.append(contentsOf: issues) } }
@@ -153,7 +155,6 @@ final class FrameMailboxIssues: Sendable {
   }
 
   /// Returns the drained issues to the mailbox; the frame reports nothing.
-  @MainActor
   func requeue() {
     let issues = drained.withLock { drained in
       defer { drained = [] }
@@ -206,6 +207,18 @@ struct FrameTailLayoutOutput {
   /// runs; the main-actor frame coordinator records the merged verdict on the
   /// soundness probe — the tail itself may run off-main.
   var layoutShadow: LayoutShadowComparisonSummary?
+}
+
+/// What one layout pass of the frame tail produced.
+///
+/// A pass reads only values. When it reaches content only the frame head can
+/// realize (lazy rows, layout-dependent content), it records requests on its
+/// pass context instead of reaching back into main-actor state, and its
+/// products, built on placeholders, are discarded. The head fulfills the
+/// requests and runs the pass again (`FrameTailRenderer.renderLayout`).
+enum FrameTailLayoutPassResult {
+  case complete(FrameTailLayoutOutput)
+  case needsRealization(LayoutRealizationRequests)
 }
 
 struct ReconciledFrameTailLayout {
@@ -270,6 +283,9 @@ struct FrameTailOutput {
   var committedScrollTranslation: CommittedScrollTranslation?
   var diagnostics: FrameTailDiagnostics
   var workerCompletedAt: ContinuousClock.Instant?
+  /// Whether semantics, draw and raster ran on a pool executor rather than
+  /// on the head's isolation.
+  var rasterRanOffMain: Bool = false
 }
 
 struct AsyncFrameTailDraftOutput {

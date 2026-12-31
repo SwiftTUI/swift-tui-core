@@ -332,7 +332,6 @@ private func environmentValue(
 }
 
 /// The scene that the page asks for, or the first one when it names none.
-@MainActor
 package func wasiSelection(
   from selections: [SelectedWindowScene], selector: WindowIdentifier?
 ) throws -> SelectedWindowScene {

@@ -104,7 +104,7 @@ private final class MigrationProbe {
 }
 
 @MainActor
-private struct MigrationList: View {
+private struct MigrationList: @MainActor View {
   let probe: MigrationProbe
   let changesTaskID: Bool
   @State private var showsRow = true
@@ -125,7 +125,7 @@ private struct MigrationList: View {
 }
 
 @MainActor
-private struct MigrationRow: View {
+private struct MigrationRow: @MainActor View {
   let probe: MigrationProbe
   let changesTaskID: Bool
   @State private var expanded = false
@@ -139,7 +139,7 @@ private struct MigrationRow: View {
 }
 
 @MainActor
-private struct MigrationCell: View {
+private struct MigrationCell: @MainActor View {
   @Binding var expanded: Bool
   let probe: MigrationProbe
   let changesTaskID: Bool

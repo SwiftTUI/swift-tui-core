@@ -123,7 +123,7 @@ struct AnimationLogicalCompletionAsyncTests {
 }
 
 @MainActor
-private struct LogicalCompletionAsyncFixture: View {
+private struct LogicalCompletionAsyncFixture: @MainActor View {
   @State private var wide = false
   @State private var logical = 0
   @State private var removed = 0

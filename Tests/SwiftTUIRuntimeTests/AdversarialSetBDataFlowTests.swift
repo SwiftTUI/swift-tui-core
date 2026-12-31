@@ -286,7 +286,7 @@ private final class SetBLog {
 }
 
 @MainActor
-private struct SetBRemovableCounterRoot: View {
+private struct SetBRemovableCounterRoot: @MainActor View {
   let probe: SetBReadProbe
   @State private var show = true
 
@@ -301,7 +301,7 @@ private struct SetBRemovableCounterRoot: View {
 }
 
 @MainActor
-private struct SetBRemovableCounter: View {
+private struct SetBRemovableCounter: @MainActor View {
   let probe: SetBReadProbe
   @State private var count = 0
 
@@ -316,7 +316,7 @@ private struct SetBRemovableCounter: View {
 }
 
 @MainActor
-private struct SetBMemoRoot: View {
+private struct SetBMemoRoot: @MainActor View {
   let probe: SetBReadProbe
   @State private var nonce = 0
 
@@ -330,7 +330,7 @@ private struct SetBMemoRoot: View {
 }
 
 @MainActor
-private struct SetBMemoBoundary: View, Equatable {
+private struct SetBMemoBoundary: @MainActor View, Equatable {
   let probe: SetBReadProbe
   let nonce: Int
   @State private var value = 7
@@ -345,7 +345,7 @@ private struct SetBMemoBoundary: View, Equatable {
 }
 
 @MainActor
-private struct SetBNamespaceRows: View {
+private struct SetBNamespaceRows: @MainActor View {
   let probe: SetBNamespaceProbe
 
   var body: some View {
@@ -358,7 +358,7 @@ private struct SetBNamespaceRows: View {
 }
 
 @MainActor
-private struct SetBNamespaceRow: View {
+private struct SetBNamespaceRow: @MainActor View {
   let index: Int
   let probe: SetBNamespaceProbe
   @Namespace private var namespace
@@ -379,7 +379,7 @@ private struct SetBCell<Value> {
 }
 
 @MainActor
-private struct SetBTwoCells: View {
+private struct SetBTwoCells: @MainActor View {
   var number = SetBCell(value: 1)
   var text = SetBCell(value: "x")
 
@@ -389,7 +389,7 @@ private struct SetBTwoCells: View {
 }
 
 @MainActor
-private struct SetBReorderedTasks: View {
+private struct SetBReorderedTasks: @MainActor View {
   let probe: SetBTaskProbe
   @State private var order = [1, 2]
 
@@ -409,7 +409,7 @@ private struct SetBReorderedTasks: View {
 }
 
 @MainActor
-private struct SetBOnChangeFixture: View {
+private struct SetBOnChangeFixture: @MainActor View {
   let log: SetBLog
   @State private var v = 0
 
@@ -429,7 +429,7 @@ private struct SetBOnChangeFixture: View {
 }
 
 @MainActor
-private struct SetBLifecycleFixture: View {
+private struct SetBLifecycleFixture: @MainActor View {
   let log: SetBLog
   @State private var flag = true
   @State private var generation = 0
@@ -457,7 +457,7 @@ private struct SetBLifecycleFixture: View {
 }
 
 @MainActor
-private struct SetBSeeded: View {
+private struct SetBSeeded: @MainActor View {
   let label: String
   @State private var count: Int
 
@@ -475,7 +475,7 @@ private struct SetBSeeded: View {
 }
 
 @MainActor
-private struct SetBSeededRoot: View {
+private struct SetBSeededRoot: @MainActor View {
   @State private var n = 1
 
   var body: some View {
@@ -488,7 +488,7 @@ private struct SetBSeededRoot: View {
 }
 
 @MainActor
-private struct SetBEquatableRoot: View {
+private struct SetBEquatableRoot: @MainActor View {
   let chrome: SetBReadProbe
   let closure: SetBReadProbe
   @State private var title = "a"
@@ -505,7 +505,7 @@ private struct SetBEquatableRoot: View {
 }
 
 @MainActor
-private struct SetBChrome: View, Equatable {
+private struct SetBChrome: @MainActor View, Equatable {
   let title: String
   let extra: Int
   let probe: SetBReadProbe
@@ -519,7 +519,7 @@ private struct SetBChrome: View, Equatable {
 }
 
 @MainActor
-private struct SetBClosureHolder: View {
+private struct SetBClosureHolder: @MainActor View {
   let probe: SetBReadProbe
   let action: @MainActor @Sendable () -> Void
 
@@ -530,7 +530,7 @@ private struct SetBClosureHolder: View {
 }
 
 @MainActor
-private struct SetBNamespaceHolder: View {
+private struct SetBNamespaceHolder: @MainActor View {
   let probe: SetBReadProbe
   @Namespace private var namespace
 

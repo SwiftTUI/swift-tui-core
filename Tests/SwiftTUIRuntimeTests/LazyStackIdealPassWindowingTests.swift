@@ -39,6 +39,9 @@ struct LazyStackIdealPassWindowingTests {
     let cache = MeasurementCache()
     let engine = LayoutEngine(cache: cache)
     let proposal = ProposedSize(width: 20, height: nil)
+    // Layout reads realized rows only; realize them up front (as the frame
+    // head's request/fulfill loop would) so every pass below is complete.
+    _ = LayoutEngine().measureRealizing(node, proposal: proposal)
     _ = engine.measure(node, proposal: proposal, passContext: .init(), grade: .probe)
     let wasCached = cache.lookup(resolved: node, proposal: proposal) != nil
     #expect(
@@ -55,7 +58,8 @@ struct LazyStackIdealPassWindowingTests {
   /// The appendix document: `LazyVStack(spacing: 1) { ForEach(0..<300) }`
   /// with padding, hosted by the v1–v4 wrappers (indicators + max frame +
   /// reader + HStack).
-  private struct DocumentPane: View {
+  @MainActor
+  private struct DocumentPane: @MainActor View {
     var paneHeight: Int?
 
     var body: some View {

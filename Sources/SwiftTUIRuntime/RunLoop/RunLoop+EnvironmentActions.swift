@@ -12,14 +12,31 @@ extension RunLoop {
   /// Live termination action. The scheduler wake lets requests from lifecycle
   /// tasks leave a run loop even when no input event is pending.
   package func runtimeRequestTerminationAction() -> RequestTerminationAction {
-    RequestTerminationAction(
+    let terminationState = terminationRequestState
+    let wake = scheduler as? any ThreadSafeInvalidating
+    return RequestTerminationAction(
       snapshotLabel: "RequestTerminationAction.runtime",
       isPlaceholder: false
-    ) { [weak self] in
-      guard let self, isSessionActive else { return false }
-      hasPendingProgrammaticTermination = true
-      scheduler.requestExternalWake(reason: "programmatic-termination")
+    ) { [weak wake] in
+      guard terminationState.requestIfActive() else { return false }
+      (wake as? any FrameScheduling)?.requestExternalWake(reason: "programmatic-termination")
       return true
+    }
+  }
+
+  /// Live `dismissSession` action of a session-owned run loop. The label
+  /// differs from the placeholder's, so a subtree resolved with the inert
+  /// action is not reused once the live one is injected. The label is the
+  /// same in every run of the session: the action always addresses the
+  /// session's one ``SessionDismissal``, which ignores requests between runs.
+  package func runtimeDismissSessionAction(
+    _ dismissal: SessionDismissal
+  ) -> DismissSessionAction {
+    DismissSessionAction(
+      snapshotLabel: "DismissSessionAction.runtime",
+      isPlaceholder: false
+    ) { [dismissal] in
+      dismissal.request()
     }
   }
 
@@ -55,15 +72,26 @@ extension RunLoop {
   /// Live `resetFocus` action: clears local default-focus state for the given
   /// namespace and asks the scheduler to re-resolve the root.
   package func runtimeResetFocusAction() -> ResetFocusAction {
-    ResetFocusAction(
+    let pendingResets = pendingFocusResets
+    let wake = scheduler as? any ThreadSafeInvalidating
+    let rootIdentity = rootIdentity
+    return ResetFocusAction(
       snapshotLabel: "ResetFocusAction.runtime",
       isPlaceholder: false,
-      handler: { [weak scheduler, liveDefaultFocusRegistry, rootIdentity] namespace in
-        liveDefaultFocusRegistry.requestReset(in: namespace)
-        scheduler?.requestInvalidation(of: [rootIdentity])
+      handler: { [weak wake] namespace in
+        pendingResets.append(namespace)
+        wake?.requestInvalidation(of: [rootIdentity])
         return true
       }
     )
+  }
+
+  package func drainPendingFocusResets() {
+    let namespaces = pendingFocusResets.drain()
+    guard !namespaces.isEmpty else { return }
+    for namespace in namespaces {
+      liveDefaultFocusRegistry.requestReset(in: namespace)
+    }
   }
 
   /// Live `clipboardWrite` action. Returns `false` when the text did not reach
@@ -127,19 +155,23 @@ extension RunLoop {
   /// supplies only the asynchronous operation to run while the shell owns the
   /// terminal.
   package func runtimeTerminalHandoffAction() -> TerminalHandoffAction {
-    TerminalHandoffAction(
-      snapshotLabel: "TerminalHandoffAction.runtime",
-      isPlaceholder: false
-    ) { [weak self] operation in
-      guard let self else {
-        throw TerminalHandoffError.unavailable
+    // `run()` makes the action before it binds the session, and a thread's own
+    // table would not follow the run to another thread.
+    LiveViewGraphRegistry.withBound(renderer.viewGraph.liveGraphs) {
+      TerminalHandoffAction(
+        snapshotLabel: "TerminalHandoffAction.runtime",
+        isPlaceholder: false
+      ) { [weak self] operation in
+        guard let self else {
+          throw TerminalHandoffError.unavailable
+        }
+        try await self.performTerminalHandoff(operation)
       }
-      try await self.performTerminalHandoff(operation)
     }
   }
 
   package func performTerminalHandoff(
-    _ operation: @escaping @MainActor @Sendable () async throws -> Void
+    _ operation: @escaping @Sendable () async throws -> Void
   ) async throws {
     guard runtimeConfiguration.output == .tui,
       let terminalHost = host as? any TerminalCommandHost,

@@ -85,7 +85,6 @@ package struct OracleFrameSampling: Sendable, Equatable {
   }
 
   /// The answers for a graph that has not begun a frame.
-  @MainActor
   package static func beforeFirstFrame() -> OracleFrameSampling {
     OracleFrameSampling(
       soundnessOracles: SoundnessProbeConfiguration.sampler.samplesBeforeFirstFrame,
@@ -94,7 +93,6 @@ package struct OracleFrameSampling: Sendable, Equatable {
   }
 
   /// The answers for the frame with this ID.
-  @MainActor
   package static func latched(frameID: UInt64) -> OracleFrameSampling {
     OracleFrameSampling(
       soundnessOracles: SoundnessProbeConfiguration.sampler.samples(frameID: frameID),

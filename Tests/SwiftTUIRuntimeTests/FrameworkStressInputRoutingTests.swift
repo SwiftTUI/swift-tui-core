@@ -36,7 +36,8 @@ extension FrameworkStressInputRoutingTests {
   }
 }
 
-private struct T262FocusOwnerFixture: View {
+@MainActor
+private struct T262FocusOwnerFixture: @MainActor View {
   enum Field: String, Hashable { case first, second }
   static let firstID = testIdentity("T262", "first")
   @FocusState private var focus: Field?
@@ -61,7 +62,6 @@ private struct T262FocusOwnerFixture: View {
   }
 }
 
-@MainActor
 private final class StressInputBox<Value> {
   var value: Value
   var writeCount = 0
@@ -492,7 +492,8 @@ extension FrameworkStressInputRoutingTests {
   }
 }
 
-private struct StressInput004Fixture: View {
+@MainActor
+private struct StressInput004Fixture: @MainActor View {
   static let aIdentity = testIdentity("StressInput004", "A")
   static let bIdentity = testIdentity("StressInput004", "B")
   static let cIdentity = testIdentity("StressInput004", "C")
@@ -590,7 +591,8 @@ extension FrameworkStressInputRoutingTests {
   }
 }
 
-private struct StressInput009Fixture: View {
+@MainActor
+private struct StressInput009Fixture: @MainActor View {
   static let focusIdentity = testIdentity("StressInput009", "Focus")
 
   let events: StressInputBox<[String]>
@@ -644,7 +646,8 @@ extension FrameworkStressInputRoutingTests {
   }
 }
 
-private struct StressInput010Fixture: View {
+@MainActor
+private struct StressInput010Fixture: @MainActor View {
   static let focusIdentity = testIdentity("StressInput010", "Focus")
 
   let events: StressInputBox<[String]>
@@ -710,7 +713,8 @@ extension FrameworkStressInputRoutingTests {
   }
 }
 
-private struct StressInput011Fixture: View {
+@MainActor
+private struct StressInput011Fixture: @MainActor View {
   static let fieldIdentity = testIdentity("StressInput011", "Field")
 
   let text: StressInputBox<String>
@@ -767,7 +771,8 @@ extension FrameworkStressInputRoutingTests {
   }
 }
 
-private struct StressInput012Fixture: View {
+@MainActor
+private struct StressInput012Fixture: @MainActor View {
   static let focusIdentity = testIdentity("StressInput012", "Focus")
 
   let fired: StressInputBox<Int>
@@ -827,7 +832,8 @@ extension FrameworkStressInputRoutingTests {
   }
 }
 
-private struct StressInput013Fixture: View {
+@MainActor
+private struct StressInput013Fixture: @MainActor View {
   static let focusIdentity = testIdentity("StressInput013", "Focus")
 
   let events: StressInputBox<[String]>
@@ -909,7 +915,8 @@ extension FocusedValues {
   }
 }
 
-private struct StressInput014Fixture: View {
+@MainActor
+private struct StressInput014Fixture: @MainActor View {
   static let aIdentity = testIdentity("StressInput014", "A")
   static let bIdentity = testIdentity("StressInput014", "B")
 
@@ -988,7 +995,8 @@ extension FrameworkStressInputRoutingTests {
   }
 }
 
-private struct StressInput016Fixture: View {
+@MainActor
+private struct StressInput016Fixture: @MainActor View {
   static let fieldIdentity = testIdentity("StressInput016", "Field")
 
   let text: StressInputBox<String>
@@ -1023,7 +1031,8 @@ extension FrameworkStressInputRoutingTests {
   }
 }
 
-private struct StressInput017Fixture: View {
+@MainActor
+private struct StressInput017Fixture: @MainActor View {
   static let focusIdentity = testIdentity("StressInput017", "Focus")
 
   let keys: StressInputBox<[Key]>
@@ -1069,7 +1078,8 @@ extension FrameworkStressInputRoutingTests {
   }
 }
 
-private struct StressInput018Fixture: View {
+@MainActor
+private struct StressInput018Fixture: @MainActor View {
   static let fieldIdentity = testIdentity("StressInput018", "Field")
 
   let first: StressInputBox<String>
@@ -1124,7 +1134,8 @@ extension FrameworkStressInputRoutingTests {
   }
 }
 
-private struct StressInput019Fixture: View {
+@MainActor
+private struct StressInput019Fixture: @MainActor View {
   let departedFires: StressInputBox<[Int]>
   @State private var generation = 0
 
@@ -1180,7 +1191,8 @@ extension FrameworkStressInputRoutingTests {
   }
 }
 
-private struct StressInput020Fixture: View {
+@MainActor
+private struct StressInput020Fixture: @MainActor View {
   static let dragIdentity = testIdentity("StressInput020", "Drag")
 
   let firstChanges: StressInputBox<Int>
@@ -1244,7 +1256,8 @@ extension FrameworkStressInputRoutingTests {
   }
 }
 
-private struct StressInput020BFixture: View {
+@MainActor
+private struct StressInput020BFixture: @MainActor View {
   let firstChanges: StressInputBox<Int>
   let secondChanges: StressInputBox<Int>
   @State private var targetsSecond = false
@@ -1350,7 +1363,8 @@ extension FrameworkStressInputRoutingTests {
   }
 }
 
-private struct StressInput022Fixture: View {
+@MainActor
+private struct StressInput022Fixture: @MainActor View {
   static let gestureIdentity = testIdentity("StressInput022", "Gesture")
 
   let taps: StressInputBox<Int>
@@ -1446,7 +1460,8 @@ extension FrameworkStressInputRoutingTests {
   }
 }
 
-private struct StressInput024Fixture: View {
+@MainActor
+private struct StressInput024Fixture: @MainActor View {
   let phases: StressInputBox<[HoverPhase]>
   @State private var moved = false
 
@@ -1495,7 +1510,8 @@ extension FrameworkStressInputRoutingTests {
   }
 }
 
-private struct StressInput025Fixture: View {
+@MainActor
+private struct StressInput025Fixture: @MainActor View {
   let events: StressInputBox<[String]>
   @State private var generation = 0
 
@@ -1554,7 +1570,8 @@ extension FrameworkStressInputRoutingTests {
   }
 }
 
-private struct StressInput026Fixture: View {
+@MainActor
+private struct StressInput026Fixture: @MainActor View {
   static let aIdentity = testIdentity("StressInput026", "A")
   static let bIdentity = testIdentity("StressInput026", "B")
 
@@ -1614,7 +1631,8 @@ extension FrameworkStressInputRoutingTests {
   }
 }
 
-private struct StressInput027Fixture: View {
+@MainActor
+private struct StressInput027Fixture: @MainActor View {
   let destinations: StressInputBox<[String]>
   @State private var isPresented = false
 
@@ -1676,7 +1694,8 @@ extension FrameworkStressInputRoutingTests {
   }
 }
 
-private struct StressInput028Fixture: View {
+@MainActor
+private struct StressInput028Fixture: @MainActor View {
   static let scrollIdentity = testIdentity("StressInput028", "Scroll")
 
   let position: StressInputBox<ScrollCellOffset>
@@ -1722,7 +1741,8 @@ extension FrameworkStressInputRoutingTests {
   }
 }
 
-private struct StressInput029Fixture: View {
+@MainActor
+private struct StressInput029Fixture: @MainActor View {
   let outer: StressInputBox<ScrollCellOffset>
   let inner: StressInputBox<ScrollCellOffset>
 
@@ -1782,7 +1802,8 @@ extension FrameworkStressInputRoutingTests {
   }
 }
 
-private struct StressInput030Fixture: View {
+@MainActor
+private struct StressInput030Fixture: @MainActor View {
   static let focusIdentity = testIdentity("StressInput030", "Focus")
   static let scrollIdentity = testIdentity("StressInput030", "Scroll")
 
@@ -1870,7 +1891,8 @@ extension FrameworkStressInputRoutingTests {
   }
 }
 
-private struct StressInput031Fixture: View {
+@MainActor
+private struct StressInput031Fixture: @MainActor View {
   static let scrollIdentity = testIdentity("StressInput031", "Scroll")
 
   let first: StressInputBox<ScrollCellOffset>
@@ -1927,7 +1949,8 @@ extension FrameworkStressInputRoutingTests {
   }
 }
 
-private struct StressInput032Fixture: View {
+@MainActor
+private struct StressInput032Fixture: @MainActor View {
   static let scrollIdentity = testIdentity("StressInput032", "Scroll")
 
   let first: StressInputBox<ScrollCellOffset>
@@ -1980,7 +2003,8 @@ extension FrameworkStressInputRoutingTests {
   }
 }
 
-private struct StressInput033Fixture: View {
+@MainActor
+private struct StressInput033Fixture: @MainActor View {
   static let scrollIdentity = testIdentity("StressInput033", "Scroll")
 
   let position: StressInputBox<ScrollCellOffset>
@@ -2059,7 +2083,8 @@ extension FrameworkStressInputRoutingTests {
   }
 }
 
-private struct StressInput034Fixture: View {
+@MainActor
+private struct StressInput034Fixture: @MainActor View {
   static let fieldIdentity = testIdentity("StressInput034", "Field")
 
   let text: StressInputBox<String>
@@ -2110,7 +2135,8 @@ extension FrameworkStressInputRoutingTests {
   }
 }
 
-private struct DepartingHoverFixture: View {
+@MainActor
+private struct DepartingHoverFixture: @MainActor View {
   let phases: StressInputBox<[String]>
   let removesModifierOnly: Bool
   @State private var present = true

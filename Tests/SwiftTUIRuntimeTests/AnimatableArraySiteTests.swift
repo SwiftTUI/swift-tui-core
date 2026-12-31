@@ -44,7 +44,8 @@ private func sample(_ data: ArraySiteData) -> Double {
   Double(data.first.elements.count * 10) + data.second
 }
 
-private struct ArraySiteView: View, Animatable {
+@MainActor
+private struct ArraySiteView: @MainActor View, Animatable {
   var data: ArraySiteData
   let log: AnimatableValueLog
   nonisolated var animatableData: ArraySiteData {
@@ -57,7 +58,8 @@ private struct ArraySiteView: View, Animatable {
   }
 }
 
-private struct ArraySiteModifier: ViewModifier, Animatable {
+@MainActor
+private struct ArraySiteModifier: @MainActor ViewModifier, Animatable {
   var data: ArraySiteData
   let log: AnimatableValueLog
   nonisolated var animatableData: ArraySiteData {
@@ -78,7 +80,8 @@ private struct ArraySiteShape: Shape, Animatable {
     set { data = newValue }
   }
   func path(in rect: Rect) -> Path {
-    log.values.append(sample(data))
+    // This probe's frames run on the main actor.
+    MainActor.assumeIsolated { log.values.append(sample(data)) }
     return Path(
       Rect(
         origin: rect.origin,

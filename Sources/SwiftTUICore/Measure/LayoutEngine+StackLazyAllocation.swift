@@ -1,6 +1,10 @@
 extension LayoutEngine {
+  /// The flattened stack cells of `resolved`. For an indexed source, an
+  /// element the frame head has not realized is left out and requested on
+  /// `passContext`; the pass is then incomplete and is run again.
   package func stackChildren(
-    for resolved: ResolvedNode
+    for resolved: ResolvedNode,
+    passContext: LayoutPassContext? = nil
   ) -> [ResolvedNode] {
     // Hosted List/Table sources have their own viewport allocation snapshot.
     // Treating them as generic indexed stacks here realizes the entire source
@@ -17,7 +21,9 @@ extension LayoutEngine {
       return resolved.children
     }
 
-    return (0..<source.count).flatMap { source.childElements(at: $0) }
+    return (0..<source.count).flatMap {
+      source.layoutChildElements(at: $0, passContext: passContext) ?? []
+    }
   }
 
   package func lazyStackAllocationSnapshot(

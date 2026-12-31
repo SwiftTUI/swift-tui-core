@@ -190,7 +190,6 @@ enum TotalityProbeFocusedValueKey: FocusedValueKey {
   typealias Value = String
 }
 
-@MainActor
 final class TotalityProbeGesture: GestureRecognizer {
   typealias Value = String
 

@@ -1,5 +1,6 @@
 import Foundation
 @_spi(Testing) import SwiftTUITestSupport
+import Synchronization
 import Testing
 
 @testable import SwiftTUICore
@@ -82,9 +83,11 @@ struct ConditionalHostTaskStartSkipTests {
         ConditionalTaskLaunchProbe(spinnerTicks: spinnerTicks, counts: counts)
       }
     )
+    let frameSignal = terminal.frameSignal
     runLoop.runtimeIssueSink = RuntimeIssueSink { issue in
       issues.record(issue.description)
-      terminal.frameSignal.notify()
+      // The run loop, and so its sink, runs on the main actor here.
+      MainActor.assumeIsolated { frameSignal.notify() }
     }
 
     let result = try await runLoop.run()
@@ -124,7 +127,8 @@ private final class ConditionalTaskCounts {
 /// attached outside it, and the task's own writes drive the branch — first a
 /// few loading-progress writes (the app renders several frames while the
 /// document loads), then the flip to the editor branch.
-private struct ConditionalTaskLaunchProbe: View {
+@MainActor
+private struct ConditionalTaskLaunchProbe: @MainActor View {
   let spinnerTicks: Int
   let counts: ConditionalTaskCounts
   @State private var revision = 0
@@ -181,7 +185,8 @@ private struct ConditionalTaskLaunchProbe: View {
 
 /// The EditorView analog: a composite view minted at the branch identity,
 /// with focusable content and its own `.task(id:)` on the root chain.
-private struct ConditionalTaskEditorPane: View {
+@MainActor
+private struct ConditionalTaskEditorPane: @MainActor View {
   @Binding var revision: Int
   let counts: ConditionalTaskCounts
   @State private var playbackTicks = 0
@@ -207,12 +212,13 @@ private struct ConditionalTaskEditorPane: View {
   }
 }
 
-@MainActor
-private final class ConditionalTaskIssueLog {
-  private(set) var entries: [String] = []
+private final class ConditionalTaskIssueLog: Sendable {
+  private let storage = Mutex<[String]>([])
+
+  var entries: [String] { storage.withLock { $0 } }
 
   func record(_ entry: String) {
-    entries.append(entry)
+    storage.withLock { $0.append(entry) }
   }
 }
 

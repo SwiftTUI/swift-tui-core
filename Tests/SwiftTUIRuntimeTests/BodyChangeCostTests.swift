@@ -28,7 +28,8 @@ struct BodyChangeCostTests {
         var memoryStart = (bytes: UInt64(0), blocks: UInt64(0))
         BodyChangeOutput.$sink.withValue(
           .init { record, format in
-            probe.encodedBytes += record.formatted(format).utf8.count
+            let count = record.formatted(format).utf8.count
+            MainActor.assumeIsolated { probe.encodedBytes += count }
           }
         ) {
           for tick in 0..<60 {
@@ -103,7 +104,8 @@ struct BodyChangeCostTests {
   var encodedBytes = 0
   var binding: Binding<Int>?
 }
-private struct BodyCostRoot: View {
+@MainActor
+private struct BodyCostRoot: @MainActor View {
   let probe: BodyCostProbe
   let rows: Int
   let tick: Int
@@ -116,7 +118,8 @@ private struct BodyCostRoot: View {
     }
   }
 }
-private struct BodyCostRow: View, Equatable {
+@MainActor
+private struct BodyCostRow: @MainActor View, Equatable {
   let probe: BodyCostProbe
   let index: Int
   let enabled: Bool

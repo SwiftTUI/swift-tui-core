@@ -77,16 +77,20 @@ public struct VariadicScene<Content: Scene>: Scene {
 public struct AnyScene: Scene {
   public typealias Body = Never
 
-  private let box: any AnySceneBox
+  /// An existential, opened by the main-actor traversal.
+  private let base: any Scene
 
-  @MainActor
-  public init<S: Scene>(_ scene: S) {
+  /// - Parameters:
+  ///   - scene: The scene to erase.
+  ///   - isolation: The caller's isolation. Leave the default: like
+  ///     `AnyView`, the erased scene stays in its creator's region.
+  public init<S: Scene>(_ scene: S, isolation: isolated (any Actor)? = #isolation) {
     if let scene = scene as? AnyScene {
       self = scene
       return
     }
 
-    box = SceneBox(base: scene)
+    base = scene
   }
 
   public var body: Never {
@@ -97,7 +101,8 @@ public struct AnyScene: Scene {
     visitor: inout Visitor,
     state: inout SceneTraversalState
   ) -> SceneTraversalControl {
-    box.traverseWindowScenes(
+    SwiftTUIRuntime.traverseWindowScenes(
+      base,
       visitor: &visitor,
       state: &state
     )
@@ -106,7 +111,6 @@ public struct AnyScene: Scene {
 
 @resultBuilder
 /// Builds typed scene trees from ``Scene`` expressions.
-@MainActor
 public enum SceneBuilder {
   public static func buildBlock() -> EmptyScene {
     EmptyScene()

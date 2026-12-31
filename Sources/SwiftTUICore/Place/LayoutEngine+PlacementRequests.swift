@@ -522,8 +522,12 @@ extension LayoutEngine {
         guard let index = sourceIndices.firstIndex(of: itemIndex), index < childCount else {
           continue
         }
+        guard let realized = indexedSource.layoutChild(at: itemIndex, passContext: passContext)
+        else {
+          continue
+        }
         measurementIndex = index
-        child = indexedSource.child(at: itemIndex)
+        child = realized
       } else {
         guard itemIndex < childCount else {
           continue
@@ -596,8 +600,12 @@ extension LayoutEngine {
         guard let index = sourceIndices.firstIndex(of: rowIndex), index < childCount else {
           continue
         }
+        guard let realized = indexedSource.layoutChild(at: rowIndex, passContext: passContext)
+        else {
+          continue
+        }
         measurementIndex = index
-        child = indexedSource.child(at: rowIndex)
+        child = realized
       } else {
         guard rowIndex < childCount else {
           continue

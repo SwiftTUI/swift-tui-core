@@ -1,4 +1,5 @@
 public import SwiftTUIRuntime
+import Synchronization
 import Testing
 
 /// Collects the runtime issues of the scene under test, and fails the test on
@@ -10,12 +11,11 @@ import Testing
 ///
 /// A declaration permits an issue and does not require it. To require one,
 /// check ``issues``.
-@MainActor
-@_spi(Testing) public final class RuntimeIssueCollector {
+@_spi(Testing) public final class RuntimeIssueCollector: Sendable {
   /// The issues reported so far, each distinct one once, in order.
-  @_spi(Testing) public var issues: [RuntimeIssue] { tally.issues }
+  @_spi(Testing) public var issues: [RuntimeIssue] { tally.withLock(\.issues) }
 
-  private var tally = RuntimeIssueTally()
+  private let tally = Mutex(RuntimeIssueTally())
   private let expectedIssues: Set<RuntimeIssue.Code>
 
   /// - Parameter expectedIssues: The codes of the issues that the test allows.
@@ -26,7 +26,9 @@ import Testing
   /// A sink that reports to this collector.
   @_spi(Testing) public var sink: RuntimeIssueSink {
     RuntimeIssueSink { [self] issue in
-      guard tally.record(issue), !expectedIssues.contains(issue.typedCode) else { return }
+      guard tally.withLock({ $0.record(issue) }), !expectedIssues.contains(issue.typedCode) else {
+        return
+      }
       Issue.record("The scene raised a runtime issue that the test did not declare: \(issue)")
     }
   }

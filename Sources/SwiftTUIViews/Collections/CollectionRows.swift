@@ -30,7 +30,6 @@ extension ResolvedNode {
 
 /// The node that stands for the rows of a `ForEach` or an outline in the
 /// content of a collection. `makeSource` gets the context the rows resolve in.
-@MainActor
 func rowSourceNode(
   in context: ResolveContext,
   makeSource: (ResolveContext) -> (any CollectionRowSource)?
@@ -56,7 +55,6 @@ struct CollectedRowSource {
 /// Makes one source of the rows in the content of a collection, which resolved
 /// as `nodes`. Rows that resolved with the content and stand next to each other
 /// share one part of it.
-@MainActor
 func collectedRowSource(
   of content: [CollectedRows], resolvedAs nodes: [ResolvedNode], in context: ResolveContext
 ) -> CollectedRowSource {

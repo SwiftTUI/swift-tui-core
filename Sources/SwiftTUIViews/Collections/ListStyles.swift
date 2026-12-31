@@ -17,7 +17,7 @@ public import SwiftTUICore
 /// ``AnyListStyle/insetGrouped``; `.automatic` is a fixed alias of
 /// `.insetGrouped`.
 ///
-/// A conforming type must be a value type and `Sendable`, because the
+/// A conforming type must be a value type, because the
 /// environment carries it across resolves. The resolved style is validated.
 /// A negative or too large inset, or a container with an invalid inset, stroke
 /// width or corner radius, reports `style.invalidResolution`, and the whole
@@ -37,7 +37,7 @@ public import SwiftTUICore
 ///   }
 /// }
 /// ```
-public protocol ListStyle: Sendable {
+public protocol ListStyle {
   /// The label reported in snapshots and diagnostics.
   ///
   /// Diagnostic text, not identity: do not branch on it. ``AnyListStyle`` stamps
@@ -54,7 +54,6 @@ public protocol ListStyle: Sendable {
   /// - Parameter configuration: The list's selectability, enablement, focus, and
   ///   style environment for this resolve.
   /// - Returns: The container chrome, row highlights, insets, and separator visibility.
-  @MainActor
   func resolveStyle(
     for configuration: ListStyleConfiguration
   ) -> ResolvedListStyle
@@ -74,7 +73,7 @@ extension ListStyle {
 /// body. List chrome is focus- and enabled-sensitive; built-in styles currently
 /// return the same resolved style for every state, and the state is supplied so
 /// custom styles can do better without a second resolution path.
-public struct ListStyleConfiguration: Sendable {
+public struct ListStyleConfiguration {
   /// Whether the list was declared with a selection binding, so rows can take
   /// selection. It does not say that anything is selected.
   public var isSelectable: Bool
@@ -116,7 +115,6 @@ public struct ListStyleConfiguration: Sendable {
 private protocol AnyListStyleBox: AnyStyleBox {
   var snapshotLabel: String { get }
 
-  @MainActor
   func resolveStyle(for configuration: ListStyleConfiguration) -> ResolvedListStyle
 }
 
@@ -126,7 +124,6 @@ extension ConcreteStyleBox: AnyListStyleBox where S: ListStyle {
     style.snapshotLabel
   }
 
-  @MainActor
   func resolveStyle(for configuration: ListStyleConfiguration) -> ResolvedListStyle {
     var resolvedStyle = style.resolveStyle(for: configuration)
     resolvedStyle.snapshotLabel = style.snapshotLabel
@@ -141,7 +138,7 @@ extension ConcreteStyleBox: AnyListStyleBox where S: ListStyle {
 /// with the wrapped style's label, so a variant label such as
 /// `"ResolvedListStyle.plain"` survives only when
 /// ``ListStyle/resolveStyle(for:)`` is called directly.
-public struct AnyListStyle: Sendable, CustomStringConvertible, CustomDebugStringConvertible {
+public struct AnyListStyle: CustomStringConvertible, CustomDebugStringConvertible {
   private let box: any AnyListStyleBox
 
   /// Wraps a concrete list style for storage in the environment.
@@ -183,7 +180,6 @@ public struct AnyListStyle: Sendable, CustomStringConvertible, CustomDebugString
     box.snapshotLabel
   }
 
-  @MainActor
   package func resolveStyle(for configuration: ListStyleConfiguration) -> ResolvedListStyle {
     let resolved = box.resolveStyle(for: configuration)
     return StyleMisuse.validatedResolvedStyle(
@@ -222,7 +218,6 @@ public struct AutomaticListStyle: ListStyle, Sendable {
   /// - Parameter configuration: The list's render state, which this style
   ///   ignores.
   /// - Returns: `ResolvedListStyle.insetGrouped`.
-  @MainActor
   public func resolveStyle(
     for configuration: ListStyleConfiguration
   ) -> ResolvedListStyle {
@@ -248,7 +243,6 @@ public struct PlainListStyle: ListStyle, Sendable {
   /// - Parameter configuration: The list's render state, which this style
   ///   ignores.
   /// - Returns: `ResolvedListStyle.plain`.
-  @MainActor
   public func resolveStyle(
     for configuration: ListStyleConfiguration
   ) -> ResolvedListStyle {
@@ -276,7 +270,6 @@ public struct InsetGroupedListStyle: ListStyle, Sendable {
   /// - Parameter configuration: The list's render state, which this style
   ///   ignores.
   /// - Returns: `ResolvedListStyle.insetGrouped`.
-  @MainActor
   public func resolveStyle(
     for configuration: ListStyleConfiguration
   ) -> ResolvedListStyle {

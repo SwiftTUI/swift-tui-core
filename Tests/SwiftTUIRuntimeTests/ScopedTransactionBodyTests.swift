@@ -108,7 +108,7 @@ struct ScopedTransactionBodyTests {
 // MARK: - Fixtures
 
 @MainActor
-private struct ScopedAnimationFixture: View {
+private struct ScopedAnimationFixture: @MainActor View {
   @State private var offsetX = 0
   @State private var accent = false
 
@@ -128,7 +128,7 @@ private struct ScopedAnimationFixture: View {
 }
 
 @MainActor
-private struct ScopedDisableFixture: View {
+private struct ScopedDisableFixture: @MainActor View {
   @State private var offsetX = 0
   @State private var faded = false
 

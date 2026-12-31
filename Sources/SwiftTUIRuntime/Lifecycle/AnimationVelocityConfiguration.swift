@@ -1,13 +1,18 @@
 import SwiftTUICore
+import Synchronization
 
 /// Kill switch for the animation velocity channel (plan 2026-08-25-002
 /// T4): built-in spring retarget continuity and `Transaction.tracksVelocity`
 /// sampling. Test-settable latch over `SWIFTTUI_ANIMATION_VELOCITY`; the
 /// gate latches on first read like every other feature gate, so an
 /// in-process A/B flips this latch, not the environment.
-@MainActor
 package enum AnimationVelocityConfiguration {
-  package static var isEnabled: Bool = FeatureGate.animationVelocity.initialIsEnabled()
+  private static let enabled = Mutex<Bool>(FeatureGate.animationVelocity.initialIsEnabled())
+
+  package static var isEnabled: Bool {
+    get { enabled.withLock { $0 } }
+    set { enabled.withLock { $0 = newValue } }
+  }
 }
 
 /// A short ring of recent values written under `Transaction.tracksVelocity`

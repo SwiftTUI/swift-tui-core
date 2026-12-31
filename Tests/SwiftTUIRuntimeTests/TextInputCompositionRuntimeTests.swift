@@ -130,7 +130,7 @@ struct TextInputCompositionRuntimeTests {
     #expect(first.perform(.selectAll) == .changed)
     let owner = client()
     try TextEditingClient.$current.withValue(owner) {
-      #expect(first.perform(.cut) == .pending)
+      #expect(harness.runLoop.renderer.withOwnRegistry { first.perform(.cut) } == .pending)
       let request = try #require(first.clipboardRequest)
       probe.document += 1
       _ = try harness.renderAfterExternalMutation()
@@ -166,10 +166,10 @@ struct TextInputCompositionRuntimeTests {
     defer { harness.shutdown() }
     _ = try harness.focus(probe.identity)
     let editor = try probe.editor(harness)
-    #expect(editor.perform(.checkSpelling) == .pending)
+    #expect(harness.runLoop.renderer.withOwnRegistry { editor.perform(.checkSpelling) } == .pending)
     await editor.session.languageTask?.value
     #expect(editor.session.spellingRanges == [0..<3])
-    #expect(editor.perform(.substitute) == .pending)
+    #expect(harness.runLoop.renderer.withOwnRegistry { editor.perform(.substitute) } == .pending)
     await editor.session.languageTask?.value
     #expect(editor.panelPresentation.choice?.hasPrefix("the") == true)
 
@@ -183,11 +183,12 @@ struct TextInputCompositionRuntimeTests {
     _ = try harness.renderAfterExternalMutation()
     let changed = try probe.editor(harness)
     #expect(!changed.panelActive)
-    #expect(changed.perform(.substitute) == .pending)
+    #expect(harness.runLoop.renderer.withOwnRegistry { changed.perform(.substitute) } == .pending)
     await changed.session.languageTask?.value
     #expect(changed.panelPresentation.choice?.hasPrefix("ten") == true)
     #expect(changed.handle(.init(.escape)))
-    #expect(changed.perform(.checkSpelling) == .pending)
+    #expect(
+      harness.runLoop.renderer.withOwnRegistry { changed.perform(.checkSpelling) } == .pending)
     await changed.session.languageTask?.value
     #expect(changed.session.spellingRanges == [0..<3])
 
@@ -195,7 +196,8 @@ struct TextInputCompositionRuntimeTests {
     _ = try harness.renderAfterExternalMutation()
     let accepted = try probe.editor(harness)
     #expect(accepted.session.spellingRanges.isEmpty)
-    #expect(accepted.perform(.nextMisspelling) == .pending)
+    #expect(
+      harness.runLoop.renderer.withOwnRegistry { accepted.perform(.nextMisspelling) } == .pending)
     await accepted.session.languageTask?.value
     #expect(accepted.session.spellingRanges.isEmpty)
     #expect(accepted.value.selection.isCollapsed)
@@ -220,7 +222,7 @@ struct TextInputCompositionRuntimeTests {
     defer { harness.shutdown() }
     _ = try harness.focus(probe.identity)
     let editor = try probe.editor(harness)
-    #expect(editor.perform(.complete) == .pending)
+    #expect(harness.runLoop.renderer.withOwnRegistry { editor.perform(.complete) } == .pending)
     // Both synchronous renders run before the provider can resume on the main actor.
     let task = try #require(editor.session.languageTask)
     probe.language = services(["test"])
@@ -254,7 +256,7 @@ struct TextInputCompositionRuntimeTests {
     defer { harness.shutdown() }
     _ = try harness.focus(probe.identity)
     let editor = try probe.editor(harness)
-    #expect(editor.perform(.complete) == .pending)
+    #expect(harness.runLoop.renderer.withOwnRegistry { editor.perform(.complete) } == .pending)
     let pending = try #require(editor.session.languageTask)
     await started.wait()
     probe.language = .init(locale: "sv-SE")
@@ -588,7 +590,7 @@ struct TextInputCompositionRuntimeTests {
     let wrong = client()
     try TextEditingClient.$current.withValue(owner) {
       for answer: EditorClipboardOutcome in [.denied, .failed, .timeout, .sent] {
-        #expect(editor.perform(.cut) == .pending)
+        #expect(harness.runLoop.renderer.withOwnRegistry { editor.perform(.cut) } == .pending)
         let request = try #require(editor.clipboardRequest)
         #expect(request.text == "ab")
         TextEditingClient.$current.withValue(wrong) {
@@ -599,13 +601,13 @@ struct TextInputCompositionRuntimeTests {
         #expect(probe.text == "abc")
         #expect(probe.writes == 0)
       }
-      #expect(editor.perform(.cut) == .pending)
+      #expect(harness.runLoop.renderer.withOwnRegistry { editor.perform(.cut) } == .pending)
       let stale = try #require(editor.clipboardRequest)
       _ = editor.perform(.editMenu)
       #expect(editor.handle(.init(.escape)) == true)
       #expect(editor.completeClipboard(id: stale.id, outcome: .confirmed) == false)
       #expect(probe.text == "abc")
-      #expect(editor.perform(.cut) == .pending)
+      #expect(harness.runLoop.renderer.withOwnRegistry { editor.perform(.cut) } == .pending)
       let valid = try #require(editor.clipboardRequest)
       #expect(editor.completeClipboard(id: valid.id, outcome: .confirmed) == true)
       #expect(probe.text == "c")
@@ -614,7 +616,7 @@ struct TextInputCompositionRuntimeTests {
       #expect(editor.perform(.undo) == .changed)
       #expect(probe.text == "abc")
       #expect(probe.selection == .init(anchor: 2, head: 0))
-      #expect(editor.perform(.paste) == .pending)
+      #expect(harness.runLoop.renderer.withOwnRegistry { editor.perform(.paste) } == .pending)
       let paste = try #require(editor.clipboardRequest)
       probe.text = "outside"
       #expect(editor.completeClipboard(id: paste.id, outcome: .text("old")) == false)
@@ -647,7 +649,7 @@ struct TextInputCompositionRuntimeTests {
       #expect(editor.displayValue.text == "中c")
       editor.retire(clientID: id)
       #expect(editor.displayValue.text == "abc")
-      #expect(editor.perform(.cut) == .pending)
+      #expect(harness.runLoop.renderer.withOwnRegistry { editor.perform(.cut) } == .pending)
       let request = try #require(editor.clipboardRequest)
       editor.retire(clientID: otherID)
       #expect(editor.clipboardRequest == request)
@@ -668,7 +670,7 @@ struct TextInputCompositionRuntimeTests {
     harness.runLoop.frameClock = { instant }
     let editor = try probe.editor(harness)
     try TextEditingClient.$current.withValue(client()) {
-      #expect(editor.perform(.cut) == .pending)
+      #expect(harness.runLoop.renderer.withOwnRegistry { editor.perform(.cut) } == .pending)
       let request = try #require(editor.clipboardRequest)
       harness.runLoop.drainGestureDeadlines(at: instant.advanced(by: .seconds(9)))
       #expect(editor.clipboardRequest == request)
@@ -691,14 +693,14 @@ struct TextInputCompositionRuntimeTests {
     harness.runLoop.frameClock = { start }
     let editor = try probe.editor(harness)
     try TextEditingClient.$current.withValue(client()) {
-      #expect(editor.perform(.cut) == .pending)
+      #expect(harness.runLoop.renderer.withOwnRegistry { editor.perform(.cut) } == .pending)
       let request = try #require(editor.clipboardRequest)
       harness.runLoop.frameClock = { start.advanced(by: .seconds(10)) }
       #expect(editor.completeClipboard(id: request.id, outcome: .confirmed) == false)
       #expect(editor.clipboardRequest == nil)
       #expect(probe.writes == 0)
       #expect(editor.panelPresentation.prompt == "Clipboard request timed out")
-      #expect(editor.perform(.cut) == .pending)
+      #expect(harness.runLoop.renderer.withOwnRegistry { editor.perform(.cut) } == .pending)
       let fresh = try #require(editor.clipboardRequest)
       #expect(editor.completeClipboard(id: fresh.id, outcome: .confirmed) == true)
       #expect(probe.text.isEmpty)
@@ -737,7 +739,7 @@ struct TextInputCompositionRuntimeTests {
     let harness = try probe.harness(services: provider)
     defer { harness.shutdown() }
     let editor = try probe.editor(harness)
-    #expect(editor.perform(.complete) == .pending)
+    #expect(harness.runLoop.renderer.withOwnRegistry { editor.perform(.complete) } == .pending)
     let task = try #require(editor.session.languageTask)
     await started.wait()
     _ = try harness.pressKey(.init(.character("s")))
@@ -764,7 +766,8 @@ struct TextInputCompositionRuntimeTests {
     let harness = try probe.harness(services: provider)
     defer { harness.shutdown() }
     let editor = try probe.editor(harness)
-    #expect(editor.perform(.correctSpelling) == .pending)
+    #expect(
+      harness.runLoop.renderer.withOwnRegistry { editor.perform(.correctSpelling) } == .pending)
     let task = try #require(editor.session.languageTask)
     await started.wait()
     _ = try harness.pressKey(.init(.escape))
@@ -787,7 +790,7 @@ struct TextInputCompositionRuntimeTests {
       options: .init(isEditable: false))
     defer { harness.shutdown() }
     let editor = try probe.editor(harness)
-    #expect(editor.perform(.lookup) == .pending)
+    #expect(harness.runLoop.renderer.withOwnRegistry { editor.perform(.lookup) } == .pending)
     await editor.session.languageTask?.value
     let first = try #require(editor.panelPresentation.choice)
     #expect(first.hasPrefix("one"))
@@ -815,7 +818,7 @@ struct TextInputCompositionRuntimeTests {
     let harness = try probe.harness(services: provider)
     defer { harness.shutdown() }
     let editor = try probe.editor(harness)
-    #expect(editor.perform(.complete) == .pending)
+    #expect(harness.runLoop.renderer.withOwnRegistry { editor.perform(.complete) } == .pending)
     await editor.session.languageTask?.value
     #expect(editor.handle(.init(.tab)))
     #expect(probe.text == "parcel parcel")
@@ -832,17 +835,18 @@ struct TextInputCompositionRuntimeTests {
     let harness = try probe.harness(services: .init(dictionary: words))
     defer { harness.shutdown() }
     let editor = try probe.editor(harness)
-    #expect(editor.perform(.checkSpelling) == .pending)
+    #expect(harness.runLoop.renderer.withOwnRegistry { editor.perform(.checkSpelling) } == .pending)
     await editor.session.languageTask?.value
     #expect(editor.session.spellingRanges == [6..<9, 10..<12])
     #expect(editor.perform(.nextMisspelling) == .changed)
     #expect(probe.selection?.range == 6..<9)
-    #expect(editor.perform(.correctSpelling) == .pending)
+    #expect(
+      harness.runLoop.renderer.withOwnRegistry { editor.perform(.correctSpelling) } == .pending)
     await editor.session.languageTask?.value
     #expect(editor.handle(.init(.return)) == true)
     #expect(probe.text == "paper the pa")
     _ = editor.perform(.move(.documentEnd))
-    #expect(editor.perform(.complete) == .pending)
+    #expect(harness.runLoop.renderer.withOwnRegistry { editor.perform(.complete) } == .pending)
     await editor.session.languageTask?.value
     #expect(editor.handle(.init(.tab)) == true)
     #expect(probe.text == "paper the paper")

@@ -936,7 +936,8 @@ private func render<V: View>(
 @MainActor
 private final class UntrackedToolbarBox { var value = 0 }
 
-private struct UntrackedToolbarFixture: View {
+@MainActor
+private struct UntrackedToolbarFixture: @MainActor View {
   let box: UntrackedToolbarBox
   var body: some View {
     ToolbarView {

@@ -21,7 +21,6 @@
 /// the checkpointed field groups, it is never part of a checkpoint, and every
 /// ``ViewGraph/restoreCheckpoint(_:)`` resets it wholesale from the restore
 /// target.
-@MainActor
 package struct NodeCheckpointImageStore {
   /// One image per live node, current as of ``capturedGenerations``' entry.
   private var images: [ViewNodeID: ViewNode.CheckpointImage] = [:]

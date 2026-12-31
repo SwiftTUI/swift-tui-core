@@ -58,7 +58,7 @@ private final class ObservationEffects001Model {
 }
 
 @MainActor
-private struct ObservationEffects001View: View {
+private struct ObservationEffects001View: @MainActor View {
   let model: ObservationEffects001Model
 
   var body: some View {
@@ -1170,7 +1170,8 @@ extension FrameworkStressObservationEffectsTests {
   }
 }
 
-private struct ObservationEffects020View: View {
+@MainActor
+private struct ObservationEffects020View: @MainActor View {
   let probe: ObservationEffectsEventProbe
   @State private var generation = 0
   @State private var hasLeadingObserver = false
@@ -1235,7 +1236,8 @@ extension FrameworkStressObservationEffectsTests {
   }
 }
 
-private struct ObservationEffects021View: View {
+@MainActor
+private struct ObservationEffects021View: @MainActor View {
   let probe: ObservationEffectsEventProbe
   @State private var generation = 0
 
@@ -1342,7 +1344,8 @@ extension FrameworkStressObservationEffectsTests {
   }
 }
 
-private struct ObservationEffects023View: View {
+@MainActor
+private struct ObservationEffects023View: @MainActor View {
   let probe: ObservationEffectsEventProbe
   @State private var generation = 0
   @State private var value: Int?
@@ -1397,7 +1400,8 @@ private struct ObservationEffects024Item: Equatable, Identifiable {
   var value: Int
 }
 
-private struct ObservationEffects024View: View {
+@MainActor
+private struct ObservationEffects024View: @MainActor View {
   let probe: ObservationEffectsEventProbe
   @State private var reversed = false
   @State private var items = [
@@ -1457,7 +1461,8 @@ extension FrameworkStressObservationEffectsTests {
   }
 }
 
-private struct ObservationEffects025View: View {
+@MainActor
+private struct ObservationEffects025View: @MainActor View {
   let probe: ObservationEffectsEventProbe
   @State private var isVisible = true
   @State private var value = 0
@@ -1502,7 +1507,8 @@ extension FrameworkStressObservationEffectsTests {
   }
 }
 
-private struct ObservationEffects026Observer: View {
+@MainActor
+private struct ObservationEffects026Observer: @MainActor View {
   let value: Int
   let probe: ObservationEffectsEventProbe
   @Environment(\.observationEffectsString) private var environmentValue
@@ -1515,7 +1521,8 @@ private struct ObservationEffects026Observer: View {
   }
 }
 
-private struct ObservationEffects026View: View {
+@MainActor
+private struct ObservationEffects026View: @MainActor View {
   let probe: ObservationEffectsEventProbe
   @State private var generation = 0
 
@@ -1558,7 +1565,8 @@ extension FrameworkStressObservationEffectsTests {
   }
 }
 
-private struct ObservationEffects027View: View {
+@MainActor
+private struct ObservationEffects027View: @MainActor View {
   let probe: ObservationEffectsEventProbe
   @State private var isVisible = true
   @State private var value = 0
@@ -1644,14 +1652,15 @@ extension FrameworkStressObservationEffectsTests {
       let registration = try #require(registrations.first)
       #expect(registrations.count == 1)
       probe.events.removeAll(keepingCapacity: true)
-      await registration.run()
+      await harness.run(registration)
       #expect(probe.events.last == "run:\(generation)")
       #expect(harness.runLoop.lifecycleCoordinator.taskStartSkipCount == 0)
     }
   }
 }
 
-private struct ObservationEffects029View: View {
+@MainActor
+private struct ObservationEffects029View: @MainActor View {
   let probe: ObservationEffectsEventProbe
   @State private var generation = 0
 
@@ -1698,7 +1707,7 @@ extension FrameworkStressObservationEffectsTests {
       #expect(registrations.count == expectedCount)
       probe.events.removeAll(keepingCapacity: true)
       for registration in registrations {
-        await registration.run()
+        await harness.run(registration)
       }
       #expect(probe.events.contains("survivor:\(generation)"))
       if generation.isMultiple(of: 2) {
@@ -1715,7 +1724,8 @@ private struct ObservationEffects030TaskID: Equatable, Sendable {
   var generation: Int
 }
 
-private struct ObservationEffects030View: View {
+@MainActor
+private struct ObservationEffects030View: @MainActor View {
   let probe: ObservationEffectsEventProbe
   @State private var generation = 0
 
@@ -1771,13 +1781,14 @@ extension FrameworkStressObservationEffectsTests {
       let registration = try #require(registrations.first)
       #expect(registrations.count == 1)
       probe.events.removeAll(keepingCapacity: true)
-      await registration.run()
+      await harness.run(registration)
       #expect(probe.events.last == "task-env-\(generation):\(generation)")
     }
   }
 }
 
-private struct ObservationEffects031Owner: View {
+@MainActor
+private struct ObservationEffects031Owner: @MainActor View {
   let generation: Int
   let probe: ObservationEffectsEventProbe
   @Environment(\.observationEffectsString) private var environmentValue
@@ -1790,7 +1801,8 @@ private struct ObservationEffects031Owner: View {
   }
 }
 
-private struct ObservationEffects031View: View {
+@MainActor
+private struct ObservationEffects031View: @MainActor View {
   let probe: ObservationEffectsEventProbe
   @State private var generation = 0
 
@@ -1895,7 +1907,8 @@ extension FrameworkStressObservationEffectsTests {
   }
 }
 
-private struct ObservationEffects033View: View {
+@MainActor
+private struct ObservationEffects033View: @MainActor View {
   let probe: ObservationEffectsEventProbe
   @State private var generation = 0
   @State private var isVisible = true

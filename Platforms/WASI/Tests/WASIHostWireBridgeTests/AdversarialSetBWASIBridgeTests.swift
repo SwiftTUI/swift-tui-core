@@ -18,6 +18,7 @@
   import Foundation
   import SwiftTUIRuntime
   import SwiftTUIRuntime
+  import Synchronization
   import Testing
 
   @testable import SwiftTUIWASIHostWireBridge
@@ -301,19 +302,27 @@
     }
   }
 
-  @MainActor
-  private final class SetBPullRecorder {
-    private(set) var keys: [Key] = []
-    private(set) var sourceBytes = 0
-    private(set) var inputEndedReports = 0
+  private final class SetBPullRecorder: Sendable {
+    private struct State {
+      var keys: [Key] = []
+      var sourceBytes = 0
+      var inputEndedReports = 0
+    }
+
+    private let state = Mutex(State())
+
+    var keys: [Key] { state.withLock { $0.keys } }
+    var sourceBytes: Int { state.withLock { $0.sourceBytes } }
+    var inputEndedReports: Int { state.withLock { $0.inputEndedReports } }
 
     var sink: InputPullDeliverySink {
       InputPullDeliverySink(
         deliver: { [self] event in
-          if case .key(let press) = event { keys.append(press.key) }
+          if case .key(let press) = event { state.withLock { $0.keys.append(press.key) } }
         },
-        inputEnded: { [self] in inputEndedReports += 1 },
-        recordSourceRead: { [self] bytes, _ in sourceBytes += bytes })
+        inputEnded: { [self] in state.withLock { $0.inputEndedReports += 1 } },
+        recordSourceRead: { [self] bytes, _ in state.withLock { $0.sourceBytes += bytes } }
+      )
     }
   }
 

@@ -285,7 +285,8 @@ struct BranchMountTaskSingleStartTests {
 /// Mirrors the 0.7.0 `CounterView`: an increment button, an
 /// `onChange(of: count)` that raises the mount guard, and a `.background`
 /// builder `if` that mounts the pane while the guard is up.
-private struct BranchMountTaskProbe<Pane: View>: View {
+@MainActor
+private struct BranchMountTaskProbe<Pane: View>: @MainActor View {
   let recorder: BranchTaskRunRecorder
   let makePane: @MainActor (Int, @escaping @MainActor @Sendable () -> Void) -> Pane
 
@@ -322,7 +323,8 @@ private struct BranchMountTaskProbe<Pane: View>: View {
 /// optional ripple id (`activeRippleID`), and the branch keys the pane with
 /// `.id(id)` so each ripple is a distinct explicit identity. The pane's
 /// dismissal clears the guard only while its own id is still active.
-private struct ExplicitIDBranchMountProbe<Pane: View>: View {
+@MainActor
+private struct ExplicitIDBranchMountProbe<Pane: View>: @MainActor View {
   let recorder: BranchTaskRunRecorder
   let makePane: @MainActor (Int, @escaping @MainActor @Sendable () -> Void) -> Pane
 
@@ -362,7 +364,8 @@ private struct ExplicitIDBranchMountProbe<Pane: View>: View {
 /// body chain, records its start, writes state that re-evaluates the
 /// still-mounted pane (the ripple's `withAnimation { progress = 1 }`
 /// analog), waits for that write's frame to render, then dismisses.
-private struct PlainBranchTaskPane: View {
+@MainActor
+private struct PlainBranchTaskPane: @MainActor View {
   let generation: Int
   let recorder: BranchTaskRunRecorder
   let awaitPaneDone: @MainActor @Sendable (Int) async -> Void
@@ -387,7 +390,8 @@ private struct PlainBranchTaskPane: View {
   }
 }
 
-private struct IDKeyedBranchTaskPane: View {
+@MainActor
+private struct IDKeyedBranchTaskPane: @MainActor View {
   let generation: Int
   let recorder: BranchTaskRunRecorder
   let awaitPaneDone: @MainActor @Sendable (Int) async -> Void
@@ -411,7 +415,8 @@ private struct IDKeyedBranchTaskPane: View {
 
 /// The ripple's exact one-shot shape: `withAnimation` with a registered
 /// completion, where the completion dismisses the pane.
-private struct AnimatedCompletionBranchTaskPane: View {
+@MainActor
+private struct AnimatedCompletionBranchTaskPane: @MainActor View {
   let generation: Int
   let recorder: BranchTaskRunRecorder
   let onCompletion: @MainActor @Sendable () -> Void

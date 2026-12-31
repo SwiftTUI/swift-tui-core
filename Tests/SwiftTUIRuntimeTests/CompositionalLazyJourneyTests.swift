@@ -91,7 +91,8 @@ struct CompositionalLazyJourneyTests {
     #expect(worker.canRunOnWorker)
     #expect(worker.count == live.count)
     for index in 0..<live.count {
-      #expect(worker.childElements(at: index) == live.childElements(at: index))
+      #expect(
+        worker.childElements(at: index) == live.realizingChildElements(at: index, preferring: nil))
       #expect(worker.elementIdentity(at: index) == live.elementIdentity(at: index))
       #expect(worker.elementSelectionTag(at: index) == live.elementSelectionTag(at: index))
       #expect(worker.estimationSegment(at: index) == live.estimationSegment(at: index))
@@ -266,7 +267,8 @@ private struct CompositionEditFixture: View {
 
 }
 
-private struct CompositionTargetFixture: View {
+@MainActor
+private struct CompositionTargetFixture: @MainActor View {
   var body: some View {
     ScrollViewReader { proxy in
       VStack(alignment: .leading, spacing: 0) {

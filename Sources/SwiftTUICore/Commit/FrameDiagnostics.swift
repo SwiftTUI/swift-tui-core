@@ -169,6 +169,7 @@ extension FrameDiagnostics {
     )
     work.layoutBranching = layoutWork?.branching ?? .init()
     work.retainedValidation = layoutWork?.retainedValidation
+    work.realizationDiscardedMeasures = layoutWork?.layoutRealizationDiscardedMeasures ?? 0
     if let resolveWork {
       work.lifetimeAnchorTallies.nodesWalked = resolveWork.lifetimeAnchorNodesWalked
       work.lifetimeAnchorTallies.replaceCalls = resolveWork.lifetimeAnchorReplaceCalls

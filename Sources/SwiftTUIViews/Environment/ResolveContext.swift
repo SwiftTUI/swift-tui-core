@@ -3,18 +3,12 @@ public import SwiftTUICore
 /// One non-retaining graph binding shared by derived value contexts. The target
 /// is never reassigned: rebinding a context replaces its box, so sibling copies
 /// keep their original graph. Only ARC's weak zeroing changes the stored value.
-private final class ResolveGraphReference: Sendable {
-  private struct Storage: Sendable {
-    weak var value: ViewGraph?
-  }
-
-  private let storage: Storage
+private final class ResolveGraphReference {
+  private(set) weak var value: ViewGraph?
 
   init(_ graph: ViewGraph) {
-    storage = Storage(value: graph)
+    value = graph
   }
-
-  var value: ViewGraph? { storage.value }
 }
 
 // The resolve context.
@@ -40,12 +34,23 @@ private final class ResolveGraphReference: Sendable {
 /// `ResolveContext` exposes the authored identity, environment, transaction,
 /// and invalidation scope that affect a resolve pass. Runtime registries and
 /// other lowering seams remain package-only.
-public struct ResolveContext: Equatable, Sendable {
+public struct ResolveContext: Equatable {
   public var identity: Identity
   package var structuralPath: StructuralPath
   public var environment: EnvironmentSnapshot
   public var environmentValues: EnvironmentValues
-  package var focusedValues: FocusedValues
+  /// Focused values come from the focus system, not the environment: a
+  /// context reads the set its graph's run loop published, unless a resolve
+  /// installed its own (a child or replacement context carries that on).
+  package var focusedValues: FocusedValues {
+    get {
+      explicitFocusedValues
+        ?? viewGraph.flatMap { LiveFocusedValuesRegistry.publishedFocusedValues(for: $0) }
+        ?? FocusedValues()
+    }
+    set { explicitFocusedValues = newValue }
+  }
+  private var explicitFocusedValues: FocusedValues?
   public var transaction: TransactionSnapshot
   public var invalidatedIdentities: Set<Identity> {
     get { storedInvalidatedIdentities }
@@ -288,6 +293,20 @@ public struct ResolveContext: Equatable, Sendable {
     get { propagated.viewGraph }
     set { propagated.viewGraph = newValue }
   }
+
+  /// The session table that holds values `Sendable` carriers name by handle
+  /// (see ``ConfinedValue``), or `nil` in a graphless resolve.
+  package var confinedValueTable: ConfinedValueTable? {
+    viewGraph?.liveGraphs.confinedValues
+  }
+  /// The table that owns the realizers of layout-dependent content resolved
+  /// under this context: the graph's, or the scratch scope's for a resolve
+  /// that has no graph.
+  package var layoutDependentContentTable: LayoutDependentContentTable {
+    viewGraph?.layoutDependentContentTable
+      ?? TransitionPhaseScratchScope.contentTable
+      ?? LayoutDependentContentTable()
+  }
   package var imageAssetResolver: ImageAssetResolver? {
     get { propagated.imageAssetResolver }
     set { propagated.imageAssetResolver = newValue }
@@ -321,11 +340,11 @@ public struct ResolveContext: Equatable, Sendable {
     get { propagated.withinChurnedSubtree }
     set { propagated.withinChurnedSubtree = newValue }
   }
-  package var requestDeadline: (@MainActor @Sendable (MonotonicInstant) -> Void)? {
+  package var requestDeadline: ((MonotonicInstant) -> Void)? {
     get { propagated.requestDeadline }
     set { propagated.requestDeadline = newValue }
   }
-  package var makeGestureDeadline: (@MainActor @Sendable () -> FrameDeadlineHandle)? {
+  package var makeGestureDeadline: (() -> FrameDeadlineHandle)? {
     get { propagated.makeGestureDeadline }
     set { propagated.makeGestureDeadline = newValue }
   }
@@ -338,7 +357,6 @@ public struct ResolveContext: Equatable, Sendable {
     set { propagated.presentationTriggerObserver = newValue }
   }
 
-  @MainActor
   package var runtimeRegistrations: RuntimeRegistrationSet {
     RuntimeRegistrationSet(
       actionRegistry: draftActionRegistry,
@@ -358,7 +376,6 @@ public struct ResolveContext: Equatable, Sendable {
     )
   }
 
-  @MainActor
   package func replacingRuntimeRegistrations(
     _ registrations: RuntimeRegistrationSet
   ) -> Self {
@@ -540,13 +557,11 @@ public struct ResolveContext: Equatable, Sendable {
   }
 
   /// Returns the current-frame resolve inputs when the renderer supplied them.
-  @MainActor
   package var effectiveFrameResolveInputs: FrameResolveInputs? {
     frameInputs?.inputs
   }
 
   /// Returns this context refreshed with current-frame resolve inputs.
-  @MainActor
   package func applyingCurrentFrameResolveInputs() -> Self {
     var refreshed = self
     // Reader-scoped environment repair. A dirty-frontier re-run invokes an
@@ -652,7 +667,6 @@ public struct ResolveContext: Equatable, Sendable {
   /// carries the write's segment as its ``FrameTransactionEvaluationScope``,
   /// so the refresh finds it for the branch the write switched to as well: a
   /// `.transition(_:)` there resolves under the write's curve (STUI-1350).
-  @MainActor
   package func stampingFrameTransaction(
     forEvaluationOf node: SwiftTUICore.ViewNode
   ) -> Self {
@@ -687,7 +701,6 @@ public struct ResolveContext: Equatable, Sendable {
   /// refreshing its context sees the same timing (including explicit suppression).
   /// A more specific write inside the entry still wins. A retained evaluator
   /// cannot replay a segment absent from the next frame.
-  @MainActor
   package func stampingPresentationTransaction(from source: Identity?) -> Self {
     guard let source, let inputs = effectiveFrameResolveInputs,
       !inputs.animationSegments.isEmpty, !propagated.authoredTransactionOverride.isAuthored
@@ -719,7 +732,6 @@ public struct ResolveContext: Equatable, Sendable {
 
   /// Returns the effective per-frame invalidation set, preferring renderer-owned
   /// frame inputs when available.
-  @MainActor
   package var effectiveInvalidatedIdentities: Set<Identity> {
     effectiveFrameResolveInputs?.invalidatedIdentities ?? invalidatedIdentities
   }
@@ -733,7 +745,6 @@ public struct ResolveContext: Equatable, Sendable {
   /// focus-indicator-inert slot declarations recorded on the member's own
   /// graph node (a `TabView`'s content slot), so a near-root focused container
   /// does not put its whole content subtree into the recompute cone.
-  @MainActor
   package func effectiveSuppressesRetainedReuse(
     at identity: Identity
   ) -> Bool {
@@ -761,7 +772,6 @@ public struct ResolveContext: Equatable, Sendable {
   /// wholesale focus reader (`isFocused` bake / `@Environment` wrapper)
   /// inside a slot is a scope member in its own right, and its ancestors must
   /// keep recomputing.
-  @MainActor
   package func effectiveSuppressesValueVerifiedReuse(
     at identity: Identity
   ) -> Bool {
@@ -790,7 +800,6 @@ public struct ResolveContext: Equatable, Sendable {
   /// ordinary invalidation while every identity that must recompute is in the
   /// scope, so a node that already passed the suppression check may take
   /// retained reuse even though the frame's invalidation set is empty.
-  @MainActor
   package var effectiveFiniteSuppressionScopeNamesForcedEvaluation: Bool {
     guard
       let scope = effectiveFrameResolveInputs?.retainedReuseSuppressionScope
@@ -800,12 +809,10 @@ public struct ResolveContext: Equatable, Sendable {
     return !scope.suppressesAll && !scope.isEmpty
   }
 
-  @MainActor
   package var effectiveInvalidationSummary: InvalidationSummary {
     effectiveFrameResolveInputs?.invalidationSummary ?? invalidationSummary
   }
 
-  @MainActor
   package var effectiveProposal: ProposedSize {
     effectiveFrameResolveInputs?.proposal ?? .unspecified
   }
@@ -824,21 +831,18 @@ public struct ResolveContext: Equatable, Sendable {
     return invalidationSummary.intersectsSubtree(at: targetIdentity)
   }
 
-  @MainActor
   package func recordResolvedComputation(
     count: Int = 1
   ) {
     resolveWorkMetricsRecorder?.recordResolvedComputation(count: count)
   }
 
-  @MainActor
   package func recordResolvedReuse(
     count: Int = 1
   ) {
     resolveWorkMetricsRecorder?.recordResolvedReuse(count: count)
   }
 
-  @MainActor
   package func trackingObservableAccess<T>(
     source: ObservationRegistration.Source = .view,
     _ apply: () -> T
@@ -873,7 +877,7 @@ extension ResolveContext {
   /// type lets those builders propagate the whole set with a single memberwise
   /// copy; `ResolveContext` exposes each member as a forwarding property so call
   /// sites continue to use the flat names.
-  package struct PropagatedRegistries: Sendable {
+  package struct PropagatedRegistries {
     package var resolveWorkMetricsRecorder: ResolveWorkMetricsRecorder?
     package var draftActionRegistry: ActionRegistry?
     package var draftKeyHandlerRegistry: KeyHandlerRegistry?
@@ -962,8 +966,8 @@ extension ResolveContext {
     package var gestureSuppressionScopes: [Identity] = []
     /// Forwards deadline requests to the frame scheduler.
     /// Stored as a closure to avoid Sendable constraints on `FrameScheduling`.
-    package var requestDeadline: (@MainActor @Sendable (MonotonicInstant) -> Void)?
-    package var makeGestureDeadline: (@MainActor @Sendable () -> FrameDeadlineHandle)?
+    package var requestDeadline: ((MonotonicInstant) -> Void)?
+    package var makeGestureDeadline: (() -> FrameDeadlineHandle)?
     /// Frame-scoped sink for presentation declaration-emitter observations
     /// (the portal force-queue narrowing's escalation signal). Points at the
     /// stable live-state log, so evaluator closures captured on earlier
@@ -1012,8 +1016,8 @@ extension ResolveContext {
       suppressesStructuralLifecycle: Bool = false,
       withinChurnedSubtree: Bool = false,
       authoredFocusPressOverrides: AuthoredFocusPressOverrides = [],
-      requestDeadline: (@MainActor @Sendable (MonotonicInstant) -> Void)? = nil,
-      makeGestureDeadline: (@MainActor @Sendable () -> FrameDeadlineHandle)? = nil
+      requestDeadline: ((MonotonicInstant) -> Void)? = nil,
+      makeGestureDeadline: (() -> FrameDeadlineHandle)? = nil
     ) {
       self.resolveWorkMetricsRecorder = resolveWorkMetricsRecorder
       self.draftActionRegistry = draftActionRegistry
@@ -1142,7 +1146,6 @@ extension ResolveContext {
     self.identity = identity
     self.structuralPath = structuralPath ?? StructuralPath(identity: identity)
     self.environmentValues = resolvedEnvironmentValues
-    focusedValues = resolvedEnvironmentValues.focusedValues
     self.environment =
       applyEnvironmentValues
       ? resolvedEnvironmentValues.applying(to: environment)

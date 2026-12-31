@@ -182,7 +182,7 @@ private final class DeadlineDrivenFrameClock<Content: View> {
 }
 
 @MainActor
-private struct RemovalCompletionFixture: View {
+private struct RemovalCompletionFixture: @MainActor View {
   let hostedInOverlay: Bool
   let animation: Animation?
   @State private var shown = true
@@ -212,7 +212,7 @@ private struct RemovalCompletionFixture: View {
 }
 
 @MainActor
-private struct PickerFocusProbeFixture: View {
+private struct PickerFocusProbeFixture: @MainActor View {
   @State private var page = 0
 
   var body: some View {
@@ -229,7 +229,7 @@ private struct PickerFocusProbeFixture: View {
 }
 
 @MainActor
-private struct LogicalCompletionWriteFixture: View {
+private struct LogicalCompletionWriteFixture: @MainActor View {
   @State private var wide = false
   @State private var logical = 0
   @State private var removed = 0

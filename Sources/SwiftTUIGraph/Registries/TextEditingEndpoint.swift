@@ -147,7 +147,6 @@ package enum TextEditingPanelInput: Equatable, Sendable {
 
 /// Storing this capability on the key registration gives it exactly the same
 /// lifetime, ownership, replay, and invalidation as the focused control.
-@MainActor
 package protocol TextEditingEndpoint: AnyObject {
   var documentID: ObjectIdentifier { get }
   var draftVersion: TextEditorDraftVersion { get }

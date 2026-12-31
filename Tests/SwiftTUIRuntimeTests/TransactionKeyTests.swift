@@ -105,7 +105,8 @@ struct TransactionKeyTests {
   }
 }
 
-private struct KeyedWriteProbe: View {
+@MainActor
+private struct KeyedWriteProbe: @MainActor View {
   @State private var level = 0.0
   let observed: LockedBox<[String]>
 

@@ -8,7 +8,6 @@ import SwiftTUIViews
 extension RunLoop {
   /// What a session's event-loop steps share: the pump they read events from
   /// and the count of frames the session has acquired and finished.
-  @MainActor
   struct EventLoopSession {
     let eventPump: EventPump
     /// Frames the session acquired and finished. Each one was presented, or it
@@ -71,7 +70,7 @@ extension RunLoop {
   ) async throws -> RunLoopResult<State>? {
     let eventPump = session.eventPump
     _ = eventPump.pullInput()
-    guard !eventPump.hasPendingEvents(), scheduler.hasPendingFrame(at: .now()) else {
+    guard !eventPump.hasPendingEvents(), scheduler.hasPendingFrame(at: sessionClock.now()) else {
       return nil
     }
     if let exitReason = try await renderPendingFramesAsync(
@@ -96,7 +95,7 @@ extension RunLoop {
     }
     let pendingEvents = await drainPendingEvents(from: eventPump)
     guard !pendingEvents.isEmpty else {
-      if scheduler.hasPendingFrame(at: .now()) {
+      if scheduler.hasPendingFrame(at: sessionClock.now()) {
         if let exitReason = try await renderPendingFramesAsync(
           acquiredFrames: &session.acquiredFrames,
           eventPump: eventPump
@@ -143,7 +142,7 @@ extension RunLoop {
     var handledNonExitEvent = false
     for event in events {
       let owedPresent = handledNonExitEvent || hasUnpresentedInput
-      let hadReadyFrameBeforeEvent = scheduler.hasPendingFrame(at: .now())
+      let hadReadyFrameBeforeEvent = scheduler.hasPendingFrame(at: sessionClock.now())
       guard let exitReason = handle(event) else {
         handledNonExitEvent = true
         continue

@@ -1,4 +1,5 @@
 import SwiftTUIPrimitives
+import Synchronization
 
 // The reader-scoped environment toleration: what the reuse door consults in
 // place of whole-snapshot environment equality.
@@ -311,32 +312,67 @@ extension ViewGraph {
 /// count is materially non-zero on real trees.
 ///
 /// DEBUG-only and off unless `SWIFTTUI_ENV_TOLERATION_CENSUS` is set; the
-/// counters are plain statics on the main actor, like the reuse trace's.
-@MainActor
+/// counters are `Atomic`/`Mutex` statics, like the reuse trace's.
 package enum EnvironmentTolerationCensus {
   #if DEBUG
     // `FeatureFlags.environmentValue` is the Foundation-free `getenv` funnel;
     // this layer must not import Foundation.
-    package static var isEnabled: Bool =
-      FeatureFlags.isEnabled(.envTolerationCensus, default: false)
-    package static var tolerated = 0
-    package static var readerDenials = 0
-    package static var writerDenials = 0
-    package static var frameworkKeyDenials = 0
-    package static var nonTypedDenials = 0
+    private static let _isEnabled = Atomic<Bool>(
+      FeatureFlags.isEnabled(.envTolerationCensus, default: false))
+    package static var isEnabled: Bool {
+      get { _isEnabled.load(ordering: .relaxed) }
+      set { _isEnabled.store(newValue, ordering: .relaxed) }
+    }
+    private static let _tolerated = Atomic<Int>(0)
+    package static var tolerated: Int {
+      get { _tolerated.load(ordering: .relaxed) }
+      set { _tolerated.store(newValue, ordering: .relaxed) }
+    }
+    private static let _readerDenials = Atomic<Int>(0)
+    package static var readerDenials: Int {
+      get { _readerDenials.load(ordering: .relaxed) }
+      set { _readerDenials.store(newValue, ordering: .relaxed) }
+    }
+    private static let _writerDenials = Atomic<Int>(0)
+    package static var writerDenials: Int {
+      get { _writerDenials.load(ordering: .relaxed) }
+      set { _writerDenials.store(newValue, ordering: .relaxed) }
+    }
+    private static let _frameworkKeyDenials = Atomic<Int>(0)
+    package static var frameworkKeyDenials: Int {
+      get { _frameworkKeyDenials.load(ordering: .relaxed) }
+      set { _frameworkKeyDenials.store(newValue, ordering: .relaxed) }
+    }
+    private static let _nonTypedDenials = Atomic<Int>(0)
+    package static var nonTypedDenials: Int {
+      get { _nonTypedDenials.load(ordering: .relaxed) }
+      set { _nonTypedDenials.store(newValue, ordering: .relaxed) }
+    }
     /// Committed subtree nodes behind each verdict — frequency alone cannot
     /// size a stage, since one denial at a high boundary re-descends far more
     /// than many denials at leaves.
-    package static var toleratedConeNodes = 0
-    package static var readerDeniedConeNodes = 0
-    package static var frameworkKeyDenialsByKey: [String: Int] = [:]
+    private static let _toleratedConeNodes = Atomic<Int>(0)
+    package static var toleratedConeNodes: Int {
+      get { _toleratedConeNodes.load(ordering: .relaxed) }
+      set { _toleratedConeNodes.store(newValue, ordering: .relaxed) }
+    }
+    private static let _readerDeniedConeNodes = Atomic<Int>(0)
+    package static var readerDeniedConeNodes: Int {
+      get { _readerDeniedConeNodes.load(ordering: .relaxed) }
+      set { _readerDeniedConeNodes.store(newValue, ordering: .relaxed) }
+    }
+    private static let _frameworkKeyDenialsByKey = Mutex<[String: Int]>([:])
+    package static var frameworkKeyDenialsByKey: [String: Int] {
+      get { _frameworkKeyDenialsByKey.withLock { $0 } }
+      set { _frameworkKeyDenialsByKey.withLock { $0 = newValue } }
+    }
   #endif
 
   static func recordTolerated(cone: Int) {
     #if DEBUG
       if isEnabled {
-        tolerated += 1
-        toleratedConeNodes += cone
+        _tolerated.add(1, ordering: .relaxed)
+        _toleratedConeNodes.add(cone, ordering: .relaxed)
       }
     #endif
   }
@@ -344,33 +380,33 @@ package enum EnvironmentTolerationCensus {
   static func recordReaderDenial(cone: Int) {
     #if DEBUG
       if isEnabled {
-        readerDenials += 1
-        readerDeniedConeNodes += cone
+        _readerDenials.add(1, ordering: .relaxed)
+        _readerDeniedConeNodes.add(cone, ordering: .relaxed)
       }
     #endif
   }
 
   static func recordWriterDenial() {
     #if DEBUG
-      if isEnabled { writerDenials += 1 }
+      if isEnabled { _writerDenials.add(1, ordering: .relaxed) }
     #endif
   }
 
   static func recordFrameworkKeyDenial(key: String?) {
     #if DEBUG
       if isEnabled {
-        frameworkKeyDenials += 1
+        _frameworkKeyDenials.add(1, ordering: .relaxed)
         // Which framework keys actually drive the denials decides whether
         // attribution is a narrow fix or a sweep across every framework read
         // path. Reflecting the name here is fine: census-only, off by default.
-        frameworkKeyDenialsByKey[key ?? "<unknown>", default: 0] += 1
+        _frameworkKeyDenialsByKey.withLock { $0[key ?? "<unknown>", default: 0] += 1 }
       }
     #endif
   }
 
   static func recordNonTypedDenial() {
     #if DEBUG
-      if isEnabled { nonTypedDenials += 1 }
+      if isEnabled { _nonTypedDenials.add(1, ordering: .relaxed) }
     #endif
   }
 

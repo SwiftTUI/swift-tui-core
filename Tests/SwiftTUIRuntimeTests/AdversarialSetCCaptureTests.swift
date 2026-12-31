@@ -206,8 +206,9 @@ struct AdversarialSetCCaptureTests {
     #if DEBUG
       let capture = try #require(retired.capture)
       try #require(
-        LiveViewGraphRegistry.graph(for: capture.graphScope) == nil,
-        "fixture must release the first runtime's graph")
+        LiveViewGraphRegistry.mainActor.graph(for: capture.graphScope) == nil,
+        "fixture must release the first runtime's graph"
+      )
     #endif
     do {
       let savedTrace = SoundnessProbeConfiguration.isTraceEnabled
@@ -306,7 +307,8 @@ private final class SetCCaptureLog {
   var visible = true
 }
 
-private struct SetCCaptureLeaf: View {
+@MainActor
+private struct SetCCaptureLeaf: @MainActor View {
   @State private var value = 0
   @State private var sibling = 100
   let log: SetCCaptureLog

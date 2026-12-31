@@ -1,7 +1,79 @@
 import SwiftTUICore
 import SwiftTUIViews
+import Synchronization
 
-@MainActor
+package final class RunLoopTerminationRequestState: Sendable {
+  private struct State: Sendable {
+    var isSessionActive = false
+    var hasPendingProgrammaticTermination = false
+  }
+
+  private let state = Mutex(State())
+
+  var isSessionActive: Bool {
+    get { state.withLock(\.isSessionActive) }
+    set { state.withLock { $0.isSessionActive = newValue } }
+  }
+
+  var hasPendingProgrammaticTermination: Bool {
+    get { state.withLock(\.hasPendingProgrammaticTermination) }
+    set { state.withLock { $0.hasPendingProgrammaticTermination = newValue } }
+  }
+
+  func requestIfActive() -> Bool {
+    state.withLock { state in
+      guard state.isSessionActive else { return false }
+      state.hasPendingProgrammaticTermination = true
+      return true
+    }
+  }
+}
+
+package final class RunLoopPendingFocusResets: Sendable {
+  private let namespaces = Mutex<[Namespace.ID]>([])
+
+  func append(_ namespace: Namespace.ID) {
+    namespaces.withLock { $0.append(namespace) }
+  }
+
+  func drain() -> [Namespace.ID] {
+    namespaces.withLock { pending in
+      guard !pending.isEmpty else { return [] }
+      defer { pending.removeAll(keepingCapacity: true) }
+      return pending
+    }
+  }
+}
+
+private final class RunLoopMemoryMetricSnapshotBox: Sendable {
+  struct Snapshots: Sendable {
+    var viewGraph = MemoryMetricSnapshot(name: "ViewGraph.nodesByIdentity", count: 0)
+    var animationController = MemoryMetricSnapshot(
+      name: "AnimationController.activeAnimations",
+      count: 0
+    )
+    var measurementCache = MemoryMetricSnapshot(
+      name: "MeasurementCache.entriesByNodeID",
+      count: 0
+    )
+    var customLayoutCacheStore = MemoryMetricSnapshot(
+      name: "CustomLayoutCacheStore.entriesByIdentity",
+      count: 0
+    )
+    var frameTailRenderer = MemoryMetricSnapshot(
+      name: "RetainedFrameIndex.placedByNodeID",
+      count: 0
+    )
+    var rasterSurface = MemoryMetricSnapshot(
+      name: "RasterSurface.cells",
+      count: 0,
+      approxBytes: 0
+    )
+  }
+
+  let storage = Mutex(Snapshots())
+}
+
 /// Drives an interactive terminal session for a state-backed view tree.
 public final class RunLoop<State: Equatable & Sendable, Content: View>:
   AccessibilityAnnouncementSink
@@ -13,9 +85,12 @@ public final class RunLoop<State: Equatable & Sendable, Content: View>:
     package var hotReloadLoader: HotReloadLoader?
     package var hotReloadLoadRequested = false
   #endif
-  package let host: any HostMetricsProvider
-  package let terminalInputReader: any TerminalInputReading
-  package let signalReader: (any SignalReading)?
+  /// The host I/O. Fixed for the duration of one ``run()``; a session that
+  /// keeps this run loop across runs swaps them between runs with
+  /// ``reattachHost(host:terminalInputReader:signalReader:)``.
+  package private(set) var host: any HostMetricsProvider
+  package private(set) var terminalInputReader: any TerminalInputReading
+  package private(set) var signalReader: (any SignalReading)?
   package lazy var momentumDeadline = scheduler.makeDeadlineHandle()
   package lazy var animationDeadline = scheduler.makeDeadlineHandle()
   #if !canImport(WASILibc)
@@ -81,8 +156,27 @@ public final class RunLoop<State: Equatable & Sendable, Content: View>:
   package var terminalHandoffInProgress = false
   package var terminalRenderPassInProgress = false
   package var terminalRenderPassWaiters: [CheckedContinuation<Void, Never>] = []
-  package var isSessionActive = false
-  package var hasPendingProgrammaticTermination = false
+  package let terminationRequestState = RunLoopTerminationRequestState()
+  package let pendingFocusResets = RunLoopPendingFocusResets()
+
+  package var isSessionActive: Bool {
+    get { terminationRequestState.isSessionActive }
+    set { terminationRequestState.isSessionActive = newValue }
+  }
+  /// The dismissal channel of the ``TerminalSession`` that owns this run
+  /// loop, or `nil` for a run loop no session owns. When set, the resolve
+  /// context injects a live `dismissSession` action, and a request ends
+  /// ``run()`` without shutting down the scene's lifecycle (see
+  /// ``lastRunEndedByDismissal``).
+  package var sessionDismissal: SessionDismissal?
+  /// Whether the last ``run()`` returned because the session was dismissed.
+  /// Its result then reports `.programmatic`; the scene's tasks keep running
+  /// and its view graph stays live for the next ``run()``.
+  package private(set) var lastRunEndedByDismissal = false
+  package var hasPendingProgrammaticTermination: Bool {
+    get { terminationRequestState.hasPendingProgrammaticTermination }
+    set { terminationRequestState.hasPendingProgrammaticTermination = newValue }
+  }
   package var nextTerminalHandoffSessionGeneration: UInt64 = 0
   package var activeTerminalHandoffSessionGeneration: UInt64?
 
@@ -285,6 +379,18 @@ public final class RunLoop<State: Equatable & Sendable, Content: View>:
   /// the seam rather than debugging the frame counts.
   /// See `swift-tui-org/docs/swift-tui/KNOWN-TEST-FLAKES.md`.
   package var frameClock: () -> MonotonicInstant = { .now() }
+  /// The session clock (``SessionConfiguration/clock``): the default
+  /// ``frameClock``, the between-frame readiness probes of ``run()``, the wake
+  /// request, and the event pump's deadline sleeper all read it. Setting it
+  /// also resets ``frameClock`` to it.
+  package var sessionClock: SessionClock = .system {
+    didSet { frameClock = sessionClock.now }
+  }
+  /// The cadence of animation and scroll-momentum ticks
+  /// (``SessionConfiguration/frameInterval``).
+  package var frameInterval: Duration = .milliseconds(33) {
+    didSet { renderer.internalAnimationController.frameInterval = frameInterval }
+  }
   /// A virtual clock may advance its baseline only after a successful acquisition.
   /// Observation reads and unsuccessful readiness probes do not consume a step.
   package var frameClockDidAcquire: ((MonotonicInstant) -> Void)?
@@ -361,148 +467,149 @@ public final class RunLoop<State: Equatable & Sendable, Content: View>:
     liveScrollPositionRegistry.deferredCommandInvalidator = scheduler
   }
 
+  private let memoryMetricSnapshots = RunLoopMemoryMetricSnapshotBox()
+
   private func registerMemoryMetricProviders() {
-    let viewGraph = renderer.viewGraph
+    let box = memoryMetricSnapshots
+    refreshMemoryMetricSnapshots()
     memoryMetricTokens.append(
       MemoryMetricRegistry.shared.register(
-        ClosureMemoryMetricProvider { [weak viewGraph] in
-          guard let viewGraph else {
-            return MemoryMetricSnapshot(name: "ViewGraph.nodesByIdentity", count: 0)
-          }
-          return viewGraph.memoryMetricSnapshot
-        }
+        ClosureMemoryMetricProvider { box.storage.withLock(\.viewGraph) }
       )
     )
-
-    let animationController = renderer.internalAnimationController
     memoryMetricTokens.append(
       MemoryMetricRegistry.shared.register(
-        ClosureMemoryMetricProvider { [weak animationController] in
-          guard let animationController else {
-            return MemoryMetricSnapshot(name: "AnimationController.activeAnimations", count: 0)
-          }
-          return animationController.memoryMetricSnapshot
-        }
+        ClosureMemoryMetricProvider { box.storage.withLock(\.animationController) }
       )
     )
-
-    if let measurementCache = renderer.layoutEngine.cache {
+    if renderer.layoutEngine.cache != nil {
       memoryMetricTokens.append(
         MemoryMetricRegistry.shared.register(
-          ClosureMemoryMetricProvider { [weak measurementCache] in
-            guard let measurementCache else {
-              return MemoryMetricSnapshot(name: "MeasurementCache.entriesByNodeID", count: 0)
-            }
-            let metrics = measurementCache.metrics
-            return MemoryMetricSnapshot(
-              name: "MeasurementCache.entriesByNodeID",
-              count: measurementCache.count,
-              detail: [
-                "lookups": metrics.lookups,
-                "hits": metrics.hits,
-                "misses": metrics.misses,
-              ]
-            )
-          }
+          ClosureMemoryMetricProvider { box.storage.withLock(\.measurementCache) }
         )
       )
     }
-
-    if let customLayoutCacheStore = renderer.customLayoutCacheStore {
+    if renderer.customLayoutCacheStore != nil {
       memoryMetricTokens.append(
         MemoryMetricRegistry.shared.register(
-          ClosureMemoryMetricProvider { [weak customLayoutCacheStore] in
-            guard let customLayoutCacheStore else {
-              return MemoryMetricSnapshot(
-                name: "CustomLayoutCacheStore.entriesByIdentity", count: 0)
-            }
-            let metrics = customLayoutCacheStore.metrics
-            return MemoryMetricSnapshot(
-              name: "CustomLayoutCacheStore.entriesByIdentity",
-              count: customLayoutCacheStore.count,
-              detail: [
-                "lookups": metrics.lookups,
-                "serves": metrics.serves,
-                "misses": metrics.misses,
-              ]
-            )
-          }
+          ClosureMemoryMetricProvider { box.storage.withLock(\.customLayoutCacheStore) }
         )
       )
     }
-
-    let frameTailRenderer = renderer.frameTailRenderer
     memoryMetricTokens.append(
       MemoryMetricRegistry.shared.register(
-        ClosureMemoryMetricProvider { [weak frameTailRenderer] in
-          guard let frameTailRenderer else {
-            return MemoryMetricSnapshot(name: "RetainedFrameIndex.placedByNodeID", count: 0)
-          }
-          return frameTailRenderer.memoryMetricSnapshot
-        }
+        ClosureMemoryMetricProvider { box.storage.withLock(\.frameTailRenderer) }
       )
     )
     memoryMetricTokens.append(
       MemoryMetricRegistry.shared.register(
-        ClosureMemoryMetricProvider { [weak frameTailRenderer] in
-          frameTailRenderer?.rasterMemoryMetricSnapshot
-            ?? MemoryMetricSnapshot(name: "RasterSurface.cells", count: 0, approxBytes: 0)
-        }
+        ClosureMemoryMetricProvider { box.storage.withLock(\.rasterSurface) }
       )
     )
   }
 
-  @MainActor
+  package func refreshMemoryMetricSnapshots() {
+    let viewGraphSnapshot = renderer.viewGraph.memoryMetricSnapshot
+    let animationSnapshot = renderer.internalAnimationController.memoryMetricSnapshot
+    let measurementSnapshot: MemoryMetricSnapshot? = renderer.layoutEngine.cache.map { cache in
+      let metrics = cache.metrics
+      return MemoryMetricSnapshot(
+        name: "MeasurementCache.entriesByNodeID",
+        count: cache.count,
+        detail: [
+          "lookups": metrics.lookups,
+          "hits": metrics.hits,
+          "misses": metrics.misses,
+        ]
+      )
+    }
+    let customLayoutSnapshot: MemoryMetricSnapshot? = renderer.customLayoutCacheStore.map { store in
+      let metrics = store.metrics
+      return MemoryMetricSnapshot(
+        name: "CustomLayoutCacheStore.entriesByIdentity",
+        count: store.count,
+        detail: [
+          "lookups": metrics.lookups,
+          "serves": metrics.serves,
+          "misses": metrics.misses,
+        ]
+      )
+    }
+    let frameTailSnapshot = renderer.frameTailRenderer.memoryMetricSnapshot
+    let rasterSnapshot = renderer.frameTailRenderer.rasterMemoryMetricSnapshot
+    memoryMetricSnapshots.storage.withLock { snapshots in
+      snapshots.viewGraph = viewGraphSnapshot
+      snapshots.animationController = animationSnapshot
+      if let measurementSnapshot {
+        snapshots.measurementCache = measurementSnapshot
+      }
+      if let customLayoutSnapshot {
+        snapshots.customLayoutCacheStore = customLayoutSnapshot
+      }
+      snapshots.frameTailRenderer = frameTailSnapshot
+      snapshots.rasterSurface = rasterSnapshot
+    }
+  }
+
   /// Runs the interactive session until input ends, a quit condition occurs, or
   /// the session is cancelled.
   public func run() async throws -> RunLoopResult<State> {
-    // Install the renderer's animation controller as task-local
-    // registration storage so concurrent hosted scenes cannot steal
-    // each other's animation, transition, or completion registrations.
-    let animationController = renderer.internalAnimationController
+    // Bind the renderer's animation controller and this run loop as the
+    // graph's session sinks, and scope the run's task to that graph, so
+    // concurrent hosted scenes cannot steal each other's animation,
+    // transition, completion, or announcement registrations.
+    let sessionScope = bindSessionSinks()
     let terminalHandoff = runtimeTerminalHandoffAction()
     return try await TerminalHandoffAction.$current.withValue(terminalHandoff) {
-      try await AccessibilityAnnouncementStorage.withSink(self) {
-        try await AnimationRegistrationStorage.withSink(animationController) {
-          try await TransitionRegistrationStorage.withSink(animationController) {
-            try await AnimationCompletionStorage.withSink(animationController) {
-              try await runWithInstalledAnimationSinks()
-            }
-          }
-        }
+      try await SessionGraphScope.$current.withValue(sessionScope) {
+        try await runWithInstalledAnimationSinks()
       }
     }
+  }
+
+  /// Names the actor that owns this session, for a harness that drives the
+  /// run loop by hand. ``run()`` names its caller's.
+  package func adoptSession(owner: any Actor) {
+    renderer.viewGraph.liveGraphs.adopt(owner: owner)
+  }
+
+  /// Binds the session sinks on the renderer's graph: the animation
+  /// controller for animation, transition and completion registrations, and
+  /// this run loop for accessibility announcements. The graph holds them
+  /// weakly, so a `.task` that outlives its run keeps neither alive. Returns
+  /// the graph's scope, which the caller binds as ``SessionGraphScope``.
+  private func bindSessionSinks() -> StateGraphScopeID {
+    let graph = renderer.viewGraph
+    graph.sessionSinks.bindAnimationSinks(renderer.internalAnimationController)
+    graph.sessionSinks.accessibilityAnnouncement = self
+    return graph.stateGraphScopeID
   }
 
   /// Re-establishes, synchronously, the ambient registration scope ``run()``
   /// installs — for a caller that re-enters this run loop's work from OUTSIDE
   /// the run task.
   ///
-  /// ``run()`` binds the animation / transition / completion sinks, the
-  /// accessibility-announcement sink, and the terminal-handoff action as
+  /// ``run()`` binds the session graph (``SessionGraphScope``, through which
+  /// the animation / transition / completion and accessibility-announcement
+  /// sinks are found) and the terminal-handoff action as
   /// **task-locals of its own task**, so everything it drives inherits them:
   /// event dispatch, frames, and — because an unstructured `Task` copies the
   /// creating task's locals — the `.task` bodies those frames start.
   ///
-  /// A manually driven test session has no run task to inherit from.
-  /// Bind these same sinks while dispatching events and presenting frames.
-  /// A manual driver can end by releasing the loop, so inherited tasks
-  /// must reach it weakly. The `run()` method shuts down the
+  /// A manually driven test session or synchronous re-entry has no run task
+  /// to inherit from. Bind these same sinks while dispatching events and
+  /// presenting frames. A manual driver can end by releasing the loop, so
+  /// inherited tasks must reach it weakly. The `run()` method shuts down the
   /// lifecycle and keeps state available to tasks finishing cancellation.
-  @MainActor
+  ///
+  /// Any future synchronous re-entry point belongs inside this scope too.
   package func withRuntimeRegistrationScope<Result>(
     _ operation: () throws -> Result
   ) rethrows -> Result {
-    let animationController = renderer.internalAnimationController
+    let sessionScope = bindSessionSinks()
     return try TerminalHandoffAction.$current.withValue(runtimeTerminalHandoffAction()) {
-      try AccessibilityAnnouncementStorage.withSink(WeakAnnouncementSink(self)) {
-        try AnimationRegistrationStorage.withSink(animationController) {
-          try TransitionRegistrationStorage.withSink(animationController) {
-            try AnimationCompletionStorage.withSink(animationController) {
-              try operation()
-            }
-          }
-        }
+      try SessionGraphScope.$current.withValue(sessionScope) {
+        try operation()
       }
     }
   }
@@ -541,6 +648,8 @@ public final class RunLoop<State: Equatable & Sendable, Content: View>:
     installFocusTrackerInvalidator()
     observationBridge.attachInvalidator(scheduler)
 
+    lastRunEndedByDismissal = false
+
     let usesRawTerminalMode = runtimeConfiguration.output == .tui
     let terminalCommandHost =
       host as? any TerminalCommandHost
@@ -556,7 +665,11 @@ public final class RunLoop<State: Equatable & Sendable, Content: View>:
         terminalResizeDeadline?.cancel()
         stopProgressHeartbeat()
       #endif
-      lifecycleCoordinator.shutdown()
+      // A dismissed session keeps its lifecycle: tasks keep running while
+      // detached and the next run continues with the same graph.
+      if !lastRunEndedByDismissal {
+        lifecycleCoordinator.shutdown()
+      }
       deactivateTerminalHandoffSession()
       if enteredRawTerminalMode {
         do { try terminalCommandHost?.exitSession() } catch {
@@ -574,13 +687,31 @@ public final class RunLoop<State: Equatable & Sendable, Content: View>:
       }
     }
 
-    let eventPump = makeEventPump()
+    // Input and signal callbacks only enqueue and yield a wake into the pump's
+    // bounded wake stream, from whatever thread they fire on.
+    // The pump's copy loops and its deadline sleeper are child tasks of this
+    // run: cancelled and awaited when the event loop returns, before the host
+    // leaves its session.
+    // `.task` bodies are children of this run too: the scope cancels and
+    // awaits them when the run ends.
+    return try await LiveViewGraphRegistry.withSession(
+      renderer.viewGraph.liveGraphs,
+      owner: #isolation
+    ) {
+      try await lifecycleCoordinator.withTaskScope {
+        try await withEventPump { try await runEventLoop(eventPump: $0) }
+      }
+    }
+  }
+
+  private func runEventLoop(eventPump: EventPump) async throws -> RunLoopResult<State> {
     var session = EventLoopSession(eventPump: eventPump)
     renderIntentGenerationAtLastImmediateWake = nil
     eventPumpWake = eventPump.wakeNow
+    sessionDismissal?.arm(wake: eventPump.wakeNow)
     defer {
+      sessionDismissal?.disarm()
       eventPumpWake = nil
-      eventPump.cancel()
     }
     var iterator = eventPump.stream.makeAsyncIterator()
 
@@ -603,6 +734,9 @@ public final class RunLoop<State: Equatable & Sendable, Content: View>:
     }
 
     while await iterator.next() != nil {
+      if sessionDismissal?.consumeRequest() == true {
+        return endRunForDismissal(acquiredFrames: session.acquiredFrames)
+      }
       if let result = try await serviceWake(in: &session) {
         return result
       }
@@ -610,6 +744,48 @@ public final class RunLoop<State: Equatable & Sendable, Content: View>:
 
     _ = terminationDisposition(for: .inputEnded)
     return sessionResult(of: session, exitReason: .inputEnded)
+  }
+
+  /// Ends the current run for a session dismissal. An interaction that
+  /// belongs to the departing terminal is cancelled (its release will never
+  /// arrive); everything else (graph, state, focus, scroll positions, tasks)
+  /// stays for the next run.
+  private func endRunForDismissal(acquiredFrames: Int) -> RunLoopResult<State> {
+    lastRunEndedByDismissal = true
+    cancelPointerInteraction()
+    return RunLoopResult(
+      finalState: sceneStateStore.state,
+      acquiredFrames: acquiredFrames,
+      exitReason: .programmatic
+    )
+  }
+
+  /// Replaces the host I/O between runs, for a session that reattaches its
+  /// live graph to another terminal (or the same one again).
+  ///
+  /// The new terminal has no prior screen, so this forgets every
+  /// presentation baseline and per-terminal mode the previous host had
+  /// (raster diff baseline, scroll-translation ledger, pointer-hover
+  /// reporting, hardware cursor, host geometry) and forces the next frame
+  /// through root evaluation: the next ``run()`` lays the scene out at the
+  /// new surface's size and presents it in full.
+  package func reattachHost(
+    host: any HostMetricsProvider,
+    terminalInputReader: any TerminalInputReading,
+    signalReader: (any SignalReading)?
+  ) {
+    precondition(!isSessionActive, "a run loop's host is replaced only between runs")
+    self.host = host
+    self.terminalInputReader = terminalInputReader
+    self.signalReader = signalReader
+    previousPresentedRasterSurface = nil
+    previousPresentedScrollLedger = nil
+    observedHostGeometry = nil
+    appliedHostGeometry = nil
+    latestAccessibilityActionResponse = nil
+    terminalPointerHoverEnabled = false
+    terminalCursorFocusShowsCursor = false
+    renderer.forceRootEvaluation(reason: .terminalHandoff)
   }
 
   package func synchronizeInputCapabilities() {
@@ -621,23 +797,6 @@ public final class RunLoop<State: Equatable & Sendable, Content: View>:
     configurableReader.updateInputCapabilities(provider.resolvedInputCapabilities)
   }
 
-}
-
-/// A task started by a manual frame inherits the scope’s task locals. It must not
-/// retain the run loop that owns and cancels it. Keep the relay bound even
-/// after the target is gone so a late announcement cannot fall through to
-/// another session's sink.
-@MainActor
-private final class WeakAnnouncementSink: AccessibilityAnnouncementSink {
-  private weak var target: (any AccessibilityAnnouncementSink)?
-
-  init(_ target: any AccessibilityAnnouncementSink) {
-    self.target = target
-  }
-
-  func announceAccessibility(_ announcement: AccessibilityAnnouncement) {
-    target?.announceAccessibility(announcement)
-  }
 }
 
 final class KeyboardInputAdapter: TerminalInputReading {

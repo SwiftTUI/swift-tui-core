@@ -19,7 +19,7 @@ package struct ScopedBuilder<Output: View>: PrimitiveView, IterativeResolvableVi
 
   package init(
     stateOwnerScope: StateOwnerScope? = currentStateOwnerScope(),
-    @ViewBuilder content: @escaping @MainActor () -> Output
+    @ViewBuilder content: () -> Output
   ) {
     let output = withStateOwnerScope(stateOwnerScope) {
       content()
@@ -96,14 +96,13 @@ extension ScopedBuilder: AdditionalDynamicPropertyUpdating {
 }
 
 /// A typed mapper that captures and restores authored view scope.
-@MainActor
 package struct ScopedMapper<Input, Output: View> {
   private let stateOwnerScope: StateOwnerScope?
-  private let apply: @MainActor (Input) -> Output
+  private let apply: (Input) -> Output
 
   package init(
     stateOwnerScope: StateOwnerScope? = currentStateOwnerScope(),
-    apply: @escaping @MainActor (Input) -> Output
+    apply: @escaping (Input) -> Output
   ) {
     self.stateOwnerScope = stateOwnerScope
     self.apply = apply

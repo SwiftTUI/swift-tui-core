@@ -57,49 +57,30 @@ private enum StackAxisKey: EnvironmentKey, UnattributedEnvironmentKey {
   static let defaultValue: SwiftTUICore.Axis? = nil
 }
 
+/// The ambient environment of a synchronous resolve or dispatch scope.
+///
+/// Resolve work carries its environment in ``ResolveContext/environmentValues``
+/// and binds it here only around the synchronous scopes whose readers (the
+/// `@Environment` wrapper, registration snapshots) cannot be handed a
+/// context. The slot is thread-confined and restored on exit, so it never
+/// leaks across interleaved jobs. Async handler scopes carry their
+/// registration environment in ``HandlerInvocationScope``, which ``current``
+/// falls back to.
 package enum EnvironmentValuesStorage {
-  @TaskLocal private static var taskLocalCurrent: EnvironmentValues?
-  /// Stack-lean ambient slot; see ``stackLeanResolveProfile``.
-  @MainActor private static var leanCurrent: EnvironmentValues?
+  private static let slot = ThreadScopedValue<EnvironmentValues>()
 
-  @MainActor
   package static var current: EnvironmentValues? {
-    // Lean reads fall back to the task-local: async scopes bind via
-    // `asyncBinding` (always task-local — a plain slot would leak across
-    // interleaved jobs at suspension points), and a slot-only read would
-    // leave those bindings invisible under the lean profile. Sync binds
-    // always restore on exit, so a non-nil slot is the innermost scope.
-    stackLeanResolveProfile ? (leanCurrent ?? taskLocalCurrent) : taskLocalCurrent
+    // A bound slot (even a nil one) is the innermost synchronous scope.
+    slot.isBound ? slot.current : HandlerInvocationScope.current?.environment
   }
 
   /// Synchronous binding funnel — the only sanctioned way to install the
-  /// ambient environment for a synchronous scope. Async scopes must keep
-  /// using the task-local projection.
-  @MainActor
+  /// ambient environment for a synchronous scope.
   package static func binding<Result>(
     _ values: EnvironmentValues?,
     _ apply: () -> Result
   ) -> Result {
-    if stackLeanResolveProfile {
-      let saved = leanCurrent
-      leanCurrent = values
-      defer { leanCurrent = saved }
-      return apply()
-    }
-    return $taskLocalCurrent.withValue(values) {
-      apply()
-    }
-  }
-
-  /// Async binding — always task-local (the scope can suspend).
-  @MainActor
-  package static func asyncBinding<Result>(
-    _ values: EnvironmentValues?,
-    _ apply: () async -> Result
-  ) async -> Result {
-    await $taskLocalCurrent.withValue(values) {
-      await apply()
-    }
+    slot.withValue(values, apply)
   }
 }
 
@@ -121,10 +102,18 @@ public struct EnvironmentValues: Equatable, Sendable {
   /// instead (`runtimeFocusStateDependencyKey(for:)`).
   package var _isFocused: Bool
   // Focused-value readers use their own dependency key, outside reuse snapshots.
-  package var _focusedValues = FocusedValues()
+  private var _focusedValuesStorage: ConfinedValue<FocusedValues>?
+  package var _focusedValues: FocusedValues {
+    get { _focusedValuesStorage?.value() ?? FocusedValues() }
+    set { _focusedValuesStorage = ConfinedValue(newValue) }
+  }
   // The session owns this service for the entire graph lifetime. It never
   // changes with a view modifier or participates in environment comparison.
-  package var sceneStorageStore: SettingsStore?
+  private var _sceneStorageStore: ConfinedValue<SettingsStore>?
+  package var sceneStorageStore: SettingsStore? {
+    get { _sceneStorageStore?.value() }
+    set { _sceneStorageStore = newValue.map { ConfinedValue($0) } }
+  }
 
   /// Creates an empty environment container.
   public init() {
@@ -323,20 +312,19 @@ public struct EnvironmentValues: Equatable, Sendable {
 }
 
 @propertyWrapper
-@MainActor
 /// Reads an inherited environment value from the current view context.
-public struct Environment<Value: Sendable> {
+public struct Environment<Value: Sendable>: Sendable {
   /// Non-nil for key-path readers; the type-keyed observable-object form
   /// (``init(_:)-swift.type``) reads through ``read`` instead, because a key
   /// path cannot reference the generic type-keyed subscript (metatype
   /// indices are not `Hashable`).
-  private let keyPath: KeyPath<EnvironmentValues, Value>?
-  private let read: (EnvironmentValues) -> Value
+  private let keyPath: (any KeyPath<EnvironmentValues, Value> & Sendable)?
+  private let read: @Sendable (EnvironmentValues) -> Value
   private var capture: EnvironmentValues?
 
   /// Creates an environment-value reader for `keyPath`.
   public init(
-    _ keyPath: KeyPath<EnvironmentValues, Value>
+    _ keyPath: any KeyPath<EnvironmentValues, Value> & Sendable
   ) {
     self.keyPath = keyPath
     read = { $0[keyPath: keyPath] }
@@ -344,7 +332,7 @@ public struct Environment<Value: Sendable> {
 
   /// The type-keyed reader seam for the observable-object form; see
   /// `ObservableObjectEnvironment.swift`.
-  package init(read: @escaping (EnvironmentValues) -> Value) {
+  package init(read: @escaping @Sendable (EnvironmentValues) -> Value) {
     keyPath = nil
     self.read = read
   }

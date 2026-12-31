@@ -18,7 +18,7 @@ public import SwiftTUICore
 /// ``AnyOutlineStyle/automatic``, ``AnyOutlineStyle/rounded``, and
 /// ``AnyOutlineStyle/plain``; `.automatic` is a fixed alias of `.rounded`.
 ///
-/// A conforming type must be a value type and `Sendable`, because the
+/// A conforming type must be a value type, because the
 /// environment carries it across resolves. The resolved style is validated:
 /// each of the four strings must contain only printable characters of one line.
 /// If one does not, `style.invalidResolution` is reported, and the whole result
@@ -42,7 +42,7 @@ public import SwiftTUICore
 ///   }
 /// }
 /// ```
-public protocol OutlineStyle: Sendable {
+public protocol OutlineStyle {
   /// The label reported in snapshots and diagnostics.
   ///
   /// Diagnostic text, not identity: do not branch on it. ``AnyOutlineStyle``
@@ -57,7 +57,6 @@ public protocol OutlineStyle: Sendable {
   ///
   /// - Parameter configuration: The style environment for this resolve.
   /// - Returns: The indenters and connectors the outline rows are prefixed with.
-  @MainActor
   func resolveStyle(
     for configuration: OutlineStyleConfiguration
   ) -> ResolvedOutlineStyle
@@ -74,7 +73,7 @@ extension OutlineStyle {
 ///
 /// Outline connector choice currently needs only the style environment, so this
 /// carries no authored view slot, no binding, and no focus or selection state.
-public struct OutlineStyleConfiguration: Sendable {
+public struct OutlineStyleConfiguration {
   /// The theme, appearance, inherited paints, and cell metrics captured from the
   /// environment, for deriving connectors that suit the terminal instead of
   /// hardcoding them.
@@ -94,7 +93,6 @@ public struct OutlineStyleConfiguration: Sendable {
 private protocol AnyOutlineStyleBox: AnyStyleBox {
   var snapshotLabel: String { get }
 
-  @MainActor
   func resolveStyle(for configuration: OutlineStyleConfiguration) -> ResolvedOutlineStyle
 }
 
@@ -104,7 +102,6 @@ extension ConcreteStyleBox: AnyOutlineStyleBox where S: OutlineStyle {
     style.snapshotLabel
   }
 
-  @MainActor
   func resolveStyle(for configuration: OutlineStyleConfiguration) -> ResolvedOutlineStyle {
     var resolvedStyle = style.resolveStyle(for: configuration)
     resolvedStyle.snapshotLabel = style.snapshotLabel
@@ -122,7 +119,7 @@ extension ConcreteStyleBox: AnyOutlineStyleBox where S: OutlineStyle {
 /// variant label such as `"ResolvedOutlineStyle.rounded"`
 /// survives only when ``OutlineStyle/resolveStyle(for:)`` is called
 /// directly.
-public struct AnyOutlineStyle: Sendable, CustomStringConvertible, CustomDebugStringConvertible {
+public struct AnyOutlineStyle: CustomStringConvertible, CustomDebugStringConvertible {
   private let box: any AnyOutlineStyleBox
 
   /// Wraps a concrete outline style for storage in the environment.
@@ -173,7 +170,6 @@ public struct AnyOutlineStyle: Sendable, CustomStringConvertible, CustomDebugStr
     box.snapshotLabel
   }
 
-  @MainActor
   package func resolveStyle(
     for configuration: OutlineStyleConfiguration
   ) -> ResolvedOutlineStyle {
@@ -220,7 +216,6 @@ public struct AutomaticOutlineStyle: OutlineStyle, Sendable {
   ///
   /// - Parameter configuration: The style environment with the control glyphs.
   /// - Returns: `ResolvedOutlineStyle.rounded`.
-  @MainActor
   public func resolveStyle(
     for configuration: OutlineStyleConfiguration
   ) -> ResolvedOutlineStyle {
@@ -246,7 +241,6 @@ public struct RoundedOutlineStyle: OutlineStyle, Sendable {
   ///
   /// - Parameter configuration: The style environment with the control glyphs.
   /// - Returns: `ResolvedOutlineStyle.rounded`.
-  @MainActor
   public func resolveStyle(
     for configuration: OutlineStyleConfiguration
   ) -> ResolvedOutlineStyle {
@@ -271,7 +265,6 @@ public struct PlainOutlineStyle: OutlineStyle, Sendable {
   ///
   /// - Parameter configuration: The style environment with the control glyphs.
   /// - Returns: `ResolvedOutlineStyle.plain`.
-  @MainActor
   public func resolveStyle(
     for configuration: OutlineStyleConfiguration
   ) -> ResolvedOutlineStyle {
@@ -288,7 +281,6 @@ private struct GuideStyle: OutlineStyle, Equatable {
   let guides: ResolvedOutlineStyle
   var snapshotLabel: String { "OutlineStyle." + name }
 
-  @MainActor
   func resolveStyle(for configuration: OutlineStyleConfiguration) -> ResolvedOutlineStyle {
     configuration.styleEnvironment.glyphTier == .ascii ? .ascii : guides
   }

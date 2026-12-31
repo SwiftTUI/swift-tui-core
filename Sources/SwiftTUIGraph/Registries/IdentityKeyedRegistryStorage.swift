@@ -10,7 +10,6 @@
 /// sub-families with bespoke contributed-bucket pruning) and the
 /// gesture/pointer family (node-liveness-coupled state whose prune
 /// exceptions are quarantined behind the F100/F101 characterization tests).
-@MainActor
 package struct IdentityKeyedRegistryStorage<Value> {
   package private(set) var values: [Identity: Value]
   package private(set) var ownersByIdentity: [Identity: RuntimeRegistrationOwnerKey]

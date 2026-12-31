@@ -38,16 +38,18 @@ public struct MenuBar: View {
     let title: String
     let isChecked: Bool
     let chord: KeyPress?
-    let perform: @MainActor @Sendable () -> Void
+    let perform: ConfinedAction<Void>
 
     public init(
-      _ title: String, isChecked: Bool = false, chord: KeyPress? = nil,
-      action: @escaping @MainActor @Sendable () -> Void
+      _ title: String,
+      isChecked: Bool = false,
+      chord: KeyPress? = nil,
+      action: @escaping () -> Void
     ) {
       self.title = title
       self.isChecked = isChecked
       self.chord = chord
-      perform = action
+      perform = ConfinedAction(perform: action)
     }
   }
 
@@ -91,7 +93,7 @@ public struct MenuBar: View {
   private struct Entries: View {
     let commands: [Command]
     let presentation: Binding<Bool>
-    let restoreFocus: @MainActor @Sendable () -> Void
+    let restoreFocus: () -> Void
     @Environment(\.chromeGlyphs) private var glyphs
     @FocusState private var selected: Int?
 

@@ -121,6 +121,12 @@ public final class HostedSceneSession {
     inputReader.send(events)
   }
 
+  @_spi(Launch) @discardableResult public func flushPendingInputEventsForTesting()
+    -> [InputEvent]
+  {
+    inputReader.flushPendingCoalescedMouseEvents()
+  }
+
   public func requestSurfaceRefresh() {
     signalReader.send(.windowChange)
   }

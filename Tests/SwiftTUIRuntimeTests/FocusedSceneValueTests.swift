@@ -272,7 +272,7 @@ struct FocusedSceneValueTests {
 
 private enum DocumentKey: FocusedValueKey { typealias Value = String }
 private enum OwnerKey: FocusedValueKey { typealias Value = String }
-private enum SceneActionKey: FocusedValueKey { typealias Value = @MainActor @Sendable () -> Void }
+private enum SceneActionKey: FocusedValueKey { typealias Value = () -> Void }
 private enum ProbeLabelKey: EnvironmentKey { static let defaultValue = "missing" }
 
 extension EnvironmentValues {
@@ -329,7 +329,8 @@ private struct SceneValuePresentation: View {
   }
 }
 
-private struct AggregateActionPublisher: View {
+@MainActor
+private struct AggregateActionPublisher: @MainActor View {
   let probe: StagedPublication
   @State private var first = 0
   @State private var second = 10
@@ -415,7 +416,8 @@ private final class StagedPublication {
   var calls: [String] = []
 }
 
-private struct StagedContent: View {
+@MainActor
+private struct StagedContent: @MainActor View {
   let version: String
   let probe: StagedPublication
   var body: some View {
@@ -462,7 +464,8 @@ private struct BindingCommands: KeyCommands {
   }
 }
 
-private struct GeometryPublisher: View {
+@MainActor
+private struct GeometryPublisher: @MainActor View {
   @State private var presented = false
   let probe: StagedPublication
 

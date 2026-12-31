@@ -6,7 +6,6 @@
 /// The records hold live state slots. A ``DormantStateArchive`` holds detached
 /// copies of slots instead; ``dormantStateProjection()`` makes this value hold
 /// such copies.
-@MainActor
 package struct HostlessContentState {
   package struct Record {
     package var identity: Identity

@@ -66,7 +66,8 @@ private struct SetELifetimePreference: PreferenceKey {
   static func reduce(value: inout Int, nextValue: () -> Int) { value += nextValue() }
 }
 
-private struct SetEModifierLifetimeRoot: View {
+@MainActor
+private struct SetEModifierLifetimeRoot: @MainActor View {
   let kind: Int
   let probe: SetEModifierProbe
   @State private var mounted = false

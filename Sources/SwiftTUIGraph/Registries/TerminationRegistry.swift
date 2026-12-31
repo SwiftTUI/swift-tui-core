@@ -22,9 +22,9 @@ public enum TerminationDisposition: Equatable, Sendable {
   case cancel
 }
 
-@MainActor
 package final class TerminationRegistry: Equatable {
-  package typealias Handler = @MainActor (TerminationRequest) -> TerminationDisposition
+  package let registryIdentityToken = RuntimeRegistryIdentityToken.issue()
+  package typealias Handler = (TerminationRequest) -> TerminationDisposition
 
   private var store = IdentityKeyedRegistryStorage<[Handler]>()
 
@@ -122,3 +122,7 @@ package final class TerminationRegistry: Equatable {
     store.restore(snapshot, ownersByIdentity: ownersByIdentity)
   }
 }
+
+// Confined to the isolation domain that owns it, not to an actor.
+@available(*, unavailable)
+extension TerminationRegistry: Sendable {}

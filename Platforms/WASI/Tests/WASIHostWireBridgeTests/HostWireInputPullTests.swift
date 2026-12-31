@@ -5,6 +5,7 @@
   import SwiftTUICore
   import SwiftTUIRuntime
   @_spi(Testing) import SwiftTUITestSupport
+  import Synchronization
   import Testing
 
   @testable import SwiftTUIWASIHostWireBridge
@@ -149,17 +150,26 @@
 
   // MARK: - Fixtures
 
-  @MainActor
-  private final class PullRecorder {
-    let delivered = MainActorConditionSignal()
-    private(set) var keys: [String] = []
-    private(set) var sourceBytes = 0
-    private(set) var sourceReads = 0
-    private(set) var inputEndedReports = 0
-    private(set) var endedAfterKeyCount: Int?
-    private let onKey: (@MainActor (String) -> Void)?
+  private final class PullRecorder: Sendable {
+    private struct State: Sendable {
+      var keys: [String] = []
+      var sourceBytes = 0
+      var sourceReads = 0
+      var inputEndedReports = 0
+      var endedAfterKeyCount: Int?
+    }
 
-    init(onKey: (@MainActor (String) -> Void)? = nil) {
+    let delivered = ConditionSignal()
+    private let state = Mutex(State())
+    private let onKey: (@Sendable (String) -> Void)?
+
+    var keys: [String] { state.withLock(\.keys) }
+    var sourceBytes: Int { state.withLock(\.sourceBytes) }
+    var sourceReads: Int { state.withLock(\.sourceReads) }
+    var inputEndedReports: Int { state.withLock(\.inputEndedReports) }
+    var endedAfterKeyCount: Int? { state.withLock(\.endedAfterKeyCount) }
+
+    init(onKey: (@Sendable (String) -> Void)? = nil) {
       self.onKey = onKey
     }
 
@@ -170,17 +180,21 @@
             return
           }
           let text = String(character)
-          keys.append(text)
+          state.withLock { $0.keys.append(text) }
           onKey?(text)
           delivered.notify()
         },
         inputEnded: { [self] in
-          inputEndedReports += 1
-          endedAfterKeyCount = keys.count
+          state.withLock {
+            $0.inputEndedReports += 1
+            $0.endedAfterKeyCount = $0.keys.count
+          }
         },
         recordSourceRead: { [self] bytes, _ in
-          sourceBytes += bytes
-          sourceReads += 1
+          state.withLock {
+            $0.sourceBytes += bytes
+            $0.sourceReads += 1
+          }
         }
       )
     }

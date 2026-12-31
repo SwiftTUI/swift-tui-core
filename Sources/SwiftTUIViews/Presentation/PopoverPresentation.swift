@@ -7,7 +7,7 @@ extension View {
   /// Presents a compact popover attached to this view.
   public func popover<PopoverContent: View>(
     isPresented: Binding<Bool>,
-    onDismiss: (@MainActor @Sendable () -> Void)? = nil,
+    onDismiss: (() -> Void)? = nil,
     attachmentAnchor: PopoverAttachmentAnchor = .rect(.bounds),
     arrowEdge: Edge? = nil,
     @ViewBuilder content popoverContent: () -> PopoverContent
@@ -24,7 +24,7 @@ extension View {
   public func popover<PopoverContent: View>(
     isPresented: Binding<Bool>,
     transition: AnyTransition?,
-    onDismiss: (@MainActor @Sendable () -> Void)? = nil,
+    onDismiss: (() -> Void)? = nil,
     attachmentAnchor: PopoverAttachmentAnchor = .rect(.bounds),
     arrowEdge: Edge? = nil,
     @ViewBuilder content popoverContent: () -> PopoverContent
@@ -47,10 +47,10 @@ extension View {
   /// Presents a compact popover for the current optional item.
   public func popover<Item: Identifiable & Sendable, PopoverContent: View>(
     item: Binding<Item?>,
-    onDismiss: (@MainActor @Sendable () -> Void)? = nil,
+    onDismiss: (() -> Void)? = nil,
     attachmentAnchor: PopoverAttachmentAnchor = .rect(.bounds),
     arrowEdge: Edge? = nil,
-    @ViewBuilder content popoverContent: @escaping @MainActor (Item) -> PopoverContent
+    @ViewBuilder content popoverContent: @escaping (Item) -> PopoverContent
   ) -> some View where Item.ID: Sendable {
     popover(
       item: item, transition: nil, onDismiss: onDismiss, attachmentAnchor: attachmentAnchor,
@@ -64,10 +64,10 @@ extension View {
   public func popover<Item: Identifiable & Sendable, PopoverContent: View>(
     item: Binding<Item?>,
     transition: AnyTransition?,
-    onDismiss: (@MainActor @Sendable () -> Void)? = nil,
+    onDismiss: (() -> Void)? = nil,
     attachmentAnchor: PopoverAttachmentAnchor = .rect(.bounds),
     arrowEdge: Edge? = nil,
-    @ViewBuilder content popoverContent: @escaping @MainActor (Item) -> PopoverContent
+    @ViewBuilder content popoverContent: @escaping (Item) -> PopoverContent
   ) -> some View where Item.ID: Sendable {
     modifier(
       BuiltinItemPopoverPresentationModifier(
@@ -88,10 +88,10 @@ extension View {
   public func popoverTip<Tip: PopoverTip>(
     _ tip: Tip?,
     isPresented: Binding<Bool>? = nil,
-    onDismiss: (@MainActor @Sendable () -> Void)? = nil,
+    onDismiss: (() -> Void)? = nil,
     attachmentAnchor: PopoverAttachmentAnchor = .rect(.bounds),
     arrowEdge: Edge? = nil,
-    action: @escaping @MainActor @Sendable (PopoverTipAction) -> Void = { _ in }
+    action: @escaping (PopoverTipAction) -> Void = { _ in }
   ) -> some View {
     popoverTip(
       tip, isPresented: isPresented, transition: nil, onDismiss: onDismiss,
@@ -106,10 +106,10 @@ extension View {
     _ tip: Tip?,
     isPresented: Binding<Bool>? = nil,
     transition: AnyTransition?,
-    onDismiss: (@MainActor @Sendable () -> Void)? = nil,
+    onDismiss: (() -> Void)? = nil,
     attachmentAnchor: PopoverAttachmentAnchor = .rect(.bounds),
     arrowEdge: Edge? = nil,
-    action: @escaping @MainActor @Sendable (PopoverTipAction) -> Void = { _ in }
+    action: @escaping (PopoverTipAction) -> Void = { _ in }
   ) -> some View {
     modifier(
       PopoverTipModifier(
@@ -138,7 +138,7 @@ package struct BuiltinPopoverPresentationModifier<PopoverContent: View>:
   package var popoverContent: PopoverContent
   package var popoverContentStateOwnerScope: StateOwnerScope?
   package var dismissStateOwnerScope: StateOwnerScope?
-  package var onDismiss: (@MainActor @Sendable () -> Void)? = nil
+  package var onDismiss: (() -> Void)? = nil
   package var onDismissStateOwnerScope: StateOwnerScope? = nil
 
   package func makeResolveWork<Base: View>(
@@ -157,7 +157,8 @@ package struct BuiltinPopoverPresentationModifier<PopoverContent: View>:
     let dismissStateOwnerScope = dismissStateOwnerScope
     let onDismiss = presentationDismissObserver(
       onDismiss,
-      stateOwnerScope: onDismissStateOwnerScope
+      stateOwnerScope: onDismissStateOwnerScope,
+      in: context
     )
     let dismissInvalidator = context.invalidationProxy?.invalidator
     let popoverStyle = context.environmentValues.popoverStyle

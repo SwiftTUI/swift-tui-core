@@ -60,7 +60,6 @@ public enum PresentationLayout: Equatable, Sendable {
     width: Length = .fit(), height: Length = .fit()
   )
 
-  @MainActor
   func diagnoseConflicts(in context: ResolveContext) {
     guard case .container(_, let pins, _, _, let width, let height) = self else { return }
     func diagnose(_ axis: String, _ length: Length) {

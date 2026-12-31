@@ -990,7 +990,8 @@ private final class BoundaryRowBindings {
 }
 
 /// A row with state of its own that records when it appears and disappears.
-private struct BoundaryCountedRow: View {
+@MainActor
+private struct BoundaryCountedRow: @MainActor View {
   let name: String
   let log: StagesReviewLog
   let bindings: BoundaryRowBindings
@@ -1014,7 +1015,8 @@ private final class BoundaryFlag {
 }
 
 /// A text whose own state changes only its parent-visible priority (STUI-1579).
-private struct BoundarySelfPriority: View {
+@MainActor
+private struct BoundarySelfPriority: @MainActor View {
   @State private var isWide = false
   let flag: BoundaryFlag
 

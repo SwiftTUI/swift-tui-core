@@ -129,7 +129,7 @@ extension Slider {
         context: context,
         fallbackAuthoringScope: authoringScope
       )
-      let adjust: @MainActor @Sendable (Int) -> Bool = { delta in
+      let adjust: (Int) -> Bool = { delta in
         updateBoundControlValue(binding, delta: delta, step: adjustmentStep, bounds: bounds)
       }
       intake.registerAction(

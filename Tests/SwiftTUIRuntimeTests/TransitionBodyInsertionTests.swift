@@ -1,4 +1,5 @@
 import SwiftTUITestSupport
+import Synchronization
 import Testing
 
 @_spi(Testing) @testable import SwiftTUICore
@@ -871,8 +872,8 @@ private struct AddedCounter: View {
 
   var body: some View {
     Button("taps \(taps)") { taps += 1 }
-      .onAppear { log.appears += 1 }
-      .onDisappear { log.disappears += 1 }
+      .onAppear { [log] in MainActor.assumeIsolated { log.appears += 1 } }
+      .onDisappear { [log] in MainActor.assumeIsolated { log.disappears += 1 } }
   }
 }
 
@@ -1038,7 +1039,7 @@ private enum TransitionBodyFrames {
     let start = MonotonicInstant(offset: .seconds(100))
     var animated = TransactionSnapshot()
     animated.animationRequest = .animate(transactionAnimation.animationBox)
-    return await withAnimationSinks(controller) {
+    return await withAnimationSinks(renderer) {
       controller.register(transactionAnimation)
       _ = await renderer.renderArtifactsAsync(
         TransitionBodyPresenceHost(visible: false) { view },
@@ -1083,7 +1084,11 @@ private final class TransitionBodyProbeClock { var now = MonotonicInstant.now() 
 private final class TransitionBodyProbeLog {
   var shown: Binding<Bool>?
   var completions = 0
-  var issues: [RuntimeIssue] = []
+  private let issuesStorage = Mutex<[RuntimeIssue]>([])
+  nonisolated var issues: [RuntimeIssue] { issuesStorage.withLock { $0 } }
+  nonisolated func appendIssue(_ issue: RuntimeIssue) {
+    issuesStorage.withLock { $0.append(issue) }
+  }
   var appears = 0
   var disappears = 0
 }
@@ -1124,7 +1129,7 @@ private final class TransitionBodyProbe<Inserted: View> {
         initiallyShown: shown, policy: policy, log: log, inserted: inserted)
     }
     harness.runLoop.runtimeIssueSink = RuntimeIssueSink { issue in
-      log.issues.append(issue)
+      log.appendIssue(issue)
     }
     // The clock starts after the mount frame: a frame never runs earlier
     // than the frame before it.
@@ -1249,7 +1254,8 @@ private final class TransitionBodyProbe<Inserted: View> {
   }
 }
 
-private struct TransitionBodyProbeRoot<Inserted: View>: View {
+@MainActor
+private struct TransitionBodyProbeRoot<Inserted: View>: @MainActor View {
   @State private var shown: Bool
   @State private var hostTaps = 0
   let policy: TransitionBodyProbePolicy

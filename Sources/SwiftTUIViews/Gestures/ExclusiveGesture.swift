@@ -44,7 +44,6 @@ extension Gesture {
   }
 }
 
-@MainActor
 final class ExclusiveGestureRecognizer<V>: GestureRecognizer {
   typealias Value = V
 

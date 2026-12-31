@@ -15,17 +15,15 @@ func renderPipelineTree(
   return contentRoot
 }
 
-@MainActor
 final class CommittedPresentationDismissStack {
   private var stack = DismissStack()
 
-  func topmostEscapeDismissAction() -> (@MainActor @Sendable () -> Void)? {
+  func topmostEscapeDismissAction() -> (() -> Void)? {
     stack.topmostEscapeDismissAction()
   }
 
-  func outsidePressDismissAction(for target: OverlayEntryKey) -> (@MainActor @Sendable () -> Void)?
-  {
-    stack.entries.first { $0.id == target.description }?.dismiss
+  func outsidePressDismissAction(for target: OverlayEntryKey) -> (() -> Void)? {
+    stack.entries.first(where: { $0.id == target.description })?.dismiss
   }
 
   func store(_ stack: DismissStack) {
@@ -33,7 +31,6 @@ final class CommittedPresentationDismissStack {
   }
 }
 
-@MainActor
 final class DebugObservationBridgeTracker {
   weak var bridge: ObservationBridge?
 

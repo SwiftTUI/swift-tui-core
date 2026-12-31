@@ -176,7 +176,8 @@ private final class FocusPriorityOffset {
   }
 }
 
-private struct FocusPriorityFixture: View {
+@MainActor
+private struct FocusPriorityFixture: @MainActor View {
   static let targetIdentity = testIdentity("FocusPriorityTarget")
   let position: FocusPriorityOffset
   @State private var moved = false
@@ -206,7 +207,8 @@ private struct FocusPriorityFixture: View {
   }
 }
 
-private struct NestedFocusPriorityFixture: View {
+@MainActor
+private struct NestedFocusPriorityFixture: @MainActor View {
   static let targetIdentity = testIdentity("NestedFocusPriorityTarget")
   let outer: FocusPriorityOffset
   let inner: FocusPriorityOffset
@@ -259,7 +261,8 @@ private struct NestedFocusPriorityFixture: View {
 
 }
 
-private struct SameOffsetFocusPriorityFixture: View {
+@MainActor
+private struct SameOffsetFocusPriorityFixture: @MainActor View {
   @State private var changed = false
   @State private var position = ScrollCellOffset.zero
 

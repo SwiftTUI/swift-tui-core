@@ -671,11 +671,11 @@ private final class ReaderRecordingHost: TerminalHost, ClipboardWritingHost,
   var copied: String?
   var clipboard: String?
   var clipboardReads = 0
-  @MainActor func readClipboard() throws -> String? {
+  func readClipboard() throws -> String? {
     clipboardReads += 1
     return clipboard
   }
-  @MainActor func writeClipboard(_ text: String) throws -> Bool {
+  func writeClipboard(_ text: String) throws -> Bool {
     copied = text
     return true
   }

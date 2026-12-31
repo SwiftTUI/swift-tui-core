@@ -437,7 +437,7 @@ private final class SetACounterProbe {
 }
 
 @MainActor
-private struct SetACounter: View {
+private struct SetACounter: @MainActor View {
   let label: String
   let probe: SetACounterProbe?
   @State private var count: Int
@@ -461,7 +461,7 @@ private struct SetACounter: View {
 }
 
 @MainActor
-private struct SetAKeyedCounters: View {
+private struct SetAKeyedCounters: @MainActor View {
   let explicitIdentity: Bool
   let probe: SetACounterProbe?
   @State private var keys = ["A", "B", "C"]
@@ -498,7 +498,7 @@ private struct SetAKeyedCounters: View {
 }
 
 @MainActor
-private struct SetAFlattenedCounters: View {
+private struct SetAFlattenedCounters: @MainActor View {
   @State private var reversed = false
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
@@ -517,7 +517,7 @@ private struct SetAFlattenedCounters: View {
 }
 
 @MainActor
-private struct SetANestedCounters: View {
+private struct SetANestedCounters: @MainActor View {
   @State private var parentsReversed = false
   @State private var childrenReversed = false
   var body: some View {
@@ -553,7 +553,7 @@ extension EnvironmentValues {
 }
 
 @MainActor
-private struct SetAEnvironmentReader: View {
+private struct SetAEnvironmentReader: @MainActor View {
   let label: String
   @Binding var lastRead: String
   @Environment(\.setAStateToken) private var token
@@ -570,7 +570,7 @@ private struct SetAEnvironmentReader: View {
 }
 
 @MainActor
-private struct SetAEnvironmentRoot: View {
+private struct SetAEnvironmentRoot: @MainActor View {
   @State private var generation = 0
   @State private var reversed = false
   @State private var masked = false
@@ -605,7 +605,7 @@ private struct SetAEnvironmentRoot: View {
 }
 
 @MainActor
-private struct SetAPathDestination: View {
+private struct SetAPathDestination: @MainActor View {
   let value: Int
   @State private var local = 0
   var body: some View {
@@ -617,7 +617,7 @@ private struct SetAPathDestination: View {
 }
 
 @MainActor
-private struct SetAPathRoot: View {
+private struct SetAPathRoot: @MainActor View {
   @State private var path: [Int] = []
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
@@ -654,7 +654,7 @@ private struct SetAPresentationFields: Sendable {
 }
 
 @MainActor
-private struct SetAProjectedNavigation: View {
+private struct SetAProjectedNavigation: @MainActor View {
   let usesItem: Bool
   @State private var fields = SetAPresentationFields()
   @State private var second = false
@@ -686,7 +686,7 @@ private struct SetAProjectedNavigation: View {
 }
 
 @MainActor
-private struct SetAProjectedDestination: View {
+private struct SetAProjectedDestination: @MainActor View {
   let label: String
   let switchSource: @MainActor () -> Void
   @State private var local = 0
@@ -721,7 +721,7 @@ private final class SetATaskProbe {
 }
 
 @MainActor
-private struct SetATaskRoot: View {
+private struct SetATaskRoot: @MainActor View {
   let probe: SetATaskProbe
   @State private var generation = 0
   @State private var unrelated = 0
@@ -758,7 +758,7 @@ private struct SetATaskRoot: View {
 }
 
 @MainActor
-private struct SetATwinTasks: View {
+private struct SetATwinTasks: @MainActor View {
   let probe: SetATaskProbe
   @State private var generation = 0
   var body: some View {

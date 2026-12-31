@@ -186,7 +186,7 @@ package struct TransitionEffectSample: Sendable {
 /// node was removed from the live resolved tree, along with the parent
 /// identity and child-index needed to re-inject the subtree in roughly
 /// the same visual position during the removal animation.
-package struct RemovalEntry: Sendable {
+package struct RemovalEntry {
   package var identity: Identity
   package var snapshot: ResolvedNode
   package var parentIdentity: Identity?

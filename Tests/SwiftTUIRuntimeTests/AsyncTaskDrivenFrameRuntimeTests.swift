@@ -95,7 +95,8 @@ private struct AsyncLifecycleTaskFrameProbe: View {
   }
 }
 
-private struct AsyncActionTaskFrameProbe: View {
+@MainActor
+private struct AsyncActionTaskFrameProbe: @MainActor View {
   @State private var status = "idle"
 
   var body: some View {

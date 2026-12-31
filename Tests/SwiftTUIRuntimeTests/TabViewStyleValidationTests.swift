@@ -46,7 +46,8 @@ struct TabViewStyleValidationTests {
 
   /// Resolves to a fixed value and renders it through the automatic
   /// body, so a fallback is visible as the automatic strip.
-  private struct FixedResolutionTabViewStyle: TabViewStyle {
+  @MainActor
+  private struct FixedResolutionTabViewStyle: @MainActor TabViewStyle {
     let label: String
     let fixed: ResolvedTabViewStyle
 
@@ -59,7 +60,6 @@ struct TabViewStyleValidationTests {
       fixed
     }
 
-    @MainActor
     func makeBody(configuration: TabViewStyleBodyConfiguration) -> some View {
       AutomaticTabViewStyle().makeBody(configuration: configuration)
     }

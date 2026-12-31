@@ -94,7 +94,6 @@ package struct IndexedChildMeasurementSignature: Equatable, Sendable,
 /// Entries are pure derived memoization — the adopting source content-verifies
 /// them (element ids + identity root + entity scope) before use, so a stale
 /// entry can only miss, never corrupt.
-@MainActor
 package protocol RetainedIndexedChildSourceArtifacts: AnyObject {
   /// The last frame in which the container declared a source over these
   /// elements.
@@ -123,6 +122,20 @@ package protocol IndexedChildSource: Sendable {
   /// the eager path's group-splice arm. Elements that realize to a single
   /// view contribute themselves (the default).
   func childElements(at index: Int) -> [ResolvedNode]
+
+  /// The head-side realizer for sources whose elements evaluate authored
+  /// content against the live graph, or `nil` when every element is already
+  /// a value (snapshots, static fragments). The frame tail never calls it; it
+  /// records an ``IndexedChildRealizationRequest`` instead.
+  var indexedChildRealizer: (any IndexedChildRealizer)? { get }
+
+  /// `child(at:)` when the element is available without the frame head, or
+  /// `nil` when ``indexedChildRealizer`` must realize it first. Layout reads
+  /// elements only through this and ``availableChildElements(at:)``.
+  func availableChild(at index: Int) -> ResolvedNode?
+
+  /// `childElements(at:)` when available without the frame head.
+  func availableChildElements(at index: Int) -> [ResolvedNode]?
 
   /// The element's identity WITHOUT realizing it, when the source can
   /// derive one (proposal 2026-07-13-002 Stage 2.2: windowed measurement
@@ -179,6 +192,16 @@ package protocol IndexedChildSource: Sendable {
 
 extension IndexedChildSource {
   package var duplicateEntityIssues: [RuntimeIssue] { [] }
+  package var indexedChildRealizer: (any IndexedChildRealizer)? { nil }
+
+  package func availableChild(at index: Int) -> ResolvedNode? {
+    child(at: index)
+  }
+
+  package func availableChildElements(at index: Int) -> [ResolvedNode]? {
+    childElements(at: index)
+  }
+
   package var canRunOnWorker: Bool { false }
   package var workerResolvedChildren: [ResolvedNode]? { nil }
   package var tableColumnWidthRetention: TableColumnWidthRetention? { nil }

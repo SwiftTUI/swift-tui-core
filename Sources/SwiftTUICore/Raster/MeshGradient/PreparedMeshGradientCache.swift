@@ -1,4 +1,5 @@
 import DequeModule
+import Synchronization
 
 /// A bounded process-wide cache of bounds-specialized mesh preparation.
 package final class PreparedMeshGradientCache: Sendable {
@@ -72,7 +73,7 @@ package final class PreparedMeshGradientCache: Sendable {
     }
   }
 
-  private struct Storage {
+  private struct Storage: Sendable {
     var entries: [Key: CacheEntry] = [:]
     var order: Deque<AccessRecord> = []
     var lookups = 0

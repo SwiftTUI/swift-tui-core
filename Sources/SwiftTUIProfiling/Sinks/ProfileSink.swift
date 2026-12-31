@@ -14,10 +14,10 @@ package enum ProfileRecord: Sendable {
 /// the configured sinks and calls ``finish()`` once at process exit so buffered
 /// sinks can flush a reduced report.
 package protocol ProfileSink: Sendable {
-  @MainActor func emit(_ record: ProfileRecord)
-  @MainActor func finish()
+  func emit(_ record: ProfileRecord)
+  func finish()
 }
 
 extension ProfileSink {
-  @MainActor package func finish() {}
+  package func finish() {}
 }

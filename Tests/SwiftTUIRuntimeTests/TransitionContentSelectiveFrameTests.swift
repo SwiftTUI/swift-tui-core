@@ -519,7 +519,8 @@ private final class SelectiveTicker {
 }
 
 /// A row that owns a counter and shows it.
-private struct SelectiveTickerView: View {
+@MainActor
+private struct SelectiveTickerView: @MainActor View {
   let ticker: SelectiveTicker
   @State private var count = 0
 
@@ -534,7 +535,8 @@ private struct SelectiveTickerView: View {
 }
 
 /// A row that owns a flag and shows one of two views for it.
-private struct SelectiveFlipRow: View {
+@MainActor
+private struct SelectiveFlipRow: @MainActor View {
   let ticker: SelectiveTicker
   @State private var count = 0
 
@@ -598,7 +600,8 @@ private struct SelectiveAppearing: Transition {
 
   func body(content: Content, phase: TransitionPhase) -> some View {
     let log = log
-    return content.onAppear { log.completions.append("appear") }.opacity(1)
+    return content.onAppear { [log] in MainActor.assumeIsolated { log.completions.append("appear") }
+    }.opacity(1)
   }
 }
 

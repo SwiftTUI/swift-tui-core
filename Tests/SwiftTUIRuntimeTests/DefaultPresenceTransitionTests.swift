@@ -8,7 +8,8 @@ import Testing
 @MainActor
 @Suite
 struct DefaultPresenceTransitionTests {
-  private struct RuntimeHost: View {
+  @MainActor
+  private struct RuntimeHost: @MainActor View {
     @State private var visible = false
     var body: some View {
       VStack {
@@ -39,7 +40,8 @@ struct DefaultPresenceTransitionTests {
 
   @Test("default removal respects each stack's value animation", arguments: [false, true])
   func scopedRemoval(animatedWrite: Bool) throws {
-    struct Host: View {
+    @MainActor
+    struct Host: @MainActor View {
       @State private var visible = true
       let animatedWrite: Bool
 

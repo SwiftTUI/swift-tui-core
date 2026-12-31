@@ -135,7 +135,7 @@ extension Stepper {
         context: context,
         fallbackAuthoringScope: authoringScope
       )
-      let adjust: @MainActor @Sendable (Int) -> Bool = { delta in
+      let adjust: (Int) -> Bool = { delta in
         // Use the display's clamping rule against the live binding: several
         // inputs may arrive through this registration before the next render.
         // An inactive direction must not normalize an out-of-range model.

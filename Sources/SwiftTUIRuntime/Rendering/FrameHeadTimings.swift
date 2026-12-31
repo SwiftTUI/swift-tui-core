@@ -9,7 +9,6 @@ package enum FrameHeadTimingField {
   case animationApplyInterpolations
 }
 
-@MainActor
 package final class FrameHeadTimingRecorder {
   private let clock = ContinuousClock()
   private var timings = FrameHeadTimings()

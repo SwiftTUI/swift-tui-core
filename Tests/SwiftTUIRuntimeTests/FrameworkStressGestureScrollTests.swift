@@ -14,7 +14,6 @@ import Testing
 )
 struct FrameworkStressGestureScrollTests {}
 
-@MainActor
 private final class GestureScrollBox<Value> {
   var value: Value
 
@@ -55,7 +54,8 @@ extension FrameworkStressGestureScrollTests {
   }
 }
 
-private struct GestureScroll001Fixture: View {
+@MainActor
+private struct GestureScroll001Fixture: @MainActor View {
   let taps: GestureScrollBox<Int>
   @State private var enabled = true
 
@@ -98,7 +98,8 @@ extension FrameworkStressGestureScrollTests {
   }
 }
 
-private struct GestureScroll002Fixture: View {
+@MainActor
+private struct GestureScroll002Fixture: @MainActor View {
   let taps: GestureScrollBox<Int>
   @State private var enabled = false
 
@@ -219,7 +220,8 @@ extension FrameworkStressGestureScrollTests {
   }
 }
 
-private struct GestureScroll005Fixture: View {
+@MainActor
+private struct GestureScroll005Fixture: @MainActor View {
   static let identity = testIdentity("GestureScroll005", "Target")
 
   let taps: GestureScrollBox<Int>
@@ -267,7 +269,8 @@ extension FrameworkStressGestureScrollTests {
   }
 }
 
-private struct GestureScroll006Fixture: View {
+@MainActor
+private struct GestureScroll006Fixture: @MainActor View {
   static let identity = testIdentity("GestureScroll006", "Target")
 
   let taps: GestureScrollBox<Int>
@@ -322,7 +325,8 @@ extension FrameworkStressGestureScrollTests {
   }
 }
 
-private struct GestureScroll007Fixture: View {
+@MainActor
+private struct GestureScroll007Fixture: @MainActor View {
   let values: GestureScrollBox<[DragGesture.Value]>
   @State private var usesGlobal = false
 
@@ -368,7 +372,8 @@ extension FrameworkStressGestureScrollTests {
   }
 }
 
-private struct GestureScroll008Fixture: View {
+@MainActor
+private struct GestureScroll008Fixture: @MainActor View {
   let changes: GestureScrollBox<Int>
   @State private var minimumDistance = 8.0
 
@@ -415,7 +420,8 @@ extension FrameworkStressGestureScrollTests {
   }
 }
 
-private struct GestureScroll009Fixture: View {
+@MainActor
+private struct GestureScroll009Fixture: @MainActor View {
   let fires: GestureScrollBox<Int>
   @State private var removed = false
 
@@ -462,7 +468,8 @@ extension FrameworkStressGestureScrollTests {
   }
 }
 
-private struct GestureScroll010Fixture: View {
+@MainActor
+private struct GestureScroll010Fixture: @MainActor View {
   let fires: GestureScrollBox<Int>
   @State private var requiredCount = 3
 
@@ -506,7 +513,8 @@ extension FrameworkStressGestureScrollTests {
   }
 }
 
-private struct GestureScroll011Fixture: View {
+@MainActor
+private struct GestureScroll011Fixture: @MainActor View {
   static let identity = testIdentity("GestureScroll011", "Target")
 
   let events: GestureScrollBox<[String]>
@@ -571,7 +579,8 @@ extension FrameworkStressGestureScrollTests {
   }
 }
 
-private struct GestureScroll012Fixture: View {
+@MainActor
+private struct GestureScroll012Fixture: @MainActor View {
   let phases: GestureScrollBox<[String]>
   let drops: GestureScrollBox<Int>
 
@@ -624,7 +633,8 @@ extension FrameworkStressGestureScrollTests {
   }
 }
 
-private struct GestureScroll013Fixture: View {
+@MainActor
+private struct GestureScroll013Fixture: @MainActor View {
   let destinations: GestureScrollBox<[String]>
   @State private var targetsSecond = false
 
@@ -685,7 +695,8 @@ extension FrameworkStressGestureScrollTests {
   }
 }
 
-private struct GestureScroll014Fixture: View {
+@MainActor
+private struct GestureScroll014Fixture: @MainActor View {
   let destinations: GestureScrollBox<[String]>
   @State private var includesInner = true
 
@@ -786,7 +797,8 @@ extension FrameworkStressGestureScrollTests {
   }
 }
 
-private struct GestureScroll016Fixture: View {
+@MainActor
+private struct GestureScroll016Fixture: @MainActor View {
   let position: GestureScrollBox<ScrollCellOffset>
 
   var body: some View {
@@ -835,7 +847,8 @@ extension FrameworkStressGestureScrollTests {
   }
 }
 
-private struct GestureScroll017Fixture: View {
+@MainActor
+private struct GestureScroll017Fixture: @MainActor View {
   let position: GestureScrollBox<ScrollCellOffset>
   @State private var targetRow = 9
 
@@ -886,7 +899,8 @@ extension FrameworkStressGestureScrollTests {
   }
 }
 
-private struct GestureScroll018Fixture: View {
+@MainActor
+private struct GestureScroll018Fixture: @MainActor View {
   let first: GestureScrollBox<ScrollCellOffset>
   let second: GestureScrollBox<ScrollCellOffset>
 
@@ -898,7 +912,8 @@ private struct GestureScroll018Fixture: View {
   }
 }
 
-private struct GestureScroll018Reader: View {
+@MainActor
+private struct GestureScroll018Reader: @MainActor View {
   let label: String
   let position: GestureScrollBox<ScrollCellOffset>
 
@@ -948,7 +963,8 @@ extension FrameworkStressGestureScrollTests {
   }
 }
 
-private struct GestureScroll019Fixture: View {
+@MainActor
+private struct GestureScroll019Fixture: @MainActor View {
   static let scrollIdentity = testIdentity("GestureScroll019", "Scroll")
 
   let first: GestureScrollBox<ScrollCellOffset>
@@ -1001,7 +1017,8 @@ extension FrameworkStressGestureScrollTests {
   }
 }
 
-private struct GestureScroll020Fixture: View {
+@MainActor
+private struct GestureScroll020Fixture: @MainActor View {
   let outer: GestureScrollBox<ScrollCellOffset>
   let inner: GestureScrollBox<ScrollCellOffset>
 
@@ -1056,7 +1073,8 @@ extension FrameworkStressGestureScrollTests {
   }
 }
 
-private struct GestureScroll021Fixture: View {
+@MainActor
+private struct GestureScroll021Fixture: @MainActor View {
   let position: GestureScrollBox<ScrollCellOffset>
   @State private var includesTarget = true
 
@@ -1117,7 +1135,8 @@ extension FrameworkStressGestureScrollTests {
   }
 }
 
-private struct GestureScroll022Fixture: View {
+@MainActor
+private struct GestureScroll022Fixture: @MainActor View {
   let position: GestureScrollBox<ScrollCellOffset>
   @State private var expanded = false
 
@@ -1170,7 +1189,8 @@ extension FrameworkStressGestureScrollTests {
   }
 }
 
-private struct GestureScroll023Fixture: View {
+@MainActor
+private struct GestureScroll023Fixture: @MainActor View {
   let position: GestureScrollBox<ScrollCellOffset>
 
   var body: some View {
@@ -1237,7 +1257,8 @@ extension FrameworkStressGestureScrollTests {
   }
 }
 
-private struct GestureScroll024Fixture: View {
+@MainActor
+private struct GestureScroll024Fixture: @MainActor View {
   let position: GestureScrollBox<ScrollCellOffset>
   let activations: GestureScrollBox<Int>
 
@@ -1290,7 +1311,8 @@ extension FrameworkStressGestureScrollTests {
   }
 }
 
-private struct GestureScroll025Fixture: View {
+@MainActor
+private struct GestureScroll025Fixture: @MainActor View {
   let outer: GestureScrollBox<ScrollCellOffset>
   let inner: GestureScrollBox<ScrollCellOffset>
   let activations: GestureScrollBox<Int>
@@ -1348,7 +1370,8 @@ extension FrameworkStressGestureScrollTests {
   }
 }
 
-private struct GestureScroll026Fixture: View {
+@MainActor
+private struct GestureScroll026Fixture: @MainActor View {
   let events: GestureScrollBox<[String]>
   @State private var suppressesSubviews = false
 
@@ -1375,7 +1398,7 @@ private struct GestureScroll026Fixture: View {
 private struct GestureScroll026RetainedChild: View, Equatable {
   let events: GestureScrollBox<[String]>
 
-  nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
+  static func == (lhs: Self, rhs: Self) -> Bool {
     lhs.events === rhs.events
   }
 
@@ -1428,7 +1451,8 @@ extension FrameworkStressGestureScrollTests {
   }
 }
 
-private struct GestureScroll027Fixture: View {
+@MainActor
+private struct GestureScroll027Fixture: @MainActor View {
   let events: GestureScrollBox<[String]>
   @State private var suppressesSubviews = false
 
@@ -1451,7 +1475,7 @@ private struct GestureScroll027RetainedChild: View, Equatable {
   let suppressesSubviews: Binding<Bool>
   let events: GestureScrollBox<[String]>
 
-  nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
+  static func == (lhs: Self, rhs: Self) -> Bool {
     lhs.events === rhs.events
   }
 

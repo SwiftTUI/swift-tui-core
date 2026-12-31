@@ -158,7 +158,7 @@ private final class NestedPresentationProbe {
 }
 
 @MainActor
-private struct NestedPresentationFixture: View {
+private struct NestedPresentationFixture: @MainActor View {
   let kind: ParentKind
   let probe: NestedPresentationProbe
   @State private var showsParent = false
@@ -196,7 +196,7 @@ private struct NestedPresentationFixture: View {
 }
 
 @MainActor
-private struct NestedPresentationBody: View {
+private struct NestedPresentationBody: @MainActor View {
   let probe: NestedPresentationProbe
   @State private var showsSheet = false
 

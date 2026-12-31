@@ -30,7 +30,6 @@ public struct ProfiledMemorySnapshot: Sendable {
 public enum ProfiledMemory {
   /// Snapshots every registered occupancy provider once. Includes the synthetic
   /// `MemoryMetricRegistry.providerCount` meta metric.
-  @MainActor
   public static func snapshot() -> [ProfiledMemorySnapshot] {
     MemoryMetricCollector().collect().map {
       ProfiledMemorySnapshot(

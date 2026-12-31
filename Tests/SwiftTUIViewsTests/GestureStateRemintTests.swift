@@ -14,7 +14,8 @@ struct GestureStateRemintTests {
     var snapshot: ImperativeStateOwnerScopeSnapshot?
   }
 
-  private struct GestureRemintProbe: View {
+  @MainActor
+  private struct GestureRemintProbe: @MainActor View {
     static let column: UInt = 9
 
     @GestureState private var offset: Int

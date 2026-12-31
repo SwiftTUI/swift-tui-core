@@ -105,6 +105,13 @@ run_repo_policy_phase() {
   run_repo_policy_check \
     "$mode" \
     "$repo_root" \
+    "Check the concurrency escape-hatch budget" \
+    "./Scripts/check_concurrency_hatch_budget.sh" \
+    ./Scripts/check_concurrency_hatch_budget.sh
+
+  run_repo_policy_check \
+    "$mode" \
+    "$repo_root" \
     "Check recovery markers" \
     "python3 Scripts/check_recovery_markers.py" \
     python3 Scripts/check_recovery_markers.py

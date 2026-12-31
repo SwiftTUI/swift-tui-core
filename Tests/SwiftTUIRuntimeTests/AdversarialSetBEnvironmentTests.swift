@@ -291,7 +291,8 @@ private struct SetBHitTestingFixture: View {
   }
 }
 
-private struct SetBPreferenceChangeFixture: View {
+@MainActor
+private struct SetBPreferenceChangeFixture: @MainActor View {
   let probe: SetBEventProbe
   @State private var n = 1
   @State private var other = 0

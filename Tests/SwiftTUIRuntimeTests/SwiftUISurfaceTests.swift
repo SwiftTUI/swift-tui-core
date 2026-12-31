@@ -404,7 +404,8 @@ private final class SnapshotCounterVisibility {
 
 /// Holds one counter instance, so every snapshot of this value reuses the same
 /// `@State` box, and shows it only while `visibility` says so.
-private struct RemovableSnapshotCounter: View {
+@MainActor
+private struct RemovableSnapshotCounter: @MainActor View {
   let visibility: SnapshotCounterVisibility
   let counter = BodyBasedStatefulCounter()
 
@@ -513,8 +514,9 @@ struct SwiftUISurfaceTests {
   }
 
   @Test(
-    "public lifecycle modifiers register on the resolved node without executing during resolution")
-  func publicLifecycleModifiersRegisterWithoutExecuting() async throws {
+    "public lifecycle modifiers register on the resolved node without executing during resolution"
+  )
+  @MainActor func publicLifecycleModifiersRegisterWithoutExecuting() async throws {
     final class CounterBox: Sendable {
       private struct State: Sendable {
         var appearCount = 0
@@ -544,18 +546,21 @@ struct SwiftUISurfaceTests {
     let lifecycleRegistry = LifecycleRegistry()
     let taskRegistry = TaskRegistry()
 
-    let resolved = Resolver().resolve(
-      Text("Load")
-        .onAppear { counters.appearCount += 1 }
-        .onDisappear { counters.disappearCount += 1 }
-        .task(priority: .high) { counters.taskCount += 1 },
-      in: .init(
-        identity: testIdentity("Root"),
-        draftLifecycleRegistry: lifecycleRegistry,
-        draftTaskRegistry: taskRegistry,
-        applyEnvironmentValues: true
+    let session = LiveViewGraphRegistry()
+    let resolved = LiveViewGraphRegistry.withBound(session) {
+      Resolver().resolve(
+        Text("Load")
+          .onAppear { counters.appearCount += 1 }
+          .onDisappear { counters.disappearCount += 1 }
+          .task(priority: .high) { counters.taskCount += 1 },
+        in: .init(
+          identity: testIdentity("Root"),
+          draftLifecycleRegistry: lifecycleRegistry,
+          draftTaskRegistry: taskRegistry,
+          applyEnvironmentValues: true
+        )
       )
-    )
+    }
 
     #expect(resolved.identity == testIdentity("Root"))
     #expect(counters.appearCount == 0)
@@ -572,11 +577,11 @@ struct SwiftUISurfaceTests {
     let taskRegistration = try #require(taskRegistry.registration(for: testIdentity("Root")))
     #expect([taskRegistration.descriptor] == resolved.lifecycleMetadata.tasks)
 
-    await MainActor.run {
+    await LiveViewGraphRegistry.withSession(session, owner: MainActor.shared) {
       lifecycleRegistry.appearHandler(for: "Root#appear[0]")?()
       lifecycleRegistry.disappearHandler(for: "Root#disappear[0]")?()
+      await taskRegistration.run()
     }
-    await taskRegistration.run()
 
     #expect(counters.appearCount == 1)
     #expect(counters.disappearCount == 1)
@@ -3501,12 +3506,17 @@ struct SwiftUISurfaceTests {
         listRowIdentity(for: testIdentity("PresetList"), rowIndex: 2),
       ])
     #expect(artifacts.rasterSurface.lines.joined(separator: "\n").contains("▌ Zero"))
-    #expect(registry.dispatch(identity: testIdentity("PresetList"), keyPress: KeyPress(.arrowDown)))
+    #expect(
+      renderer.withOwnRegistry {
+        registry.dispatch(identity: testIdentity("PresetList"), keyPress: KeyPress(.arrowDown))
+      })
     #expect(box.value == 2)
     #expect(
-      actionRegistry.dispatch(
-        identity: listRowIdentity(for: testIdentity("PresetList"), rowIndex: 2)
-      )
+      renderer.withOwnRegistry {
+        actionRegistry.dispatch(
+          identity: listRowIdentity(for: testIdentity("PresetList"), rowIndex: 2)
+        )
+      }
     )
     #expect(box.value == 4)
   }
@@ -3830,7 +3840,10 @@ struct SwiftUISurfaceTests {
     #expect(surface.contains("Name"))
     #expect(surface.contains("│ Alpha"))
     #expect(
-      registry.dispatch(identity: testIdentity("MetricsTable"), keyPress: KeyPress(.arrowDown)))
+      renderer.withOwnRegistry {
+        registry.dispatch(identity: testIdentity("MetricsTable"), keyPress: KeyPress(.arrowDown))
+      }
+    )
     #expect(box.value == "beta")
   }
 
@@ -4122,7 +4135,10 @@ struct SwiftUISurfaceTests {
     let surface = artifacts.rasterSurface.lines.joined(separator: "\n")
     #expect(artifacts.semanticSnapshot.focusRegions.isEmpty)
     #expect(
-      !registry.dispatch(identity: testIdentity("ReadOnlyTable"), keyPress: KeyPress(.arrowDown)))
+      !renderer.withOwnRegistry {
+        registry.dispatch(identity: testIdentity("ReadOnlyTable"), keyPress: KeyPress(.arrowDown))
+      }
+    )
     #expect(surface.contains("Alpha"))
     #expect(surface.contains("Beta"))
     #expect(!surface.contains("| Alpha"))
@@ -7788,7 +7804,6 @@ private func centringMarkerOffsets(in lines: [String], axis: SwiftTUIViews.Axis)
 }
 
 private struct FieldContentProbeStyle: TextFieldStyle {
-  @MainActor
   func makeBody(
     configuration: TextFieldStyleConfiguration
   ) -> some View {

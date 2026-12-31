@@ -44,7 +44,6 @@ extension RunLoop {
     effectiveEnvironmentValues.pointerInputCapabilities =
       hostConfiguration.pointer
     effectiveEnvironmentValues.focusedIdentity = focusTracker.currentFocusIdentity
-    effectiveEnvironmentValues.focusedValues = currentFocusedValues
     effectiveEnvironmentValues.pressedIdentity = pressedIdentity
     effectiveEnvironmentValues.accessibilityPreferences =
       effectiveAccessibilityPreferences(hostConfiguration: hostConfiguration)
@@ -70,6 +69,9 @@ extension RunLoop {
     }
     if effectiveEnvironmentValues.terminalHandoff.isPlaceholder {
       effectiveEnvironmentValues.terminalHandoff = runtimeTerminalHandoffAction()
+    }
+    if effectiveEnvironmentValues.dismissSession.isPlaceholder, let sessionDismissal {
+      effectiveEnvironmentValues.dismissSession = runtimeDismissSessionAction(sessionDismissal)
     }
     // Batches the scheduler's latest-wins coalescing displaced never ride a
     // frame, so their `withAnimation` completions must be parked here or
@@ -128,6 +130,9 @@ extension RunLoop {
     context.draftDefaultFocusRegistry = liveDefaultFocusRegistry
     context.draftFocusBindingRegistry = liveFocusBindingRegistry
     context.draftFocusedValuesRegistry = liveFocusedValuesRegistry
+    // The run loop owns its graph's focused values: seed the root context
+    // with them, ahead of the renderer attaching the graph.
+    context.focusedValues = currentFocusedValues
     context.draftScrollPositionRegistry = liveScrollPositionRegistry
     context.propagated.liveScrollPositionRegistry = liveScrollPositionRegistry
     context.propagated.liveKeyHandlerRegistry = liveKeyHandlerRegistry

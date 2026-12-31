@@ -9,7 +9,6 @@
 /// (anchor, selection, viewport) and no phase product ever writes state. A
 /// layout-time reveal that persisted itself is the invalidation-loop bug
 /// class; input-time mutation avoids it by construction.
-@MainActor
 package struct CollectionScrollCurrency {
   package let identity: Identity
   private let estimatedGeometry: CollectionScrollGeometry
@@ -24,8 +23,7 @@ package struct CollectionScrollCurrency {
   /// measures "already visible" against. It receives the viewport height and
   /// the row geometry in use, so a fallback offset maps to display lines the
   /// way the layout does.
-  private let windowMetrics:
-    @MainActor (Int, CollectionScrollGeometry) -> (offset: Int, visibleLineCount: Int)
+  private let windowMetrics: (Int, CollectionScrollGeometry) -> (offset: Int, visibleLineCount: Int)
   /// The fewest display lines one row can take. A table row whose following
   /// separator is hidden takes a single line, although the estimated stride
   /// of an unmeasured table row is two.
@@ -39,7 +37,7 @@ package struct CollectionScrollCurrency {
     registry: ScrollPositionRegistry?,
     minimumRowLineSpan: Int? = nil,
     windowMetrics:
-      @escaping @MainActor (Int, CollectionScrollGeometry) -> (
+      @escaping (Int, CollectionScrollGeometry) -> (
         offset: Int, visibleLineCount: Int
       )
   ) {
@@ -442,7 +440,7 @@ extension CollectionScrollCurrency {
   /// target to one of the collection's rows, or `nil` when it names none.
   func registerScrollPosition(
     with intake: HandlerDescriptorIntake,
-    resolvingRow rowIndex: @escaping @MainActor (ScrollTargetQuery) -> Int?
+    resolvingRow rowIndex: @escaping (ScrollTargetQuery) -> Int?
   ) {
     intake.registerScrollPosition(
       identity: identity,
@@ -477,7 +475,6 @@ extension CollectionScrollCurrency {
 
 private let collectionScrollAnchorStateSlot = StateSlotOrdinals.collectionScrollAnchor
 
-@MainActor
 package func storedCollectionScrollAnchor(
   in ownerNode: SwiftTUICore.ViewNode?
 ) -> CollectionScrollAnchor? {
@@ -489,7 +486,6 @@ package func storedCollectionScrollAnchor(
   }
 }
 
-@MainActor
 package func setStoredCollectionScrollAnchor(
   _ anchor: CollectionScrollAnchor?,
   in ownerNode: SwiftTUICore.ViewNode?,
@@ -507,7 +503,6 @@ package func setStoredCollectionScrollAnchor(
 /// Maps a key to a scroll movement on a collection, mirroring the
 /// vocabulary `ScrollView` already answers to. Returns `false` for keys the
 /// collection does not own so selection handling still sees them.
-@MainActor
 package func applyCollectionScrollKey(
   _ key: Key,
   to currency: CollectionScrollCurrency

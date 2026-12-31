@@ -373,7 +373,8 @@ private final class SetCDynModel {
 
 private enum SetCAppendMode { case eager, eagerIdentified, lazy, horizontal }
 
-private struct SetCAppendRoot: View {
+@MainActor
+private struct SetCAppendRoot: @MainActor View {
   let mode: SetCAppendMode
   let model: SetCDynModel
   @State private var count = 20
@@ -415,7 +416,8 @@ private struct SetCAppendRoot: View {
   }
 }
 
-private struct SetCListAppendRoot: View {
+@MainActor
+private struct SetCListAppendRoot: @MainActor View {
   let model: SetCDynModel
   let scrollsToAppended: Bool
   @State private var items = Array(0..<20)
@@ -436,7 +438,8 @@ private struct SetCListAppendRoot: View {
   }
 }
 
-private struct SetCModelRowsRoot: View {
+@MainActor
+private struct SetCModelRowsRoot: @MainActor View {
   let model: SetCDynModel
 
   var body: some View {
@@ -459,7 +462,8 @@ private struct SetCModelRowsRoot: View {
   }
 }
 
-private struct SetCReinsertedRoot: View {
+@MainActor
+private struct SetCReinsertedRoot: @MainActor View {
   let model: SetCDynModel
 
   var body: some View {
@@ -478,7 +482,8 @@ private struct SetCReinsertedRoot: View {
   }
 }
 
-private struct SetCTextInScrollRoot: View {
+@MainActor
+private struct SetCTextInScrollRoot: @MainActor View {
   let model: SetCDynModel
   let editor: Bool
   @State private var text = "abc"

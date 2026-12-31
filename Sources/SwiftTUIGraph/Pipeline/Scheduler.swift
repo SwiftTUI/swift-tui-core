@@ -252,13 +252,12 @@ extension FrameScheduling {
 }
 
 /// Owns one independently replaceable deadline for the lifetime of a runtime producer.
-@MainActor
 package final class FrameDeadlineHandle {
-  private let update: @MainActor @Sendable (ObjectIdentifier, MonotonicInstant?, Bool) -> Void
+  private let update: (ObjectIdentifier, MonotonicInstant?, Bool) -> Void
   private var hasRequested = false
 
   package init(
-    update: @escaping @MainActor @Sendable (ObjectIdentifier, MonotonicInstant?, Bool) -> Void
+    update: @escaping (ObjectIdentifier, MonotonicInstant?, Bool) -> Void
   ) {
     self.update = update
   }
@@ -274,11 +273,10 @@ package final class FrameDeadlineHandle {
     update(ObjectIdentifier(self), nil, false)
   }
 
-  isolated deinit { cancel() }
+  deinit { cancel() }
 }
 
 extension FrameScheduling {
-  @MainActor
   package func makeDeadlineHandle() -> FrameDeadlineHandle {
     FrameDeadlineHandle { [weak self] owner, instant, keepingEarlier in
       if let scheduler = self as? FrameScheduler {

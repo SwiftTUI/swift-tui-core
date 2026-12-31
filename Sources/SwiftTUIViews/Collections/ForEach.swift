@@ -5,13 +5,13 @@ public struct ForEach<Data, ID, Content>: PrimitiveView, IterativeResolvableView
 where Data: RandomAccessCollection, ID: Hashable & Sendable, Content: View {
   public var data: Data
   public var id: KeyPath<Data.Element, ID>
-  package let content: @MainActor (Data.Element) -> Content
+  package let content: (Data.Element) -> Content
   private let authoringScope: StateOwnerScope?
 
   public init(
     _ data: Data,
     id: KeyPath<Data.Element, ID>,
-    @ViewBuilder content: @escaping @MainActor (Data.Element) -> Content
+    @ViewBuilder content: @escaping (Data.Element) -> Content
   ) {
     self.data = data
     self.id = id
@@ -107,22 +107,24 @@ extension ForEach: DeclaredChildrenView {
       let occurrence = occurrences[offset]
       let component = names.component(for: id, occurrence: occurrence)
       children.append(
-        ScopedContentPayload(resolveElementsWork: { _, placementRoot in
+        ScopedContentPayload(
+          capturing: (forEach: self, element: element, scope: iterationAuthoringScope)
+        ) { captured, _, placementRoot in
           let baseContext = slotContext.applying(to: placementRoot)
           let iteration = makeForEachIteration(
-            element: element,
+            element: captured.element,
             id: id,
             offset: offset,
             occurrence: occurrence,
             elementIdentity: baseContext.identity.child(component),
             in: baseContext,
-            authoringScope: iterationAuthoringScope
+            authoringScope: captured.scope
           )
           return iteration.resolveElementsWork(
-            content: content,
+            content: captured.forEach.content,
             consumingAs: .declaredChildren
           )
-        })
+        }
       )
     }
   }
@@ -149,22 +151,23 @@ extension ForEach: DeclaredChildrenView {
       children.append(
         PortalAttachmentPayload(
           hasDeclaredContent: Content.self != EmptyView.self,
-          resolveElementsWork: { _, placementRoot in
-            let baseContext = slotContext.applying(to: placementRoot)
-            let iteration = makeForEachIteration(
-              element: element,
-              id: id,
-              offset: offset,
-              occurrence: occurrence,
-              elementIdentity: baseContext.identity.child(component),
-              in: baseContext,
-              authoringScope: iterationAuthoringScope
-            )
-            return iteration.resolveElementsWork(
-              content: content,
-              consumingAs: .declaredChildren
-            )
-          })
+          capturing: (forEach: self, element: element, scope: iterationAuthoringScope)
+        ) { captured, _, placementRoot in
+          let baseContext = slotContext.applying(to: placementRoot)
+          let iteration = makeForEachIteration(
+            element: captured.element,
+            id: id,
+            offset: offset,
+            occurrence: occurrence,
+            elementIdentity: baseContext.identity.child(component),
+            in: baseContext,
+            authoringScope: captured.scope
+          )
+          return iteration.resolveElementsWork(
+            content: captured.forEach.content,
+            consumingAs: .declaredChildren
+          )
+        }
       )
     }
   }
@@ -176,7 +179,7 @@ extension ForEach: DeclaredChildrenView {
     visitor: (
       _ child: Any,
       _ childContext: ResolveContext,
-      _ resolveOne: @escaping @MainActor () -> ResolvedNode
+      _ resolveOne: @escaping () -> ResolvedNode
     ) -> Void
   ) {
     let childContext = context.indexedChild(
@@ -211,7 +214,7 @@ extension ForEach: DeclaredChildrenView {
 extension ForEach where Data.Element: Identifiable, ID == Data.Element.ID {
   public init(
     _ data: Data,
-    @ViewBuilder content: @escaping @MainActor (Data.Element) -> Content
+    @ViewBuilder content: @escaping (Data.Element) -> Content
   ) {
     self.init(data, id: \.id, content: content)
   }
@@ -220,7 +223,7 @@ extension ForEach where Data.Element: Identifiable, ID == Data.Element.ID {
 extension ForEach where Data == Range<Int>, ID == Int {
   public init(
     _ data: Range<Int>,
-    @ViewBuilder content: @escaping @MainActor (Int) -> Content
+    @ViewBuilder content: @escaping (Int) -> Content
   ) {
     self.init(data, id: \.self, content: content)
   }

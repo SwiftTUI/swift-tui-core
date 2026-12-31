@@ -61,9 +61,9 @@ package struct HostEnvironmentProbe: View {
   @Environment(\.cellPixelMetrics) private var cellPixelMetrics
   @Environment(\.pointerInputCapabilities) private var pointer
 
-  private let record: @MainActor (HostEnvironmentReading) -> Void
+  private let record: (HostEnvironmentReading) -> Void
 
-  package init(record: @escaping @MainActor (HostEnvironmentReading) -> Void) {
+  package init(record: @escaping (HostEnvironmentReading) -> Void) {
     self.record = record
   }
 

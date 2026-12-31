@@ -37,19 +37,16 @@ package struct PeekedTabChildMetadata {
 ///
 /// Built-in modifiers should report label/tag semantics here instead
 /// of attaching them to concrete wrapper views.
-@MainActor
 package protocol TabItemMetadataProvidingModifier: ViewModifier {
   var tabItemMetadataContribution: PeekedTabChildMetadata { get }
 }
 
 /// Structured metadata-peeking hook for authored tab child trees.
-@MainActor
 package protocol TabMetadataPeekingView {
   var peekedTabChildMetadata: PeekedTabChildMetadata { get }
 }
 
 /// Declaration-level hook for `Tab`-style child declarations.
-@MainActor
 package protocol TabDeclarationView {
   var tabDeclarationMetadata: PeekedTabChildMetadata { get }
 }
@@ -84,7 +81,6 @@ where Content: TabDeclarationView & View, Modifier: ViewModifier {
   }
 }
 
-@MainActor
 package func peekTabChildMetadata(from view: Any) -> PeekedTabChildMetadata {
   if let declaration = view as? any TabDeclarationView {
     return declaration.tabDeclarationMetadata

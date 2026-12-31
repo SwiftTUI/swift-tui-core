@@ -1,6 +1,7 @@
 import SwiftTUICore
 @_spi(Testing) import SwiftTUITestSupport
 import SwiftTUIViews
+import Synchronization
 import Testing
 
 @_spi(Launch) @testable import SwiftTUIRuntime
@@ -188,86 +189,113 @@ private final class HandledLedger {
 /// A pulling reader over an in-memory queue. `idlePolling` mirrors the WASI
 /// reader's idle poll task; off, only the run loop's boundary pulls deliver.
 /// The poll is signal-driven rather than timed: `push`/`finish` notify it.
-@MainActor
-private final class ScriptedPullingReader: SynchronousInputPulling {
-  private var queue: [InputEvent] = []
-  private var sink: InputPullDeliverySink?
-  private var finished = false
-  private var pollingTask: Task<Void, Never>?
+private final class ScriptedPullingReader: SynchronousInputPulling, Sendable {
+  private struct State {
+    var queue: [InputEvent] = []
+    var sink: InputPullDeliverySink?
+    var finished = false
+    var pollingTask: Task<Void, Never>?
+    var pullCalls = 0
+    var inputEndedReports = 0
+  }
+
+  private let state = Mutex(State())
   private let idlePolling: Bool
   private let arrivals = MainActorConditionSignal()
-  private(set) var pullCalls = 0
-  private(set) var inputEndedReports = 0
+
+  var pullCalls: Int { state.withLock { $0.pullCalls } }
+  var inputEndedReports: Int { state.withLock { $0.inputEndedReports } }
 
   init(idlePolling: Bool) {
     self.idlePolling = idlePolling
   }
 
+  @MainActor
   func push(_ events: InputEvent...) {
-    queue.append(contentsOf: events)
+    state.withLock { $0.queue.append(contentsOf: events) }
     arrivals.notify()
   }
 
+  @MainActor
   func finish() {
-    finished = true
+    state.withLock { $0.finished = true }
     arrivals.notify()
   }
 
-  nonisolated func inputEvents() -> AsyncStream<InputEvent> {
+  func inputEvents() -> AsyncStream<InputEvent> {
     AsyncStream { $0.finish() }
   }
 
+  private var hasPendingPollWork: Bool {
+    state.withLock { !$0.queue.isEmpty || ($0.finished && $0.inputEndedReports == 0) }
+  }
+
   func installPullDelivery(_ sink: InputPullDeliverySink) {
-    self.sink = sink
+    state.withLock { $0.sink = sink }
     guard idlePolling else { return }
-    pollingTask = Task { @MainActor [weak self] in
+    let task = Task { @MainActor [weak self] in
       while !Task.isCancelled {
         guard let self else { return }
         await self.arrivals.wait(until: { [weak self] in
           guard let self else { return true }
-          return !self.queue.isEmpty || (self.finished && self.inputEndedReports == 0)
+          return self.hasPendingPollWork
         })
         guard !Task.isCancelled else { return }
         self.pullPendingInput()
       }
     }
+    state.withLock { $0.pollingTask = task }
   }
 
   @discardableResult
   func pullPendingInput() -> Int {
-    guard let sink else { return 0 }
-    pullCalls += 1
-    let events = queue
-    queue.removeAll()
+    let batch = state.withLock { state -> (InputPullDeliverySink, [InputEvent], Bool)? in
+      guard let sink = state.sink else { return nil }
+      state.pullCalls += 1
+      let events = state.queue
+      state.queue.removeAll()
+      let reportEnd = state.finished && state.inputEndedReports == 0
+      if reportEnd {
+        state.inputEndedReports += 1
+      }
+      return (sink, events, reportEnd)
+    }
+    guard let (sink, events, reportEnd) = batch else { return 0 }
     for event in events {
       sink.deliver(event)
     }
     if !events.isEmpty {
       sink.recordSourceRead(events.count, events.count)
     }
-    if finished, inputEndedReports == 0 {
-      inputEndedReports += 1
+    if reportEnd {
       sink.inputEnded()
     }
     return events.count
   }
 
   func uninstallPullDelivery() {
-    pollingTask?.cancel()
-    pollingTask = nil
-    sink = nil
+    let task = state.withLock { state -> Task<Void, Never>? in
+      let task = state.pollingTask
+      state.pollingTask = nil
+      state.sink = nil
+      return task
+    }
+    task?.cancel()
   }
 }
 
-@MainActor
 private final class IngressRecordingSink: FrameDiagnosticSink {
-  private(set) var committed: [CommittedFrameSample] = []
+  private let _committed = Mutex<[CommittedFrameSample]>([])
 
-  nonisolated init() {}
+  var committed: [CommittedFrameSample] {
+    _committed.withLock { $0 }
+  }
+
+  init() {}
 
   func record(_ sample: RuntimeFrameSample) {
     guard case .committed(let committedSample) = sample else { return }
-    committed.append(committedSample)
+    _committed.withLock { $0.append(committedSample) }
   }
 
   /// Every committed frame's counters summed: the per-frame counters are

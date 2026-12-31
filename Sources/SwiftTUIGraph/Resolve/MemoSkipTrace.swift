@@ -1,4 +1,5 @@
 import SwiftTUIPrimitives
+import Synchronization
 
 /// Memoization soundness diagnostics. Answers the design's kill-gate question —
 /// *how many recomputed nodes per interaction frame would have been memoizable,
@@ -44,11 +45,10 @@ import SwiftTUIPrimitives
 /// ``observes(_:)`` reads it from the graph whose frame it is in.
 ///
 /// The switch, the rate and the counters stay process-global (F119): they are
-/// `@MainActor` statics, so two live graphs in one process would interleave
-/// counters and misattribute trace lines. Note-only until multi-scene hosting
-/// is real; the fix shape is scoping them to the `ViewGraph` instance (or
-/// task-locals, the animation-sink storages' shape).
-@MainActor
+/// `Atomic`/`Mutex` statics, safe to record from any isolation domain, but
+/// keyed by per-graph frame IDs, so two concurrently rendering graphs
+/// interleave counters and misattribute trace lines. The fix shape, if
+/// multi-scene tracing needs it, is scoping them to the `ViewGraph` instance.
 package enum MemoSkipTrace {
   package static let sampleEnvironmentVariableName = SwiftTUIEnvironmentVariable.memoTraceSample
     .rawValue
@@ -56,58 +56,135 @@ package enum MemoSkipTrace {
   /// The sampler behind the memo shadow oracle: the observer's switch and its
   /// rate. ``OracleFrameSampling/latched(frameID:)`` asks it once per frame of
   /// each graph.
-  package static var sampler = OracleFrameSampler(
-    isEnabled: FeatureGate.memoOracle.initialIsEnabled(),
-    sampleEveryNFrames: OracleFrameSampler.initialSampleEveryNFrames(
-      environmentVariableName: sampleEnvironmentVariableName,
-      trace: .memo
+  private static let _sampler = Mutex(
+    OracleFrameSampler(
+      isEnabled: FeatureGate.memoOracle.initialIsEnabled(),
+      sampleEveryNFrames: OracleFrameSampler.initialSampleEveryNFrames(
+        environmentVariableName: sampleEnvironmentVariableName,
+        trace: .memo
+      )
     )
   )
+  package static var sampler: OracleFrameSampler {
+    get { _sampler.withLock { $0 } }
+    set { _sampler.withLock { $0 = newValue } }
+  }
   package static var isEnabled: Bool {
     get { sampler.isEnabled }
-    set { sampler.isEnabled = newValue }
+    set { _sampler.withLock { $0.isEnabled = newValue } }
   }
   package static var sampleEveryNFrames: Int {
     get { sampler.sampleEveryNFrames }
-    set { sampler.sampleEveryNFrames = newValue }
+    set { _sampler.withLock { $0.sampleEveryNFrames = newValue } }
   }
-  package static var outputFilePath: String? = FeatureFlags.environmentValue(.memoTraceFile)
-  package static var emitsTraceLines: Bool = DebugTraceSelection.current.isArmed(
-    .memo, switch: .memoTrace, file: .memoTraceFile)
+  private static let _outputFilePath = Mutex<String?>(
+    FeatureFlags.environmentValue(.memoTraceFile)
+  )
+  package static var outputFilePath: String? {
+    get { _outputFilePath.withLock { $0 } }
+    set { _outputFilePath.withLock { $0 = newValue } }
+  }
+  private static let _emitsTraceLines = Atomic<Bool>(
+    DebugTraceSelection.current.isArmed(.memo, switch: .memoTrace, file: .memoTraceFile)
+  )
+  package static var emitsTraceLines: Bool {
+    get { _emitsTraceLines.load(ordering: .relaxed) }
+    set { _emitsTraceLines.store(newValue, ordering: .relaxed) }
+  }
 
-  package private(set) static var computed = 0
-  package private(set) static var addressableMemoSkip = 0
-  package private(set) static var unsoundSkip = 0
+  private static let _computed = Atomic<Int>(0)
+  package private(set) static var computed: Int {
+    get { _computed.load(ordering: .relaxed) }
+    set { _computed.store(newValue, ordering: .relaxed) }
+  }
+  private static let _addressableMemoSkip = Atomic<Int>(0)
+  package private(set) static var addressableMemoSkip: Int {
+    get { _addressableMemoSkip.load(ordering: .relaxed) }
+    set { _addressableMemoSkip.store(newValue, ordering: .relaxed) }
+  }
+  private static let _unsoundSkip = Atomic<Int>(0)
+  package private(set) static var unsoundSkip: Int {
+    get { _unsoundSkip.load(ordering: .relaxed) }
+    set { _unsoundSkip.store(newValue, ordering: .relaxed) }
+  }
   /// Unsound candidates split by why: with recorded reads (the dependency-value
   /// snapshot will reclassify these as correct re-runs) vs none (a comparator
   /// false-equal — a real bug to fix, not closed by the dependency gate).
-  package private(set) static var unsoundWithReads = 0
-  package private(set) static var unsoundNoReads = 0
+  private static let _unsoundWithReads = Atomic<Int>(0)
+  package private(set) static var unsoundWithReads: Int {
+    get { _unsoundWithReads.load(ordering: .relaxed) }
+    set { _unsoundWithReads.store(newValue, ordering: .relaxed) }
+  }
+  private static let _unsoundNoReads = Atomic<Int>(0)
+  package private(set) static var unsoundNoReads: Int {
+    get { _unsoundNoReads.load(ordering: .relaxed) }
+    set { _unsoundNoReads.store(newValue, ordering: .relaxed) }
+  }
   /// The alarmed subclass of `unsoundNoReads`: the divergence touches a
   /// *content* field (``ResolvedNode/memoUnsoundContentDivergence(from:)``),
   /// not just per-resolve entity bookkeeping. Must stay 0.
-  package private(set) static var unsoundContentNoReads = 0
-  package private(set) static var blockedClosure = 0
-  package private(set) static var blockedAnyView = 0
-  package private(set) static var blockedExistential = 0
+  private static let _unsoundContentNoReads = Atomic<Int>(0)
+  package private(set) static var unsoundContentNoReads: Int {
+    get { _unsoundContentNoReads.load(ordering: .relaxed) }
+    set { _unsoundContentNoReads.store(newValue, ordering: .relaxed) }
+  }
+  private static let _blockedClosure = Atomic<Int>(0)
+  package private(set) static var blockedClosure: Int {
+    get { _blockedClosure.load(ordering: .relaxed) }
+    set { _blockedClosure.store(newValue, ordering: .relaxed) }
+  }
+  private static let _blockedAnyView = Atomic<Int>(0)
+  package private(set) static var blockedAnyView: Int {
+    get { _blockedAnyView.load(ordering: .relaxed) }
+    set { _blockedAnyView.store(newValue, ordering: .relaxed) }
+  }
+  private static let _blockedExistential = Atomic<Int>(0)
+  package private(set) static var blockedExistential: Int {
+    get { _blockedExistential.load(ordering: .relaxed) }
+    set { _blockedExistential.store(newValue, ordering: .relaxed) }
+  }
   /// Stage-0 plan-tier split of the computed population: which
   /// ``MemoComparisonPlan`` tier the production gate would use for each
   /// recomputed node's view type. Answers "what does each tier buy" before
   /// and after capture widening.
-  package private(set) static var planEquatable = 0
-  package private(set) static var planPOD = 0
-  package private(set) static var planFields = 0
-  package private(set) static var planNone = 0
+  private static let _planEquatable = Atomic<Int>(0)
+  package private(set) static var planEquatable: Int {
+    get { _planEquatable.load(ordering: .relaxed) }
+    set { _planEquatable.store(newValue, ordering: .relaxed) }
+  }
+  private static let _planPOD = Atomic<Int>(0)
+  package private(set) static var planPOD: Int {
+    get { _planPOD.load(ordering: .relaxed) }
+    set { _planPOD.store(newValue, ordering: .relaxed) }
+  }
+  private static let _planFields = Atomic<Int>(0)
+  package private(set) static var planFields: Int {
+    get { _planFields.load(ordering: .relaxed) }
+    set { _planFields.store(newValue, ordering: .relaxed) }
+  }
+  private static let _planNone = Atomic<Int>(0)
+  package private(set) static var planNone: Int {
+    get { _planNone.load(ordering: .relaxed) }
+    set { _planNone.store(newValue, ordering: .relaxed) }
+  }
   /// Adoption-trap counter: a view the author conformed to `Equatable` (opted
   /// into memoization) that is value-equal and passes the non-dirty reuse guards
   /// but is DENIED by the production gate because it reads `@State`/`@Observable`
   /// or focus/press state — so the `.equatable()` is silently a no-op. The #1
   /// adoption trap; surfacing it tells an author their opt-in is inert.
-  package private(set) static var inertEquatableBoundary = 0
+  private static let _inertEquatableBoundary = Atomic<Int>(0)
+  package private(set) static var inertEquatableBoundary: Int {
+    get { _inertEquatableBoundary.load(ordering: .relaxed) }
+    set { _inertEquatableBoundary.store(newValue, ordering: .relaxed) }
+  }
   /// Which `ResolvedNode` field first differed on an unsound mismatch — tells us
   /// whether the `no_reads` class is real content (comparator false-equal) or
   /// per-resolve identity bookkeeping (over-strict oracle).
-  package private(set) static var unsoundFieldCounts: [String: Int] = [:]
+  private static let _unsoundFieldCounts = Mutex<[String: Int]>([:])
+  package private(set) static var unsoundFieldCounts: [String: Int] {
+    get { _unsoundFieldCounts.withLock { $0 } }
+    set { _unsoundFieldCounts.withLock { $0 = newValue } }
+  }
 
   /// Whether the memo shadow oracle observes the frame `graph` is in: the
   /// observer is on and `graph` latched this frame as sampled. `false` with no
@@ -118,12 +195,12 @@ package enum MemoSkipTrace {
 
   package static func recordComputed(in graph: ViewGraph?) {
     guard observes(graph) else { return }
-    computed += 1
+    _computed.add(1, ordering: .relaxed)
   }
 
   package static func recordAddressableSkip(in graph: ViewGraph?) {
     guard observes(graph) else { return }
-    addressableMemoSkip += 1
+    _addressableMemoSkip.add(1, ordering: .relaxed)
   }
 
   /// Records an unsound candidate (view value looked equal but the recomputed
@@ -143,17 +220,17 @@ package enum MemoSkipTrace {
     in graph: ViewGraph?
   ) {
     guard observes(graph) else { return }
-    unsoundSkip += 1
+    _unsoundSkip.add(1, ordering: .relaxed)
     if hadReads {
-      unsoundWithReads += 1
+      _unsoundWithReads.add(1, ordering: .relaxed)
     } else {
-      unsoundNoReads += 1
+      _unsoundNoReads.add(1, ordering: .relaxed)
     }
     if let field = firstDifferingField {
-      unsoundFieldCounts[field, default: 0] += 1
+      _unsoundFieldCounts.withLock { $0[field, default: 0] += 1 }
     }
     guard !hadReads, let contentField = contentDivergenceField else { return }
-    unsoundContentNoReads += 1
+    _unsoundContentNoReads.add(1, ordering: .relaxed)
     // Name the node: a bare field name leaves the reader with nothing to
     // bisect, while the identity path and view type pin the authored site.
     var detail =
@@ -170,25 +247,25 @@ package enum MemoSkipTrace {
   package static func recordPlanTier(_ tier: MemoPlanTier, in graph: ViewGraph?) {
     guard observes(graph) else { return }
     switch tier {
-    case .equatable: planEquatable += 1
-    case .pod: planPOD += 1
-    case .fields: planFields += 1
-    case .unplannable: planNone += 1
+    case .equatable: _planEquatable.add(1, ordering: .relaxed)
+    case .pod: _planPOD.add(1, ordering: .relaxed)
+    case .fields: _planFields.add(1, ordering: .relaxed)
+    case .unplannable: _planNone.add(1, ordering: .relaxed)
     }
   }
 
   package static func recordBlocked(_ reason: MemoBlockReason, in graph: ViewGraph?) {
     guard observes(graph) else { return }
     switch reason {
-    case .closure: blockedClosure += 1
-    case .anyView: blockedAnyView += 1
-    case .existential: blockedExistential += 1
+    case .closure: _blockedClosure.add(1, ordering: .relaxed)
+    case .anyView: _blockedAnyView.add(1, ordering: .relaxed)
+    case .existential: _blockedExistential.add(1, ordering: .relaxed)
     }
   }
 
   package static func recordInertEquatableBoundary(in graph: ViewGraph?) {
     guard observes(graph) else { return }
-    inertEquatableBoundary += 1
+    _inertEquatableBoundary.add(1, ordering: .relaxed)
   }
 
   package static func reset() {
@@ -206,7 +283,7 @@ package enum MemoSkipTrace {
     planFields = 0
     planNone = 0
     inertEquatableBoundary = 0
-    unsoundFieldCounts.removeAll(keepingCapacity: true)
+    _unsoundFieldCounts.withLock { $0.removeAll(keepingCapacity: true) }
   }
 
   /// Emits the finished frame's line and clears the counters. `observed` is

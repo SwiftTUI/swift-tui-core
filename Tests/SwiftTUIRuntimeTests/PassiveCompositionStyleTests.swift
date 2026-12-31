@@ -257,7 +257,8 @@ private final class PassiveStyleLifecycleProbe {
   var appearances = 0
 }
 
-private struct PassiveStyleSwitchFixture: View {
+@MainActor
+private struct PassiveStyleSwitchFixture: @MainActor View {
   let probe: PassiveStyleLifecycleProbe
   @State private var changed = false
   @State private var count = 0
@@ -278,7 +279,8 @@ private struct PassiveStyleSwitchFixture: View {
   }
 }
 
-private struct PassiveStyleSibling: View {
+@MainActor
+private struct PassiveStyleSibling: @MainActor View {
   let probe: PassiveStyleLifecycleProbe
   @State private var count = 0
 
@@ -301,7 +303,9 @@ private struct InspectingLabelStyle: LabelStyle {
   let probe: PassiveStyleEnvironmentProbe
 
   func makeBody(configuration: LabelStyleConfiguration) -> some View {
-    probe.label.append(configuration.styleEnvironment)
+    let _ = MainActor.assumeIsolated { [probe, environment = configuration.styleEnvironment] in
+      probe.label.append(environment)
+    }
     return configuration.title
   }
 }
@@ -310,7 +314,9 @@ private struct InspectingLabeledContentStyle: LabeledContentStyle {
   let probe: PassiveStyleEnvironmentProbe
 
   func makeBody(configuration: LabeledContentStyleConfiguration) -> some View {
-    probe.labeledContent.append(configuration.styleEnvironment)
+    let _ = MainActor.assumeIsolated { [probe, environment = configuration.styleEnvironment] in
+      probe.labeledContent.append(environment)
+    }
     return configuration.content
   }
 }
@@ -319,9 +325,15 @@ private struct InspectingGroupBoxStyle: GroupBoxStyle {
   let probe: PassiveStyleEnvironmentProbe
 
   func makeBody(configuration: GroupBoxStyleConfiguration) -> some View {
-    probe.groupBox.append(configuration.styleEnvironment)
-    probe.prominence.append(configuration.controlProminence)
-    probe.hasLabel.append(configuration.label != nil)
+    let _ = MainActor.assumeIsolated {
+      [
+        probe, environment = configuration.styleEnvironment,
+        prominence = configuration.controlProminence, hasLabel = configuration.label != nil
+      ] in
+      probe.groupBox.append(environment)
+      probe.prominence.append(prominence)
+      probe.hasLabel.append(hasLabel)
+    }
     return configuration.content
   }
 }

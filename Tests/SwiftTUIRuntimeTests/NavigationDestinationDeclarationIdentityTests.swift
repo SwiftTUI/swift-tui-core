@@ -87,7 +87,7 @@ struct NavigationDestinationDeclarationIdentityTests {
 }
 
 @MainActor
-private struct NestedDeclarationRoot: View {
+private struct NestedDeclarationRoot: @MainActor View {
   let usesPath: Bool
   @State private var path = [1]
   @State private var presented = true
@@ -104,7 +104,6 @@ private struct NestedDeclarationRoot: View {
   }
 }
 
-@MainActor
 private struct NestedDeclarationSource: View {
   @State private var presented = false
   @State private var reversed = false
@@ -133,7 +132,7 @@ private struct ReplacementItem: Identifiable, Sendable {
 }
 
 @MainActor
-private struct ReplacementFixture: View {
+private struct ReplacementFixture: @MainActor View {
   let usesItem: Bool
   @State private var usesSecond = false
   @State private var firstPresented = true
@@ -168,10 +167,9 @@ private struct ReplacementFixture: View {
   }
 }
 
-@MainActor
 private struct ReplacementDestination: View {
   let label: String
-  let replace: @MainActor () -> Void
+  let replace: () -> Void
   @State private var local = 0
 
   var body: some View {

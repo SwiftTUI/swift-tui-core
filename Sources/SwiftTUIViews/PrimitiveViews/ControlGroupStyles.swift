@@ -30,7 +30,7 @@ public import SwiftTUICore
 /// fourth treatment. Apply a style with `controlGroupStyle(_:)`, which stores
 /// it in the environment for that subtree; the nearest modifier wins.
 ///
-/// A conformance is a `Sendable` value type; a class cannot conform. A style
+/// A conformance is a value type; a class cannot conform. A style
 /// may store dynamic properties, which are prepared before `makeBody` runs.
 ///
 /// Each control has its own copy of the `State` that a style declares, in the
@@ -55,7 +55,9 @@ public import SwiftTUICore
 /// }
 /// .controlGroupStyle(NumberedControlGroupStyle())
 /// ```
-public protocol ControlGroupStyle: Sendable {
+///
+/// See <doc:Style-System> and <doc:Authoring-Styles>.
+public protocol ControlGroupStyle {
   /// The view type ``ControlGroupStyle/makeBody(configuration:)`` returns.
   associatedtype Body: View
 
@@ -75,7 +77,7 @@ public protocol ControlGroupStyle: Sendable {
   /// - Parameter configuration: The optional label slot, the retained content
   ///   sequence, and the style environment for this group.
   /// - Returns: The view that renders in the control group's place.
-  @ViewBuilder @MainActor
+  @ViewBuilder
   func makeBody(configuration: ControlGroupStyleConfiguration) -> Body
 
   /// Value-type conformance guard; use its default implementation.
@@ -116,8 +118,8 @@ extension ControlGroupStyle where Self: AnyObject {
 /// exactly once. A control group has no interactive state of its own, so the
 /// configuration carries no binding and no route wrapper. The framework builds
 /// this value while it resolves a ``ControlGroup``; test targets build one
-/// directly through the fixture initializer.
-public struct ControlGroupStyleConfiguration: Sendable {
+/// directly through the fixture initializer (see <doc:Testing-Styles>).
+public struct ControlGroupStyleConfiguration {
   /// The captured, authored label.
   ///
   /// Placing this view in the body renders the title the group was declared
@@ -129,7 +131,7 @@ public struct ControlGroupStyleConfiguration: Sendable {
 
     package init<V: View>(
       stateOwnerScope: StateOwnerScope?,
-      @ViewBuilder content: @escaping @MainActor () -> V
+      @ViewBuilder content: @escaping () -> V
     ) {
       payload = CapturedSubviewPayload(stateOwnerScope: stateOwnerScope, content: content)
     }
@@ -139,7 +141,7 @@ public struct ControlGroupStyleConfiguration: Sendable {
     /// - Parameter content: The view builder standing in for the authored
     ///   label.
     @_spi(StyleFixtures)
-    public init<V: View>(@ViewBuilder content: @escaping @MainActor () -> V) {
+    public init<V: View>(@ViewBuilder content: @escaping () -> V) {
       payload = CapturedSubviewPayload(content: content)
     }
 
@@ -166,7 +168,7 @@ public struct ControlGroupStyleConfiguration: Sendable {
 
     package init<V: View>(
       stateOwnerScope: StateOwnerScope?,
-      @ViewBuilder content: @escaping @MainActor () -> V
+      @ViewBuilder content: @escaping () -> V
     ) {
       payloads = withStateOwnerScope(makeCapturedStateOwnerScope(from: stateOwnerScope)) {
         scopedDeclaredBuilderChildren(from: content())
@@ -181,7 +183,7 @@ public struct ControlGroupStyleConfiguration: Sendable {
     /// - Parameter content: The view builder standing in for the authored
     ///   controls.
     @_spi(StyleFixtures)
-    public init<V: View>(@ViewBuilder content: @escaping @MainActor () -> V) {
+    public init<V: View>(@ViewBuilder content: @escaping () -> V) {
       self.init(stateOwnerScope: currentStateOwnerScope(), content: content)
     }
 
@@ -270,8 +272,10 @@ extension ControlGroupStyleConfiguration.Content: ResolvableView, DeclaredChildr
   }
 
   package func enumerateDeclaredChildren(
-    in context: ResolveContext, kindName: ViewKind, nextIndex: inout Int,
-    visitor: (Any, ResolveContext, @escaping @MainActor () -> ResolvedNode) -> Void
+    in context: ResolveContext,
+    kindName: ViewKind,
+    nextIndex: inout Int,
+    visitor: (Any, ResolveContext, @escaping () -> ResolvedNode) -> Void
   ) {
     sequence.enumerateDeclaredChildren(
       in: context, kindName: kindName, nextIndex: &nextIndex, visitor: visitor)
@@ -285,7 +289,7 @@ extension ControlGroupStyleConfiguration.Content: ResolvableView, DeclaredChildr
 /// built-in is available as a static on this type. The value participates in
 /// retained reuse: the stateless built-ins compare equal by type, and a custom
 /// style compares by value when it conforms to `Equatable`.
-public struct AnyControlGroupStyle: Sendable, CustomStringConvertible,
+public struct AnyControlGroupStyle: CustomStringConvertible,
   CustomDebugStringConvertible
 {
   package let snapshotLabel: String
@@ -327,7 +331,6 @@ public struct AnyControlGroupStyle: Sendable, CustomStringConvertible,
     Self(VerticalControlGroupStyle())
   }
 
-  @MainActor
   package func resolveBody(
     configuration: ControlGroupStyleConfiguration,
     in context: ResolveContext
@@ -359,7 +362,6 @@ public struct AutomaticControlGroupStyle: ControlGroupStyle {
   ///
   /// - Parameter configuration: The optional label and the retained controls.
   /// - Returns: The column that renders in the group's place.
-  @MainActor
   public func makeBody(configuration: ControlGroupStyleConfiguration) -> some View {
     AutomaticControlGroupStyleBody(configuration: configuration)
   }
@@ -388,7 +390,6 @@ public struct VerticalControlGroupStyle: ControlGroupStyle {
   ///
   /// - Parameter configuration: The optional label and the retained controls.
   /// - Returns: The column that renders in the group's place.
-  @MainActor
   public func makeBody(configuration: ControlGroupStyleConfiguration) -> some View {
     VerticalControlGroupStyleBody(configuration: configuration)
   }
@@ -403,7 +404,6 @@ extension VerticalControlGroupStyle: ReuseTransparentStyle {}
 
 private protocol AnyControlGroupStyleBox: AnyStyleBox {
 
-  @MainActor
   func resolveBody(
     configuration: ControlGroupStyleConfiguration,
     in context: ResolveContext
@@ -412,7 +412,6 @@ private protocol AnyControlGroupStyleBox: AnyStyleBox {
 
 extension ConcreteStyleBox: AnyControlGroupStyleBox where S: ControlGroupStyle {
 
-  @MainActor
   func resolveBody(
     configuration: ControlGroupStyleConfiguration,
     in context: ResolveContext
@@ -471,7 +470,6 @@ public struct HorizontalControlGroupStyle: ControlGroupStyle {
   ///
   /// - Parameter configuration: The optional label and the retained controls.
   /// - Returns: The column that renders in the group's place.
-  @MainActor
   public func makeBody(configuration: ControlGroupStyleConfiguration) -> some View {
     HorizontalControlGroupStyleBody(configuration: configuration)
   }
@@ -501,7 +499,6 @@ public struct CompactMenuControlGroupStyle: ControlGroupStyle {
   ///
   /// - Parameter configuration: The optional label and the retained controls.
   /// - Returns: The menu that renders in the group's place.
-  @MainActor
   public func makeBody(configuration: ControlGroupStyleConfiguration) -> some View {
     CompactMenuControlGroupStyleBody(configuration: configuration)
   }

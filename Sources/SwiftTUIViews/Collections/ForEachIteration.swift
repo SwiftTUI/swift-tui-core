@@ -7,7 +7,6 @@ import SwiftTUICore
 /// through this type. It owns the five coupled pieces that previously drifted:
 /// identity-projection entity scope, duplicate occurrence, explicit element
 /// identity, per-iteration authoring scope, and entity-route attachment.
-@MainActor
 package struct ForEachIteration<Element> {
   package enum ConsumptionMode {
     /// Preserve the normalized per-element node for enumerated or indexed
@@ -25,7 +24,7 @@ package struct ForEachIteration<Element> {
   package let stateOwnerScope: StateOwnerScope?
 
   package func makeView<Content: View>(
-    _ content: @MainActor (Element) -> Content,
+    _ content: (Element) -> Content,
     in currentContext: ResolveContext? = nil
   ) -> Content {
     withStateOwnerScope(stateOwnerScope) {
@@ -37,7 +36,7 @@ package struct ForEachIteration<Element> {
 
   package func resolve<Content: View>(
     _ view: Content,
-    rebuilding content: @escaping @MainActor (Element) -> Content,
+    rebuilding content: @escaping (Element) -> Content,
     declaredChildReplayBoundary: DeclaredChildReplayBoundary? = nil
   ) -> ResolvedNode {
     resolveWork(
@@ -48,7 +47,7 @@ package struct ForEachIteration<Element> {
 
   package func resolveWork<Content: View>(
     _ view: Content,
-    rebuilding content: @escaping @MainActor (Element) -> Content,
+    rebuilding content: @escaping (Element) -> Content,
     declaredChildReplayBoundary: DeclaredChildReplayBoundary? = nil
   ) -> ResolveWork<ResolvedNode> {
     let route = ResolveEntityRoute(
@@ -84,7 +83,7 @@ package struct ForEachIteration<Element> {
   }
 
   package func resolve<Content: View>(
-    content: @escaping @MainActor (Element) -> Content,
+    content: @escaping (Element) -> Content,
     declaredChildReplayBoundary: DeclaredChildReplayBoundary? = nil
   ) -> ResolvedNode {
     resolve(
@@ -95,7 +94,7 @@ package struct ForEachIteration<Element> {
   }
 
   package func resolveElementsWork<Content: View>(
-    content: @escaping @MainActor (Element) -> Content,
+    content: @escaping (Element) -> Content,
     consumingAs mode: ConsumptionMode
   ) -> ResolveWork<[ResolvedNode]> {
     let boundary: DeclaredChildReplayBoundary?
@@ -178,7 +177,6 @@ struct ForEachPathNames<ID: Hashable> {
   }
 }
 
-@MainActor
 package func makeForEachIterations<Data, ID>(
   data: Data,
   id: KeyPath<Data.Element, ID>,
@@ -235,7 +233,6 @@ where Data: RandomAccessCollection, ID: Hashable & Sendable {
 /// A collection type can make its own iterator, and that iterator can give
 /// another number of elements than the indices that the IDs come from. An element
 /// without an ID is left out, and the difference is reported.
-@MainActor
 package func forEachIdentifiedElement<Data, ID>(
   of data: Data, ids: [ID], _ body: (Data.Element, ID, Int) -> Void
 ) where Data: RandomAccessCollection {
@@ -257,7 +254,6 @@ package func forEachIdentifiedElement<Data, ID>(
         + "give. ForEach shows only the elements that have both."))
 }
 
-@MainActor
 package func makeForEachIteration<Element, ID>(
   element: Element,
   id: ID,
@@ -308,7 +304,6 @@ package func forEachEntityScope(
   StructuralPath(identity: identityRoot)
 }
 
-@MainActor
 private func forEachIterationStateOwnerScope(
   _ scope: StateOwnerScope?,
   elementContext: ResolveContext

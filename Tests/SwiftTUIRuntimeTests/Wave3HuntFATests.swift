@@ -745,7 +745,7 @@ struct Wave3HuntFADepartureTests {
   @Test func w3fa029SiblingWriteDuringOffloadedRelayoutSurvivesTheSwitch() async {
     let model = W3FATabModel()
     let probe = W3FAHopProbe()
-    let renderer = DefaultRenderer()
+    let renderer = DefaultRenderer(liveGraphs: .mainActor)
     let root = testIdentity("w3fa029")
     func render() async -> RenderResult {
       await renderer.renderAsync(
@@ -789,7 +789,7 @@ struct Wave3HuntFADepartureTests {
   @Test func w3fa030NewestDepartingWriteDuringTheHopWins() async {
     let model = W3FATabModel()
     let probe = W3FAHopProbe()
-    let renderer = DefaultRenderer()
+    let renderer = DefaultRenderer(liveGraphs: .mainActor)
     let root = testIdentity("w3fa030")
     func render() async -> RenderResult {
       await renderer.renderAsync(
@@ -829,7 +829,7 @@ struct Wave3HuntFADepartureTests {
   @Test func w3fa031SiblingWriteSurvivesARelayoutThatRetiresNothing() async {
     let model = W3FATabModel()
     let probe = W3FAHopProbe()
-    let renderer = DefaultRenderer()
+    let renderer = DefaultRenderer(liveGraphs: .mainActor)
     let root = testIdentity("w3fa031")
     func render() async -> RenderResult {
       await renderer.renderAsync(
@@ -1126,7 +1126,7 @@ struct Wave3HuntFACrossGroupTests {
       defer { for descriptor in owner + redirected { _ = close(descriptor) } }
       let model = W3FATabModel()
       let probe = W3FAHopProbe()
-      let renderer = DefaultRenderer()
+      let renderer = DefaultRenderer(liveGraphs: .mainActor)
       let root = testIdentity("w3fa040")
       func render() async -> RenderResult {
         await renderer.renderAsync(
@@ -1230,7 +1230,8 @@ struct W3FATableHost: View {
   }
 }
 
-struct W3FATabTableFixture: View {
+@MainActor
+struct W3FATabTableFixture: @MainActor View {
   let model: W3FATabModel
   let rows: [W3FARow]
   let selection: Binding<String?>
@@ -1410,7 +1411,7 @@ enum W3FAMorph {
   }
 
   static func staticClipExtent(fraction: Double) -> Int {
-    let surface = DefaultRenderer().render(
+    let surface = DefaultRenderer(liveGraphs: .mainActor).render(
       W3FAClipRows().clipShape(W3FAClipShape(fraction: fraction)),
       proposal: .init(width: 20, height: 4)
     ).rasterSurface
@@ -1450,7 +1451,8 @@ struct W3FAClipRows: View {
   }
 }
 
-struct W3FAImplicitClipRoot: View {
+@MainActor
+struct W3FAImplicitClipRoot: @MainActor View {
   @State private var fraction = 0.25
   let log: W3FAClipLog
 
@@ -1475,9 +1477,15 @@ struct W4FEChainModel: Equatable, Sendable {
 
 @MainActor
 final class W4FEChainDiagnosticLog {
-  var records: [BodyChangeRecord] = []
+  nonisolated let recordStore = Mutex<[BodyChangeRecord]>([])
+  var records: [BodyChangeRecord] {
+    get { recordStore.withLock { $0 } }
+    set { recordStore.withLock { $0 = newValue } }
+  }
   var model: Binding<W4FEChainModel>?
-  var sink: BodyChangeSink { .init { [self] record, _ in records.append(record) } }
+  var sink: BodyChangeSink {
+    .init { [self] record, _ in recordStore.withLock { $0.append(record) } }
+  }
 
   /// The properties named by state/exact causes of the readers of `type`.
   func namedCauses(_ type: String) -> Set<String> {
@@ -1487,7 +1495,8 @@ final class W4FEChainDiagnosticLog {
   }
 }
 
-struct W4FEChainDiagnosticRoot: View {
+@MainActor
+struct W4FEChainDiagnosticRoot: @MainActor View {
   @State private var model = W4FEChainModel()
   let log: W4FEChainDiagnosticLog
 
@@ -1547,10 +1556,16 @@ struct W3FADiagnosticModel: Equatable, Sendable {
 
 @MainActor
 final class W3FADiagnosticLog {
-  var records: [BodyChangeRecord] = []
+  nonisolated let recordStore = Mutex<[BodyChangeRecord]>([])
+  var records: [BodyChangeRecord] {
+    get { recordStore.withLock { $0 } }
+    set { recordStore.withLock { $0 = newValue } }
+  }
   var items: Binding<[W3FAItem]>?
   var model: Binding<W3FADiagnosticModel>?
-  var sink: BodyChangeSink { .init { [self] record, _ in records.append(record) } }
+  var sink: BodyChangeSink {
+    .init { [self] record, _ in recordStore.withLock { $0.append(record) } }
+  }
 
   /// The properties named by state/exact causes of the readers of `type`.
   func namedCauses(_ type: String) -> Set<String> {
@@ -1560,7 +1575,8 @@ final class W3FADiagnosticLog {
   }
 }
 
-struct W3FAElementDiagnosticRoot: View {
+@MainActor
+struct W3FAElementDiagnosticRoot: @MainActor View {
   @State private var items = [W3FAItem(id: 0, count: 1), W3FAItem(id: 1, count: 1)]
   let log: W3FADiagnosticLog
 
@@ -1606,7 +1622,8 @@ struct W3FAKeyPathReader: View {
   }
 }
 
-struct W3FADerivedDiagnosticRoot: View {
+@MainActor
+struct W3FADerivedDiagnosticRoot: @MainActor View {
   @State private var model = W3FADiagnosticModel()
   let log: W3FADiagnosticLog
 
@@ -1656,7 +1673,8 @@ final class W3FAStackLog {
 /// Header, then a scroll view holding a windowed first lazy stack, six
 /// fillers, a claim-denied second lazy stack of five buttons and twelve tail
 /// rows: only the outermost indexed container claims the viewport.
-struct W3FATwoStacks: View {
+@MainActor
+struct W3FATwoStacks: @MainActor View {
   let firstCount: Int
   let log: W3FAStackLog
 
@@ -1746,9 +1764,11 @@ enum W3FALazy {
     let saved = SoundnessProbeConfiguration.isEnabled
     SoundnessProbeConfiguration.isEnabled = false
     defer { SoundnessProbeConfiguration.isEnabled = saved }
-    let snapshot = DefaultRenderer().render(
-      view, context: .init(identity: testIdentity(name)),
-      proposal: .init(width: .finite(width), height: .finite(height)))
+    let snapshot = DefaultRenderer(liveGraphs: .mainActor).render(
+      view,
+      context: .init(identity: testIdentity(name)),
+      proposal: .init(width: .finite(width), height: .finite(height))
+    )
     var found: [PlacedNode] = []
     var pending = [snapshot.placedTree]
     while let node = pending.popLast() {
@@ -1870,7 +1890,8 @@ final class W3FASheetLog {
   }
 }
 
-struct W3FASheetRoot: View {
+@MainActor
+struct W3FASheetRoot: @MainActor View {
   @State private var base = 0
   let log: W3FASheetLog
 
@@ -1891,7 +1912,8 @@ struct W3FASheetRoot: View {
   }
 }
 
-struct W3FASheetInner: View {
+@MainActor
+struct W3FASheetInner: @MainActor View {
   @State private var inner = 0
   let log: W3FASheetLog
 
@@ -1911,7 +1933,8 @@ final class W3FARowsLog {
   var shared: Binding<Int>?
 }
 
-struct W3FARowsRoot: View {
+@MainActor
+struct W3FARowsRoot: @MainActor View {
   @State private var shared = 0
   let log: W3FARowsLog
 
@@ -1929,7 +1952,8 @@ struct W3FARowsRoot: View {
   }
 }
 
-struct W3FACounterRow: View {
+@MainActor
+struct W3FACounterRow: @MainActor View {
   let index: Int
   let shared: Int
   let log: W3FARowsLog
@@ -2028,7 +2052,8 @@ final class W3FAHopGates {
   }
 }
 
-struct W3FAHopSibling: View {
+@MainActor
+struct W3FAHopSibling: @MainActor View {
   let probe: W3FAHopProbe
   @State private var value = 0
 
@@ -2039,7 +2064,8 @@ struct W3FAHopSibling: View {
   }
 }
 
-struct W3FAHopDeparting: View {
+@MainActor
+struct W3FAHopDeparting: @MainActor View {
   let probe: W3FAHopProbe
   @State private var value = 0
 
@@ -2050,7 +2076,8 @@ struct W3FAHopDeparting: View {
   }
 }
 
-struct W3FAHopFixture: View {
+@MainActor
+struct W3FAHopFixture: @MainActor View {
   let model: W3FATabModel
   let probe: W3FAHopProbe
 
@@ -2072,7 +2099,8 @@ struct W3FAHopFixture: View {
   }
 }
 
-struct W3FAArrivingGeometryFixture: View {
+@MainActor
+struct W3FAArrivingGeometryFixture: @MainActor View {
   let model: W3FATabModel
   let probe: W3FAHopProbe
 
@@ -2161,7 +2189,8 @@ final class W3FATaskIDModel {
   var generation = 0
 }
 
-struct W3FATaskIDFixture: View {
+@MainActor
+struct W3FATaskIDFixture: @MainActor View {
   let model: W3FATaskIDModel
   let probe: W3FATaskProbe
 
@@ -2183,7 +2212,8 @@ struct W3FATaskIDFixture: View {
   }
 }
 
-struct W3FADepartingTaskFixture: View {
+@MainActor
+struct W3FADepartingTaskFixture: @MainActor View {
   let model: W3FATabModel
   let probe: W3FATaskProbe
 
@@ -2201,7 +2231,8 @@ struct W3FADepartingTaskFixture: View {
 
 /// The FW3-D departing-task content (`DormantTabStateTests`), plus a
 /// disappear probe (correction C3).
-struct W3FADepartingTaskContent: View {
+@MainActor
+struct W3FADepartingTaskContent: @MainActor View {
   let probe: W3FATaskProbe
   @State private var count = 0
 
@@ -2305,7 +2336,8 @@ final class W3FAPaletteProbe {
   }
 }
 
-struct W3FAPaletteFixture: View {
+@MainActor
+struct W3FAPaletteFixture: @MainActor View {
   let model: PaletteAppearModel
   let probe: W3FAPaletteProbe
 
@@ -2323,11 +2355,12 @@ struct W3FAPaletteFixture: View {
 private struct W3FAProbePaletteStyle: PaletteStyle {
   let probe: W3FAPaletteProbe
 
-  @MainActor func makeBody(configuration: PaletteStyleConfiguration) -> some View {
+  func makeBody(configuration: PaletteStyleConfiguration) -> some View {
     W3FAProbePaletteBody(commandCount: configuration.commands.count, probe: probe)
   }
 }
 
+/// The probe is main-actor state; its run loop handles input on the main actor.
 private struct W3FAProbePaletteBody: View {
   let commandCount: Int
   let probe: W3FAPaletteProbe
@@ -2346,19 +2379,20 @@ private struct W3FAProbePaletteBody: View {
     .focusScope(filterScope)
     .onAppear {
       query = ""
-      probe.record("appear \(probe.opens)")
+      MainActor.assumeIsolated { [probe] in probe.record("appear \(probe.opens)") }
     }
     .onChange(of: commandCount, initial: true) {
-      probe.record("change \(probe.opens)")
+      MainActor.assumeIsolated { [probe] in probe.record("change \(probe.opens)") }
     }
     .onDisappear {
-      probe.record("disappear \(probe.opens)")
+      MainActor.assumeIsolated { [probe] in probe.record("disappear \(probe.opens)") }
     }
     .task {
-      let open = probe.opens
-      probe.recordTaskStart(open: open, landed: stampLanded(open))
+      let open = await probe.opens
+      let landed = stampLanded(open)
+      await probe.recordTaskStart(open: open, landed: landed)
       let (ticks, continuation) = AsyncStream<Void>.makeStream()
-      probe.retain(continuation)
+      await probe.retain(continuation)
       for await _ in ticks {}
     }
   }
@@ -2382,7 +2416,8 @@ final class W3FASheetProbe {
   }
 }
 
-struct W3FASheetFixture: View {
+@MainActor
+struct W3FASheetFixture: @MainActor View {
   let model: PaletteAppearModel
   let probe: W3FASheetProbe
 
@@ -2397,7 +2432,8 @@ struct W3FASheetFixture: View {
   }
 }
 
-private struct W3FASheetProbeBody: View {
+@MainActor
+private struct W3FASheetProbeBody: @MainActor View {
   let probe: W3FASheetProbe
   @State private var text = ""
   @State private var mark = -1

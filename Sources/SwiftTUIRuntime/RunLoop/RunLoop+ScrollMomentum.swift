@@ -1,7 +1,8 @@
 import SwiftTUICore
 
 extension RunLoop {
-  /// Tick cadence for scroll momentum, matching the animation controller's 33 ms
+  /// Tick cadence for scroll momentum: the session's ``frameInterval`` (33 ms
+  /// by default), the animation controller's
   /// frame interval so a fling decays in step with how animations advance.
   ///
   /// A measured 16 ms adaptive arm (scroll-latency R1.5, plan 2026-08-08-001)
@@ -15,7 +16,7 @@ extension RunLoop {
   /// committed-frame count, and no interval-metric improvement — a formal
   /// gate FAIL. `ScrollMomentumController.step(to:)` integrates the exact
   /// decay, so a future cadence change stays trajectory-invariant.
-  private var scrollMomentumFrameInterval: Duration { .milliseconds(33) }
+  private var scrollMomentumFrameInterval: Duration { frameInterval }
 
   /// Records a captured scroll-pan sample for release-velocity estimation.
   /// Called from the run loop's captured `.dragged` branch (and the

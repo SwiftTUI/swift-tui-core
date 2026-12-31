@@ -1,7 +1,6 @@
 /// Type-erased handle the recognizer uses to write into and reset a
 /// `@GestureState` storage cell. Mirrors the shape of
 /// `FocusStateLocation` in the focus subsystem.
-@MainActor
 public final class AnyGestureStateBinding {
   private let _setValue: (Any) -> Void
   private let _reset: () -> Void
@@ -32,8 +31,8 @@ public final class AnyGestureStateBinding {
 /// Holds `@GestureState` bindings attached to the view tree. One
 /// identity can register multiple bindings (a gesture tree with
 /// several `.updating($state)` nodes).
-@MainActor
 package final class GestureStateRegistry: Equatable {
+  package let registryIdentityToken = RuntimeRegistryIdentityToken.issue()
   private var bindingsByIdentity: [Identity: [AnyGestureStateBinding]] = [:]
   private var ownersByIdentity: [Identity: RuntimeRegistrationOwnerKey] = [:]
 
@@ -149,3 +148,11 @@ package final class GestureStateRegistry: Equatable {
     }
   }
 }
+
+// Confined to the isolation domain that owns it, not to an actor.
+@available(*, unavailable)
+extension GestureStateRegistry: Sendable {}
+
+// Confined to the isolation domain that owns it, not to an actor.
+@available(*, unavailable)
+extension AnyGestureStateBinding: Sendable {}

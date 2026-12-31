@@ -2,6 +2,33 @@
 
 ## [Unreleased]
 
+- Run each session on the isolation you choose. `TerminalSession` runs a scene
+  on the actor that calls it, over a `TerminalTransport`: `StreamTransport` for
+  bytes you carry, or `StandardIOTransport` for the terminal of the process. One
+  process can run many sessions at the same time.
+- `App.run(on:configuration:)` runs an app on a `SerialExecutor` you supply, such
+  as `DedicatedThreadExecutor`. `SessionConfiguration.frameTail` places the
+  layout and drawing of its frames with a `FrameTailPolicy`.
+- `@Environment(\.dismissSession)` ends a run and keeps the session's state for
+  the next one. `@SceneStorage` values survive the same way.
+
+### Migrating alpha clients
+
+- `View`, `Scene`, `App` and `SwiftTUICommand` are nonisolated protocols.
+  `App.main()` stays on the main actor, so a plain app needs no change. A view
+  that uses `@MainActor` state writes `@MainActor struct V: @MainActor View`, or
+  its target sets `.defaultIsolation(MainActor.self)`. See
+  [Migrating to caller-chosen session isolation](docs/MIGRATION-SESSION-ISOLATION.md).
+- An app that conforms to `SwiftTUICommand` and shows main-actor views writes
+  `@MainActor App` and marks its `body` `@MainActor`.
+- Remove `@MainActor in` from the `task` closures of nonisolated views. View and
+  control closures inherit the isolation of the `body` around them.
+- The dismiss, open-link, clipboard-write and `TextEditorActions` methods take
+  the caller's isolation as a defaulted parameter. Calls need no change. A
+  reference such as `dismiss.callAsFunction` becomes `{ dismiss() }`.
+- `FocusedValues`, `Transaction`, `KeyCommand`, `KeyCommandSet` and the style
+  protocols are no longer `Sendable`.
+
 ## [1.0.0-alpha.11] - 2026-12-30
 
 - A primary window can use `.terminalPlacement(.inline(rows: 3))` near

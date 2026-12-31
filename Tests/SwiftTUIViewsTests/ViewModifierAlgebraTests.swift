@@ -74,7 +74,7 @@ struct ViewModifierAlgebraTests {
 }
 
 @MainActor
-private struct PaddingThenOffsetModifier: ViewModifier {
+private struct PaddingThenOffsetModifier: @MainActor ViewModifier {
   func body(content: Content) -> some View {
     content
       .padding(1)
@@ -83,14 +83,14 @@ private struct PaddingThenOffsetModifier: ViewModifier {
 }
 
 @MainActor
-private struct PaddingModifierBody: ViewModifier {
+private struct PaddingModifierBody: @MainActor ViewModifier {
   func body(content: Content) -> some View {
     content.padding(1)
   }
 }
 
 @MainActor
-private struct OffsetModifierBody: ViewModifier {
+private struct OffsetModifierBody: @MainActor ViewModifier {
   func body(content: Content) -> some View {
     content.offset(x: 2, y: 0)
   }

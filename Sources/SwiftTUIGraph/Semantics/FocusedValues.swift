@@ -1,6 +1,6 @@
 /// Declares a typed focused value exported by the currently focused subtree.
 public protocol FocusedValueKey {
-  associatedtype Value: Sendable
+  associatedtype Value
 }
 
 /// A focused value that reports its own equality on the main actor.
@@ -15,10 +15,10 @@ public protocol FocusedValueKey {
 /// value that compared unequal in every frame would schedule its readers again
 /// in every frame.
 package protocol MainActorFocusedValueEquatable {
-  @MainActor func isFocusedValueEqual(to other: Any) -> Bool
+  func isFocusedValueEqual(to other: Any) -> Bool
 }
 
-private protocol FocusedValueBox: Sendable {
+private protocol FocusedValueBox {
   var valueTypeDescription: String { get }
   var publisher: Identity? { get }
   func attributed(to identity: Identity) -> any FocusedValueBox
@@ -27,12 +27,12 @@ private protocol FocusedValueBox: Sendable {
   func isEqual(
     to other: any FocusedValueBox
   ) -> Bool
-  @MainActor func isMainActorEqual(
+  func isMainActorEqual(
     to other: any FocusedValueBox
   ) -> Bool
 }
 
-private struct TypedFocusedValueBox<Value: Sendable>: FocusedValueBox {
+private struct TypedFocusedValueBox<Value>: FocusedValueBox {
   let base: Value
   var publisher: Identity? = nil
 
@@ -70,7 +70,6 @@ private struct TypedFocusedValueBox<Value: Sendable>: FocusedValueBox {
     return false
   }
 
-  @MainActor
   func isMainActorEqual(
     to other: any FocusedValueBox
   ) -> Bool {
@@ -87,7 +86,8 @@ private struct TypedFocusedValueBox<Value: Sendable>: FocusedValueBox {
     // A freshly captured command action has no meaningful equality. Its
     // presence and publisher determine reader invalidation. Focus sync still
     // replaces the live value every frame so dispatch uses the latest action.
-    if Value.self == (@MainActor @Sendable () -> Void).self
+    if Value.self == (() -> Void).self
+      || Value.self == (@MainActor () -> Void).self
       || Value.self == (@Sendable () -> Void).self
     {
       return true
@@ -99,7 +99,7 @@ private struct TypedFocusedValueBox<Value: Sendable>: FocusedValueBox {
 }
 
 /// A typed container of values exported by the currently focused subtree.
-public struct FocusedValues: Equatable, Sendable {
+public struct FocusedValues: Equatable {
   // A key can also conform to EnvironmentKey. Namespace its token so the
   // environment reverse index can serve both kinds of read independently.
   private enum Dependency<Key: FocusedValueKey> {}
@@ -116,26 +116,24 @@ public struct FocusedValues: Equatable, Sendable {
 
   // Only a synchronous, authored key-path read records dependencies. The
   // nonisolated subscript re-enters the evaluating node like EnvironmentValues.
-  @MainActor private static var activeRead: (reader: ViewNode, recorded: Bool)?
+  private static let activeReadSlot = ThreadScopedValue<(reader: ViewNode, recorded: Bool)>()
 
-  @MainActor
   package func read<Value>(_ path: KeyPath<Self, Value?>, for reader: ViewNode) -> Value? {
-    let saved = Self.activeRead
-    Self.activeRead = (reader, false)
-    defer { Self.activeRead = saved }
-    let value = self[keyPath: path]
-    // A projection can return the entire collection, or derive a result
-    // without going through a typed key. Keep those reads conservative.
-    if Value.self == Self.self || Self.activeRead?.recorded != true {
-      reader.recordEnvironmentRead(ObjectIdentifier(SnapshotDependency.self))
+    Self.activeReadSlot.withValue((reader, false)) {
+      let value = self[keyPath: path]
+      // A projection can return the entire collection, or derive a result
+      // without going through a typed key. Keep those reads conservative.
+      if Value.self == Self.self || Self.activeReadSlot.current?.recorded != true {
+        reader.recordEnvironmentRead(ObjectIdentifier(SnapshotDependency.self))
+      }
+      return value
     }
-    return value
   }
 
   private static func recordRead(_ identifier: ObjectIdentifier) {
     ViewNodeContext.withEvaluatingNode { node in
-      guard Self.activeRead?.reader === node else { return }
-      Self.activeRead?.recorded = true
+      guard let active = Self.activeReadSlot.current, active.reader === node else { return }
+      Self.activeReadSlot.setCurrent((reader: active.reader, recorded: true))
       node.recordEnvironmentRead(identifier)
     }
   }
@@ -219,7 +217,6 @@ public struct FocusedValues: Equatable, Sendable {
 
   /// The same publisher and payload rules apply to eager focus changes and
   /// in-place updates. Include removed keys and whole-collection readers.
-  @MainActor
   package func changedDependencies(from previous: Self) -> Set<ObjectIdentifier> {
     var changed: Set<ObjectIdentifier> = []
     for (key, value) in storage {
@@ -239,7 +236,13 @@ public struct FocusedValues: Equatable, Sendable {
     return changed
   }
 
-  @MainActor
+  /// Main-actor semantic equality used by the focus-sync convergence loop.
+  ///
+  /// Unlike ``==``, this compares self-comparing values (`Binding`, via
+  /// ``MainActorFocusedValueEquatable``) by their current value rather than
+  /// reporting them as always-changed. A focused field that publishes a stable
+  /// `Binding` therefore converges the loop in one extra pass instead of
+  /// rerendering until the budget trips.
   package func focusSyncEquals(_ other: FocusedValues) -> Bool {
     changedDependencies(from: other).isEmpty
   }

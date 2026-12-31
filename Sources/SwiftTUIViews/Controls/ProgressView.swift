@@ -17,7 +17,7 @@ public struct ProgressView<Label: View, CurrentValueLabel: View>: PrimitiveView,
   public private(set) var isIndeterminate: Bool
   private var label: Label
   private var currentValueLabel: CurrentValueLabel
-  private var defaultValueLabel: (@MainActor @Sendable (Double, Double) -> CurrentValueLabel)? = nil
+  private var defaultValueLabel: (@Sendable (Double, Double) -> CurrentValueLabel)? = nil
   private let authoringScope: StateOwnerScope?
   @State private var indeterminatePhase: UInt64 = 0
 

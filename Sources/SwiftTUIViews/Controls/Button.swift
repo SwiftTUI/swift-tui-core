@@ -7,14 +7,14 @@ public import SwiftTUICore
 public struct Button<Label: View>: PrimitiveView, IterativeResolvableView {
   public var role: ButtonRole?
   package var systemHintText: String?
-  private var action: (@MainActor @Sendable () -> Void)?
+  private var action: (() -> Void)?
   private var label: Label
   private let authoringScope: StateOwnerScope?
 
   public init(
     _ title: String,
     role: ButtonRole? = nil,
-    action: @escaping @MainActor @Sendable () -> Void
+    action: @escaping () -> Void
   ) where Label == Text {
     let stateOwnerScope = currentStateOwnerScope()
     self.role = role
@@ -25,7 +25,7 @@ public struct Button<Label: View>: PrimitiveView, IterativeResolvableView {
 
   public init(
     role: ButtonRole? = nil,
-    action: @escaping @MainActor @Sendable () -> Void,
+    action: @escaping () -> Void,
     @ViewBuilder label: () -> Label
   ) {
     let stateOwnerScope = currentStateOwnerScope()
@@ -114,6 +114,7 @@ extension Button {
       == context.identity
     let buttonStyle = context.environmentValues.buttonStyle
 
+    let action = self.action
     if context.environmentValues.isEnabled, let action {
       let intake = HandlerDescriptorIntake(
         context: context,
@@ -121,10 +122,11 @@ extension Button {
       )
       // An alert or confirmation dialog action dismisses its prompt after it
       // runs, as in SwiftUI (STUI-1309).
-      let promptActionDismissal = context.environmentValues.promptActionDismissal
+      let promptActionDismissal = context.environmentValues.promptActionDismissal?
+        .resolved(preferring: context.confinedValueTable)
       intake.registerAction(identity: context.identity) {
         if let promptActionDismissal {
-          promptActionDismissal.perform(action)
+          promptActionDismissal.perform { action() }
         } else {
           action()
         }

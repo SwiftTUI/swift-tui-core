@@ -104,7 +104,7 @@ private enum CollectionMeasurementKind: String, CaseIterable {
 }
 
 @MainActor
-private struct CollectionMeasurementView: View {
+private struct CollectionMeasurementView: @MainActor View {
   let kind: CollectionMeasurementKind
   let rowCount: Int
   let selection: Int

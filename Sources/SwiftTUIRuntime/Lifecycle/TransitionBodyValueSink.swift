@@ -23,7 +23,6 @@ import SwiftTUIViews
 ///   each later frame.
 ///
 /// A site with no supplied value evaluates with the data the phase wrote.
-@MainActor
 final class TransitionBodyValueSink: AnimatableValueSink {
   private let answer: (AnimationKey) -> AnyAnimatable?
   /// The sites the phase evaluated, in the order they resolved.

@@ -57,7 +57,8 @@ struct AdversarialSetDContainerTests {
   }
 }
 
-private struct SetDContainer: View {
+@MainActor
+private struct SetDContainer: @MainActor View {
   let kind: Int
   let model: SetDControlModel
   let wide: Bool

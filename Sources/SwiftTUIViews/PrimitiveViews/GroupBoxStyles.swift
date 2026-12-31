@@ -29,7 +29,7 @@ public import SwiftTUICore
 /// treatment. Apply a style with `groupBoxStyle(_:)`, which stores it in the
 /// environment for that subtree; the nearest modifier wins.
 ///
-/// A conformance is a `Sendable` value type; a class cannot conform. A style
+/// A conformance is a value type; a class cannot conform. A style
 /// may store dynamic properties, which are prepared before `makeBody` runs.
 ///
 /// Each control has its own copy of the `State` that a style declares, in the
@@ -58,7 +58,9 @@ public import SwiftTUICore
 /// GroupBox("Deploy") { form }
 ///   .groupBoxStyle(BracketGroupBoxStyle())
 /// ```
-public protocol GroupBoxStyle: Sendable {
+///
+/// See <doc:Style-System> and <doc:Authoring-Styles>.
+public protocol GroupBoxStyle {
   /// The view type ``GroupBoxStyle/makeBody(configuration:)`` returns.
   associatedtype Body: View
 
@@ -79,7 +81,7 @@ public protocol GroupBoxStyle: Sendable {
   /// - Parameter configuration: The optional label slot, the content slot, the
   ///   control prominence, and the style environment for this group box.
   /// - Returns: The view that renders in the group box's place.
-  @ViewBuilder @MainActor
+  @ViewBuilder
   func makeBody(configuration: GroupBoxStyleConfiguration) -> Body
 
   /// Value-type conformance guard; use its default implementation.
@@ -119,8 +121,8 @@ extension GroupBoxStyle where Self: AnyObject {
 /// A group box has no interactive state, so the configuration carries no
 /// binding and no route wrapper. The framework builds this value while it
 /// resolves a ``GroupBox``; test targets build one directly through the
-/// fixture initializer.
-public struct GroupBoxStyleConfiguration: Sendable {
+/// fixture initializer (see <doc:Testing-Styles>).
+public struct GroupBoxStyleConfiguration {
   /// The captured, authored label.
   ///
   /// Placing this view in the body renders the title the group box was
@@ -131,7 +133,7 @@ public struct GroupBoxStyleConfiguration: Sendable {
 
     package init<V: View>(
       stateOwnerScope: StateOwnerScope?,
-      @ViewBuilder content: @escaping @MainActor () -> V
+      @ViewBuilder content: @escaping () -> V
     ) {
       payload = CapturedSubviewPayload(stateOwnerScope: stateOwnerScope, content: content)
     }
@@ -141,7 +143,7 @@ public struct GroupBoxStyleConfiguration: Sendable {
     /// - Parameter content: The view builder standing in for the authored
     ///   label.
     @_spi(StyleFixtures)
-    public init<V: View>(@ViewBuilder content: @escaping @MainActor () -> V) {
+    public init<V: View>(@ViewBuilder content: @escaping () -> V) {
       payload = CapturedSubviewPayload(content: content)
     }
 
@@ -160,7 +162,7 @@ public struct GroupBoxStyleConfiguration: Sendable {
 
     package init<V: View>(
       stateOwnerScope: StateOwnerScope?,
-      @ViewBuilder content: @escaping @MainActor () -> V
+      @ViewBuilder content: @escaping () -> V
     ) {
       payload = CapturedSubviewPayload(stateOwnerScope: stateOwnerScope, content: content)
     }
@@ -170,7 +172,7 @@ public struct GroupBoxStyleConfiguration: Sendable {
     /// - Parameter content: The view builder standing in for the authored
     ///   content.
     @_spi(StyleFixtures)
-    public init<V: View>(@ViewBuilder content: @escaping @MainActor () -> V) {
+    public init<V: View>(@ViewBuilder content: @escaping () -> V) {
       payload = CapturedSubviewPayload(content: content)
     }
 
@@ -231,7 +233,7 @@ public struct GroupBoxStyleConfiguration: Sendable {
 /// is available as a static on this type. The value participates in retained
 /// reuse: the stateless built-ins compare equal by type, and a custom style
 /// compares by value when it conforms to `Equatable`.
-public struct AnyGroupBoxStyle: Sendable, CustomStringConvertible, CustomDebugStringConvertible {
+public struct AnyGroupBoxStyle: CustomStringConvertible, CustomDebugStringConvertible {
   package let snapshotLabel: String
   private let box: any AnyGroupBoxStyleBox
 
@@ -270,7 +272,6 @@ public struct AnyGroupBoxStyle: Sendable, CustomStringConvertible, CustomDebugSt
     Self(PlainGroupBoxStyle())
   }
 
-  @MainActor
   package func resolveBody(
     configuration: GroupBoxStyleConfiguration,
     in context: ResolveContext
@@ -303,7 +304,6 @@ public struct AutomaticGroupBoxStyle: GroupBoxStyle {
   /// - Parameter configuration: The label and content slots, the control
   ///   prominence, and the style environment.
   /// - Returns: The framed column that renders in the group box's place.
-  @MainActor
   public func makeBody(configuration: GroupBoxStyleConfiguration) -> some View {
     BorderedGroupBoxStyleBody(configuration: configuration)
   }
@@ -338,7 +338,6 @@ public struct BorderedGroupBoxStyle: GroupBoxStyle {
   /// - Parameter configuration: The label and content slots, the control
   ///   prominence, and the style environment.
   /// - Returns: The framed column that renders in the group box's place.
-  @MainActor
   public func makeBody(configuration: GroupBoxStyleConfiguration) -> some View {
     BorderedGroupBoxStyleBody(configuration: configuration)
   }
@@ -364,7 +363,6 @@ public struct TitledBorderGroupBoxStyle: GroupBoxStyle {
   public var snapshotLabel: String { "AnyGroupBoxStyle.titledBorder" }
 
   /// Draws the title in the top edge while keeping the full group label for accessibility.
-  @MainActor
   @ViewBuilder
   public func makeBody(configuration: GroupBoxStyleConfiguration) -> some View {
     let chrome = configuration.styleEnvironment.groupBoxChrome(
@@ -408,7 +406,6 @@ public struct PlainGroupBoxStyle: GroupBoxStyle {
   /// - Parameter configuration: The label and content slots, the control
   ///   prominence, and the style environment.
   /// - Returns: The column that renders in the group box's place.
-  @MainActor
   public func makeBody(configuration: GroupBoxStyleConfiguration) -> some View {
     PlainGroupBoxStyleBody(configuration: configuration)
   }
@@ -423,7 +420,6 @@ extension PlainGroupBoxStyle: ReuseTransparentStyle {}
 
 private protocol AnyGroupBoxStyleBox: AnyStyleBox {
 
-  @MainActor
   func resolveBody(
     configuration: GroupBoxStyleConfiguration,
     in context: ResolveContext
@@ -432,7 +428,6 @@ private protocol AnyGroupBoxStyleBox: AnyStyleBox {
 
 extension ConcreteStyleBox: AnyGroupBoxStyleBox where S: GroupBoxStyle {
 
-  @MainActor
   func resolveBody(
     configuration: GroupBoxStyleConfiguration,
     in context: ResolveContext

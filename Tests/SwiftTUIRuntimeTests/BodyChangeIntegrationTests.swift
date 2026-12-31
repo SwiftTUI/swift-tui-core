@@ -107,14 +107,21 @@ import Testing
   }
 
   @MainActor private final class DiagnosticProbe {
-    var records: [BodyChangeRecord] = []
+    nonisolated let recordStore = Mutex<[BodyChangeRecord]>([])
+    var records: [BodyChangeRecord] {
+      get { recordStore.withLock { $0 } }
+      set { recordStore.withLock { $0 = newValue } }
+    }
     var binding: Binding<Int>?
     let comparisons = Mutex<Int>(0)
     let reflections = Mutex<Int>(0)
-    var sink: BodyChangeSink { .init { [self] record, _ in records.append(record) } }
+    var sink: BodyChangeSink {
+      .init { [self] record, _ in recordStore.withLock { $0.append(record) } }
+    }
   }
   @MainActor @Observable private final class DiagnosticModel { var value = 0 }
-  private struct DiagnosticObservedRoot: View {
+  @MainActor
+  private struct DiagnosticObservedRoot: @MainActor View {
     let tick: Int
     var body: some View {
       VStack {
@@ -123,7 +130,8 @@ import Testing
       }
     }
   }
-  private struct DiagnosticObserved: View, Equatable {
+  @MainActor
+  private struct DiagnosticObserved: @MainActor View, Equatable {
     @Environment(DiagnosticModel.self) private var model
     nonisolated static func == (lhs: Self, rhs: Self) -> Bool { true }
     var body: some View {
@@ -137,7 +145,8 @@ import Testing
     var projectedValue: Binding<Int> { $value }
     func update(in context: DynamicPropertyContext) -> DynamicPropertyUpdateResult { .unchanged }
   }
-  private struct DiagnosticNested: View {
+  @MainActor
+  private struct DiagnosticNested: @MainActor View {
     let probe: DiagnosticProbe
     @DiagnosticNestedState private var nested
     var body: some View {

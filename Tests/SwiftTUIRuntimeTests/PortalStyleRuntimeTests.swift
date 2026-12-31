@@ -101,7 +101,8 @@ private final class PortalJourneyProbe {
   var disappearances = 0
 }
 
-private struct PortalStyleJourney: View {
+@MainActor
+private struct PortalStyleJourney: @MainActor View {
   let family: PortalTestFamily
   let itemBased: Bool
   let probe: PortalJourneyProbe

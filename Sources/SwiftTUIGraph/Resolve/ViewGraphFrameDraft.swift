@@ -1,4 +1,3 @@
-@MainActor
 /// Draft-owned graph frame state that can be committed or discarded as a unit.
 ///
 /// ViewGraph still applies node mutations while preparing the frame. This draft
@@ -645,3 +644,7 @@ package final class ViewGraphFrameDraft {
   }
 
 }
+
+// Confined to the isolation domain that owns it, not to an actor.
+@available(*, unavailable)
+extension ViewGraphFrameDraft: Sendable {}

@@ -112,7 +112,8 @@ private struct SlidingMark: Transition {
   }
 }
 
-private struct ToggleScene: View {
+@MainActor
+private struct ToggleScene: @MainActor View {
   @State private var shown = false
   @State private var generation = 0
 

@@ -13,7 +13,6 @@ import SwiftTUICore
 package struct SegmentedPickerStyleBody: View {
   let configuration: PickerStyleConfiguration
 
-  @MainActor
   @ViewBuilder
   package var body: some View {
     let containerChrome = configuration.styleEnvironment.controlChrome(
@@ -103,7 +102,6 @@ struct CompactSegmentedPickerBody: View {
 package struct RadioGroupPickerStyleBody: View {
   let configuration: PickerStyleConfiguration
 
-  @MainActor
   @ViewBuilder
   package var body: some View {
     let containerChrome = configuration.styleEnvironment.controlChrome(
@@ -152,7 +150,6 @@ package struct RadioGroupPickerStyleBody: View {
   }
 }
 
-@MainActor
 private func segmentedSegmentView(
   option: PickerStyleConfiguration.Option,
   configuration: PickerStyleConfiguration
@@ -196,7 +193,6 @@ private func segmentedSegmentView(
   }
 }
 
-@MainActor
 @ViewBuilder
 private func radioGroupRow(
   label: String,

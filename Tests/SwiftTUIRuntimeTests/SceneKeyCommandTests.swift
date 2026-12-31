@@ -241,7 +241,8 @@ extension EnvironmentValues {
   }
 }
 
-private struct EditorCommands: KeyCommands {
+@MainActor
+private struct EditorCommands: @MainActor KeyCommands {
   @FocusedValue(\.commandEditor) private var editor
   let log: CommandLog
 
@@ -254,7 +255,8 @@ private struct EditorCommands: KeyCommands {
   }
 }
 
-private struct CountPublisher: View {
+@MainActor
+private struct CountPublisher: @MainActor View {
   @State private var count = 0
   @State private var output = ""
   @Environment(\.commandLabel) private var label

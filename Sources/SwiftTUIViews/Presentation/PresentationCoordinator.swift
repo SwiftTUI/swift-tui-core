@@ -1,23 +1,19 @@
 import SwiftTUICore
+import Synchronization
 
 // MARK: - View Update Guard
 
-@MainActor
 package enum ViewUpdateGuard {
-  private static var depth = 0
+  private static let slot = ThreadScopedValue<Int>()
 
   package static var isUpdating: Bool {
-    depth > 0
+    (slot.current ?? 0) > 0
   }
 
   package static func withViewUpdate<Result>(
     _ apply: () -> Result
   ) -> Result {
-    depth += 1
-    defer {
-      depth -= 1
-    }
-    return apply()
+    slot.withValue((slot.current ?? 0) + 1, apply)
   }
 }
 
@@ -33,14 +29,24 @@ package enum ViewUpdateGuard {
 /// `RuntimeIssueMailbox`, which surfaces it on the frame being
 /// resolved and through the host's `RuntimeIssueSink`. Present or dismiss
 /// from an action, a task, or a binding instead.
-@MainActor
 package enum PresentationMutationGuard {
   package static let mutationDuringViewUpdateCode = RuntimeIssue.Code.Presentation
     .mutationDuringViewUpdate.rawValue
 
   /// Test observer, called with the coordinator's message after each refusal
   /// is reported.
-  package static var onInvalidMutation: (@MainActor (String) -> Void)?
+  package typealias InvalidMutationHandler = (String) -> Void
+  /// Per thread: a test installs it on the thread its session runs on.
+  package static var onInvalidMutation: InvalidMutationHandler? {
+    get { invalidMutationHook.instance.handler }
+    set { invalidMutationHook.instance.handler = newValue }
+  }
+
+  private final class HookBox {
+    var handler: InvalidMutationHandler?
+  }
+
+  private static let invalidMutationHook = PerThreadInstance { HookBox() }
 
   /// Returns whether the coordinator method `call` may take effect now. Each
   /// method is the reason of its own warning, so one view that makes two
@@ -72,27 +78,28 @@ package struct PresentationCoordinatorHandle<Item: Identifiable & Sendable>: Sen
 where Item.ID: Sendable {
   package let snapshotLabel: String
   package let isAvailable: Bool
-  private let presentHandler: @MainActor @Sendable (Item) -> Void
-  private let dismissHandler: @MainActor @Sendable (Item.ID) -> Void
-  private let activeItemHandler: (@MainActor @Sendable (Item.ID) -> Item?)?
+  private let presentHandler: @Sendable (Item) -> Void
+  private let dismissHandler: @Sendable (Item.ID) -> Void
+  private let dismissActiveItemHandler: (@Sendable (Item.ID, Item) -> Void)?
 
   package init(
     snapshotLabel: String,
     isAvailable: Bool = true,
-    present: @escaping @MainActor @Sendable (Item) -> Void,
-    dismiss: @escaping @MainActor @Sendable (Item.ID) -> Void,
-    activeItem: (@MainActor @Sendable (Item.ID) -> Item?)? = nil
+    present: @escaping @Sendable (Item) -> Void,
+    dismiss: @escaping @Sendable (Item.ID) -> Void,
+    dismissActiveItem: (@Sendable (Item.ID, Item) -> Void)? = nil
   ) {
     self.snapshotLabel = snapshotLabel
     self.isAvailable = isAvailable
     presentHandler = present
     dismissHandler = dismiss
-    activeItemHandler = activeItem
+    dismissActiveItemHandler = dismissActiveItem
   }
 
   /// Presents `item`. During a view update the call is refused with a runtime
-  /// warning (see `PresentationMutationGuard`).
-  @MainActor
+  /// warning (see `PresentationMutationGuard`). When called outside a bound
+  /// session turn (for example after an `await` in `.task`), the command is
+  /// queued for the session to apply on its next turn.
   package func present(
     _ item: Item
   ) {
@@ -100,24 +107,25 @@ where Item.ID: Sendable {
   }
 
   /// Dismisses the item with `id`. During a view update the call is refused
-  /// with a runtime warning (see `PresentationMutationGuard`).
-  @MainActor
+  /// with a runtime warning (see `PresentationMutationGuard`). When called
+  /// outside a bound session turn, the command is queued for the session to
+  /// apply on its next turn.
   package func dismiss(
     id: Item.ID
   ) {
     dismissHandler(id)
   }
 
-  /// The live registry's currently-active item for `id`, if the handle is
-  /// bound to a portal state. Deadline tasks consult this at fire time so a
-  /// re-synced item dismisses through its current closure — the handle
-  /// outlives per-frame draft registries, which are replaced wholesale at
-  /// every commit.
-  @MainActor
-  package func activeItem(
-    id: Item.ID
-  ) -> Item? {
-    activeItemHandler?(id)
+  /// Dismisses the live registry's currently-active item for `id` (falling
+  /// back to `fallback` if none is active) using the session's confined-value
+  /// table. When called outside a bound session turn, the command is queued
+  /// for the session to drain on its next turn so fire-time dismissal always
+  /// resolves the current closure on the session itself.
+  package func dismissActiveItem(
+    id: Item.ID,
+    fallback: Item
+  ) {
+    dismissActiveItemHandler?(id, fallback)
   }
 
   package static func unavailable(
@@ -146,7 +154,6 @@ extension PresentationCoordinatorHandle: TypedReuseEqualityProviding {
   }
 }
 
-@MainActor
 package protocol PresentationCoordinator: AnyObject {
   associatedtype Item: Identifiable & Sendable where Item.ID: Sendable
   associatedtype Body: View
@@ -173,7 +180,6 @@ package enum PresentationOverlayCompositionPolicy: Sendable {
   case aggregateNewestItem
 }
 
-@MainActor
 package protocol ManagedPresentationCoordinator: PresentationCoordinator
 where Item: PortalPresentationItem {
   static var modalPolicy: PortalModalPolicy { get }
@@ -186,7 +192,7 @@ where Item: PortalPresentationItem {
   var declaredSourceIdentities: Set<Identity> { get }
   var overlayItemsOldestFirst: [PresentationOverlayItem<Item>] { get }
   func activeItem(id: Item.ID) -> Item?
-  func dismissAction(for item: Item) -> (@MainActor @Sendable () -> Void)?
+  func dismissAction(for item: Item) -> ConfinedAction<Void>?
   // Requirement (not just the extension default) so per-item policies like the
   // popover tip's read-only `.nonModal` dispatch dynamically through generic
   // coordinator boxes.
@@ -266,17 +272,14 @@ extension EnvironmentValues {
 /// declarations' content — but it can tell a *re-built* declaration from a
 /// committed one carried forward by a spared trigger leaf: every construction
 /// mints a new generation.
-@MainActor
 package enum PresentationDeclarationGenerationMint {
-  private static var nextGeneration: UInt64 = 0
+  private static let nextGeneration = Atomic<UInt64>(0)
 
   package static func next() -> UInt64 {
-    nextGeneration &+= 1
-    return nextGeneration
+    nextGeneration.wrappingAdd(1, ordering: .relaxed).newValue
   }
 }
 
-@MainActor
 package struct PresentationCoordinatorDeclaration: Sendable {
   /// The identity of the background: the resolved view that the presentation
   /// modifier is attached to. The portal uses it as the source identity of
@@ -299,17 +302,17 @@ package struct PresentationCoordinatorDeclaration: Sendable {
   /// presenter's authored environment reaches the presented content. `nil`
   /// for imperative presentations, which have no declaration context.
   package var sourceEnvironmentValues: EnvironmentValues?
-  package var apply: @MainActor @Sendable (PresentationCoordinatorRegistry) -> Void
+  package var apply: ConfinedValue<(PresentationCoordinatorRegistry) -> Void>
 
   package init(
     backgroundIdentity: Identity,
     presenterValues: PresenterSurfaceValues? = nil,
-    apply: @escaping @MainActor @Sendable (PresentationCoordinatorRegistry) -> Void
+    apply: @escaping (PresentationCoordinatorRegistry) -> Void
   ) {
     self.backgroundIdentity = backgroundIdentity
     self.presenterValues = presenterValues
     mintGeneration = PresentationDeclarationGenerationMint.next()
-    self.apply = apply
+    self.apply = ConfinedValue(apply)
   }
 }
 
@@ -389,7 +392,6 @@ package struct PresentationPortalRoot<Content: View>: PrimitiveView, IterativeRe
   }
 }
 
-@MainActor
 package func composePresentationPortalTreeWork(
   baseNode: ResolvedNode,
   portalState: PresentationPortalDraft,
@@ -448,7 +450,6 @@ package func composePresentationPortalTreeWork(
   return compose(3)
 }
 
-@MainActor
 package func composePresentationPortalTree(
   baseNode: ResolvedNode, portalState: PresentationPortalDraft, in context: ResolveContext
 ) -> ResolvedNode {
@@ -474,7 +475,6 @@ private struct DeclarationMint: Hashable {
   var mintGeneration: UInt64
 }
 
-@MainActor
 private func composePortalRootTreeWork(
   baseNode: ResolvedNode,
   entries: [OverlayStackEntry],

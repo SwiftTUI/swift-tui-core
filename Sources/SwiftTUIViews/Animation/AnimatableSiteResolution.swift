@@ -1,4 +1,5 @@
 import SwiftTUICore
+import Synchronization
 
 // Custom `Animatable` views, view modifiers and shapes.
 //
@@ -27,7 +28,6 @@ package enum AnimatableSiteKind: Sendable {
 
 /// A view that carries a modifier the resolver may have to animate.
 /// `ModifiedContent` is the only conformer.
-@MainActor
 package protocol AnimatableModifierForwarding {
   static var forwardedModifierType: Any.Type { get }
 
@@ -43,14 +43,14 @@ package protocol AnimatableModifierForwarding {
 /// Every body evaluation asks, so the answer is one dictionary lookup after
 /// the first resolve of a type. A type whose data is `EmptyAnimatableData`
 /// has nothing to animate and counts as a non-conformer.
-@MainActor
 package enum AnimatableSiteDetection {
-  private static var kinds: [ObjectIdentifier: AnimatableSiteKind] = [:]
-  private static var animatableDataTypes: [ObjectIdentifier: Bool] = [:]
+  private static let kinds = Mutex<[ObjectIdentifier: AnimatableSiteKind]>([:])
+  private static let animatableDataTypes = Mutex<[ObjectIdentifier: Bool]>([:])
+  private static let animatableShapeTypes = Mutex<[ObjectIdentifier: Bool]>([:])
 
   package static func kind<V: View>(of type: V.Type) -> AnimatableSiteKind {
     let key = ObjectIdentifier(type)
-    if let known = kinds[key] {
+    if let known = kinds.withLock({ $0[key] }) {
       return known
     }
     let kind: AnimatableSiteKind
@@ -63,18 +63,18 @@ package enum AnimatableSiteDetection {
     } else {
       kind = .none
     }
-    kinds[key] = kind
+    kinds.withLock { $0[key] = kind }
     return kind
   }
 
   /// Whether `type` conforms to `Animatable` with data that can change.
   package static func hasAnimatableData(_ type: Any.Type) -> Bool {
     let key = ObjectIdentifier(type)
-    if let known = animatableDataTypes[key] {
+    if let known = animatableDataTypes.withLock({ $0[key] }) {
       return known
     }
     let result = (type as? any Animatable.Type).map { dataCanChange($0) } ?? false
-    animatableDataTypes[key] = result
+    animatableDataTypes.withLock { $0[key] = result }
     return result
   }
 
@@ -85,7 +85,6 @@ package enum AnimatableSiteDetection {
 
 /// Resolves one `Animatable` site: names it, and asks the bound sink for the
 /// data its body evaluates with.
-@MainActor
 package enum AnimatableSiteResolver {
   /// A primitive whose layout depends on a sampled value reads it before
   /// measurement. Its content resolves under a different identity, so this
@@ -93,7 +92,7 @@ package enum AnimatableSiteResolver {
   static func layoutSample<Data: VectorArithmetic>(
     _ target: Data, in context: ResolveContext
   ) -> Data {
-    guard let sink = AnimatableValueStorage.effectiveSink else { return target }
+    guard let sink = SessionSinkLookup.animatableValue else { return target }
     var transaction = context.transaction
     transaction.animationRequest = transaction.propertyAnimationRequest
     return sink.presentedAnimatableData(
@@ -122,7 +121,7 @@ package enum AnimatableSiteResolver {
     }
     var bodyContext = context
     bodyContext.animatableSiteOrdinalCursor = context.animatableSiteOrdinalCursor + 1
-    guard let sink = AnimatableValueStorage.effectiveSink else {
+    guard let sink = SessionSinkLookup.animatableValue else {
       return (view, bodyContext)
     }
     let request = Request(
@@ -197,7 +196,6 @@ package enum AnimatableSiteResolver {
     var transaction: TransactionSnapshot
     var reducesMotion: Bool
 
-    @MainActor
     func presenting<A: Animatable>(_ value: A) -> A {
       let target = value.animatableData
       let data = sink.presentedAnimatableData(
@@ -271,8 +269,7 @@ where Content: View, Modifier: ViewModifier {
 /// The protocol does not refine `Sendable`. The wrappers are `Sendable`
 /// already, as main-actor types, and a conformance here that restated it
 /// would change how their public `Sendable` conformance is declared.
-@MainActor
-package protocol AnimatableShapeForwarding {
+package protocol AnimatableShapeForwarding: Sendable {
   static var forwardedShapeType: Any.Type { get }
 
   /// The shape this one wraps.
@@ -284,13 +281,11 @@ package protocol AnimatableShapeForwarding {
 }
 
 extension AnimatableSiteDetection {
-  private static var animatableShapeTypes: [ObjectIdentifier: Bool] = [:]
-
   /// Whether a shape of `type` has data to animate: its own, or that of a
   /// shape it wraps, through any depth of trims and insets.
   package static func isAnimatableShape(_ type: Any.Type) -> Bool {
     let key = ObjectIdentifier(type)
-    if let known = animatableShapeTypes[key] {
+    if let known = animatableShapeTypes.withLock({ $0[key] }) {
       return known
     }
     let result: Bool
@@ -301,7 +296,7 @@ extension AnimatableSiteDetection {
     } else {
       result = false
     }
-    animatableShapeTypes[key] = result
+    animatableShapeTypes.withLock { $0[key] = result }
     return result
   }
 }
@@ -328,7 +323,6 @@ extension Shape {
 
 /// An `Animatable` shape and the wrappers between it and the shape a
 /// modifier was applied to, outermost first.
-@MainActor
 private struct AnimatableShapeSource {
   var animatable: any Animatable
   var wrappers: [any AnimatableShapeForwarding] = []
@@ -359,7 +353,6 @@ private struct AnimatableShapeSource {
   }
 }
 
-@MainActor
 private func makeAnimatableShapeProvider<A: Animatable>(
   _ shape: A,
   wrappers: [any AnimatableShapeForwarding],

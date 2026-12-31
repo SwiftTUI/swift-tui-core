@@ -187,7 +187,7 @@ private struct TransactionSurfaceSourceKey: TransactionKey {
 }
 
 @MainActor
-private struct KeyPathTransactionFixture: View {
+private struct KeyPathTransactionFixture: @MainActor View {
   @State private var offsetX = 0
 
   var body: some View {
@@ -204,7 +204,7 @@ private struct KeyPathTransactionFixture: View {
 }
 
 @MainActor
-private struct KeyPathFadeLeaf: View {
+private struct KeyPathFadeLeaf: @MainActor View {
   @State private var faded = false
 
   var body: some View {
@@ -222,7 +222,7 @@ private struct KeyPathFadeLeaf: View {
 }
 
 @MainActor
-private struct ValueTransactionFixture: View {
+private struct ValueTransactionFixture: @MainActor View {
   nonisolated static let animation = Animation.linear(duration: .seconds(2))
   @State private var offsetX = 0
   @State private var gate = 0
@@ -242,7 +242,7 @@ private struct ValueTransactionFixture: View {
 }
 
 @MainActor
-private struct StackedGateFixture: View {
+private struct StackedGateFixture: @MainActor View {
   nonisolated static let outerAnimation = Animation.linear(duration: .seconds(2))
   nonisolated static let innerAnimation = Animation.easeIn(duration: .seconds(3))
   @State private var outerGate = 0

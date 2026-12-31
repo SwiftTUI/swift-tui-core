@@ -316,7 +316,7 @@ struct MatchedGeometrySizeTests {
 // MARK: - Fixtures
 
 @MainActor
-private struct MatchedRasterFixture: View {
+private struct MatchedRasterFixture: @MainActor View {
   let wide: Bool
 
   var body: some View {

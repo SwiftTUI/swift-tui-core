@@ -32,19 +32,23 @@ import SwiftTUICore
   /// UTF-8 byte count of the submitted emission.
   @_spi(Launch) public var bytes: Int
   @_spi(Launch) public var outcome: Outcome
+  /// Optional number of executor hops recorded for the frame tail.
+  @_spi(Launch) public var executorHops: Int?
 
   @_spi(Launch) public init(
     frame: Int,
     submittedAt: MonotonicInstant,
     writtenAt: MonotonicInstant?,
     bytes: Int,
-    outcome: Outcome
+    outcome: Outcome,
+    executorHops: Int? = nil
   ) {
     self.frame = frame
     self.submittedAt = submittedAt
     self.writtenAt = writtenAt
     self.bytes = bytes
     self.outcome = outcome
+    self.executorHops = executorHops
   }
 }
 
@@ -65,6 +69,10 @@ import SwiftTUICore
 /// only advances when a frame actually emits bytes, so a cell-identical frame
 /// desynchronises it from the run-loop frame ordinal that `frame-diagnostics.tsv` reports.
 package enum PresentingFrameOrdinal {
+  @TaskLocal package static var current: Int?
+}
+
+package enum PresentingFrameExecutorHops {
   @TaskLocal package static var current: Int?
 }
 

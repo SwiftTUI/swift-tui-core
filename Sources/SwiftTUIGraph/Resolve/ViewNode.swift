@@ -3,7 +3,6 @@
 // `ViewNode+<part>.swift` are StateSlots, DependencyRecording, Apply, Reuse,
 // RuntimeRegistrations and Snapshot.
 
-@MainActor
 package final class ViewNode {
   /// The node's ID, constant for the life of the node. The graph issues it once
   /// (`ViewNodeID`), so it also names the node as an owner of state after the
@@ -287,7 +286,7 @@ package final class ViewNode {
     get { frameState.visitedFrameID }
     set { frameState.visitedFrameID = newValue }
   }
-  private var evaluator: (@MainActor () -> Void)? {
+  private var evaluator: (() -> Void)? {
     didSet { recordCheckpointMutation() }
   }
 
@@ -565,7 +564,7 @@ package final class ViewNode {
   }
 
   package func setEvaluator(
-    _ evaluator: @escaping @MainActor () -> Void
+    _ evaluator: @escaping () -> Void
   ) {
     self.evaluator = evaluator
   }
@@ -718,7 +717,7 @@ extension ViewNode {
     package var frameState: FrameState
     package var dependencyTracker: DependencyTracker.Checkpoint
     package var evaluationState: EvaluationState
-    package var evaluator: (@MainActor () -> Void)?
+    package var evaluator: (() -> Void)?
     package var memoViewValue: Any?
     package var memoObservedOutput: ResolvedNode?
     /// Frame-scoped duplicate-`.id` claim scratch. Restoring a stale image is
@@ -891,3 +890,7 @@ extension ViewNode {
     )
   }
 }
+
+// Confined to the isolation domain that owns it, not to an actor.
+@available(*, unavailable)
+extension ViewNode: Sendable {}

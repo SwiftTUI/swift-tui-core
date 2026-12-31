@@ -65,7 +65,6 @@ struct AppSceneConfigurationTests {
   }
 }
 
-@MainActor
 private struct RootIdentityCollector: WindowSceneVisitor {
   var rootIdentities: [Identity] = []
 

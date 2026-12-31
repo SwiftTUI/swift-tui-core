@@ -55,7 +55,6 @@ package enum ScrollAccessibilityCommand: String, CaseIterable {
     allCases.filter { axes.contains($0.axis) }.map(\.rawValue)
   }
 
-  @MainActor
   package func perform(in registry: ScrollPositionRegistry, identity: Identity) -> Bool {
     switch self {
     case .top: return registry.scrollToEdge(.top, scopeIdentity: identity)

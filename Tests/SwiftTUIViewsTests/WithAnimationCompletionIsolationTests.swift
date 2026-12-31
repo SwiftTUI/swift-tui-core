@@ -3,16 +3,13 @@ import Testing
 @testable import SwiftTUICore
 @testable import SwiftTUIViews
 
-/// `withAnimation`'s completion closure is main-actor isolated, matching every
-/// other authored action closure on this surface (``Button``'s `action`,
-/// `.onAppear`, toolbar and key-command handlers) and matching SwiftUI, whose
-/// completion is a plain non-`Sendable` closure that inherits main-actor
-/// isolation from the `@MainActor` call site.
+/// `withAnimation`'s completion closure is a plain, non-`Sendable` closure in
+/// the caller's isolation, matching SwiftUI. From a `@MainActor` call site
+/// it inherits main-actor isolation.
 ///
 /// This file is the compile-time half of that contract: the completion bodies
 /// below write main-actor state and capture a non-`Sendable` value **without a
-/// `MainActor.assumeIsolated` hop**. Dropping `@MainActor` from the closure type
-/// makes the closure `nonisolated` and this file stops compiling.
+/// `MainActor.assumeIsolated` hop**.
 @MainActor
 struct WithAnimationCompletionIsolationTests {
   @Test("completion writes main-actor state without an isolation hop")
@@ -106,14 +103,14 @@ private final class NonSendableCounter {
 }
 
 @MainActor
-private final class CapturingCompletionSink: AnimationCompletionSink {
-  private(set) var captured: (@MainActor @Sendable () -> Void)?
+private final class CapturingCompletionSink: @MainActor AnimationCompletionSink {
+  private(set) var captured: (() -> Void)?
   private(set) var barrier: AnimationCompletionBarrier?
 
   func registerCompletion(
     batchID _: AnimationBatchID,
     barrier: AnimationCompletionBarrier = .logicallyComplete,
-    closure: @escaping @MainActor @Sendable () -> Void
+    closure: @escaping () -> Void
   ) {
     self.barrier = barrier
     captured = closure

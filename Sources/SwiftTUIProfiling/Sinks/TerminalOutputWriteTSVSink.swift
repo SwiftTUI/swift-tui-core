@@ -20,6 +20,7 @@ import Synchronization
     "write_ms",
     "bytes",
     "outcome",
+    "executor_hops",
   ]
 
   private struct State {
@@ -43,6 +44,7 @@ import Synchronization
       formatMs(writeDuration),
       String(sample.bytes),
       sample.outcome.rawValue,
+      sample.executorHops.map(String.init) ?? "-",
     ].joined(separator: "\t")
 
     state.withLock { state in

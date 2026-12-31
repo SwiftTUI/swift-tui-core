@@ -174,18 +174,37 @@ extension LayoutEngine {
       // (STUI-1230). The second pass re-applies the retained widths.
       source.beginHostedTableColumnDiscovery()
     }
-    for index in sourceIndices {
-      let child = source.child(at: index)
+    guard
+      let windowRows = hostedCollectionWindowRows(
+        source: source,
+        sourceIndices: sourceIndices,
+        passContext: passContext
+      )
+    else {
+      return realizationPlaceholderMeasurement(for: node, proposal: originalProposal)
+    }
+    for (index, child) in zip(sourceIndices, windowRows) {
       children.append(child)
       measurements.append(
         measure(child, proposal: plan.proposal(forItem: index), passContext: passContext)
       )
     }
     if plan.rowStride > 1 {
-      widenWindowForHiddenSeparators(
-        node: node, source: source, plan: plan, passContext: passContext,
-        sourceIndices: &sourceIndices, measuredWindow: &measuredWindow,
-        children: &children, measurements: &measurements, hiddenEdges: &hiddenEdges)
+      guard
+        widenWindowForHiddenSeparators(
+          node: node,
+          source: source,
+          plan: plan,
+          passContext: passContext,
+          sourceIndices: &sourceIndices,
+          measuredWindow: &measuredWindow,
+          children: &children,
+          measurements: &measurements,
+          hiddenEdges: &hiddenEdges
+        )
+      else {
+        return realizationPlaceholderMeasurement(for: node, proposal: originalProposal)
+      }
     }
     if collection.kind == .table {
       return hostedTableMeasurement(
@@ -195,9 +214,39 @@ extension LayoutEngine {
         effectiveProposal: effectiveProposal, passContext: passContext)
     }
     return hostedListMeasurement(
-      for: node, plan: plan, sourceIndices: sourceIndices, measuredWindow: measuredWindow,
-      children: children, measurements: measurements, hiddenEdges: hiddenEdges,
-      originalProposal: originalProposal, effectiveProposal: effectiveProposal)
+      for: node,
+      plan: plan,
+      sourceIndices: sourceIndices,
+      measuredWindow: measuredWindow,
+      children: children,
+      measurements: measurements,
+      hiddenEdges: hiddenEdges,
+      originalProposal: originalProposal,
+      effectiveProposal: effectiveProposal
+    )
+  }
+
+  /// The realized rows of the planned window, or `nil` after requesting
+  /// every row of it the frame head has not realized: the whole band is
+  /// requested at once so one rerun realizes it. Out of line so the row
+  /// array is not live across the rows' measurement re-entry.
+  @inline(never)
+  private func hostedCollectionWindowRows(
+    source: any IndexedChildSource,
+    sourceIndices: [Int],
+    passContext: LayoutPassContext?
+  ) -> [ResolvedNode]? {
+    var rows: [ResolvedNode] = []
+    rows.reserveCapacity(sourceIndices.count)
+    var isComplete = true
+    for index in sourceIndices {
+      if let row = source.layoutChild(at: index, passContext: passContext) {
+        rows.append(row)
+      } else {
+        isComplete = false
+      }
+    }
+    return isComplete ? rows : nil
   }
 
   /// Which rows a hosted collection realizes this pass, and at what proposal.
@@ -446,10 +495,14 @@ extension LayoutEngine {
     // on demand, so `child(at:)` below hits it (D21-a).
     if let tableColumnWidths {
       source.applyHostedTableColumnWidths(tableColumnWidths)
+      let discoveryRows = children
       children.removeAll(keepingCapacity: true)
       measurements.removeAll(keepingCapacity: true)
-      for index in sourceIndices {
-        let child = source.child(at: index)
+      for (position, index) in sourceIndices.enumerated() {
+        // Every row of the window is realized by now; applying widths only
+        // re-frames it.
+        let child =
+          source.layoutChild(at: index, passContext: passContext) ?? discoveryRows[position]
         children.append(child)
         measurements.append(
           measure(child, proposal: plan.rowProposal, passContext: passContext)
@@ -602,7 +655,7 @@ extension LayoutEngine {
     children: inout [ResolvedNode],
     measurements: inout [MeasuredNode],
     hiddenEdges: inout [Int: HiddenRowSeparatorEdges]
-  ) {
+  ) -> Bool {
     for (index, child) in zip(sourceIndices, children) {
       recordHiddenRowSeparatorEdges(of: child, at: index, into: &hiddenEdges)
     }
@@ -614,9 +667,18 @@ extension LayoutEngine {
     {
       let widened = min(lower, covered.lowerBound)..<max(upper + 1, covered.upperBound)
       var realized = Dictionary(
-        uniqueKeysWithValues: zip(sourceIndices, zip(children, measurements)).map { ($0, $1) })
+        uniqueKeysWithValues: zip(sourceIndices, zip(children, measurements)).map { ($0, $1) }
+      )
+      // Request every row the widened band lacks before measuring any.
+      let missing = widened.filter { index in
+        realized[index] == nil
+          && source.layoutChild(at: index, passContext: passContext) == nil
+      }
+      guard missing.isEmpty else { return false }
       for index in widened where realized[index] == nil {
-        let child = source.child(at: index)
+        guard let child = source.layoutChild(at: index, passContext: passContext) else {
+          return false
+        }
         recordHiddenRowSeparatorEdges(of: child, at: index, into: &hiddenEdges)
         realized[index] = (
           child,
@@ -628,6 +690,7 @@ extension LayoutEngine {
       measurements = sourceIndices.compactMap { realized[$0]?.1 }
       if measuredWindow != nil { measuredWindow = widened }
     }
+    return true
   }
 
   /// The hidden separator edges the previous frame recorded for this collection,

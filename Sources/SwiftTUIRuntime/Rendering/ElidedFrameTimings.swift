@@ -63,7 +63,6 @@ package struct ElidedFrameTimings: Equatable, Sendable {
   }
 }
 
-@MainActor
 package final class ElidedFrameTimingRecorder {
   package var isEnabled = false
   private let clock = ContinuousClock()

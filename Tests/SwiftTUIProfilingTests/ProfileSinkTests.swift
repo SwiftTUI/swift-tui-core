@@ -1,3 +1,4 @@
+import Synchronization
 import Testing
 
 @testable import SwiftTUICore
@@ -22,7 +23,7 @@ struct ProfileSinkTests {
   @Test("HandlerSink forwards every emitted record")
   func handlerForwards() {
     let box = RecordBox()
-    let sink = HandlerSink { box.records.append($0) }
+    let sink = HandlerSink { box.append($0) }
     sink.emit(.memory([MemoryMetricSnapshot(name: "A", count: 3)]))
     sink.emit(.cpu(cpuSample(percent: 10, residentBytes: 0)))
     #expect(box.records.count == 2)
@@ -93,7 +94,12 @@ struct ProfileSinkTests {
   }
 }
 
-@MainActor
-private final class RecordBox {
-  var records: [ProfileRecord] = []
+private final class RecordBox: Sendable {
+  private let storage = Mutex<[ProfileRecord]>([])
+
+  var records: [ProfileRecord] { storage.withLock { $0 } }
+
+  func append(_ record: ProfileRecord) {
+    storage.withLock { $0.append(record) }
+  }
 }

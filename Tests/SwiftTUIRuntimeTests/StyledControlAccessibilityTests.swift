@@ -420,7 +420,8 @@ private struct StatefulLabelFixture: View {
   }
 }
 
-private struct LocalStateLabel: View {
+@MainActor
+private struct LocalStateLabel: @MainActor View {
   @State private var generation = 0
   var body: some View {
     Text("Local \(generation)").onTapGesture { generation += 1 }

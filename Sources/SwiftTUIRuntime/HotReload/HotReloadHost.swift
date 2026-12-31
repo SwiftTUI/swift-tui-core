@@ -2,14 +2,14 @@ import SwiftTUICore
 import SwiftTUIViews
 
 /// One compiled root factory. The erasure stays inside the runtime boundary.
-@MainActor
+/// Confined to the session that resolves it.
 package final class HotReloadGeneration {
   // AnyView policy: independently compiled roots require private erasure. Keep
   // the root's concrete type out of its address; generations already isolate
   // lifetimes, and a wrapper edit must not change every descendant's prefix.
-  private let resolve: @MainActor (ResolveContext) -> ResolveWork<[ResolvedNode]>
+  private let resolve: (ResolveContext) -> ResolveWork<[ResolvedNode]>
 
-  package init<Content: View>(@ViewBuilder content: @escaping @MainActor () -> Content) {
+  package init<Content: View>(@ViewBuilder content: @escaping () -> Content) {
     resolve = { context in
       scopedAnyView(stateOwnerScope: nil, content).makeResolveWork(
         in: context, payloadIdentity: .named("ReloadContent"))
@@ -21,7 +21,10 @@ package final class HotReloadGeneration {
   }
 }
 
-@MainActor
+@available(*, unavailable)
+extension HotReloadGeneration: Sendable {}
+
+/// Confined to the session that hosts it.
 package final class HotReloadSession {
   package private(set) var generation: UInt64 = 0
   package private(set) var content: HotReloadGeneration
@@ -149,6 +152,9 @@ package enum HotReloadSwapError: Error {
   case schemaDidNotConverge
 }
 
+@available(*, unavailable)
+extension HotReloadSession: Sendable {}
+
 private final class HotReloadProbeInvalidator: Invalidating {
   func requestInvalidation(of identities: Set<Identity>) {}
 }
@@ -159,7 +165,7 @@ package struct HotReloadHost: PrimitiveView, IterativeResolvableView {
   // value-based reuse checks even though the session object is stable.
   private let generation: UInt64
 
-  @MainActor package init(session: HotReloadSession) {
+  package init(session: HotReloadSession) {
     self.session = session
     generation = session.generation
   }

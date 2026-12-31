@@ -22,11 +22,11 @@ package struct ScrollPositionRegistration {
   /// An offset correction applied by this registration's committed frame, not authored input.
   package var committedOffsetCorrection:
     (requested: RegisteredScrollOffset, corrected: RegisteredScrollOffset)? = nil
-  package var currentOffset: @MainActor () -> RegisteredScrollOffset
-  package var applyOffset: @MainActor (RegisteredScrollOffset) -> Void
+  package var currentOffset: () -> RegisteredScrollOffset
+  package var applyOffset: (RegisteredScrollOffset) -> Void
   /// The logical collection position remains stable while estimated cell
   /// offsets change. It also detects input that supersedes a pending command.
-  package var currentCollectionAnchor: @MainActor () -> CollectionScrollAnchor?
+  package var currentCollectionAnchor: () -> CollectionScrollAnchor?
   /// The authored binding's source token, when its producer supplies one.
   /// Registrations rebuild every resolve pass, so "registration replaced"
   /// never means "binding replaced" — this token is the only currency that
@@ -44,28 +44,28 @@ package struct ScrollPositionRegistration {
   /// offset arithmetic here cannot express the right answer for it. Returns
   /// nil when the query matches nothing. Ordinary `ScrollView` uses cell
   /// geometry below, including allocation targets for its unrealized lazy rows.
-  package var revealTarget: (@MainActor (ScrollTargetQuery, UnitPoint?) -> Bool?)?
+  package var revealTarget: ((ScrollTargetQuery, UnitPoint?) -> Bool?)?
   /// Resolves a row on demand when a containing scroll view owns its viewport.
-  package var collectionTargetIndex: (@MainActor (ScrollTargetQuery) -> Int?)?
+  package var collectionTargetIndex: ((ScrollTargetQuery) -> Int?)?
   /// Scrolls to an edge of content this route owns, reporting whether anything
   /// moved. A viewport-backed collection answers edges itself for the same
   /// reason it answers ``revealTarget``: its line model is not the cell
   /// arithmetic below, and rows that render taller than one cell make the
   /// route's content rect an estimate. Absent for every `ScrollView`.
-  package var scrollToEdge: (@MainActor (Edge) -> Bool)?
+  package var scrollToEdge: ((Edge) -> Bool)?
 
   package init(
     identity: Identity,
     ownerViewNodeID: ViewNodeID? = nil,
     axes: AxisSet = [.horizontal, .vertical],
     resolvedOffset: RegisteredScrollOffset? = nil,
-    currentOffset: @escaping @MainActor () -> RegisteredScrollOffset,
-    applyOffset: @escaping @MainActor (RegisteredScrollOffset) -> Void,
+    currentOffset: @escaping () -> RegisteredScrollOffset,
+    applyOffset: @escaping (RegisteredScrollOffset) -> Void,
     bindingSourceID: AnyID? = nil,
-    currentCollectionAnchor: @escaping @MainActor () -> CollectionScrollAnchor? = { nil },
-    revealTarget: (@MainActor (ScrollTargetQuery, UnitPoint?) -> Bool?)? = nil,
-    collectionTargetIndex: (@MainActor (ScrollTargetQuery) -> Int?)? = nil,
-    scrollToEdge: (@MainActor (Edge) -> Bool)? = nil
+    currentCollectionAnchor: @escaping () -> CollectionScrollAnchor? = { nil },
+    revealTarget: ((ScrollTargetQuery, UnitPoint?) -> Bool?)? = nil,
+    collectionTargetIndex: ((ScrollTargetQuery) -> Int?)? = nil,
+    scrollToEdge: ((Edge) -> Bool)? = nil
   ) {
     self.identity = identity
     self.ownerViewNodeID = ownerViewNodeID
@@ -81,8 +81,8 @@ package struct ScrollPositionRegistration {
   }
 }
 
-@MainActor
 package final class ScrollPositionRegistry: Equatable {
+  package let registryIdentityToken = RuntimeRegistryIdentityToken.issue()
   private var registrations: [Identity: ScrollPositionRegistration] = [:]
   private var latestScrollRoutes: [ScrollRoute] = []
   private var latestScrollTargets: [ScrollTarget] = []
@@ -190,13 +190,13 @@ package final class ScrollPositionRegistry: Equatable {
   package func register(
     identity: Identity,
     axes: AxisSet = [.horizontal, .vertical],
-    currentOffset: @escaping @MainActor () -> RegisteredScrollOffset,
-    applyOffset: @escaping @MainActor (RegisteredScrollOffset) -> Void,
+    currentOffset: @escaping () -> RegisteredScrollOffset,
+    applyOffset: @escaping (RegisteredScrollOffset) -> Void,
     bindingSourceID: AnyID? = nil,
-    currentCollectionAnchor: @escaping @MainActor () -> CollectionScrollAnchor? = { nil },
-    revealTarget: (@MainActor (ScrollTargetQuery, UnitPoint?) -> Bool?)? = nil,
-    collectionTargetIndex: (@MainActor (ScrollTargetQuery) -> Int?)? = nil,
-    scrollToEdge: (@MainActor (Edge) -> Bool)? = nil
+    currentCollectionAnchor: @escaping () -> CollectionScrollAnchor? = { nil },
+    revealTarget: ((ScrollTargetQuery, UnitPoint?) -> Bool?)? = nil,
+    collectionTargetIndex: ((ScrollTargetQuery) -> Int?)? = nil,
+    scrollToEdge: ((Edge) -> Bool)? = nil
   ) {
     let registration = ScrollPositionRegistration(
       identity: identity,
@@ -1503,3 +1503,7 @@ private struct ScrollRevealAnchor: Equatable {
   var cursorAnchor: CellPoint?
   var viewportSize: CellSize?
 }
+
+// Confined to the isolation domain that owns it, not to an actor.
+@available(*, unavailable)
+extension ScrollPositionRegistry: Sendable {}

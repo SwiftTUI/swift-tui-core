@@ -63,7 +63,6 @@ extension Link {
   }
 }
 
-@MainActor
 package func resolvedRichTextPayload(
   for text: Text,
   in context: ResolveContext
@@ -94,7 +93,6 @@ package func resolvedRichTextPayload(
   return payload
 }
 
-@MainActor
 package func resolvedRichTextPayload(
   for link: Link,
   in context: ResolveContext
@@ -139,7 +137,6 @@ package func inlineTextStyle(
   )
 }
 
-@MainActor
 private struct ResolvedRichTextBuilder {
   let context: ResolveContext
   let rootIdentity: Identity
@@ -268,7 +265,6 @@ private struct ResolvedRichTextBuilder {
   }
 }
 
-@MainActor
 private func linkTextStyle(
   for identity: Identity,
   isInline: Bool,
@@ -314,9 +310,8 @@ private func linkTextStyle(
 /// Sample the standalone link once, before the label applies its own
 /// overrides. A changing label can split, combine or replace all the runs.
 /// Its text and its decorations always come from the current resolve.
-@MainActor
 private func sampleLinkPaint(_ style: inout ResolvedLinkStyle, in context: ResolveContext) {
-  guard AnimatableValueStorage.effectiveSink != nil else { return }
+  guard SessionSinkLookup.animatableValue != nil else { return }
   func color(_ style: AnyShapeStyle?) -> Color? {
     guard case .color(let color) = style else { return nil }
     return color
@@ -354,7 +349,6 @@ private func sampleLinkPaint(_ style: inout ResolvedLinkStyle, in context: Resol
   if sampledOpacity != opacity { style.opacity = min(1, max(0, sampledOpacity)) }
 }
 
-@MainActor
 private func registerOpenLinkAction(
   destination: LinkDestination,
   identity: Identity,

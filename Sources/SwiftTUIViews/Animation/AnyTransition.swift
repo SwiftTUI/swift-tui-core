@@ -218,7 +218,7 @@ public struct AnyTransition: Sendable {
   /// Reports ``TransitionProperties/hasMotion`` for the whole transition. A
   /// closure, because a custom transition's `properties` are main-actor
   /// isolated while this value is built from any isolation.
-  package let motion: @MainActor @Sendable () -> Bool
+  package let motion: @Sendable () -> Bool
 
   /// An effects-only transition with no animation of its own. Its motion is
   /// read from the effect values.
@@ -244,7 +244,7 @@ public struct AnyTransition: Sendable {
     removalAnimation: TransitionAnimationOverride,
     insertionTiming: TransitionTiming? = nil,
     removalTiming: TransitionTiming? = nil,
-    motion: @escaping @MainActor @Sendable () -> Bool
+    motion: @escaping @Sendable () -> Bool
   ) {
     insertionModifiers = insertion
     removalModifiers = removal
@@ -263,7 +263,6 @@ public struct AnyTransition: Sendable {
 
   /// Whether this transition moves or resizes the view, as
   /// ``TransitionProperties/hasMotion`` reports it.
-  @MainActor
   package var hasMotion: Bool {
     motion()
   }

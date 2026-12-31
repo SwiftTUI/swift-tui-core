@@ -1,4 +1,5 @@
 @_spi(Launch) import SwiftTUIRuntime
+import Synchronization
 
 #if !canImport(WASILibc)
   #if os(Linux)
@@ -22,8 +23,7 @@
 /// It builds the configured sinks and connects the runtime frame contract to them.
 /// It also runs the periodic memory and CPU timers.
 /// Activation is idempotent. It does nothing if no configuration resolves.
-@MainActor
-public final class ProfileActivation {
+public final class ProfileActivation: Sendable {
   /// What a profile misses.
   package enum Gap: String, RuntimeIssueReason {
     case cpuReading
@@ -33,25 +33,30 @@ public final class ProfileActivation {
 
   public static let shared = ProfileActivation()
 
-  private var activated = false
-  private var sinks: [any ProfileSink] = []
-  private var timerTasks: [Task<Void, Never>] = []
-  /// Candidate `presents.tsv` paths derived from the configured TSV sinks.
-  private var presentsPaths: [String] = []
-  /// Retains the installed output-write sink for this session; the
-  /// registry holds it too, but ownership belongs here alongside `sinks`.
-  private var outputWriteSink: (any TerminalOutputWriteSink)?
+  private struct State {
+    var activated = false
+    var sinks: [any ProfileSink] = []
+    var timerTasks: [Task<Void, Never>] = []
+    /// Candidate `presents.tsv` paths derived from the configured TSV sinks.
+    var presentsPaths: [String] = []
+    /// Retains the installed output-write sink for this session; the
+    /// registry holds it too, but ownership belongs here alongside `sinks`.
+    var outputWriteSink: (any TerminalOutputWriteSink)?
+    var hasReportedEnvironment = false
+  }
 
-  private let readCPU: @MainActor () throws -> ProcessCPUReading
-  private let environmentValue: (String) -> String?
-  private var hasReportedEnvironment = false
+  private let state = Mutex(State())
+  private let readCPU: @Sendable () throws -> ProcessCPUReading
+  private let environmentValue: @Sendable (String) -> String?
 
   /// A test gives a CPU that cannot be read, or an environment of its own.
   package init(
-    readCPU: @escaping @MainActor () throws -> ProcessCPUReading = {
+    readCPU: @escaping @Sendable () throws -> ProcessCPUReading = {
       try CPUSampler.readCurrentUsage()
     },
-    environmentValue: @escaping (String) -> String? = { ProfileActivation.processValue($0) }
+    environmentValue: @escaping @Sendable (String) -> String? = {
+      ProfileActivation.processValue($0)
+    }
   ) {
     self.readCPU = readCPU
     self.environmentValue = environmentValue
@@ -61,13 +66,21 @@ public final class ProfileActivation {
   /// config parsed from `SWIFTTUI_PROFILE`. Does nothing on a second call or
   /// when no config resolves. A value that does not parse is reported once.
   package func activateIfNeeded(config explicit: ProfileConfig?) {
-    guard !activated else {
+    guard !state.withLock(\.activated) else {
       return
     }
     guard let config = explicit ?? environmentConfig(), !config.signals.isEmpty else {
       return
     }
-    activated = true
+    guard
+      state.withLock({ state in
+        guard !state.activated else { return false }
+        state.activated = true
+        return true
+      })
+    else {
+      return
+    }
     activate(config)
   }
 
@@ -77,8 +90,11 @@ public final class ProfileActivation {
       .profile, expecting: "signals and sinks, such as frames,cpu@1s;tsv=profile.tsv"
     ) { EnvProfileParser.parse($0) }
     // A scene asks again each time that it is evaluated.
-    if !hasReportedEnvironment {
-      hasReportedEnvironment = true
+    let isFirstReport = state.withLock { state in
+      defer { state.hasReportedEnvironment = true }
+      return !state.hasReportedEnvironment
+    }
+    if isFirstReport {
       for issue in reader.issues { RuntimeIssueMailbox.record(issue) }
     }
     return config
@@ -94,17 +110,22 @@ public final class ProfileActivation {
   /// Test seam: activate with explicit sinks, bypassing descriptor → sink
   /// construction and env parsing.
   package func activate(signals: Set<ProfileConfig.Signal>, sinks: [any ProfileSink]) {
-    guard !activated else {
+    guard
+      state.withLock({ state in
+        guard !state.activated else { return false }
+        state.activated = true
+        state.sinks = sinks
+        return true
+      })
+    else {
       return
     }
-    activated = true
-    self.sinks = sinks
-    installSignals(signals)
+    installSignals(signals, sinks: sinks)
   }
 
   private func activate(_ config: ProfileConfig) {
     let descriptors = Self.resolvedDescriptors(config.sinks)
-    sinks = makeSinks(descriptors)
+    let builtSinks = makeSinks(descriptors)
     let authoredPaths = Set(
       descriptors.compactMap { descriptor -> String? in
         switch descriptor {
@@ -113,7 +134,7 @@ public final class ProfileActivation {
         }
       })
     var seen: Set<String> = []
-    presentsPaths = descriptors.compactMap { descriptor in
+    let builtPresentsPaths = descriptors.compactMap { descriptor -> String? in
       guard case .tsv(let path) = descriptor else { return nil }
       var candidate = Self.presentsPath(besideFramesPath: path)
       // Protect every authored destination, including a JSONL file or a second
@@ -125,7 +146,11 @@ public final class ProfileActivation {
       guard seen.insert(canonicalPath(candidate)).inserted else { return nil }
       return candidate
     }
-    installSignals(config.signals)
+    state.withLock { state in
+      state.sinks = builtSinks
+      state.presentsPaths = builtPresentsPaths
+    }
+    installSignals(config.signals, sinks: builtSinks)
   }
 
   /// Fills the bare-`tsv`/`jsonl` descriptors (empty path) with their debug
@@ -168,7 +193,8 @@ public final class ProfileActivation {
   /// outcome. A synchronous host's "write latency" would be a fabricated zero.
   private func installOutputWriteSinkIfNeeded(_ signals: Set<ProfileConfig.Signal>) {
     guard signals.contains(.frames) else { return }
-    let destinations = presentsPaths.compactMap { path -> TerminalOutputWriteTSVSink? in
+    let destinations = state.withLock(\.presentsPaths).compactMap {
+      path -> TerminalOutputWriteTSVSink? in
       if let sink = TerminalOutputWriteTSVSink(path: path) { return sink }
       report(
         .sinkFile, message: "The terminal write profile could not be opened.", detail: path)
@@ -176,7 +202,7 @@ public final class ProfileActivation {
     }
     guard !destinations.isEmpty else { return }
     let sink = TerminalOutputWriteFanout(sinks: destinations)
-    outputWriteSink = sink
+    state.withLock { $0.outputWriteSink = sink }
     ProfilingRegistry.shared.outputWriteSink = sink
   }
 
@@ -198,7 +224,10 @@ public final class ProfileActivation {
     #endif
   }
 
-  private func installSignals(_ signals: Set<ProfileConfig.Signal>) {
+  private func installSignals(
+    _ signals: Set<ProfileConfig.Signal>,
+    sinks: [any ProfileSink]
+  ) {
     if signals.contains(.frames) {
       ProfilingRegistry.shared.frameSink = ProfileFrameBridge(sinks: sinks)
     }
@@ -235,7 +264,8 @@ public final class ProfileActivation {
   }
 
   private func emit(_ record: ProfileRecord) {
-    for sink in sinks {
+    let currentSinks = state.withLock(\.sinks)
+    for sink in currentSinks {
       sink.emit(record)
     }
   }
@@ -243,17 +273,20 @@ public final class ProfileActivation {
   /// Cancels the timers and flushes every sink's reduced report. Call at app
   /// shutdown so buffered sinks (summary) produce output.
   public func finish() {
-    for task in timerTasks {
+    let (tasks, currentSinks) = state.withLock { state in
+      defer { state.timerTasks = [] }
+      return (state.timerTasks, state.sinks)
+    }
+    for task in tasks {
       task.cancel()
     }
-    timerTasks = []
-    for sink in sinks {
+    for sink in currentSinks {
       sink.finish()
     }
   }
 
-  private func startTimer(_ interval: Duration, _ tick: @escaping @MainActor () -> Void) {
-    let task = Task { @MainActor in
+  private func startTimer(_ interval: Duration, _ tick: @escaping @Sendable () -> Void) {
+    let task = Task {
       while !Task.isCancelled {
         do {
           try await Task.sleep(for: interval)
@@ -265,11 +298,11 @@ public final class ProfileActivation {
         tick()
       }
     }
-    timerTasks.append(task)
+    state.withLock { $0.timerTasks.append(task) }
   }
 
   private func startCPUTimer(_ interval: Duration) {
-    let task = Task { @MainActor [weak self] in
+    let task = Task { [weak self] in
       var previous = self?.cpuReading()
       while !Task.isCancelled {
         do {
@@ -284,7 +317,7 @@ public final class ProfileActivation {
         previous = end
       }
     }
-    timerTasks.append(task)
+    state.withLock { $0.timerTasks.append(task) }
   }
 
   /// The CPU that the process used until now, or `nil` after a failed reading.
@@ -340,7 +373,6 @@ public final class ProfileActivation {
 /// Bridges the runtime's per-frame ``FrameDiagnosticSink`` contract into the
 /// product's ``ProfileSink`` fan-out: derives the rich record once and emits it
 /// to every sink.
-@MainActor
 final class ProfileFrameBridge: FrameDiagnosticSink {
   private let sinks: [any ProfileSink]
 

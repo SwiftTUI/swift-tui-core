@@ -14,7 +14,6 @@ package struct DirtyLedger: Equatable {
     nodeIDs.contains(viewNodeID)
   }
 
-  @MainActor
   mutating func record(_ node: ViewNode) {
     node.markDirty()
     nodeIDs.insert(node.viewNodeID)

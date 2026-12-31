@@ -51,7 +51,7 @@ extension FrameworkStressLayoutLifecycleTests {
 }
 
 @MainActor
-private struct StressLL001Fixture: View {
+private struct StressLL001Fixture: @MainActor View {
   @State private var generation = 0
 
   var body: some View {
@@ -94,7 +94,7 @@ extension FrameworkStressLayoutLifecycleTests {
 }
 
 @MainActor
-private struct StressLL002Fixture: View {
+private struct StressLL002Fixture: @MainActor View {
   @State private var generation = 0
 
   var body: some View {
@@ -151,7 +151,7 @@ extension FrameworkStressLayoutLifecycleTests {
 }
 
 @MainActor
-private struct StressLL003Fixture: View {
+private struct StressLL003Fixture: @MainActor View {
   @State private var firstRow = 0
 
   var body: some View {
@@ -211,7 +211,7 @@ extension FrameworkStressLayoutLifecycleTests {
 }
 
 @MainActor
-private struct StressLL004Fixture: View {
+private struct StressLL004Fixture: @MainActor View {
   @State private var reversed = false
 
   var body: some View {
@@ -292,7 +292,7 @@ extension FrameworkStressLayoutLifecycleTests {
 }
 
 @MainActor
-private struct StressLL005Fixture: View {
+private struct StressLL005Fixture: @MainActor View {
   @State private var usesPosition = false
   @State private var activations = 0
 
@@ -348,7 +348,7 @@ private enum StressLL006PreferenceKey: PreferenceKey {
 }
 
 @MainActor
-private struct StressLL006Fixture: View {
+private struct StressLL006Fixture: @MainActor View {
   @State private var generation = 0
 
   var body: some View {
@@ -414,7 +414,7 @@ private enum StressLL007PreferenceKey: PreferenceKey {
 }
 
 @MainActor
-private struct StressLL007Fixture: View {
+private struct StressLL007Fixture: @MainActor View {
   let probe: StressLayoutLifecycleProbe
   @State private var generation = 0
 
@@ -483,7 +483,7 @@ private enum StressLL008AnchorKey: PreferenceKey {
 }
 
 @MainActor
-private struct StressLL008Fixture: View {
+private struct StressLL008Fixture: @MainActor View {
   @State private var generation = 0
 
   var body: some View {
@@ -537,7 +537,7 @@ extension FrameworkStressLayoutLifecycleTests {
 }
 
 @MainActor
-private struct StressLL009Fixture: View {
+private struct StressLL009Fixture: @MainActor View {
   @State private var generation = 0
   @State private var total = 0
 
@@ -607,7 +607,7 @@ private struct StressLL010Item: Identifiable, Sendable {
 }
 
 @MainActor
-private struct StressLL010Fixture: View {
+private struct StressLL010Fixture: @MainActor View {
   @State private var item: StressLL010Item?
 
   var body: some View {
@@ -623,7 +623,7 @@ private struct StressLL010Fixture: View {
 }
 
 @MainActor
-private struct StressLL010Destination: View {
+private struct StressLL010Destination: @MainActor View {
   let item: StressLL010Item
   @Binding var activeItem: StressLL010Item?
   @State private var local = 0
@@ -667,7 +667,7 @@ extension FrameworkStressLayoutLifecycleTests {
 }
 
 @MainActor
-private struct StressLL011Fixture: View {
+private struct StressLL011Fixture: @MainActor View {
   @State private var isPresented = false
 
   var body: some View {
@@ -681,7 +681,7 @@ private struct StressLL011Fixture: View {
 }
 
 @MainActor
-private struct StressLL011Destination: View {
+private struct StressLL011Destination: @MainActor View {
   @Binding var isPresented: Bool
   @State private var local = 0
 
@@ -725,7 +725,7 @@ extension FrameworkStressLayoutLifecycleTests {
 }
 
 @MainActor
-private struct StressLL012Fixture: View {
+private struct StressLL012Fixture: @MainActor View {
   @State private var firstActive = true
   @State private var secondActive = true
   @State private var reversed = false
@@ -770,7 +770,7 @@ private struct StressLL012Fixture: View {
 }
 
 @MainActor
-private struct StressLL012Destination: View {
+private struct StressLL012Destination: @MainActor View {
   let label: String
   @Binding var reversed: Bool
   @Binding var isPresented: Bool
@@ -812,7 +812,7 @@ extension FrameworkStressLayoutLifecycleTests {
 }
 
 @MainActor
-private struct StressLL013Fixture: View {
+private struct StressLL013Fixture: @MainActor View {
   let probe: StressLayoutLifecycleProbe
   @State private var isPresented = false
 
@@ -869,7 +869,7 @@ extension FrameworkStressLayoutLifecycleTests {
 }
 
 @MainActor
-private struct StressLL014Fixture: View {
+private struct StressLL014Fixture: @MainActor View {
   @State private var sheetA = false
   @State private var sheetB = false
 
@@ -921,7 +921,7 @@ extension FrameworkStressLayoutLifecycleTests {
 }
 
 @MainActor
-private struct StressLL015Fixture: View {
+private struct StressLL015Fixture: @MainActor View {
   @State private var isPresented = false
   @State private var generation = 0
 
@@ -937,7 +937,7 @@ private struct StressLL015Fixture: View {
 }
 
 @MainActor
-private struct StressLL015Sheet: View {
+private struct StressLL015Sheet: @MainActor View {
   let generation: Int
   @Binding var generationBinding: Int
   @State private var local = 0
@@ -979,7 +979,7 @@ extension FrameworkStressLayoutLifecycleTests {
 }
 
 @MainActor
-private struct StressLL016Fixture: View {
+private struct StressLL016Fixture: @MainActor View {
   @State private var isPresented = false
   @State private var generation = 0
 
@@ -1028,7 +1028,7 @@ extension FrameworkStressLayoutLifecycleTests {
 }
 
 @MainActor
-private struct StressLL017Fixture: View {
+private struct StressLL017Fixture: @MainActor View {
   @State private var isPresented = false
   @State private var sourceOffset = 0
 
@@ -1078,7 +1078,7 @@ extension FrameworkStressLayoutLifecycleTests {
 }
 
 @MainActor
-private struct StressLL018Fixture: View {
+private struct StressLL018Fixture: @MainActor View {
   static let tabIdentity = testIdentity("StressLL018", "Tabs")
 
   @State private var selection = "A"
@@ -1155,7 +1155,7 @@ extension FrameworkStressLayoutLifecycleTests {
 }
 
 @MainActor
-private struct StressLL019Fixture: View {
+private struct StressLL019Fixture: @MainActor View {
   @State private var selection = "fifth"
   @State private var includesFifth = true
 
@@ -1218,7 +1218,7 @@ extension FrameworkStressLayoutLifecycleTests {
 }
 
 @MainActor
-private struct StressLL020Fixture: View {
+private struct StressLL020Fixture: @MainActor View {
   @State private var selection = "first"
   @State private var showsOverflowTabs = true
 
@@ -1271,7 +1271,7 @@ extension FrameworkStressLayoutLifecycleTests {
 }
 
 @MainActor
-private struct StressLL021Fixture: View {
+private struct StressLL021Fixture: @MainActor View {
   @State private var isPresented = false
 
   var body: some View {
@@ -1283,7 +1283,7 @@ private struct StressLL021Fixture: View {
 }
 
 @MainActor
-private struct StressLL021Sheet: View {
+private struct StressLL021Sheet: @MainActor View {
   @Binding var isPresented: Bool
   @State private var showsDetail = false
 
@@ -1345,7 +1345,7 @@ extension FrameworkStressLayoutLifecycleTests {
 }
 
 @MainActor
-private struct StressLL022Fixture: View {
+private struct StressLL022Fixture: @MainActor View {
   let probe: StressLayoutLifecycleProbe
   @State private var first = 0
   @State private var second = 0
@@ -1418,7 +1418,7 @@ extension FrameworkStressLayoutLifecycleTests {
 }
 
 @MainActor
-private struct StressLL023Fixture: View {
+private struct StressLL023Fixture: @MainActor View {
   let probe: StressLayoutLifecycleProbe
   @State private var value = 0
 
@@ -1465,7 +1465,7 @@ extension FrameworkStressLayoutLifecycleTests {
 }
 
 @MainActor
-private struct StressLL024Fixture: View {
+private struct StressLL024Fixture: @MainActor View {
   let probe: StressLayoutLifecycleProbe
   @State private var isVisible = false
 
@@ -1518,7 +1518,7 @@ extension FrameworkStressLayoutLifecycleTests {
 }
 
 @MainActor
-private struct StressLL025Fixture: View {
+private struct StressLL025Fixture: @MainActor View {
   let probe: StressLayoutLifecycleProbe
 
   var body: some View {
@@ -1572,7 +1572,7 @@ extension FrameworkStressLayoutLifecycleTests {
       let registrations = harness.runLoop.liveTaskRegistry.snapshot().values.flatMap { $0 }
       let registration = try #require(registrations.first)
       #expect(registrations.count == 1)
-      await registration.run()
+      await harness.run(registration)
       #expect(probe.events.last == "run:\(generation)")
     }
   }
@@ -1583,7 +1583,7 @@ private struct StressLL026TaskID: Equatable, Sendable {
 }
 
 @MainActor
-private struct StressLL026Fixture: View {
+private struct StressLL026Fixture: @MainActor View {
   let probe: StressLayoutLifecycleProbe
   @State private var generation = 0
 
@@ -1621,7 +1621,7 @@ extension FrameworkStressLayoutLifecycleTests {
       #expect(registrations.count == 2)
       probe.events.removeAll(keepingCapacity: true)
       for registration in registrations {
-        await registration.run()
+        await harness.run(registration)
       }
       #expect(probe.events.contains("A:\(generation)"))
       #expect(probe.events.contains("B:\(generation)"))
@@ -1635,7 +1635,7 @@ private struct StressLL027TaskID: Equatable, Sendable {
 }
 
 @MainActor
-private struct StressLL027Fixture: View {
+private struct StressLL027Fixture: @MainActor View {
   let probe: StressLayoutLifecycleProbe
   @State private var generation = 0
 
@@ -1702,7 +1702,7 @@ extension FrameworkStressLayoutLifecycleTests {
 }
 
 @MainActor
-private struct StressLL028Fixture: View {
+private struct StressLL028Fixture: @MainActor View {
   let probe: StressLayoutLifecycleProbe
   @State private var isVisible = true
 
@@ -1762,7 +1762,7 @@ extension EnvironmentValues {
 }
 
 @MainActor
-private struct StressLL029Fixture: View {
+private struct StressLL029Fixture: @MainActor View {
   @State private var generation = 0
 
   var body: some View {
@@ -1816,7 +1816,7 @@ extension EnvironmentValues {
 }
 
 @MainActor
-private struct StressLL030Fixture: View {
+private struct StressLL030Fixture: @MainActor View {
   @State private var generation = 0
   @State private var isPresented = false
 
@@ -1830,7 +1830,7 @@ private struct StressLL030Fixture: View {
 }
 
 @MainActor
-private struct StressLL030Sheet: View {
+private struct StressLL030Sheet: @MainActor View {
   @Binding var generation: Int
   @Environment(\.stressLL030Value) private var environmentValue
 
@@ -1930,7 +1930,7 @@ extension FrameworkStressLayoutLifecycleTests {
 }
 
 @MainActor
-private struct StressLL032Fixture: View {
+private struct StressLL032Fixture: @MainActor View {
   @State private var isVisible = true
 
   var body: some View {
@@ -1981,7 +1981,7 @@ extension FrameworkStressLayoutLifecycleTests {
 }
 
 @MainActor
-private struct StressLL033Fixture: View {
+private struct StressLL033Fixture: @MainActor View {
   @State private var isPresented = false
 
   var body: some View {
@@ -1993,7 +1993,7 @@ private struct StressLL033Fixture: View {
 }
 
 @MainActor
-private struct StressLL033Sheet: View {
+private struct StressLL033Sheet: @MainActor View {
   @Binding var isPresented: Bool
   @State private var phase: Double = 0
 

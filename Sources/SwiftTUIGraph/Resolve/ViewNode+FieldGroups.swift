@@ -109,10 +109,8 @@ extension ViewNode {
   /// through plain get/set forwarders, so an in-place mutation copies only the
   /// small per-node collection.
   ///
-  /// `@MainActor`-isolated because `NodeHandlers` carries main-actor handler
-  /// closures (matching the enclosing `ViewNode`); the other groups stay
-  /// nonisolated.
-  @MainActor
+  /// Nonisolated like the enclosing `ViewNode`: the node's owning isolation
+  /// domain confines it, and `NodeHandlers` holds only `Sendable` closures.
   package struct PersistentState {
     package var hotReloadDeclarationNames: [StateSlotIdentifier: [String]] = [:]
     package var stateSlots: [StateSlotIdentifier: AnyStateSlot] = [:]

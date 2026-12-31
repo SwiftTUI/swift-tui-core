@@ -283,7 +283,7 @@ struct TableFocusUpdateTests {
 }
 
 @MainActor
-private struct FreshTallTable: View {
+private struct FreshTallTable: @MainActor View {
   let indexed: Bool
 
   var body: some View {
@@ -312,7 +312,7 @@ private struct FreshTallTable: View {
 }
 
 @MainActor
-private struct EagerMeasuredWindowTable: View {
+private struct EagerMeasuredWindowTable: @MainActor View {
   let rowLines: Int
   let separators: Bool
   let headers: Bool
@@ -336,7 +336,7 @@ private struct EagerMeasuredWindowTable: View {
 }
 
 @MainActor
-private struct UpdatingTable: View {
+private struct UpdatingTable: @MainActor View {
   let indexed: Bool
   let multiple: Bool
   @State private var phase = 0
@@ -396,7 +396,7 @@ private struct UpdatingTable: View {
 }
 
 @MainActor
-private struct UpdatingTableRow: View {
+private struct UpdatingTableRow: @MainActor View {
   let row: Int
   let phase: Int
 
@@ -423,7 +423,7 @@ private final class TableCellActionLedger {
 }
 
 @MainActor
-private struct UpdatingTableCell: View {
+private struct UpdatingTableCell: @MainActor View {
   let indexed: Bool
   let ledger: TableCellActionLedger
   @State private var version = 0

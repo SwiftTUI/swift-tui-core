@@ -6,43 +6,56 @@ import SwiftTUICore
 /// It carries no text or selection. A removed editor, a new document, or
 /// a different focused editor makes an old target unavailable.
 public struct TextEditorActions: Sendable {
-  private let bridge: TextEditorReaderScope
+  private let bridge: ConfinedValue<TextEditorReaderScope>
 
-  @MainActor
-  init(_ bridge: TextEditorReaderScope) { self.bridge = bridge }
+  init(_ bridge: TextEditorReaderScope) { self.bridge = ConfinedValue(bridge) }
 
   /// Whether the active editor can perform this command now.
-  @MainActor
-  public func canPerform(_ command: TextEditingCommand) -> Bool {
-    bridge.target?.canPerform(command) ?? false
+  public func canPerform(
+    _ command: TextEditingCommand,
+    isolation: isolated (any Actor)? = #isolation
+  ) -> Bool {
+    bridge.withValue(on: isolation) { $0.target?.canPerform(command) ?? false } ?? false
   }
 
   /// Executes a command using the same validation as the editor's own menu.
-  @MainActor @discardableResult
-  public func perform(_ command: TextEditingCommand) -> TextEditingResult {
-    guard let editor = bridge.target else { return .unavailable }
-    return editor.dispatch {
-      guard !editor.synchronize(), editor.canPerform(command) else { return .unavailable }
-      editor.keys?.focusEditor?(editor.identity)
-      return editor.perform(command)
-    }
+  @discardableResult
+  public func perform(
+    _ command: TextEditingCommand,
+    isolation: isolated (any Actor)? = #isolation
+  ) -> TextEditingResult {
+    bridge.withValue(on: isolation) { bridge in
+      guard let editor = bridge.target else { return .unavailable }
+      return editor.dispatch {
+        guard !editor.synchronize(), editor.canPerform(command) else { return .unavailable }
+        editor.keys?.focusEditor?(editor.identity)
+        return editor.perform(command)
+      }
+    } ?? .unavailable
   }
 
   /// The commands currently available in the editor's Edit menu.
-  @MainActor
-  public var commands: [TextEditingCommand] { bridge.target?.availableActions ?? [] }
+  ///
+  /// Read them in a view or in an action of a view. A property cannot take the
+  /// isolation of its caller, so elsewhere this is empty.
+  public var commands: [TextEditingCommand] { bridge.value()?.target?.availableActions ?? [] }
 
   /// The command's localized name in the target editor's menu.
-  @MainActor
-  public func name(for command: TextEditingCommand) -> String {
-    bridge.target?.services.name(for: command) ?? command.displayName
+  public func name(
+    for command: TextEditingCommand,
+    isolation: isolated (any Actor)? = #isolation
+  ) -> String {
+    bridge.withValue(on: isolation) { $0.target?.services.name(for: command) }
+      .flatMap { $0 } ?? command.displayName
   }
 
   /// The active shortcut labels the originating keyboard can represent.
   /// Empty until the editor receives input from a known source.
-  @MainActor
-  public func shortcuts(for command: TextEditingCommand) -> [String] {
-    bridge.target?.shortcutLabels(for: command) ?? []
+  public func shortcuts(
+    for command: TextEditingCommand,
+    isolation: isolated (any Actor)? = #isolation
+  ) -> [String] {
+    bridge.withValue(on: isolation) { $0.target?.shortcutLabels(for: command) ?? [] } ?? []
   }
 }
 
@@ -57,7 +70,6 @@ public struct TextEditorReader<Content: View>: PrimitiveView, IterativeResolvabl
   private var bridge: TextEditorReaderScope
 
   /// Builds content with an action proxy scoped to this reader.
-  @MainActor
   public init(@ViewBuilder content: @escaping (TextEditorActions) -> Content) {
     self.content = content
     authoringScope = makeCapturedSubviewScope()
@@ -78,7 +90,6 @@ public struct TextEditorReader<Content: View>: PrimitiveView, IterativeResolvabl
   }
 }
 
-@MainActor
 final class TextEditorReaderScope {
   weak var parent: TextEditorReaderScope?
   var readerIdentity: Identity?
@@ -118,12 +129,12 @@ final class TextEditorReaderScope {
 }
 
 private enum EditorReaderKey: EnvironmentKey, UnattributedEnvironmentKey {
-  static let defaultValue: TextEditorReaderScope? = nil
+  static let defaultValue: ConfinedValue<TextEditorReaderScope>? = nil
 }
 
 extension EnvironmentValues {
   var textEditorReaderScope: TextEditorReaderScope? {
-    get { self[EditorReaderKey.self] }
-    set { self[EditorReaderKey.self] = newValue }
+    get { self[EditorReaderKey.self]?.value() }
+    set { self[EditorReaderKey.self] = newValue.map { ConfinedValue($0) } }
   }
 }

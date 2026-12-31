@@ -2,7 +2,6 @@ import SwiftTUICore
 
 /// What the content of a `List` resolved to, in order: its rows, and the
 /// headers, the footers and the breaks of its sections.
-@MainActor
 struct ListContent {
   enum Item {
     case rows(CollectedRows)
@@ -275,9 +274,41 @@ struct ListItemSource: IndexedChildSource {
       ?? sectionItems.nodes[places.position(atOrAfter: index)]
   }
 
+  var indexedChildRealizer: (any IndexedChildRealizer)? {
+    rows.indexedChildRealizer == nil ? nil : self
+  }
+
+  func availableChild(at index: Int) -> ResolvedNode? {
+    let places = sectionItems.payloads.places
+    guard let row = places.rowIndex(ofItem: index) else {
+      return sectionItems.nodes[places.position(atOrAfter: index)]
+    }
+    return rows.availableChild(at: row)
+  }
+
+  func availableChildElements(at index: Int) -> [ResolvedNode]? {
+    availableChild(at: index).map { [$0] }
+  }
+
   func elementIdentity(at index: Int) -> Identity {
     let places = sectionItems.payloads.places
     return places.rowIndex(ofItem: index).map(rows.elementIdentity(at:))
       ?? sectionItems.nodes[places.position(atOrAfter: index)].identity
+  }
+}
+
+extension ListItemSource: IndexedChildRealizer {
+  func realizeChild(at index: Int, preferring table: ConfinedValueTable?) -> ResolvedNode {
+    let places = sectionItems.payloads.places
+    guard let row = places.rowIndex(ofItem: index) else {
+      return sectionItems.nodes[places.position(atOrAfter: index)]
+    }
+    return rows.realizingChild(at: row, preferring: table)
+  }
+
+  func realizeChildElements(at index: Int, preferring table: ConfinedValueTable?)
+    -> [ResolvedNode]
+  {
+    [realizeChild(at: index, preferring: table)]
   }
 }

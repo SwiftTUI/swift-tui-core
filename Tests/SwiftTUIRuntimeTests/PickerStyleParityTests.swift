@@ -407,7 +407,7 @@ private final class PickerParityProbe {
 }
 
 @MainActor
-private struct PickerParityFixture: View {
+private struct PickerParityFixture: @MainActor View {
   let probe: PickerParityProbe
   let style: AnyPickerStyle
 

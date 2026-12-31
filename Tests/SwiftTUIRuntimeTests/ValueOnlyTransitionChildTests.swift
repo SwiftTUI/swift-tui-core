@@ -253,7 +253,8 @@ struct ValueOnlyTransitionChildTests {
     }
   }
 
-  private struct ReuseWrapper: View {
+  @MainActor
+  private struct ReuseWrapper: @MainActor View {
     let step: Int
     let flattened: Bool
     let log: EvaluationLog
@@ -270,7 +271,8 @@ struct ValueOnlyTransitionChildTests {
     }
   }
 
-  private struct ReuseFigure: View, Equatable {
+  @MainActor
+  private struct ReuseFigure: @MainActor View, @MainActor Equatable {
     @State private var progress = 0
     let distance: Int
     let log: EvaluationLog

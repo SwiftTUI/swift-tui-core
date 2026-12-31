@@ -38,7 +38,6 @@ import SwiftTUICore
 //   closes over the enclosing body's dynamic properties; a lower registration
 //   node is not that storage owner and may retire independently.
 
-@MainActor
 package struct HandlerDescriptorIntake {
   /// The captured registration scope every handler this intake registers
   /// dispatches under. Exposed for the two seams that carry the scope as a
@@ -104,12 +103,10 @@ package struct HandlerDescriptorIntake {
     fileprivate let scope: ImperativeStateOwnerScopeSnapshot?
 
     /// An environment action is authored before a registration context exists.
-    @MainActor
     static func authored() -> Self {
       Self(scope: currentImperativeStateOwnerScopeSnapshot())
     }
 
-    @MainActor
     func callAsFunction<Result>(_ action: () -> Result) -> Result {
       withImperativeStateOwnerScope(scope, action)
     }
@@ -118,8 +115,8 @@ package struct HandlerDescriptorIntake {
   var deferredDispatch: DeferredDispatch { DeferredDispatch(scope: dispatchScope) }
 
   package func wrapping<Result>(
-    _ body: @escaping @MainActor () -> Result
-  ) -> @MainActor () -> Result {
+    _ body: @escaping () -> Result
+  ) -> () -> Result {
     let scope = dispatchScope
     return {
       withImperativeStateOwnerScope(scope) {
@@ -129,8 +126,8 @@ package struct HandlerDescriptorIntake {
   }
 
   package func wrappingSendable<Result>(
-    _ body: @escaping @MainActor @Sendable () -> Result
-  ) -> @MainActor @Sendable () -> Result {
+    _ body: @escaping @Sendable () -> Result
+  ) -> @Sendable () -> Result {
     let scope = dispatchScope
     return {
       withImperativeStateOwnerScope(scope) {
@@ -164,7 +161,7 @@ package struct HandlerDescriptorIntake {
     identity: Identity,
     followUpInvalidationIdentity followUp: Identity?? = nil,
     accessibilityHandler: ActionRegistry.AccessibilityHandler? = nil,
-    handler: @escaping @MainActor () -> Bool
+    handler: @escaping () -> Bool
   ) {
     let scope = dispatchScope
     var wrappedAccessibility: ActionRegistry.AccessibilityHandler?
@@ -188,8 +185,9 @@ package struct HandlerDescriptorIntake {
   // MARK: Key-event family
 
   package func composeAccessibilityAction(
-    identity: Identity, preservingExisting: Bool,
-    contribution: @escaping @MainActor (AccessibilityAction) -> AccessibilityActionOutcome?
+    identity: Identity,
+    preservingExisting: Bool,
+    contribution: @escaping (AccessibilityAction) -> AccessibilityActionOutcome?
   ) {
     let scope = dispatchScope
     context.draftActionRegistry?.composeAccessibility(
@@ -206,7 +204,7 @@ package struct HandlerDescriptorIntake {
     requiresFocusedTarget: Bool = false,
     capturedKey: KeyPress? = nil,
     editor: (any TextEditingEndpoint)? = nil,
-    handler: @escaping @MainActor (KeyPress) -> Bool
+    handler: @escaping (KeyPress) -> Bool
   ) {
     let scope = dispatchScope
     context.draftKeyHandlerRegistry?.register(
@@ -238,7 +236,7 @@ package struct HandlerDescriptorIntake {
 
   package func registerPasteHandler(
     identity: Identity,
-    handler: @escaping @MainActor (String) -> Bool
+    handler: @escaping (String) -> Bool
   ) {
     let scope = dispatchScope
     context.draftKeyHandlerRegistry?.register(
@@ -256,7 +254,7 @@ package struct HandlerDescriptorIntake {
   package func registerPointerHandler(
     route: OwnedRoute,
     structuralKey: Identity? = nil,
-    handler: @escaping @MainActor (LocalPointerEvent) -> PointerDispatchOutcome
+    handler: @escaping (LocalPointerEvent) -> PointerDispatchOutcome
   ) {
     let scope = dispatchScope
     context.draftPointerHandlerRegistry?.register(
@@ -273,7 +271,7 @@ package struct HandlerDescriptorIntake {
   package func registerPointerWheelHandler(
     route: OwnedRoute,
     structuralKey: Identity? = nil,
-    handler: @escaping @MainActor (LocalPointerEvent) -> PointerDispatchOutcome
+    handler: @escaping (LocalPointerEvent) -> PointerDispatchOutcome
   ) {
     let scope = dispatchScope
     context.draftPointerHandlerRegistry?.registerWheel(
@@ -290,7 +288,7 @@ package struct HandlerDescriptorIntake {
   package func registerPointerHoverHandler(
     route: OwnedRoute,
     structuralKey: Identity? = nil,
-    handler: @escaping @MainActor @Sendable (HoverPhase) -> Void
+    handler: @escaping (HoverPhase) -> Void
   ) {
     let scope = dispatchScope
     context.draftPointerHandlerRegistry?.registerHover(
@@ -308,7 +306,7 @@ package struct HandlerDescriptorIntake {
 
   package func registerTerminationHandler(
     identity: Identity,
-    handler: @escaping @MainActor (TerminationRequest) -> TerminationDisposition
+    handler: @escaping (TerminationRequest) -> TerminationDisposition
   ) {
     let scope = dispatchScope
     context.draftTerminationRegistry?.register(
@@ -325,7 +323,7 @@ package struct HandlerDescriptorIntake {
 
   package func registerDropDestination(
     at scope: Identity,
-    handler: @escaping @MainActor @Sendable ([DroppedPath], DropContext) -> Bool
+    handler: @escaping ([DroppedPath], DropContext) -> Bool
   ) {
     let dispatchScope = dispatchScope
     context.draftDropDestinationRegistry?.register(
@@ -346,16 +344,16 @@ package struct HandlerDescriptorIntake {
   package func registerScrollPosition(
     identity: Identity,
     axes: AxisSet = [.horizontal, .vertical],
-    currentOffset: @escaping @MainActor () -> RegisteredScrollOffset,
-    applyOffset: @escaping @MainActor (RegisteredScrollOffset) -> Void,
+    currentOffset: @escaping () -> RegisteredScrollOffset,
+    applyOffset: @escaping (RegisteredScrollOffset) -> Void,
     bindingSourceID: AnyID? = nil,
-    currentCollectionAnchor: @escaping @MainActor () -> CollectionScrollAnchor? = { nil },
-    revealTarget: (@MainActor (ScrollTargetQuery, UnitPoint?) -> Bool?)? = nil,
-    collectionTargetIndex: (@MainActor (ScrollTargetQuery) -> Int?)? = nil,
-    scrollToEdge: (@MainActor (Edge) -> Bool)? = nil
+    currentCollectionAnchor: @escaping () -> CollectionScrollAnchor? = { nil },
+    revealTarget: ((ScrollTargetQuery, UnitPoint?) -> Bool?)? = nil,
+    collectionTargetIndex: ((ScrollTargetQuery) -> Int?)? = nil,
+    scrollToEdge: ((Edge) -> Bool)? = nil
   ) {
     let scope = dispatchScope
-    var wrappedReveal: (@MainActor (ScrollTargetQuery, UnitPoint?) -> Bool?)?
+    var wrappedReveal: ((ScrollTargetQuery, UnitPoint?) -> Bool?)?
     if let revealTarget {
       wrappedReveal = { query, anchor in
         withImperativeStateOwnerScope(scope) {
@@ -363,7 +361,7 @@ package struct HandlerDescriptorIntake {
         }
       }
     }
-    var wrappedEdge: (@MainActor (Edge) -> Bool)?
+    var wrappedEdge: ((Edge) -> Bool)?
     if let scrollToEdge {
       wrappedEdge = { edge in
         withImperativeStateOwnerScope(scope) {
@@ -398,7 +396,7 @@ package struct HandlerDescriptorIntake {
   package func registerAppearHandler(
     identity: Identity,
     ordinal: Int,
-    handler: @escaping @MainActor @Sendable () -> Void
+    handler: @escaping () -> Void
   ) -> LifecycleHandlerID? {
     let scope = dispatchScope
     return context.draftLifecycleRegistry?.registerAppear(
@@ -415,7 +413,7 @@ package struct HandlerDescriptorIntake {
   package func registerDisappearHandler(
     identity: Identity,
     ordinal: Int,
-    handler: @escaping @MainActor @Sendable () -> Void
+    handler: @escaping () -> Void
   ) -> LifecycleHandlerID? {
     let scope = dispatchScope
     return context.draftLifecycleRegistry?.registerDisappear(
@@ -432,7 +430,7 @@ package struct HandlerDescriptorIntake {
   package func registerChangeHandler(
     identity: Identity,
     ordinal: Int,
-    handler: @escaping @MainActor @Sendable () -> Void
+    handler: @escaping () -> Void
   ) -> LifecycleHandlerID? {
     let scope = dispatchScope
     return context.draftLifecycleRegistry?.registerChange(
@@ -451,14 +449,35 @@ package struct HandlerDescriptorIntake {
   package func registerTask(
     identity: Identity,
     descriptor: TaskDescriptor,
-    operation: @escaping @MainActor @Sendable () async -> Void
+    operation: @escaping () async -> Void
   ) {
     let scope = dispatchScope
+    // The authored operation is a plain closure confined to this session's
+    // table. The registration's `Sendable` operation recovers it when the
+    // run loop starts the task.
+    let confined = ConfinedValue(operation)
     context.draftTaskRegistry?.register(
       identity: identity,
-      registration: .init(
+      registration: .session(
         descriptor: descriptor,
         operation: {
+          // Runs on the owning session's non-MainActor isolation.
+          // On a single-threaded executor (`DedicatedThreadExecutor`), the
+          // thread-history fallback finds the session's table.
+          guard let operation = confined.value() else {
+            return
+          }
+          await withImperativeStateOwnerScope(scope) {
+            await operation()
+          }
+        },
+        mainActorFallback: {
+          guard
+            let operation = confined.value()
+              ?? confined.value(preferring: LiveViewGraphRegistry.mainActor.confinedValues)
+          else {
+            return
+          }
           await withImperativeStateOwnerScope(scope) {
             await operation()
           }
@@ -474,7 +493,7 @@ package struct HandlerDescriptorIntake {
     key: K.Type,
     value: K.Value,
     observesLayout: Bool,
-    action: @escaping @MainActor (K.Value) -> Void
+    action: @escaping (K.Value) -> Void
   ) -> PreferenceObservationKey? where K.Value: Equatable {
     let scope = dispatchScope
     return context.draftPreferenceObservationRegistry?.register(

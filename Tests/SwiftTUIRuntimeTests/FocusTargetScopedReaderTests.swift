@@ -95,7 +95,8 @@ private final class EvaluationCounter {
   }
 }
 
-private struct ContentEvaluationProbe: View {
+@MainActor
+private struct ContentEvaluationProbe: @MainActor View {
   let counter: EvaluationCounter
 
   var body: some View {
@@ -107,7 +108,8 @@ private struct ContentEvaluationProbe: View {
 /// A metadata-only `.focusable()` container INSIDE a ScrollView (the sheet
 /// shape: scroll chrome on the container's root path), plus an outside
 /// focusable to move to. The probe lives inside the container.
-private struct ScrollHostedFocusRoot: View {
+@MainActor
+private struct ScrollHostedFocusRoot: @MainActor View {
   let contentCounter: EvaluationCounter
 
   var body: some View {
@@ -128,7 +130,8 @@ private struct ScrollHostedFocusRoot: View {
 /// A ScrollView with no focusable content, so the scroll view itself is a
 /// focus target; content is taller than the viewport so the vertical
 /// indicator renders and its focused highlight is frame-visible.
-private struct ScrollFocusBoundaryRoot: View {
+@MainActor
+private struct ScrollFocusBoundaryRoot: @MainActor View {
   let contentCounter: EvaluationCounter
 
   var body: some View {

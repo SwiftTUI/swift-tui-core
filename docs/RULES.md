@@ -98,8 +98,13 @@ wrong. The compiler stops looking exactly where a mistake is a data race. The
 other two attributes turn off a check in the same way.
 
 **Gate.** `Scripts/check_concurrency_safety_policies.sh`, also at the commit.
-The exceptions are in `Scripts/data/concurrency_escape_hatches.tsv`. All of them
-are in the crash signal handler, which can take no lock.
+The exceptions are in `Scripts/data/concurrency_escape_hatches.tsv`. They are in
+the crash signal handler, which can take no lock, and in `ExecutorConfined`,
+which checks its executor on each read. `Scripts/check_concurrency_hatch_budget.sh`
+also refuses a rise in the number of `assumeIsolated` calls and other hatches.
+`Scripts/check_isolation_compile_fail.sh` needs a build. It compiles programs that
+take a session or a main-actor view across isolations, and fails when the
+compiler accepts one.
 
 ### No bare main-thread test
 
@@ -118,7 +123,7 @@ a work stack on the heap. A tree type there writes its own `==`. A call that
 recurses to a fixed depth carries a comment `// recursion-allowed:` with the
 reason.
 
-**Reason.** The frame tail runs on a Dispatch worker, whose stack is small. A
+**Reason.** The frame tail runs on a pool thread, whose stack is small. A
 recursive walk overflows it in a release build only, and only for some trees,
 and the crash names no cause. Two such overflows were shipped before this rule.
 The `==` that the compiler writes is recursive too.
@@ -145,7 +150,7 @@ build.
 ### A view is a body, and nothing else
 
 **Rule.** The public `View` protocol requires `body` only, and its body is a
-`@ViewBuilder` on the main actor. The types that carry a frame through its
+`@ViewBuilder` on the isolation of its session. The types that carry a frame through its
 phases stay `package`. A style is a protocol that an app can conform to, not an
 enum.
 

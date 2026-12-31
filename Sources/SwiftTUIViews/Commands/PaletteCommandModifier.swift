@@ -7,31 +7,22 @@ package struct ActivePaletteCommand: Sendable {
   package let name: String
   package let description: String?
   package let isEnabled: Bool
-  // Detect a fresh callback even when the command's visible fields are
-  // unchanged. Kept on the immutable frame snapshot, never a live registry.
-  final class Activation: Sendable {
-    let callback: @MainActor @Sendable () -> Void
-
-    init(_ callback: @escaping @MainActor @Sendable () -> Void) {
-      self.callback = callback
-    }
-  }
-
-  let activation: Activation
-  package var action: @MainActor @Sendable () -> Void { activation.callback }
+  /// Held in the session's confined-value table so the `Sendable` palette
+  /// preference can carry it.
+  package let action: ConfinedAction<Void>
 
   package init(
     identity: Identity,
     name: String,
     description: String?,
     isEnabled: Bool,
-    action: @escaping @MainActor @Sendable () -> Void
+    action: ConfinedAction<Void>
   ) {
     self.identity = identity
     self.name = name
     self.description = description
     self.isEnabled = isEnabled
-    self.activation = Activation(action)
+    self.action = action
   }
 }
 
@@ -78,12 +69,11 @@ package enum PaletteCommandsPreferenceKey: PreferenceKey {
 
 extension View {
   /// Contributes a searchable command to the nearest enclosing palette sheet.
-  @MainActor
   public func paletteCommand(
     name: String,
     description: String? = nil,
     isEnabled: Bool = true,
-    action: @escaping @MainActor @Sendable () -> Void
+    action: @escaping () -> Void
   ) -> ModifiedContent<Self, PaletteCommandRegistrationModifier> {
     modifier(
       PaletteCommandRegistrationModifier(
@@ -97,19 +87,19 @@ extension View {
   }
 }
 
-public struct PaletteCommandRegistrationModifier: IterativePrimitiveViewModifier, Sendable {
+public struct PaletteCommandRegistrationModifier: IterativePrimitiveViewModifier {
   package let name: String
   package let description: String?
   package let isEnabled: Bool
   package let stateOwnerScope: ImperativeStateOwnerScopeSnapshot?
-  package let action: @MainActor @Sendable () -> Void
+  package let action: () -> Void
 
   package init(
     name: String,
     description: String?,
     isEnabled: Bool,
     stateOwnerScope: ImperativeStateOwnerScopeSnapshot?,
-    action: @escaping @MainActor @Sendable () -> Void
+    action: @escaping () -> Void
   ) {
     self.name = name
     self.description = description
@@ -140,7 +130,10 @@ public struct PaletteCommandRegistrationModifier: IterativePrimitiveViewModifier
         name: name,
         description: description,
         isEnabled: isEnabled && context.environmentValues.isEnabled,
-        action: intake.wrappingSendable(action)
+        action: ConfinedAction(
+          perform: intake.wrapping { action() },
+          in: context.confinedValueTable ?? .current
+        )
       )
       node.layoutMetadata.appendPaletteCommand(contribution)
       node.preferenceValues.merge(

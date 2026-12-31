@@ -2306,8 +2306,7 @@ struct AsyncFrameTailRenderingTests {
     runLoop.frameSink = TSVFileSink(path: diagnosticsURL.path)
     #expect(runLoop.frameSink != nil)
 
-    let animationController = renderer.internalAnimationController
-    try await withAnimationSinks(animationController) {
+    try await withAnimationSinks(renderer) {
 
       let runTask = Task {
         try await runLoop.run()
@@ -3803,7 +3802,8 @@ private final class DropReaderBindings {
   var right: Binding<Int>?
 }
 
-private struct DropReaderScene: View {
+@MainActor
+private struct DropReaderScene: @MainActor View {
   let value: Int
   let bindings: DropReaderBindings?
   let idleTransition: Bool
@@ -3820,7 +3820,8 @@ private struct DropReaderScene: View {
   }
 }
 
-private struct DropReader: View {
+@MainActor
+private struct DropReader: @MainActor View {
   let name: String
   let bind: @MainActor (Binding<Int>) -> Void
   @State private var value = 0
@@ -3857,7 +3858,8 @@ private struct AsyncSkippedStableInteractionVisualOnlyView: View {
   }
 }
 
-private struct AsyncFrameTailStressView: View {
+@MainActor
+private struct AsyncFrameTailStressView: @MainActor View {
   @FocusState private var focusedField: AsyncFrameTailFocusField?
 
   var value: Int
@@ -4724,8 +4726,9 @@ private struct AsyncFrameTailSendableGuideLayout: Layout {
   }
 }
 
-private struct AsyncFrameTailWorkerCustomLayout<Content: View>: PrimitiveView,
-  IterativeResolvableView
+@MainActor
+private struct AsyncFrameTailWorkerCustomLayout<Content: View>: @MainActor PrimitiveView,
+  @MainActor IterativeResolvableView
 {
   var recorder: AsyncFrameTailWorkerCustomLayoutRecorder
   var content: Content
@@ -4786,7 +4789,8 @@ private func asyncFrameTailWorkerCustomLayoutSnapshot(
       let identity = node.identity
       passContext?.recordWorkerCustomLayoutCacheUpdate(
         .init(identity: identity) {
-          recorder.recordCacheApply(identity: identity)
+          // The head applies cache updates on the main actor here.
+          MainActor.assumeIsolated { recorder.recordCacheApply(identity: identity) }
         }
       )
       var y = bounds.origin.y
@@ -5034,13 +5038,11 @@ private func withAsyncFrameHeadAbortAnimationSinks<Value>(
   _ renderer: DefaultRenderer,
   operation: () async throws -> Value
 ) async throws -> Value {
-  let animationController = renderer.internalAnimationController
-  return try await AnimationRegistrationStorage.withSink(animationController) {
-    try await TransitionRegistrationStorage.withSink(animationController) {
-      try await AnimationCompletionStorage.withSink(animationController) {
-        try await operation()
-      }
-    }
+  // A state write hands its scope's completions to its own graph's sinks, as
+  // `RunLoop.run()` binds them on the renderer's graph.
+  renderer.viewGraph.sessionSinks.bindAnimationSinks(renderer.internalAnimationController)
+  return try await withAnimationSinks(renderer) {
+    try await operation()
   }
 }
 

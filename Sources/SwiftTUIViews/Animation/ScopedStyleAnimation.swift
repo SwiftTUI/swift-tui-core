@@ -83,7 +83,6 @@ extension ResolvedNode {
   }
 }
 
-@MainActor
 package func recordingScopedStyleWrite<Value>(
   _ keyPath: WritableKeyPath<EnvironmentValues, Value>, in context: ResolveContext
 ) -> ResolveContext {

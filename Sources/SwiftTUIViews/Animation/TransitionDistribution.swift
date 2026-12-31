@@ -1,4 +1,5 @@
 import SwiftTUICore
+import Synchronization
 
 // A modifier that preserves its content's declared views travels down the
 // resolve context until it reaches each single view. Resolving the modifier
@@ -12,8 +13,8 @@ import SwiftTUICore
 package protocol SeveralViewsStructure {
   /// Whether the modifier needs to follow the elements of this structure.
   /// A transition also follows a single conditional through changes of identity.
-  @MainActor static func distributesElements(forTransition: Bool) -> Bool
-  @MainActor static func passesElementModifiers(forTransition: Bool) -> Bool
+  static func distributesElements(forTransition: Bool) -> Bool
+  static func passesElementModifiers(forTransition: Bool) -> Bool
 }
 
 extension SeveralViewsStructure {
@@ -60,13 +61,13 @@ extension ConditionalContent: SeveralViewsStructure {
 /// Per-element modifiers preserve their content's cardinality. Other
 /// primitive modifiers can introduce views of their own. An erased view
 /// has no type to read.
-@MainActor
 package func viewDistributesElements<V: View>(_ type: V.Type, forTransition: Bool) -> Bool {
   let key = SeveralViewsTypeWalk.Key(type: ObjectIdentifier(type), forTransition: forTransition)
-  if let cached = SeveralViewsTypeWalk.cache[key] { return cached }
-  let outermost = SeveralViewsTypeWalk.entered.isEmpty
-  guard SeveralViewsTypeWalk.entered.insert(key).inserted else { return false }
-  defer { SeveralViewsTypeWalk.entered.remove(key) }
+  let walk = SeveralViewsTypeWalk.current
+  if let cached = walk.cache[key] { return cached }
+  let outermost = walk.entered.isEmpty
+  guard walk.entered.insert(key).inserted else { return false }
+  defer { walk.entered.remove(key) }
   let result: Bool
   if let structure = type as? any SeveralViewsStructure.Type {
     result = structure.distributesElements(forTransition: forTransition)
@@ -75,19 +76,23 @@ package func viewDistributesElements<V: View>(_ type: V.Type, forTransition: Boo
       V.Body.self != Never.self
       && viewDistributesElements(V.Body.self, forTransition: forTransition)
   }
-  if outermost { SeveralViewsTypeWalk.cache[key] = result }
+  if outermost { walk.cache[key] = result }
   return result
 }
 
 /// The types ``viewDistributesElements(_:forTransition:)`` is in the middle of reading.
-@MainActor
-private enum SeveralViewsTypeWalk {
+///
+/// A walk is synchronous, so each thread keeps its own: one session never sees
+/// the types another one has entered.
+private final class SeveralViewsTypeWalk {
   struct Key: Hashable {
     var type: ObjectIdentifier
     var forTransition: Bool
   }
-  static var entered: Set<Key> = []
-  static var cache: [Key: Bool] = [:]
+  private static let perThread = PerThreadInstance { SeveralViewsTypeWalk() }
+  static var current: SeveralViewsTypeWalk { perThread.instance }
+  var entered: Set<Key> = []
+  var cache: [Key: Bool] = [:]
 }
 
 /// Primitive modifiers whose application preserves the number of declared views.
@@ -126,15 +131,13 @@ package final class ElementModifierPassage: Sendable {
   package let outer: ElementModifierPassage?
   package let serial: UInt64
 
-  @MainActor
   package init(_ modifier: any PerElementViewModifier, outer: ElementModifierPassage?) {
     self.modifier = modifier
     self.outer = outer
-    Self.lastSerial &+= 1
-    serial = Self.lastSerial
+    serial = Self.lastSerial.wrappingAdd(1, ordering: .relaxed).newValue
   }
 
-  @MainActor private static var lastSerial: UInt64 = 0
+  private static let lastSerial = Atomic<UInt64>(0)
 }
 
 private struct ElementModifierPassageEnvironmentKey: EnvironmentKey, UnattributedEnvironmentKey {
@@ -149,7 +152,6 @@ extension EnvironmentValues {
 }
 
 extension ResolveContext {
-  @MainActor
   fileprivate func carrying(_ passage: ElementModifierPassage?) -> ResolveContext {
     var context = settingEnvironment(\.elementModifierPassageForReuse, to: passage?.serial)
     context.elementModifier = passage
@@ -158,7 +160,6 @@ extension ResolveContext {
 }
 
 extension PerElementViewModifier {
-  @MainActor
   func distribute<Base: View>(_ content: ModifierResolveInputs<Base>, in context: ResolveContext)
     -> ResolveWork<[ResolvedNode]>
   {
@@ -189,7 +190,6 @@ extension PerElementViewModifier {
     }
   }
 
-  @MainActor
   func resolveElement<V: View>(
     _ view: V, in context: ResolveContext, stateOwnerScopeOverride: StateOwnerScope?,
     rebuilding: ViewEvaluationProducer<V>?
@@ -205,7 +205,6 @@ extension PerElementViewModifier {
       })
   }
 
-  @MainActor
   func resolveElementList<V: View>(_ view: V, in context: ResolveContext) -> ResolveWork<
     [ResolvedNode]
   > {
@@ -213,7 +212,6 @@ extension PerElementViewModifier {
   }
 }
 
-@MainActor
 func takingElementModifier<V: View>(
   _ type: V.Type, in context: ResolveContext
 ) -> (modifier: any PerElementViewModifier, context: ResolveContext)? {

@@ -499,7 +499,7 @@ private final class SetAAnimationClock<V: View> {
 }
 
 @MainActor
-private struct SetAAnimationScopeFixture: View {
+private struct SetAAnimationScopeFixture: @MainActor View {
   @State private var offset = 0
   var body: some View {
     VStack {
@@ -511,7 +511,7 @@ private struct SetAAnimationScopeFixture: View {
 }
 
 @MainActor
-private struct SetANestedNilOwner: View {
+private struct SetANestedNilOwner: @MainActor View {
   @State private var faded = false
   var body: some View {
     VStack {
@@ -526,7 +526,7 @@ private struct SetANestedNilOwner: View {
 }
 
 @MainActor
-private struct SetANilGateFixture: View {
+private struct SetANilGateFixture: @MainActor View {
   @State private var changed = false
   var body: some View {
     VStack {
@@ -540,7 +540,7 @@ private struct SetANilGateFixture: View {
 private enum SetAAnimationSourceKey: TransactionKey { static let defaultValue = "default" }
 
 @MainActor
-private struct SetAMetadataGateFixture: View {
+private struct SetAMetadataGateFixture: @MainActor View {
   let records: SetATransactionRecords
   @State private var gate = 0
   var body: some View {
@@ -564,7 +564,7 @@ private struct SetAMetadataGateFixture: View {
 }
 
 @MainActor
-private struct SetAScopedMetadataFixture: View {
+private struct SetAScopedMetadataFixture: @MainActor View {
   let records: SetATransactionRecords
   @State private var revision = 0
   var body: some View {
@@ -597,7 +597,7 @@ private enum SetACompletionMode {
 private enum SetAAnimationFailure: Error { case expected }
 
 @MainActor
-private struct SetACompletionFixture: View {
+private struct SetACompletionFixture: @MainActor View {
   let probe: SetAAnimationProbe
   let mode: SetACompletionMode
   @State private var value = 0
@@ -672,7 +672,7 @@ private struct SetACompletionFixture: View {
 }
 
 @MainActor
-private struct SetAIndependentAnimation: View {
+private struct SetAIndependentAnimation: @MainActor View {
   let label: String
   let duration: Duration
   let probe: SetAAnimationProbe
@@ -692,7 +692,7 @@ private struct SetAIndependentAnimation: View {
 }
 
 @MainActor
-private struct SetARemovalFixture: View {
+private struct SetARemovalFixture: @MainActor View {
   let probe: SetAAnimationProbe
   @State private var shown = true
   var body: some View {
@@ -711,7 +711,7 @@ private struct SetARemovalFixture: View {
 }
 
 @MainActor
-private struct SetADisabledInsertionFixture: View {
+private struct SetADisabledInsertionFixture: @MainActor View {
   let probe: SetAAnimationProbe
   @State private var shown = false
   var body: some View {
@@ -735,7 +735,7 @@ private struct SetACollidingPhaseTrigger: Hashable, Sendable {
 private enum SetAPhaseMode: Sendable { case collision, duplicates, single, infinite, nilCurves }
 
 @MainActor
-private struct SetAPhaseFixture: View {
+private struct SetAPhaseFixture: @MainActor View {
   let probe: SetAAnimationProbe
   let calls: SetAPhaseCalls
   let mode: SetAPhaseMode
@@ -774,7 +774,7 @@ private struct SetAPhaseFixture: View {
 private struct SetAEquatableKeyframeTrigger: Equatable { var values: [Int] }
 
 @MainActor
-private struct SetAKeyframeFixture: View {
+private struct SetAKeyframeFixture: @MainActor View {
   let probe: SetAAnimationProbe
   var switchBuilderOnConstruction = false
   @State private var trigger = 0
@@ -808,7 +808,7 @@ private struct SetAKeyframeFixture: View {
 }
 
 @MainActor
-private struct SetAZeroKeyframeFixture: View {
+private struct SetAZeroKeyframeFixture: @MainActor View {
   let probe: SetAAnimationProbe
   @State private var trigger = 0
   var body: some View {
@@ -831,7 +831,7 @@ private struct SetAKeyframePair: Equatable, Sendable {
 }
 
 @MainActor
-private struct SetAMultitrackFixture: View {
+private struct SetAMultitrackFixture: @MainActor View {
   let probe: SetAAnimationProbe
   @State private var trigger = 0
   var body: some View {
@@ -849,7 +849,7 @@ private struct SetAMultitrackFixture: View {
 }
 
 @MainActor
-private struct SetARepeatingKeyframeFixture: View {
+private struct SetARepeatingKeyframeFixture: @MainActor View {
   let probe: SetAAnimationProbe
   @State private var shown = true
   var body: some View {

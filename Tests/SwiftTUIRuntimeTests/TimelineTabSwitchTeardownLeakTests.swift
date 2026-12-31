@@ -80,7 +80,7 @@ struct TimelineTabSwitchTeardownLeakTests {
 /// payload hosts a VStack whose header row embeds a `TimelineView(.animation)`
 /// (the shimmering title) next to plain text.
 @MainActor
-private struct TimelineTabLeakFixture: View {
+private struct TimelineTabLeakFixture: @MainActor View {
   @State private var selection = 1
 
   var body: some View {
@@ -97,7 +97,7 @@ private struct TimelineTabLeakFixture: View {
 }
 
 @MainActor
-private struct ShimmerPane: View {
+private struct ShimmerPane: @MainActor View {
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
       HStack(spacing: 1) {

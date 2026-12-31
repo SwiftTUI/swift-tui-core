@@ -21,7 +21,7 @@ public import SwiftTUICore
 /// of it. Apply either with `sliderStyle(_:)`, which stores the style
 /// in the environment for its subtree; the nearest modifier wins.
 ///
-/// A conformance is a `Sendable` value type; a class cannot conform.
+/// A conformance is a value type; a class cannot conform.
 ///
 /// Each control has its own copy of the `State` that a style declares, in the
 /// style or in a view that `makeBody` returns, because the body of a style has
@@ -47,7 +47,9 @@ public import SwiftTUICore
 /// Slider("Canary", value: $canary, in: 0...1)
 ///   .sliderStyle(BlockSliderStyle())
 /// ```
-public protocol SliderStyle: Sendable {
+///
+/// See <doc:Style-System> and <doc:Authoring-Styles>.
+public protocol SliderStyle {
   /// The view type ``makeBody(configuration:)`` returns.
   associatedtype Body: View
   /// The label this style reports in snapshots, debug bundles, and style
@@ -66,7 +68,7 @@ public protocol SliderStyle: Sendable {
   ///   normalized fraction and preferred track width, the control's
   ///   interaction state, and the track route wrapper.
   /// - Returns: The replacement body for the control.
-  @ViewBuilder @MainActor
+  @ViewBuilder
   func makeBody(configuration: SliderStyleConfiguration) -> Body
   /// Value-type conformance guard; use its default implementation.
   @_documentation(visibility: internal)
@@ -103,7 +105,7 @@ extension SliderStyle where Self: AnyObject {
 /// The value moves only through the primitive's own keyboard and wheel
 /// handling and through the pointer route that
 /// ``SliderStyleConfiguration/track(content:)`` installs.
-public struct SliderStyleConfiguration: Sendable {
+public struct SliderStyleConfiguration {
   /// Captured authored label content.
   ///
   /// Place it in the style body to render the slider's title; the authored
@@ -113,7 +115,7 @@ public struct SliderStyleConfiguration: Sendable {
     package init<V: View>(
       stateOwnerScope: StateOwnerScope?,
       accessibilityContext: ResolveContext? = nil,
-      @ViewBuilder content: @escaping @MainActor () -> V
+      @ViewBuilder content: @escaping () -> V
     ) {
       payload = CapturedSubviewPayload(stateOwnerScope: stateOwnerScope, content: content)
         .anchored(in: accessibilityContext, slotName: "AuthoredLabel")
@@ -121,7 +123,7 @@ public struct SliderStyleConfiguration: Sendable {
     /// Captures `content` as the authored label of a fixture-constructed
     /// configuration for a style test.
     @_spi(StyleFixtures)
-    public init<V: View>(@ViewBuilder content: @escaping @MainActor () -> V) {
+    public init<V: View>(@ViewBuilder content: @escaping () -> V) {
       payload = CapturedSubviewPayload(content: content)
     }
     /// The captured authored content.
@@ -136,14 +138,15 @@ public struct SliderStyleConfiguration: Sendable {
   public struct ValueLabel: View, Sendable {
     package let payload: CapturedSubviewPayload
     package init<V: View>(
-      stateOwnerScope: StateOwnerScope?, @ViewBuilder content: @escaping @MainActor () -> V
+      stateOwnerScope: StateOwnerScope?,
+      @ViewBuilder content: @escaping () -> V
     ) {
       payload = CapturedSubviewPayload(stateOwnerScope: stateOwnerScope, content: content)
     }
     /// Captures `content` as the value text of a fixture-constructed
     /// configuration for a style test.
     @_spi(StyleFixtures)
-    public init<V: View>(@ViewBuilder content: @escaping @MainActor () -> V) {
+    public init<V: View>(@ViewBuilder content: @escaping () -> V) {
       payload = CapturedSubviewPayload(content: content)
     }
     /// The captured authored content.
@@ -280,7 +283,7 @@ public struct SliderStyleConfiguration: Sendable {
   ///
   /// - Parameter content: The view the style composes for the track.
   /// - Returns: That content wrapped in the track pointer route.
-  @ViewBuilder @MainActor
+  @ViewBuilder
   public func track<Content: View>(@ViewBuilder content: () -> Content) -> some View {
     let content = content().disabled(!isEnabled)
     styleRoute(
@@ -296,7 +299,7 @@ public struct SliderStyleConfiguration: Sendable {
 }
 
 /// Type-erased storage for a concrete ``SliderStyle``, the value the environment carries.
-public struct AnySliderStyle: Sendable, CustomStringConvertible, CustomDebugStringConvertible {
+public struct AnySliderStyle: CustomStringConvertible, CustomDebugStringConvertible {
   package let snapshotLabel: String
   private let box: any AnySliderStyleBox
   /// Wraps a concrete slider style for the environment.
@@ -322,7 +325,6 @@ public struct AnySliderStyle: Sendable, CustomStringConvertible, CustomDebugStri
   public static var linear: Self {
     Self(LinearSliderStyle())
   }
-  @MainActor
   package func resolveBody(configuration: SliderStyleConfiguration, in context: ResolveContext)
     -> ResolveWork<ResolvedNode>
   {
@@ -352,7 +354,6 @@ public struct AutomaticSliderStyle: SliderStyle {
   ///
   /// - Parameter configuration: The slider's captured content and render state.
   /// - Returns: The same body ``LinearSliderStyle`` produces.
-  @MainActor
   public func makeBody(configuration: SliderStyleConfiguration) -> some View {
     AutomaticSliderStyleBody(configuration: configuration)
   }
@@ -385,7 +386,6 @@ public struct LinearSliderStyle: SliderStyle {
   ///
   /// - Parameter configuration: The slider's captured content and render state.
   /// - Returns: The linear row for the control.
-  @MainActor
   public func makeBody(configuration: SliderStyleConfiguration) -> some View {
     LinearSliderStyleBody(configuration: configuration)
   }
@@ -445,12 +445,10 @@ private struct LinearSliderStyleBody: View {
 }
 
 private protocol AnySliderStyleBox: AnyStyleBox {
-  @MainActor
   func resolveBody(configuration: SliderStyleConfiguration, in context: ResolveContext)
     -> ResolveWork<ResolvedNode>
 }
 extension ConcreteStyleBox: AnySliderStyleBox where S: SliderStyle {
-  @MainActor
   func resolveBody(configuration: SliderStyleConfiguration, in context: ResolveContext)
     -> ResolveWork<ResolvedNode>
   {

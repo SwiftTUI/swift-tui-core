@@ -1,26 +1,25 @@
 @testable import SwiftTUIGraph
 @testable import SwiftTUIRuntime
 
-/// Binds the animation registration/transition/completion sinks for the
-/// enclosing scope via their task-locals (F116). Replaces the deleted
-/// `static weak var currentSink` test fallback: the last-bound global let
-/// concurrently interleaved tests clobber each other's sinks across
-/// suspension points; a task-local binding cannot leak between tests.
+/// Runs `body` as a task of `renderer`'s own session, without a run loop: the
+/// graph's sinks, its session scope and its registry are bound to the task, so
+/// they follow it across suspensions and cannot leak between tests.
 @MainActor
 func withAnimationSinks<R>(
-  _ controller: AnimationController,
+  _ renderer: DefaultRenderer,
   _ body: () async throws -> R
 ) async rethrows -> R {
-  try await AnimationRegistrationStorage.withSink(controller) {
-    try await TransitionRegistrationStorage.withSink(controller) {
-      try await AnimationCompletionStorage.withSink(controller) {
-        try await body()
-      }
+  let graph = renderer.viewGraph
+  graph.sessionSinks.bindAnimationSinks(renderer.internalAnimationController)
+  return try await LiveViewGraphRegistry.withSession(graph.liveGraphs, owner: MainActor.shared) {
+    try await SessionGraphScope.$current.withValue(graph.stateGraphScopeID) {
+      try await body()
     }
   }
 }
 
-/// Synchronous variant for tests whose driving is entirely synchronous.
+/// Synchronous variant for tests whose driving is entirely synchronous: binds
+/// the sinks on this thread for `body`.
 @MainActor
 func withAnimationSinks<R>(
   _ controller: AnimationController,

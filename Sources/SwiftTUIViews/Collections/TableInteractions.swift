@@ -8,7 +8,6 @@
 /// the rows, selection policy and scroll currency of the frame that
 /// registered it. The keyboard cursor is the one piece of state the handlers
 /// share and move between resolves.
-@MainActor
 final class TableInteractions<SelectionValue: Hashable & Sendable> {
   /// Preserve the lifetime of the resolve pass's registries for as long
   /// as its handlers are installed.

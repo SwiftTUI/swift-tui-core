@@ -1,7 +1,6 @@
 import SwiftTUICore
 
 extension RunLoop {
-  @MainActor
   func emitCommittedFrameSample(
     artifacts: FrameArtifacts,
     scheduledFrame: ScheduledFrame,
@@ -82,10 +81,11 @@ extension RunLoop {
       committedTranslation: committedTranslation,
       newestDesiredAtTailResult: newestDesiredAtTailResult
     )
-    frameSink.record(.committed(sample))
+    LiveViewGraphRegistry.withBound(renderer.viewGraph.liveGraphs) {
+      frameSink.record(.committed(sample))
+    }
   }
 
-  @MainActor
   func emitElidedFrame(
     acquiredFrames: Int,
     scheduledFrame: ScheduledFrame,
@@ -108,10 +108,11 @@ extension RunLoop {
       cancelledRenderCount: cancelledRenderCount,
       timings: renderer.elidedFrameTimings
     )
-    frameSink.record(.elided(sample))
+    LiveViewGraphRegistry.withBound(renderer.viewGraph.liveGraphs) {
+      frameSink.record(.elided(sample))
+    }
   }
 
-  @MainActor
   func emitCancelledFrameTail(
     acquiredFrames: Int,
     scheduledFrame: ScheduledFrame,
@@ -151,10 +152,11 @@ extension RunLoop {
       dropReconciliationMode: "-",
       dropReconciliationEffects: "-"
     )
-    frameSink.record(.zeroArtifact(sample))
+    LiveViewGraphRegistry.withBound(renderer.viewGraph.liveGraphs) {
+      frameSink.record(.zeroArtifact(sample))
+    }
   }
 
-  @MainActor
   func emitDroppedCompletedFrame(
     acquiredFrames: Int,
     scheduledFrame: ScheduledFrame,
@@ -199,6 +201,8 @@ extension RunLoop {
       dropReconciliationMode: reconciliation.mode.rawValue,
       dropReconciliationEffects: reconciliation.effectSummary
     )
-    frameSink.record(.zeroArtifact(sample))
+    LiveViewGraphRegistry.withBound(renderer.viewGraph.liveGraphs) {
+      frameSink.record(.zeroArtifact(sample))
+    }
   }
 }

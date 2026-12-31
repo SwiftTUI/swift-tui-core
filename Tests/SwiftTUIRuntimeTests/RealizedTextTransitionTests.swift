@@ -12,7 +12,8 @@ struct RealizedTextTransitionTests {
     var count = 0
   }
 
-  private struct DepartingRows: View {
+  @MainActor
+  private struct DepartingRows: @MainActor View {
     var probe: CompletionProbe
     var criteria: AnimationCompletionCriteria
     @State private var digit = "7"
@@ -86,7 +87,8 @@ struct RealizedTextTransitionTests {
     #expect(probe.count == 1)
   }
 
-  private struct RuntimeRows: View {
+  @MainActor
+  private struct RuntimeRows: @MainActor View {
     @State private var digit = "7"
     @State private var complete = false
     var body: some View {

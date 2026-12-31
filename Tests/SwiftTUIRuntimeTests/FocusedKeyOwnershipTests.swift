@@ -283,7 +283,8 @@ private final class KeyOwnershipLog {
   var allowsHitTesting = true
 }
 
-private struct KeyOwnershipListFixture: View {
+@MainActor
+private struct KeyOwnershipListFixture: @MainActor View {
   let log: KeyOwnershipLog
   var body: some View {
     VStack {

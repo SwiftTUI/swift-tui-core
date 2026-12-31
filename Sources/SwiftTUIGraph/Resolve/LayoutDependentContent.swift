@@ -1,3 +1,5 @@
+import Synchronization
+
 /// Sizing policies for content that is authored during resolve but realized
 /// only after layout has concrete geometry.
 package enum LayoutDependentContentSizingPolicy: Equatable, Sendable {
@@ -88,30 +90,109 @@ package struct LayoutDependentContentRealization: Sendable {
   }
 }
 
-@MainActor
-package protocol LayoutDependentContentRealizer: AnyObject, Sendable {
+package protocol LayoutDependentContentRealizer: AnyObject {
   func realize(in context: LayoutRealizationContext) -> [ResolvedNode]
 }
 
-/// A layout-callable handle that realizes authored content once concrete
-/// geometry is known.
-package final class LayoutDependentContentHandle: Sendable {
-  private let realizer: any LayoutDependentContentRealizer
+/// The Sendable name of a registered layout-dependent realizer.
+package struct LayoutDependentContentToken: Hashable, Sendable {
+  package var rawValue: UInt64
+}
 
-  package init(
-    _ realizer: any LayoutDependentContentRealizer
-  ) {
-    self.realizer = realizer
+/// Tokens whose handles died, waiting for the head to drop their realizers.
+///
+/// A handle can die on any isolation (the last copy of a resolved tree), so
+/// it records its token here, under a lock; the table drains the queue on the
+/// head.
+package final class LayoutDependentContentRetirements: Sendable {
+  private let tokens = Mutex<[LayoutDependentContentToken]>([])
+
+  package init() {}
+
+  fileprivate func retire(_ token: LayoutDependentContentToken) {
+    tokens.withLock { $0.append(token) }
   }
 
-  package func realize(
-    in context: LayoutRealizationContext
-  ) -> [ResolvedNode] {
-    withCheckedMainActorAccess("LayoutDependentContentHandle.realize(in:)") {
-      realizer.realize(in: context)
+  fileprivate func drain() -> [LayoutDependentContentToken] {
+    tokens.withLock { pending in
+      defer { pending.removeAll() }
+      return pending
     }
   }
 }
+
+/// A handle to authored content that is realized once concrete geometry is
+/// known.
+///
+/// The handle carries only a token. The realizer, which evaluates authored
+/// closures against the live graph, lives in the head-side
+/// ``LayoutDependentContentTable`` that registered it. A layout pass that
+/// needs the content records a ``LayoutDependentContentRealizationRequest``
+/// carrying this handle, and the head resolves the token and realizes it
+/// between passes. The realizer is dropped from the table when the last copy
+/// of the handle dies.
+package final class LayoutDependentContentHandle: Sendable {
+  package let token: LayoutDependentContentToken
+  private let retirements: LayoutDependentContentRetirements
+
+  fileprivate init(
+    token: LayoutDependentContentToken,
+    retirements: LayoutDependentContentRetirements
+  ) {
+    self.token = token
+    self.retirements = retirements
+  }
+
+  deinit {
+    retirements.retire(token)
+  }
+}
+
+/// The head-side owner of layout-dependent realizers, keyed by token.
+///
+/// One table belongs to the graph (or scratch scope) that runs the head
+/// phase. Entries die with their handles.
+package final class LayoutDependentContentTable {
+  private var realizers: [LayoutDependentContentToken: any LayoutDependentContentRealizer] = [:]
+  private var nextToken: UInt64 = 0
+  private let retirements = LayoutDependentContentRetirements()
+
+  nonisolated package init() {}
+
+  package var registeredCount: Int {
+    drainRetirements()
+    return realizers.count
+  }
+
+  package func register(
+    _ realizer: any LayoutDependentContentRealizer
+  ) -> LayoutDependentContentHandle {
+    drainRetirements()
+    nextToken += 1
+    let token = LayoutDependentContentToken(rawValue: nextToken)
+    realizers[token] = realizer
+    return LayoutDependentContentHandle(token: token, retirements: retirements)
+  }
+
+  package func realize(
+    _ handle: LayoutDependentContentHandle,
+    in context: LayoutRealizationContext
+  ) -> [ResolvedNode] {
+    guard let realizer = realizers[handle.token] else {
+      return []
+    }
+    return realizer.realize(in: context)
+  }
+
+  private func drainRetirements() {
+    for token in retirements.drain() {
+      realizers[token] = nil
+    }
+  }
+}
+
+@available(*, unavailable)
+extension LayoutDependentContentTable: Sendable {}
 
 package struct LayoutRealizedContentBoundary: Sendable {
   package var identity: Identity
@@ -149,31 +230,29 @@ package struct LayoutRealizedContentBoundary: Sendable {
 /// observation points in that same order so commit can read their values
 /// without running an authored transform again after the frame has closed.
 enum PreferenceOperation: Sendable {
-  case local(ObjectIdentifier, @MainActor (inout ResolvedNode) -> Void)
-  case edit(outputs: Set<ObjectIdentifier>, @MainActor (inout ResolvedNode) -> Void)
+  case local(ObjectIdentifier, ConfinedValue<(inout ResolvedNode) -> Void>)
+  case edit(outputs: Set<ObjectIdentifier>, ConfinedValue<(inout ResolvedNode) -> Void>)
   case observe(PreferenceObservationKey, PreferenceValues)
 }
 
 extension ResolvedNode {
   /// A local write or transform depends only on its own key. An unrelated
   /// reader must not cause another evaluation of the author's closure.
-  @MainActor
   package mutating func applyPreferenceOperation<Key: PreferenceKey>(
     for key: Key.Type,
-    _ operation: @escaping @MainActor (inout ResolvedNode) -> Void
+    _ operation: @escaping (inout ResolvedNode) -> Void
   ) {
     operation(&self)
     guard customLayoutFallbackSummary.layoutRealizedContentCount > 0 else { return }
-    preferenceOperations.append(.local(ObjectIdentifier(key), operation))
+    preferenceOperations.append(.local(ObjectIdentifier(key), ConfinedValue(operation)))
   }
 
   /// Apply an edit at its authored position. A host can also produce keys
   /// other than those carried by the changed child (e.g. a title makes a
   /// toolbar item). Propagate those keys through the rest of the fold.
-  @MainActor
   package mutating func applyPreferenceOperation(
     producing outputs: Set<ObjectIdentifier> = [],
-    _ operation: @escaping @MainActor (inout ResolvedNode) -> Void
+    _ operation: @escaping (inout ResolvedNode) -> Void
   ) {
     operation(&self)
     recordPreferenceOperation(producing: outputs, operation)
@@ -181,13 +260,12 @@ extension ResolvedNode {
 
   /// Use when the eager operation also has a resolve-only effect, such as
   /// reporting newly discovered diagnostics. Replay only the pure fold.
-  @MainActor
   package mutating func recordPreferenceOperation(
     producing outputs: Set<ObjectIdentifier> = [],
-    _ operation: @escaping @MainActor (inout ResolvedNode) -> Void
+    _ operation: @escaping (inout ResolvedNode) -> Void
   ) {
     guard customLayoutFallbackSummary.layoutRealizedContentCount > 0 else { return }
-    preferenceOperations.append(.edit(outputs: outputs, operation))
+    preferenceOperations.append(.edit(outputs: outputs, ConfinedValue(operation)))
   }
 
   package mutating func recordPreferenceObservation(_ key: PreferenceObservationKey) {
@@ -198,7 +276,6 @@ extension ResolvedNode {
     PreferenceValues().replacingEntries(for: [key.suffix.preferenceKeyID], from: preferenceValues)
   }
 
-  @MainActor
   package func applyingLayoutDependentRealizations(
     _ realizations: [Identity: [ResolvedNode]]
   ) -> ResolvedNode {
@@ -208,7 +285,6 @@ extension ResolvedNode {
   /// Freeze the already reconciled tree for layout on a worker. Looking up
   /// the raw reader output here would undo consuming hosts and re-evaluate
   /// authored transforms merely to check offload eligibility.
-  @MainActor
   package func layoutRealizationWorkerSnapshot() -> ResolvedNode? {
     rewritingLayoutRealizations(using: nil)
   }
@@ -216,7 +292,6 @@ extension ResolvedNode {
   /// Descend into the selected children, then rebuild only changed paths.
   /// An outer reader's result can still contain the previous children of an
   /// inner reader that realized later in the same layout pass.
-  @MainActor
   private func rewritingLayoutRealizations(
     using realizations: [Identity: [ResolvedNode]]?
   ) -> ResolvedNode? {
@@ -291,7 +366,6 @@ extension ResolvedNode {
   /// Start each affected key from the new child fold, including the default
   /// when its last writer left. Replay local operations from the inside out.
   /// Keep declarations for unrelated keys that no changed child carried.
-  @MainActor
   @discardableResult
   package mutating func replaceChildren(
     _ newChildren: [ResolvedNode],
@@ -303,9 +377,9 @@ extension ResolvedNode {
     for index in preferenceOperations.indices {
       switch preferenceOperations[index] {
       case .local(let key, let apply):
-        if keys.contains(key) { apply(&self) }
+        if keys.contains(key), let operation = apply.value() { operation(&self) }
       case .edit(let outputs, let apply):
-        apply(&self)
+        if let operation = apply.value() { operation(&self) }
         keys.formUnion(outputs)
       case .observe(let key, _):
         // A local declaration outside the changed fold retains the value

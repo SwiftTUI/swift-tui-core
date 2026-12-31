@@ -154,9 +154,12 @@ package protocol RuntimeNodeRecord {
 /// without participating in reset, subtree removal, restore, publication
 /// fingerprinting, and frame-drop blocking. Dispatch-side queries stay on the
 /// concrete classes — only the frame lifecycle is unified here.
-@MainActor
 package protocol RuntimeRegistry: AnyObject {
   static var kind: RuntimeRegistrationKind { get }
+
+  /// This registry instance's process-unique publication-target token,
+  /// minted once at creation and never reused.
+  var registryIdentityToken: RuntimeRegistryIdentityToken { get }
 
   /// The frame-drop blocker this registry raises while it holds any state a
   /// dropped frame would fail to (re)install, or nil when currently empty.

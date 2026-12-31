@@ -518,7 +518,6 @@ extension TabView {
 // / `TabDeclarationView` protocols, and `peekTabChildMetadata` — lives in
 // `TabMetadataPeeking.swift`.
 
-@MainActor
 private func tabViewAvailableWidth(
   in context: ResolveContext
 ) -> Int {

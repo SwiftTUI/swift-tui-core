@@ -339,7 +339,6 @@ private struct SeededBody: View {
 private struct SeededBodyButtonStyle: ButtonStyle {
   let tag: Int
 
-  @MainActor
   func makeBody(configuration: ButtonStyleConfiguration) -> some View {
     SeededBody(tag: tag)
   }
@@ -348,14 +347,12 @@ private struct SeededBodyButtonStyle: ButtonStyle {
 private struct SeededBodyToggleStyle: ToggleStyle {
   let tag: Int
 
-  @MainActor
   func makeBody(configuration: ToggleStyleConfiguration) -> some View {
     SeededBody(tag: tag)
   }
 }
 
 /// A style that declares the state itself, seeded from its tag.
-@MainActor
 private struct SeededButtonStyle: ButtonStyle {
   let tag: Int
   @State private var value: Int
@@ -370,9 +367,8 @@ private struct SeededButtonStyle: ButtonStyle {
   }
 }
 
-@MainActor
 private final class StyleStateWriters {
-  var write: [Int: @MainActor (Int) -> Void] = [:]
+  var write: [Int: (Int) -> Void] = [:]
 }
 
 private struct WritableBody: View {
@@ -390,7 +386,6 @@ private struct WritableBodyButtonStyle: ButtonStyle {
   let tag: Int
   let writers: StyleStateWriters
 
-  @MainActor
   func makeBody(configuration: ButtonStyleConfiguration) -> some View {
     WritableBody(tag: tag, writers: writers)
   }
@@ -404,7 +399,8 @@ enum DeclaredStateSite: String, Sendable {
 }
 
 /// A view that stays mounted while the control it declares comes and goes.
-private struct RemovableControlHost: View {
+@MainActor
+private struct RemovableControlHost: @MainActor View {
   let showsControl: Bool
   let site: DeclaredStateSite
   let writers: StyleStateWriters
@@ -429,7 +425,8 @@ private struct RemovableControlHost: View {
 
 /// The gallery's shell in miniature: a toolbar item presents a palette of
 /// the commands the scope contributes.
-private struct PaletteOwnershipShell: View {
+@MainActor
+private struct PaletteOwnershipShell: @MainActor View {
   @State private var showsPalette = false
 
   var body: some View {

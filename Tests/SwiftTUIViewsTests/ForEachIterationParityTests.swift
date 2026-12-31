@@ -63,7 +63,7 @@ struct ForEachIterationParityTests {
       content: { Text($0.label) },
       childContext: context
     )
-    let indexed = rows.indices.map { source.child(at: $0) }
+    let indexed = rows.indices.map { source.realizingChild(at: $0, preferring: nil) }
 
     #expect(indexed.map(\.identity) == eager.map(\.identity))
     #expect(indexed.map(\.structuralPath) == eager.map(\.structuralPath))
@@ -86,7 +86,9 @@ struct ForEachIterationParityTests {
 
     #expect(Set(rows.indices.map { source.elementIdentity(at: $0) }).count == 2)
     for index in rows.indices {
-      #expect(source.elementIdentity(at: index) == source.child(at: index).identity)
+      #expect(
+        source.elementIdentity(at: index)
+          == source.realizingChild(at: index, preferring: nil).identity)
     }
   }
 

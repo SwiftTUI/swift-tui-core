@@ -2,7 +2,7 @@ public import SwiftTUICore
 
 extension View {
   public func onAppear(
-    perform action: @escaping @MainActor @Sendable () -> Void
+    perform action: @escaping () -> Void
   ) -> some View {
     modifier(
       AppearLifecycleModifier(
@@ -15,7 +15,7 @@ extension View {
   /// Runs when a committed view update removes this view. Ending a session
   /// leaves still-mounted views without a disappearance callback.
   public func onDisappear(
-    perform action: @escaping @MainActor @Sendable () -> Void
+    perform action: @escaping () -> Void
   ) -> some View {
     modifier(
       DisappearLifecycleModifier(
@@ -60,8 +60,7 @@ extension View {
   /// keeps its lifetime when the selected branch changes.
   public func task(
     priority: ViewTaskPriority = .userInitiated,
-    @_inheritActorContext
-    _ action: sending @escaping @isolated(any) () async -> Void
+    _ action: @escaping () async -> Void
   ) -> some View {
     modifier(
       TaskLifecycleModifier(
@@ -80,8 +79,7 @@ extension View {
   public func task<ID: Equatable>(
     id value: ID,
     priority: ViewTaskPriority = .userInitiated,
-    @_inheritActorContext
-    _ action: sending @escaping @isolated(any) () async -> Void
+    _ action: @escaping () async -> Void
   ) -> some View {
     modifier(
       TaskLifecycleModifier(
@@ -94,7 +92,6 @@ extension View {
   }
 }
 
-@MainActor
 private func recordLifecycleEvaluationOwner(
   for node: ResolvedNode,
   in context: ResolveContext
@@ -114,7 +111,7 @@ public struct AppearLifecycleModifier: IterativePrimitiveViewModifier {
     content: ModifierResolveInputs<Base>,
     in context: ResolveContext
   ) -> ResolveWork<[ResolvedNode]> {
-    return content.resolveWork(in: context).map { completed in
+    content.resolveWork(in: context).map { completed in
       var node = completed
       recordLifecycleEvaluationOwner(for: node, in: context)
       let intake = HandlerDescriptorIntake(
@@ -147,7 +144,7 @@ public struct DisappearLifecycleModifier: IterativePrimitiveViewModifier {
     content: ModifierResolveInputs<Base>,
     in context: ResolveContext
   ) -> ResolveWork<[ResolvedNode]> {
-    return content.resolveWork(in: context).map { completed in
+    content.resolveWork(in: context).map { completed in
       var node = completed
       recordLifecycleEvaluationOwner(for: node, in: context)
       let intake = HandlerDescriptorIntake(
@@ -293,9 +290,8 @@ private enum ImplicitTaskIdentity: Equatable { case task }
 
 private struct TaskLifecycleDescriptorIdentity {
   let valueType: Any.Type
-  let token: @MainActor (ViewGraph, Identity, Int) -> UInt64
+  let token: (ViewGraph, Identity, Int) -> UInt64
 
-  @MainActor
   init<ID: Equatable>(_ value: ID) {
     valueType = ID.self
     token = { graph, identity, ordinal in

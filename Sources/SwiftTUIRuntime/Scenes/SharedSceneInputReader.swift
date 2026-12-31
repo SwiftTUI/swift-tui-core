@@ -90,7 +90,7 @@ package final class SharedSceneInputReader: @preconcurrency ScopedInputReading,
     retiringTerminal = nil
     let lease = InputConnectionLease()
     terminalLease = lease
-    terminalTask = Task { @MainActor [weak self, terminal] in
+    terminalTask = Task { [weak self, terminal] in
       // Do not start another read on the same descriptor during detachment.
       await previous?.value
       guard !Task.isCancelled else { return }
@@ -116,7 +116,7 @@ package final class SharedSceneInputReader: @preconcurrency ScopedInputReading,
   private func startBrowserInput() {
     guard !finished, browserTask == nil, let browser else { return }
     let events = browser.scopedInputEvents()
-    browserTask = Task { @MainActor [weak self] in
+    browserTask = Task { [weak self] in
       for await event in events {
         guard !Task.isCancelled, let self else { return }
         continuation.yield(event)
@@ -167,8 +167,8 @@ package final class SharedSceneInputReader: @preconcurrency ScopedInputReading,
     return try body()
   }
 
-  package func withInputSuspended<T: Sendable>(
-    _ body: @MainActor @Sendable () async throws -> T
+  package nonisolated func withInputSuspended<T: Sendable>(
+    _ body: () async throws -> T
   ) async rethrows -> T {
     if let handoff { return try await handoff.withInputSuspended(body) }
     return try await body()

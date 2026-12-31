@@ -88,6 +88,14 @@ extension TextInputController {
     return value.source.word(at: selection.head.rawValue, tokenizer: tokenizer)
   }
 
+  private static func deliverWritingResult(
+    _ result: WritingResult,
+    to finish: ConfinedAction<WritingResult>,
+    on owner: isolated (any Actor)?
+  ) {
+    finish.perform(result, on: owner)
+  }
+
   func requestLanguageService(_ command: TextEditingCommand) -> TextEditingResult {
     guard !isSecure else { return .unavailable }
     let operation: TextEditingServiceRequest.Operation
@@ -130,9 +138,8 @@ extension TextInputController {
     let focusGeneration = session.focusGeneration
     let selection = value.selection
     let id = documentID
-    session.languageTask = Task { @MainActor [weak session] in
-      let result = await request.resolve()
-      guard !Task.isCancelled, let session, let editor = session.controller,
+    let finish = ConfinedAction<WritingResult> { [weak session] result in
+      guard let session, let editor = session.controller,
         session.languageGeneration == generation, session.focusGeneration == focusGeneration,
         session.panel?.kind == .loading, editor.enabled, !editor.isSecure,
         editor.documentID == id, editor.revision == request.revision,
@@ -148,6 +155,13 @@ extension TextInputController {
         guard !editor.synchronize(), editor.canPerform(command) else { return }
         editor.presentWritingResult(result, command: command)
       }
+    }
+    session.languageTask = Task {
+      let result = await LiveViewGraphRegistry.withoutSession {
+        await request.resolve()
+      }
+      guard !Task.isCancelled else { return }
+      await Self.deliverWritingResult(result, to: finish, on: finish.owner ?? MainActor.shared)
     }
     return .pending
   }

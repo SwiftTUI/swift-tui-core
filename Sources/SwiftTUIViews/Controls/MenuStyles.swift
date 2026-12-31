@@ -34,7 +34,7 @@ public import SwiftTUICore
 /// with `menuStyle(_:)`, which stores it in the environment for that subtree;
 /// the nearest modifier wins.
 ///
-/// A conformance is a `Sendable` value type; a class cannot conform. A style
+/// A conformance is a value type; a class cannot conform. A style
 /// may store dynamic properties, which are prepared before `makeBody` runs.
 ///
 /// Each control has its own copy of the `State` that a style declares, in the
@@ -61,7 +61,9 @@ public import SwiftTUICore
 /// }
 /// .menuStyle(SizedMenuStyle())
 /// ```
-public protocol MenuStyle: Sendable {
+///
+/// See <doc:Style-System> and <doc:Authoring-Styles>.
+public protocol MenuStyle {
   /// The view type ``MenuStyle/makeBody(configuration:)`` returns.
   associatedtype Body: View
   /// The name this style reports in snapshots, debug bundles, and style
@@ -82,7 +84,7 @@ public protocol MenuStyle: Sendable {
   ///   presentation binding, the render state, and the route wrappers for this
   ///   menu.
   /// - Returns: The view that renders in the menu's place.
-  @ViewBuilder @MainActor
+  @ViewBuilder
   func makeBody(configuration: MenuStyleConfiguration) -> Body
 
   /// Value-type conformance guard; use its default implementation.
@@ -124,8 +126,9 @@ extension MenuStyle where Self: AnyObject {
 /// inline host and the floating portal keeps the commands' state and running
 /// tasks. Place it once per body. The framework builds this value while it
 /// resolves a ``Menu``; test targets build one directly through the fixture
-/// initializer, whose route wrappers install nothing.
-public struct MenuStyleConfiguration: Sendable {
+/// initializer, whose route wrappers install nothing (see
+/// <doc:Testing-Styles>).
+public struct MenuStyleConfiguration {
   /// The captured, authored trigger label.
   ///
   /// Placing this view in the body renders the title the menu was declared
@@ -138,7 +141,7 @@ public struct MenuStyleConfiguration: Sendable {
     package init<V: View>(
       stateOwnerScope: StateOwnerScope?,
       accessibilityContext: ResolveContext? = nil,
-      @ViewBuilder content: @escaping @MainActor () -> V
+      @ViewBuilder content: @escaping () -> V
     ) {
       payload = CapturedSubviewPayload(stateOwnerScope: stateOwnerScope, content: content)
         .anchored(in: accessibilityContext, slotName: "AuthoredLabel")
@@ -149,7 +152,7 @@ public struct MenuStyleConfiguration: Sendable {
     /// - Parameter content: The view builder standing in for the authored
     ///   label.
     @_spi(StyleFixtures)
-    public init<V: View>(@ViewBuilder content: @escaping @MainActor () -> V) {
+    public init<V: View>(@ViewBuilder content: @escaping () -> V) {
       payload = CapturedSubviewPayload(content: content)
     }
 
@@ -177,7 +180,7 @@ public struct MenuStyleConfiguration: Sendable {
 
     package init<V: View>(
       stateOwnerScope: StateOwnerScope?,
-      @ViewBuilder content: @escaping @MainActor () -> V
+      @ViewBuilder content: @escaping () -> V
     ) {
       payloads = withStateOwnerScope(makeCapturedStateOwnerScope(from: stateOwnerScope)) {
         scopedDeclaredBuilderChildren(from: content())
@@ -192,7 +195,7 @@ public struct MenuStyleConfiguration: Sendable {
     /// - Parameter content: The view builder standing in for the authored
     ///   commands.
     @_spi(StyleFixtures)
-    public init<V: View>(@ViewBuilder content: @escaping @MainActor () -> V) {
+    public init<V: View>(@ViewBuilder content: @escaping () -> V) {
       self.init(stateOwnerScope: currentStateOwnerScope(), content: content)
     }
 
@@ -297,7 +300,7 @@ public struct MenuStyleConfiguration: Sendable {
   /// - Parameter content: The trigger view to place behind the pointer target.
   /// - Returns: The trigger view, with the menu's pointer route installed
   ///   around it.
-  @ViewBuilder @MainActor
+  @ViewBuilder
   public func trigger<Trigger: View>(@ViewBuilder content: () -> Trigger) -> some View {
     styleRoute(
       target: controlIdentity.map { controlIdentity in
@@ -327,7 +330,7 @@ public struct MenuStyleConfiguration: Sendable {
   ///     surface.
   ///   - content: The inline anchor, which usually wraps the trigger.
   /// - Returns: The anchor, with the menu's portal attached to it.
-  @ViewBuilder @MainActor
+  @ViewBuilder
   public func portal<PortalContent: View>(
     resolvedStyle: ResolvedAnchoredSurfaceStyle,
     @ViewBuilder content: () -> PortalContent
@@ -355,7 +358,7 @@ public struct MenuStyleConfiguration: Sendable {
 /// available as a static on this type. The value participates in retained
 /// reuse: the stateless built-ins compare equal by type, and a custom style
 /// compares by value when it conforms to `Equatable`.
-public struct AnyMenuStyle: Sendable, CustomStringConvertible, CustomDebugStringConvertible {
+public struct AnyMenuStyle: CustomStringConvertible, CustomDebugStringConvertible {
   package let snapshotLabel: String
   private let box: any AnyMenuStyleBox
 
@@ -392,7 +395,6 @@ public struct AnyMenuStyle: Sendable, CustomStringConvertible, CustomDebugString
     Self(InlineMenuStyle())
   }
 
-  @MainActor
   package func resolveBody(configuration: MenuStyleConfiguration, in context: ResolveContext)
     -> ResolveWork<ResolvedNode>
   {
@@ -408,13 +410,11 @@ extension AnyMenuStyle: TypedReuseEqualityProviding {
 }
 
 private protocol AnyMenuStyleBox: AnyStyleBox {
-  @MainActor
   func resolveBody(configuration: MenuStyleConfiguration, in context: ResolveContext)
     -> ResolveWork<ResolvedNode>
 }
 
 extension ConcreteStyleBox: AnyMenuStyleBox where S: MenuStyle {
-  @MainActor
   func resolveBody(configuration: MenuStyleConfiguration, in context: ResolveContext)
     -> ResolveWork<ResolvedNode>
   {
@@ -443,7 +443,7 @@ public struct AutomaticMenuStyle: MenuStyle {
   /// - Parameter configuration: The captured slots, render state, and route
   ///   wrappers for this menu.
   /// - Returns: The anchored trigger that renders in the menu's place.
-  @MainActor public func makeBody(configuration: MenuStyleConfiguration) -> some View {
+  public func makeBody(configuration: MenuStyleConfiguration) -> some View {
     FloatingMenuStyleBody(configuration: configuration) {
       MenuAutomaticTrigger(configuration: configuration)
     }
@@ -472,7 +472,7 @@ public struct ButtonMenuStyle: MenuStyle {
   /// - Parameter configuration: The captured slots, render state, and route
   ///   wrappers for this menu.
   /// - Returns: The anchored trigger that renders in the menu's place.
-  @MainActor public func makeBody(configuration: MenuStyleConfiguration) -> some View {
+  public func makeBody(configuration: MenuStyleConfiguration) -> some View {
     FloatingMenuStyleBody(configuration: configuration) {
       MenuButtonTrigger(configuration: configuration)
         .padding(.horizontal, 1)
@@ -504,7 +504,7 @@ public struct BorderlessButtonMenuStyle: MenuStyle {
   /// - Parameter configuration: The captured slots, render state, and route
   ///   wrappers for this menu.
   /// - Returns: The anchored trigger that renders in the menu's place.
-  @MainActor public func makeBody(configuration: MenuStyleConfiguration) -> some View {
+  public func makeBody(configuration: MenuStyleConfiguration) -> some View {
     FloatingMenuStyleBody(configuration: configuration) {
       MenuButtonTrigger(configuration: configuration)
     }
@@ -534,7 +534,7 @@ public struct InlineMenuStyle: MenuStyle {
   /// - Parameter configuration: The captured slots, render state, and route
   ///   wrappers for this menu.
   /// - Returns: The column that renders in the menu's place.
-  @MainActor public func makeBody(configuration: MenuStyleConfiguration) -> some View {
+  public func makeBody(configuration: MenuStyleConfiguration) -> some View {
     InlineMenuStyleBody(configuration: configuration)
   }
 }

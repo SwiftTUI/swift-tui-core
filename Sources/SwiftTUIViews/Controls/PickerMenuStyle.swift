@@ -9,7 +9,6 @@ import SwiftTUICore
 package struct MenuPickerStyleBody: View {
   let configuration: PickerStyleConfiguration
 
-  @MainActor
   @ViewBuilder
   package var body: some View {
     let showsFocus = configuration.isFocused && configuration.showsFocusEffect
@@ -65,7 +64,6 @@ package struct MenuPickerStyleBody: View {
 private struct MenuPickerOptionList: View {
   let configuration: PickerStyleConfiguration
 
-  @MainActor
   var body: some View {
     let rowLineWidth = inlineRowIntrinsicLineWidth(
       for: configuration.options, glyphs: configuration.styleEnvironment.chromeGlyphs)

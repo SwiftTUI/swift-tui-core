@@ -1,4 +1,5 @@
 import SwiftTUICore
+import Synchronization
 
 /// A steppable stand-in for the run loop's frame clock.
 ///
@@ -16,18 +17,24 @@ import SwiftTUICore
 ///
 /// Performance scenarios do **not** use this clock.
 /// They measure wall-clock cost on a quiet machine, and a virtual clock measures nothing.
-@MainActor
-@_spi(Testing) public final class VirtualFrameClock {
-  @_spi(Testing) public var now: MonotonicInstant
+@_spi(Testing) public final class VirtualFrameClock: Sendable {
+  private let current: Mutex<MonotonicInstant>
+
+  @_spi(Testing) public var now: MonotonicInstant {
+    get { current.withLock { $0 } }
+    set { current.withLock { $0 = newValue } }
+  }
 
   @_spi(Testing) public init(_ now: MonotonicInstant = .zero) {
-    self.now = now
+    self.current = Mutex(now)
   }
 
   /// Moves the clock forward and returns the new instant.
   @discardableResult
   @_spi(Testing) public func advance(by duration: Duration) -> MonotonicInstant {
-    now = now.advanced(by: duration)
-    return now
+    current.withLock { now in
+      now = now.advanced(by: duration)
+      return now
+    }
   }
 }

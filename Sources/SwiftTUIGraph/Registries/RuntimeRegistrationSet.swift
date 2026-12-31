@@ -1,3 +1,5 @@
+import Synchronization
+
 public struct RuntimeRegistrationDiagnostics: Equatable, Sendable {
   public var pointerHandlerCount: Int
   public var pointerHoverHandlerCount: Int
@@ -45,77 +47,29 @@ private struct RuntimeRegistrationPublicationDiagnosticsStorage: Equatable, Send
 /// A `RuntimeRegistrationSet` is a value aggregate over reference-typed member
 /// registries. Lifetime-safe member tokens, in the aggregate's canonical
 /// fan-out order, distinguish the persistent target a committed fingerprint
-/// describes from a fresh ResolveContext set that starts empty. Tokens remain
-/// unique after their weakly held registry referents are released.
+/// describes from a fresh ResolveContext set that starts empty. Each registry
+/// mints its token once at creation from a process-wide atomic counter, so a
+/// token stays unique after its registry is released and no shared table maps
+/// registries to tokens.
 package struct RuntimeRegistrationTargetIdentity: Equatable, Sendable {
   private let memberTokens: [RuntimeRegistryIdentityToken]
 
-  @MainActor
   fileprivate init(registries: [any RuntimeRegistry]) {
-    memberTokens = RuntimeRegistryIdentityTokenTable.shared.tokens(for: registries)
+    memberTokens = registries.map(\.registryIdentityToken)
   }
 }
 
-struct RuntimeRegistryIdentityToken: Equatable, Sendable {
+package struct RuntimeRegistryIdentityToken: Equatable, Sendable {
   let rawValue: UInt64
-}
 
-@MainActor
-final class RuntimeRegistryIdentityTokenTable {
-  fileprivate static let shared = RuntimeRegistryIdentityTokenTable()
+  private static let nextRawValue = Atomic<UInt64>(0)
 
-  private final class WeakEntry {
-    weak var registry: (any RuntimeRegistry)?
-    let token: RuntimeRegistryIdentityToken
-
-    init(
-      registry: any RuntimeRegistry,
-      token: RuntimeRegistryIdentityToken
-    ) {
-      self.registry = registry
-      self.token = token
-    }
-  }
-
-  private var entriesByLookupKey: [ObjectIdentifier: WeakEntry] = [:]
-  private var nextTokenRawValue: UInt64 = 0
-
-  init() {}
-
-  fileprivate func tokens(
-    for registries: [any RuntimeRegistry]
-  ) -> [RuntimeRegistryIdentityToken] {
-    entriesByLookupKey = entriesByLookupKey.filter { $0.value.registry != nil }
-    return registries.map { token(for: $0) }
-  }
-
-  private func token(for registry: any RuntimeRegistry) -> RuntimeRegistryIdentityToken {
-    token(for: registry, lookupKey: ObjectIdentifier(registry))
-  }
-
-  func token(
-    for registry: any RuntimeRegistry,
-    lookupKey: ObjectIdentifier
-  ) -> RuntimeRegistryIdentityToken {
-    if let entry = entriesByLookupKey[lookupKey],
-      let priorRegistry = entry.registry,
-      priorRegistry === registry
-    {
-      return entry.token
-    }
-
-    precondition(
-      nextTokenRawValue != UInt64.max,
-      "runtime registry identity token space exhausted"
-    )
-    nextTokenRawValue += 1
-    let token = RuntimeRegistryIdentityToken(rawValue: nextTokenRawValue)
-    entriesByLookupKey[lookupKey] = WeakEntry(registry: registry, token: token)
-    return token
+  /// Mints a fresh token. Safe from any isolation domain; traps on overflow.
+  package static func issue() -> Self {
+    Self(rawValue: nextRawValue.add(1, ordering: .relaxed).newValue)
   }
 }
 
-@MainActor
 package struct RuntimeRegistrationSet {
   package let actionRegistry: ActionRegistry?
   package let keyHandlerRegistry: KeyHandlerRegistry?
@@ -195,7 +149,6 @@ package struct RuntimeRegistrationSet {
     effectRegistries = allRegistries.filter(\.isEffectRegistry)
   }
 
-  @MainActor
   package static func scratch() -> RuntimeRegistrationSet {
     RuntimeRegistrationSet(
       actionRegistry: ActionRegistry(),
@@ -229,7 +182,6 @@ package struct RuntimeRegistrationSet {
   /// is a no-op by construction, so a scoped restore cannot diverge there.
   /// Mirroring the membership keeps the oracle strict over the registries that
   /// exist and silent about the ones that cannot.
-  @MainActor
   package static func scratch(
     mirroringMembershipOf target: RuntimeRegistrationSet
   ) -> RuntimeRegistrationSet {

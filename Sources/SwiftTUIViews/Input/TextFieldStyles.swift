@@ -23,7 +23,7 @@ public import SwiftTUICore
 /// ``AnyTextFieldStyle/roundedBorder``; `.automatic` is a fixed alias of
 /// `.roundedBorder`.
 ///
-/// A conforming type must be a value type (a struct or an enum) and `Sendable`;
+/// A conforming type must be a value type (a struct or an enum);
 /// a class conformance does not compile.
 ///
 /// Each control has its own copy of the `State` that a style declares, in the
@@ -47,7 +47,7 @@ public import SwiftTUICore
 ///   }
 /// }
 /// ```
-public protocol TextFieldStyle: Sendable {
+public protocol TextFieldStyle {
   /// The view type this style returns for a text field.
   associatedtype Body: View
 
@@ -65,7 +65,7 @@ public protocol TextFieldStyle: Sendable {
   /// - Parameter configuration: The captured label, the field content, and the
   ///   render state of this field.
   /// - Returns: The replacement body for the control.
-  @ViewBuilder @MainActor
+  @ViewBuilder
   func makeBody(
     configuration: TextFieldStyleConfiguration
   ) -> Body
@@ -114,7 +114,7 @@ extension TextFieldStyle {
 /// The remaining members are read-only render state the primitive resolved for
 /// this pass. ``chrome`` arrives pre-resolved, so a style that wants the
 /// built-in colors does not need to consult the theme itself.
-public struct TextFieldStyleConfiguration: Sendable {
+public struct TextFieldStyleConfiguration {
   /// The authored label of the field, captured with its authoring scope.
   ///
   /// Place it in the body when ``TextFieldStyleConfiguration/showsLabel`` is
@@ -126,7 +126,7 @@ public struct TextFieldStyleConfiguration: Sendable {
     package init<V: View>(
       stateOwnerScope: StateOwnerScope?,
       accessibilityContext: ResolveContext? = nil,
-      @ViewBuilder content: @escaping @MainActor () -> V
+      @ViewBuilder content: @escaping () -> V
     ) {
       payload = CapturedSubviewPayload(
         stateOwnerScope: stateOwnerScope,
@@ -138,7 +138,7 @@ public struct TextFieldStyleConfiguration: Sendable {
     /// configuration.
     @_spi(StyleFixtures)
     public init<V: View>(
-      @ViewBuilder content: @escaping @MainActor () -> V
+      @ViewBuilder content: @escaping () -> V
     ) {
       payload = CapturedSubviewPayload(content: content)
     }
@@ -322,7 +322,7 @@ package func textInputChrome(
 /// `textFieldStyle(_:)` wraps a concrete style in this type before storing it
 /// for the subtree. The built-ins are exposed as statics here, which is what lets
 /// a call site write `.roundedBorder` where an `AnyTextFieldStyle` is expected.
-public struct AnyTextFieldStyle: Sendable, CustomStringConvertible, CustomDebugStringConvertible {
+public struct AnyTextFieldStyle: CustomStringConvertible, CustomDebugStringConvertible {
   package let snapshotLabel: String
   private let box: any AnyTextFieldStyleBox
 
@@ -371,7 +371,6 @@ public struct AnyTextFieldStyle: Sendable, CustomStringConvertible, CustomDebugS
     Self(RoundedBorderTextFieldStyle())
   }
 
-  @MainActor
   package func resolveBody(
     configuration: TextFieldStyleConfiguration,
     in context: ResolveContext
@@ -414,7 +413,6 @@ public struct AutomaticTextFieldStyle: Sendable, TextFieldStyle {
   /// - Parameter configuration: The captured label, field content, and render
   ///   state.
   /// - Returns: The rounded-border field body.
-  @MainActor
   public func makeBody(
     configuration: TextFieldStyleConfiguration
   ) -> some View {
@@ -445,7 +443,6 @@ public struct PlainTextFieldStyle: Sendable, TextFieldStyle {
   /// - Parameter configuration: The captured label, field content, and render
   ///   state.
   /// - Returns: The chrome-free field body.
-  @MainActor
   public func makeBody(
     configuration: TextFieldStyleConfiguration
   ) -> some View {
@@ -468,7 +465,6 @@ public struct UnderlinedTextFieldStyle: TextFieldStyle, Equatable {
 
   public init(drawsRule: Bool = false) { self.drawsRule = drawsRule }
 
-  @MainActor
   public func makeBody(configuration: TextFieldStyleConfiguration) -> some View {
     let focused =
       configuration.isFocused && configuration.showsFocusEffect && configuration.isEnabled
@@ -550,7 +546,6 @@ public struct RoundedBorderTextFieldStyle: Sendable, TextFieldStyle {
   /// - Parameter configuration: The captured label, field content, and render
   ///   state.
   /// - Returns: The rounded-border field body.
-  @MainActor
   public func makeBody(
     configuration: TextFieldStyleConfiguration
   ) -> some View {
@@ -560,7 +555,6 @@ public struct RoundedBorderTextFieldStyle: Sendable, TextFieldStyle {
 
 private protocol AnyTextFieldStyleBox: AnyStyleBox {
 
-  @MainActor
   func resolveBody(
     configuration: TextFieldStyleConfiguration,
     in context: ResolveContext
@@ -569,7 +563,6 @@ private protocol AnyTextFieldStyleBox: AnyStyleBox {
 
 extension ConcreteStyleBox: AnyTextFieldStyleBox where S: TextFieldStyle {
 
-  @MainActor
   func resolveBody(
     configuration: TextFieldStyleConfiguration,
     in context: ResolveContext
@@ -588,7 +581,6 @@ extension RoundedBorderTextFieldStyle: ReuseTransparentStyle {}
 package struct PlainTextFieldStyleBody: View {
   let configuration: TextFieldStyleConfiguration
 
-  @MainActor
   @ViewBuilder
   package var body: some View {
     let textStyle =
@@ -615,7 +607,6 @@ package struct PlainTextFieldStyleBody: View {
 package struct RoundedBorderTextFieldStyleBody: View {
   let configuration: TextFieldStyleConfiguration
 
-  @MainActor
   @ViewBuilder
   package var body: some View {
     let textStyle =
@@ -671,7 +662,7 @@ private enum TextFieldCaretColumn: LayoutValueKey {
 
 // The protected editing slot owns horizontal visibility, including when its style adds a frame.
 private struct TextFieldViewportLayout: SharedStatelessLayout, StackMinimumLayoutProviding {
-  @MainActor static let shared = AnyLayout(Self())
+  static let shared = AnyLayout(Self())
 
   // The caret travels with the subview, so both passes use only their proposal and subview inputs.
   var measurementReuseSignature: String? { "TextFieldViewportLayout" }

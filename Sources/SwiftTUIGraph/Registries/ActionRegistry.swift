@@ -1,8 +1,8 @@
-@MainActor
 package final class ActionRegistry: Equatable {
-  package typealias Handler = @MainActor () -> Bool
+  package let registryIdentityToken = RuntimeRegistryIdentityToken.issue()
+  package typealias Handler = () -> Bool
   package typealias AccessibilityHandler =
-    @MainActor (AccessibilityAction) -> AccessibilityActionOutcome
+    (AccessibilityAction) -> AccessibilityActionOutcome
   package struct Registration {
     package var handler: Handler
     package var accessibilityHandler: AccessibilityHandler?
@@ -91,8 +91,10 @@ package final class ActionRegistry: Equatable {
   /// another primitive at the same identity, this preserves its default action
   /// and delegates unhandled assistive operations to the preceding contribution.
   package func composeAccessibility(
-    identity: Identity, preservingExisting: Bool, followUpInvalidationIdentity: Identity?,
-    contribution: @escaping @MainActor (AccessibilityAction) -> AccessibilityActionOutcome?
+    identity: Identity,
+    preservingExisting: Bool,
+    followUpInvalidationIdentity: Identity?,
+    contribution: @escaping (AccessibilityAction) -> AccessibilityActionOutcome?
   ) {
     // The first authored operation starts a fresh chain on every resolve.
     // Keeping the previous frame here would retain obsolete callbacks forever.
@@ -150,3 +152,7 @@ package final class ActionRegistry: Equatable {
     store.restore(snapshot, ownersByIdentity: ownersByIdentity)
   }
 }
+
+// Confined to the isolation domain that owns it, not to an actor.
+@available(*, unavailable)
+extension ActionRegistry: Sendable {}

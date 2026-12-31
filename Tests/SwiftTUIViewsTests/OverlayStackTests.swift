@@ -150,7 +150,7 @@ struct OverlayStackTests {
       kindName: "TestOverlay",
       modalPolicy: id == "top" ? .disablesBaseInteraction : .nonModal,
       acceptsEscape: true,
-      dismiss: {},
+      dismiss: ConfinedAction(perform: {}),
       payload: PortalAttachmentPayload {
         Text(id)
       }

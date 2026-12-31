@@ -1,4 +1,5 @@
 @_spi(Testing) import SwiftTUICore
+import Synchronization
 
 private enum HostedCollectionContentKey: EnvironmentKey, UnattributedEnvironmentKey {
   static let defaultValue = false
@@ -15,24 +16,23 @@ extension EnvironmentValues {
 /// resolve asks the selection policy about. Register item D18 is exactly this
 /// count scaling with the dataset rather than the viewport; increments compile
 /// out of release.
-@MainActor
 package enum CollectionSelectionProbe {
-  package private(set) static var membershipTests = 0
+  private static let _membershipTests = Atomic<Int>(0)
+  package static var membershipTests: Int { _membershipTests.load(ordering: .relaxed) }
 
   package static func recordMembershipTest() {
     #if DEBUG
-      membershipTests += 1
+      _membershipTests.add(1, ordering: .relaxed)
     #endif
   }
 
   package static func reset() {
     #if DEBUG
-      membershipTests = 0
+      _membershipTests.store(0, ordering: .relaxed)
     #endif
   }
 }
 
-@MainActor
 package enum CollectionSelectionPolicy<Value: Hashable & Sendable> {
   case none
   case requiredSingle(Binding<Value>)
@@ -181,7 +181,6 @@ private let collectionInteractionMargin = 16
 /// Anchoring on the scroll anchor alone would centre the band on the window's
 /// FIRST row, wasting half its capacity above the viewport; the window's
 /// middle is what the band should straddle.
-@MainActor
 func collectionInteractionBand(
   count: Int,
   scrollAnchorRow: Int?,
@@ -461,12 +460,11 @@ func mapResolvedCollectionTree(_ source: ResolvedNode, _ transform: (inout Resol
 extension HighlightedRows {
   /// Take the sample before building the hosted row source. Both foreground
   /// decoration and the fill in the layout product then see this same frame.
-  @MainActor
   mutating func sampleHighlight<Value>(
     rows: HostedCollectionRows<Value>, focused: Bool, enabled: Bool, background: AnyShapeStyle?,
     in context: ResolveContext
   ) {
-    guard AnimatableValueStorage.effectiveSink != nil else { return }
+    guard SessionSinkLookup.animatableValue != nil else { return }
     let indices = selectedRowIndices ?? selectedRowIndex.map { [$0] } ?? []
     let target = focused ? CollectionHighlight(indices: indices, identity: rows.identity) : .zero
     var scope = context

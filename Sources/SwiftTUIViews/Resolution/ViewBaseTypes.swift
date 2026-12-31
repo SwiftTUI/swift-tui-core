@@ -1,5 +1,6 @@
 public import Observation
 public import SwiftTUICore
+import Synchronization
 
 /// A proposed size passed into layout and rendering operations.
 public typealias ProposedViewSize = ProposedSize
@@ -14,8 +15,8 @@ public typealias LayoutRect = CellRect
 @propertyWrapper
 /// A mutable projection into another owned value.
 public struct Binding<Value> {
-  private let getter: @MainActor @Sendable () -> Value
-  private let setter: @MainActor @Sendable (Value) -> Void
+  private let getter: () -> Value
+  private let setter: (Value) -> Void
   /// A stable token naming the binding's backing storage, when the producer
   /// supplies one. `Binding` itself is a pair of closures with no identity
   /// across renders; consumers that must distinguish "same authored binding
@@ -41,7 +42,7 @@ public struct Binding<Value> {
   /// stores. Nil means unknown: source identity and writes through this binding
   /// alone cannot certify arbitrary closures' external mutations. Consumers
   /// must also prove that their projection has value semantics before caching.
-  package var valueIdentity: (@MainActor @Sendable () -> StateValueIdentity?)?
+  package var valueIdentity: (() -> StateValueIdentity?)?
 
   /// The transaction applied to writes made through this binding.
   ///
@@ -55,8 +56,8 @@ public struct Binding<Value> {
   public var transaction: Transaction = Transaction()
 
   package init(
-    mainActorGet getter: @escaping @MainActor @Sendable () -> Value,
-    set setter: @escaping @MainActor @Sendable (Value) -> Void
+    mainActorGet getter: @escaping () -> Value,
+    set setter: @escaping (Value) -> Void
   ) {
     self.getter = getter
     self.setter = setter
@@ -72,8 +73,8 @@ public struct Binding<Value> {
 
   /// Creates a binding from explicit getter and setter closures.
   public init(
-    get: @escaping @MainActor @Sendable () -> Value,
-    set: @escaping @MainActor @Sendable (Value) -> Void
+    get: @escaping () -> Value,
+    set: @escaping (Value) -> Void
   ) {
     self.getter = get
     self.setter = set
@@ -99,7 +100,6 @@ public struct Binding<Value> {
   /// above it: an unwrap performed high in the tree attributes the
   /// binding read to the high resolve and widens the invalidation cone
   /// (see the reader-attribution note on the presentation trigger leaf).
-  @MainActor
   public init?(_ base: Binding<Value?>) {
     guard let valueWhenMade = base.wrappedValue else {
       return nil
@@ -129,7 +129,6 @@ public struct Binding<Value> {
   ///
   /// Writing nil through the projection is ignored: the base keeps its
   /// current value (matches SwiftUI, verified 2026-08-05).
-  @MainActor
   public init<V>(_ base: Binding<V>) where Value == V? {
     self.init(
       mainActorGet: { base.wrappedValue },
@@ -147,7 +146,6 @@ public struct Binding<Value> {
     self.valueIdentity = base.valueIdentity
   }
 
-  @MainActor
   public var wrappedValue: Value {
     get { getter() }
     nonmutating set {
@@ -165,7 +163,6 @@ public struct Binding<Value> {
   /// may be active — an active `withAnimation`/`withTransaction` (or a
   /// completion batch) wins over the stored transaction (SwiftUI probe,
   /// 2026-08-05).
-  @MainActor
   private var shouldApplyStoredTransaction: Bool {
     guard !transaction.isInert else {
       return false
@@ -198,7 +195,6 @@ public struct Binding<Value> {
   }
 
   /// Returns a read-only binding that ignores writes.
-  @MainActor
   public static func constant(_ value: Value) -> Self {
     let identity = StateValueIdentity()
     var binding = Self(
@@ -209,7 +205,6 @@ public struct Binding<Value> {
     return binding
   }
 
-  @MainActor
   public subscript<Member>(
     dynamicMember keyPath: WritableKeyPath<Value, Member>
   ) -> Binding<Member> {
@@ -246,18 +241,19 @@ public struct Binding<Value> {
 /// An action can write a projected binding directly or mutate its containing
 /// state. Synchronous observers see each completed store, including nested
 /// actions, without extending observation into work scheduled by the action.
-@MainActor
 enum BindingWriteObservation {
-  private(set) static var didWrite: ((AnyID?) -> Void)?
+  private static let slot = ThreadScopedValue<(AnyID?) -> Void>()
+
+  static var didWrite: ((AnyID?) -> Void)? { slot.current }
 
   static func observe(_ onWrite: @escaping (AnyID?) -> Void, during action: () -> Void) {
     let previous = didWrite
-    didWrite = { source in
+    slot.withValue({ source in
       previous?(source)
       onWrite(source)
+    }) {
+      action()
     }
-    defer { didWrite = previous }
-    action()
   }
 }
 
@@ -308,42 +304,55 @@ extension Binding {
   }
 }
 
-@MainActor
-private final class BindingProjectionPath: Hashable, CustomDebugStringConvertible {
+private final class BindingProjectionPath: Hashable, CustomDebugStringConvertible, Sendable {
   private struct WeakToken { weak var value: BindingProjectionPath? }
-  private static var livePaths: [AnyKeyPath: WeakToken] = [:]
-  private static var nextOrdinal: UInt64 = 0
-  nonisolated let ordinal: UInt64
+  // Key paths are not `Sendable`, so the canonical table is confined to one
+  // isolation domain: the current live-graph registry's (the resolving
+  // graph's, or the one bound to this thread), else this thread's own table.
+  private final class Table {
+    var livePaths: [AnyKeyPath: WeakToken] = [:]
+  }
+  private static let threadTable = PerThreadInstance { Table() }
+  private static let nextOrdinal = Atomic<UInt64>(0)
+  let ordinal: UInt64
 
   private init() {
-    precondition(Self.nextOrdinal < .max, "Binding projection identity exhausted")
-    Self.nextOrdinal += 1
-    ordinal = Self.nextOrdinal
+    precondition(
+      Self.nextOrdinal.load(ordering: .relaxed) < .max,
+      "Binding projection identity exhausted"
+    )
+    ordinal = Self.nextOrdinal.add(1, ordering: .relaxed).newValue
   }
 
   // Navigation declaration paths encode source identities. An opaque class's
   // default reflection names only its type and would alias every member path.
-  nonisolated var debugDescription: String { "BindingProjectionPath[\(ordinal)]" }
+  var debugDescription: String { "BindingProjectionPath[\(ordinal)]" }
 
   static func intern(_ keyPath: AnyKeyPath) -> BindingProjectionPath {
-    if let token = livePaths[keyPath]?.value { return token }
+    let table =
+      LiveViewGraphRegistry.current?.attachment(Table.self) { Table() }
+      ?? threadTable.instance
+    if let token = table.livePaths[keyPath]?.value { return token }
     // Retired paths must not keep captured subscript arguments alive forever.
-    livePaths = livePaths.filter { $0.value.value != nil }
+    table.livePaths = table.livePaths.filter { $0.value.value != nil }
     let token = BindingProjectionPath()
-    livePaths[keyPath] = WeakToken(value: token)
+    table.livePaths[keyPath] = WeakToken(value: token)
     return token
   }
 
-  nonisolated static func == (lhs: BindingProjectionPath, rhs: BindingProjectionPath) -> Bool {
+  static func == (lhs: BindingProjectionPath, rhs: BindingProjectionPath) -> Bool {
     lhs === rhs
   }
 
-  nonisolated func hash(into hasher: inout Hasher) {
+  func hash(into hasher: inout Hasher) {
     hasher.combine(ObjectIdentifier(self))
   }
 }
 
-extension Binding: Sendable where Value: Sendable {}
+// A binding's closures reach graph-backed state, so a binding stays in the
+// isolation domain that made it.
+@available(*, unavailable)
+extension Binding: Sendable {}
 
 extension Binding: DynamicProperty {
   public func update(in context: DynamicPropertyContext) -> DynamicPropertyUpdateResult {
@@ -372,7 +381,6 @@ public struct Bindable<Model> where Model: AnyObject, Model: Observable {
     self
   }
 
-  @MainActor
   public subscript<Value>(
     dynamicMember keyPath: ReferenceWritableKeyPath<Model, Value>
   ) -> Binding<Value> {

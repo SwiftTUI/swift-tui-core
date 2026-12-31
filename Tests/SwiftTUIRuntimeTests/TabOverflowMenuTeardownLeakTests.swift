@@ -73,7 +73,7 @@ struct TabOverflowMenuTeardownLeakTests {
 /// Eight tabs in a 44-column terminal: the literal-tabs style fits only the
 /// first few in the strip and routes the rest through the overflow menu.
 @MainActor
-private struct TabOverflowLeakFixture: View {
+private struct TabOverflowLeakFixture: @MainActor View {
   @State private var selection = 0
 
   var body: some View {

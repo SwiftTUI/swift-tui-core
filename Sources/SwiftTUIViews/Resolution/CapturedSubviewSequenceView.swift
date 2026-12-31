@@ -3,7 +3,6 @@ import SwiftTUICore
 /// Expands captured authoring slots as distinct layout children at either an
 /// inline or a deferred host. A body-only wrapper would normalize the slots
 /// into one overlaying group before the destination stack can lay them out.
-@MainActor
 package struct CapturedSubviewSequenceView: PrimitiveView, IterativeResolvableView,
   DeclaredChildrenView
 {
@@ -55,9 +54,10 @@ package struct CapturedSubviewSequenceView: PrimitiveView, IterativeResolvableVi
       kind: .init(rawValue: kindName.name), index: nextIndex)
     nextIndex += 1
     children.append(
-      ScopedContentPayload(resolveElementsWork: { _, placementRoot in
-        makeResolveWork(in: sequenceContext.applying(to: placementRoot))
-      }))
+      ScopedContentPayload(capturing: self) { view, _, placementRoot in
+        view.makeResolveWork(in: sequenceContext.applying(to: placementRoot))
+      }
+    )
   }
 
   package func appendPortalDeclaredChildren(
@@ -68,14 +68,17 @@ package struct CapturedSubviewSequenceView: PrimitiveView, IterativeResolvableVi
       kind: .init(rawValue: kindName.name), index: nextIndex)
     nextIndex += 1
     children.append(
-      PortalAttachmentPayload(resolveElementsWork: { _, placementRoot in
-        makeResolveWork(in: sequenceContext.applying(to: placementRoot))
-      }))
+      PortalAttachmentPayload(capturing: self) { view, _, placementRoot in
+        view.makeResolveWork(in: sequenceContext.applying(to: placementRoot))
+      }
+    )
   }
 
   package func enumerateDeclaredChildren(
-    in context: ResolveContext, kindName: ViewKind, nextIndex: inout Int,
-    visitor: (Any, ResolveContext, @escaping @MainActor () -> ResolvedNode) -> Void
+    in context: ResolveContext,
+    kindName: ViewKind,
+    nextIndex: inout Int,
+    visitor: (Any, ResolveContext, @escaping () -> ResolvedNode) -> Void
   ) {
     let sequenceContext = context.indexedChild(
       kind: .init(rawValue: kindName.name), index: nextIndex)

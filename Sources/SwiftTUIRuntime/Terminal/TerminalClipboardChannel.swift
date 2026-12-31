@@ -11,7 +11,6 @@ import SwiftTUICore
   }
 
   extension POSIXTerminalHost: EditorClipboardWritingHost {
-    @MainActor
     package func writeEditorClipboard(_ text: String) throws -> EditorClipboardOutcome {
       guard text.utf8.count <= TerminalClipboardTransfer.maximumBytes else {
         throw ClipboardFailure(.overWireBudget)
@@ -33,12 +32,10 @@ import SwiftTUICore
       return try writeClipboard(text) ? .sent : .failed
     }
 
-    @MainActor
     package func readClipboard() throws -> String? {
       try readTerminalClipboard(primary: false)
     }
 
-    @MainActor
     package func readPrimarySelection() throws -> String? {
       try readTerminalClipboard(primary: true)
     }
@@ -48,7 +45,6 @@ import SwiftTUICore
         && !isInsideTerminalMultiplexer && LocalClipboard.isLocal(environment)
     }
 
-    @MainActor
     private func readTerminalClipboard(primary: Bool) throws -> String? {
       guard hasInteractiveSession else { throw ClipboardFailure(.noClipboard) }
       if let completion = try exchangeClipboard(.read(primary: primary)) {
@@ -70,7 +66,6 @@ import SwiftTUICore
 
     /// A nil result means no transfer started. Only this case permits a
     /// different provider. Never bypass a denial, error or timeout.
-    @MainActor
     private func exchangeClipboard(
       _ operation: TerminalClipboardTransfer.Operation
     ) throws -> TerminalClipboardTransfer.Completion? {
@@ -139,7 +134,6 @@ import SwiftTUICore
       }
     }
 
-    @MainActor
     private func readClipboardReply(
       into scanner: inout TerminalInputParser, deadline: ContinuousClock.Instant,
       gate: any TerminalInputSuspending

@@ -67,7 +67,8 @@ private final class OverflowTickProbe {
   }
 }
 
-private struct OverflowTickRoot: View {
+@MainActor
+private struct OverflowTickRoot: @MainActor View {
   let probe: OverflowTickProbe
   @State private var selection = 7
   var body: some View {
@@ -82,7 +83,8 @@ private struct OverflowTickRoot: View {
   }
 }
 
-private struct OverflowTickContent: View {
+@MainActor
+private struct OverflowTickContent: @MainActor View {
   let probe: OverflowTickProbe
   @State private var tick = 0
   var body: some View {

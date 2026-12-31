@@ -14,7 +14,6 @@ struct ViewGraphDirtyEvaluationTargetPlan {
   var targetNodes: [ViewNode]
 }
 
-@MainActor
 enum ViewGraphDirtyEvaluationPlanner {
   /// `plan` is `nil` when there is no plannable dirty work — or when any
   /// highest dirty node was target-less (`droppedTargetlessNodeCount > 0`), in

@@ -96,7 +96,6 @@ package func metricTrackString(
   )
 }
 
-@MainActor
 package func isEmptyView<V: View>(
   _ view: V
 ) -> Bool {

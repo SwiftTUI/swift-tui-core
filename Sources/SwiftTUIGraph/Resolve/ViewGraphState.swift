@@ -198,9 +198,9 @@ package struct TaskDescriptorSlotKey: Hashable {
 
 /// Retained `.task(id:)` comparison state for one task-modifier slot.
 ///
-/// The slot lives on the main-actor view graph, so it can compare the authored
-/// `ID: Equatable` value without requiring `ID: Sendable` or deriving identity
-/// from the value's textual representation.
+/// The slot lives on the view graph, confined to the session that owns it, so
+/// it can compare the authored `ID: Equatable` value without requiring
+/// `ID: Sendable` or deriving identity from the value's textual representation.
 package struct TaskDescriptorIdentitySlot {
   package let token: UInt64
   private let isEqual: (Any) -> Bool

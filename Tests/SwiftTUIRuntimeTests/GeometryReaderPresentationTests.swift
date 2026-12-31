@@ -375,7 +375,8 @@ enum GeometryItemBinding: CaseIterable, Sendable {
   case projected, custom, forwarded
 }
 
-private struct BoundGeometryItemFixture: View {
+@MainActor
+private struct BoundGeometryItemFixture: @MainActor View {
   private struct Model {
     var item: GeometryItem?
     var sibling = 0
@@ -415,7 +416,8 @@ private struct BoundGeometryItemFixture: View {
   }
 }
 
-private struct GeometryItemSheet: View {
+@MainActor
+private struct GeometryItemSheet: @MainActor View {
   let item: GeometryItem
   let probe: GeometryPresentationProbe
   @State private var count = 0
@@ -430,7 +432,8 @@ private struct GeometryItemSheet: View {
   }
 }
 
-private struct GeometryItemFixture: View {
+@MainActor
+private struct GeometryItemFixture: @MainActor View {
   let inside: Bool
   let probe: GeometryPresentationProbe
   @State private var item: GeometryItem?
@@ -459,7 +462,8 @@ private struct GeometryItemFixture: View {
   }
 }
 
-private struct GeometryPresentationFixture: View {
+@MainActor
+private struct GeometryPresentationFixture: @MainActor View {
   let inside: Bool
   let palette: Bool
   let probe: GeometryPresentationProbe

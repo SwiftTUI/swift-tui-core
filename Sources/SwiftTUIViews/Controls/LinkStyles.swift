@@ -5,7 +5,9 @@ public import SwiftTUICore
 /// A link style receives only render state: there is no captured content slot,
 /// because the link's own label stays with the primitive and the style answers
 /// with a ``ResolvedLinkStyle`` instead of a body.
-public struct LinkStyleConfiguration: Sendable {
+///
+/// See <doc:Style-System> and <doc:Authoring-Styles>.
+public struct LinkStyleConfiguration {
   /// Whether the link is interpolated into surrounding ``Text`` rather than
   /// standing on its own.
   ///
@@ -126,7 +128,7 @@ public struct ResolvedLinkStyle: Sendable, Equatable {
 /// ``AnyLinkStyle/plain``; `.automatic` and `.underlined` render identically for
 /// an enabled link and differ only when the link is disabled.
 ///
-/// A conforming type must be `Sendable`.
+/// A conforming type must be a value type.
 ///
 /// ```swift
 /// struct BracketLinkStyle: LinkStyle, Equatable {
@@ -142,7 +144,9 @@ public struct ResolvedLinkStyle: Sendable, Equatable {
 ///   }
 /// }
 /// ```
-public protocol LinkStyle: Sendable {
+///
+/// See <doc:Style-System> and <doc:Authoring-Styles>.
+public protocol LinkStyle {
   /// The label reported for this style in snapshots and diagnostics.
   ///
   /// The default implementation returns the reflected type name. It is
@@ -156,7 +160,6 @@ public protocol LinkStyle: Sendable {
   ///
   /// - Parameter configuration: The link's render state for this pass.
   /// - Returns: The appearance merged into the link's runs.
-  @MainActor
   func resolveStyle(for configuration: LinkStyleConfiguration) -> ResolvedLinkStyle
 }
 
@@ -168,13 +171,11 @@ extension LinkStyle {
 
 private protocol AnyLinkStyleBox: AnyStyleBox {
   var snapshotLabel: String { get }
-  @MainActor
   func resolveStyle(for configuration: LinkStyleConfiguration) -> ResolvedLinkStyle
 }
 
 extension ConcreteStyleBox: AnyLinkStyleBox where S: LinkStyle {
   var snapshotLabel: String { style.snapshotLabel }
-  @MainActor
   func resolveStyle(for configuration: LinkStyleConfiguration) -> ResolvedLinkStyle {
     style.resolveStyle(for: configuration)
   }
@@ -185,7 +186,7 @@ extension ConcreteStyleBox: AnyLinkStyleBox where S: LinkStyle {
 /// This is the value the environment carries: `linkStyle(_:)` wraps a concrete
 /// style in it before storing it for the subtree. The built-ins are exposed as
 /// statics here as well as on ``LinkStyle`` itself.
-public struct AnyLinkStyle: Sendable, CustomStringConvertible, CustomDebugStringConvertible {
+public struct AnyLinkStyle: CustomStringConvertible, CustomDebugStringConvertible {
   private let box: any AnyLinkStyleBox
   /// Wraps a concrete link style for storage in the environment.
   ///
@@ -207,7 +208,6 @@ public struct AnyLinkStyle: Sendable, CustomStringConvertible, CustomDebugString
   /// the focus and press background and using placeholder ink when disabled.
   public static var plain: Self { Self(PlainLinkStyle()) }
 
-  @MainActor
   package func resolveStyle(for configuration: LinkStyleConfiguration) -> ResolvedLinkStyle {
     box.resolveStyle(for: configuration)
   }
@@ -237,7 +237,6 @@ public struct AutomaticLinkStyle: LinkStyle {
   ///
   /// - Parameter configuration: The link's render state for this pass.
   /// - Returns: The theme-derived link appearance.
-  @MainActor
   public func resolveStyle(for configuration: LinkStyleConfiguration)
     -> ResolvedLinkStyle
   {
@@ -273,7 +272,6 @@ public struct UnderlinedLinkStyle: LinkStyle {
   ///
   /// - Parameter configuration: The link's render state for this pass.
   /// - Returns: The link-colored, underlined appearance.
-  @MainActor
   public func resolveStyle(for configuration: LinkStyleConfiguration)
     -> ResolvedLinkStyle
   {
@@ -295,7 +293,6 @@ public struct PlainLinkStyle: LinkStyle {
   ///
   /// - Parameter configuration: The link's render state for this pass.
   /// - Returns: The inheriting, underline-free appearance.
-  @MainActor
   public func resolveStyle(for configuration: LinkStyleConfiguration)
     -> ResolvedLinkStyle
   {

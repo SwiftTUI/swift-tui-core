@@ -16,7 +16,7 @@ import SwiftTUICore
 // transitions in therefore carries it, and so does a removal entry.
 
 /// The body channel of a transition as its host last resolved it.
-package struct TransitionBodyRegistration: Sendable {
+package struct TransitionBodyRegistration {
   /// The body.
   package let box: any TransitionBodyBox
   /// The context the host resolved the identity phase under, without a view
@@ -75,7 +75,7 @@ package struct TransitionBodyRegistration: Sendable {
   /// installed and nothing is committed; a `@State` in a view the body adds
   /// reads its initial value. The context has no registry, so lifecycle
   /// handlers, tasks, gestures, focus bindings, key handlers and preference
-  /// observers register nowhere. The task-local animation sinks are unbound
+  /// observers register nowhere. The animation sinks are unbound on this thread
   /// for the duration, so a `.transition` or an `.animation(_:value:)` inside
   /// the body registers nothing with the animation controller. The ambient
   /// view node and state owner scope are cleared, so a dynamic property
@@ -86,13 +86,13 @@ package struct TransitionBodyRegistration: Sendable {
   /// evaluates with the data the phase wrote. Each such site has the name it
   /// has in the live tree, the host's identity and its position there, so a
   /// caller can answer a site with the sample of that site's animation.
-  @MainActor
   package func resolve(
     phase: TransitionPhase,
     valueSink: (any AnimatableValueSink)? = nil,
-    contentSize: @escaping @MainActor (Identity) -> CellSize = { _ in .zero }
+    contentSize: @escaping (Identity) -> CellSize = { _ in .zero }
   ) -> TransitionPhaseTree {
     let recorder = TransitionStandInRecorder()
+    let scratchTable = LayoutDependentContentTable()
     let standIn = TransitionContentSource { contentContext in
       recorder.identities.append(contentContext.identity)
       return .value(
@@ -108,9 +108,15 @@ package struct TransitionBodyRegistration: Sendable {
     let box = box
     let context = context
     let roots = TransitionPhaseScratchScope.evaluate(valueSink: valueSink) {
-      box.resolveElementsWork(content: standIn, phase: phase, in: context).run()
+      TransitionPhaseScratchScope.withContentTable(scratchTable) {
+        box.resolveElementsWork(content: standIn, phase: phase, in: context).run()
+      }
     }
-    return TransitionPhaseTree(roots: roots, contentIdentities: recorder.identities)
+    return TransitionPhaseTree(
+      roots: roots,
+      contentIdentities: recorder.identities,
+      layoutContentTable: scratchTable
+    )
   }
 }
 
@@ -125,16 +131,28 @@ package enum TransitionPhaseScratchScope {
   /// True while ``TransitionBodyRegistration/resolve(phase:contentSize:)``
   /// evaluates a body.
   @TaskLocal package static var isActive = false
+  /// The table a scratch resolve registers layout-dependent content in; the
+  /// resolved tree carries it to the pass that realizes that content.
+  /// Thread-confined: bound only for the synchronous scratch resolve.
+  package static var contentTable: LayoutDependentContentTable? { contentTableSlot.current }
+
+  private static let contentTableSlot = ThreadScopedReference<LayoutDependentContentTable>()
+
+  static func withContentTable<Result>(
+    _ table: LayoutDependentContentTable,
+    _ body: () throws -> Result
+  ) rethrows -> Result {
+    try contentTableSlot.withValue(table, body)
+  }
 
   /// A reader can realize the rest of a scratch phase after its original
   /// resolve has returned. Neither pass publishes registrations or state.
-  @MainActor
   package static func evaluate<Result>(
     valueSink: (any AnimatableValueSink)? = nil, _ body: () -> Result
   ) -> Result {
-    TransitionRegistrationStorage.$currentTaskSink.withValue(nil) {
-      AnimationRegistrationStorage.$currentTaskSink.withValue(nil) {
-        AnimationCompletionStorage.$currentTaskSink.withValue(nil) {
+    TransitionRegistrationStorage.withSink(nil) {
+      AnimationRegistrationStorage.withSink(nil) {
+        AnimationCompletionStorage.withSink(nil) {
           AnimatableValueStorage.withSink(valueSink) {
             ViewNodeContext.withCurrentValue(nil) {
               withStateOwnerScope(nil) {
@@ -167,48 +185,75 @@ package struct TransitionBodyRootStamps: Sendable, Equatable {
 }
 
 /// A transition body evaluated in one phase around stand-ins for the content.
-package struct TransitionPhaseTree: Sendable {
+package struct TransitionPhaseTree {
   /// The roots of the body, as the host would emit them for the phase.
   package var roots: [ResolvedNode]
   /// The identity of each content stand-in, in the order the body resolved
   /// them.
   package var contentIdentities: [Identity]
+  /// The head-side realizers of the layout-dependent content (a
+  /// `GeometryReader`) the body resolved, which has no graph to own them.
+  package var layoutContentTable: LayoutDependentContentTable
 
-  package init(roots: [ResolvedNode], contentIdentities: [Identity]) {
+  package init(
+    roots: [ResolvedNode],
+    contentIdentities: [Identity],
+    layoutContentTable: LayoutDependentContentTable = LayoutDependentContentTable()
+  ) {
     self.roots = roots
     self.contentIdentities = contentIdentities
+    self.layoutContentTable = layoutContentTable
   }
 }
 
 /// Collects the identities at which a scratch resolve placed its stand-ins.
-@MainActor
 private final class TransitionStandInRecorder {
   var identities: [Identity] = []
 }
 
-/// A body together with its host's registration.
+/// A body together with the handle of its host's registration.
+///
+/// The registration carries a resolve context, which is not `Sendable`
+/// because a context can name the session's graph and registries (a
+/// detached context names neither, but the type cannot say so). It stays in
+/// the session's ``ConfinedValueTable``, where hosts register bodies and the
+/// animation engine reads them; the transition carries only the handle.
 struct RegisteredTransitionBodyBox: TransitionBodyBox {
-  let registration: TransitionBodyRegistration
+  private let body: any TransitionBodyBox
+  private let registration: ConfinedValue<TransitionBodyRegistration>
 
-  var boundaryTypes: [ObjectIdentifier] { registration.box.boundaryTypes }
-  var transitionTypeNames: [String] { registration.box.transitionTypeNames }
-  var hostRegistration: TransitionBodyRegistration? { registration }
+  init(registration: TransitionBodyRegistration) {
+    body = registration.box
+    self.registration = ConfinedValue(registration)
+  }
 
-  @MainActor
+  var boundaryTypes: [ObjectIdentifier] { body.boundaryTypes }
+  var transitionTypeNames: [String] { body.transitionTypeNames }
+  /// The registration, or `nil` off the session that registered it.
+  func hostRegistration(preferring table: ConfinedValueTable?) -> TransitionBodyRegistration? {
+    registration.value(preferring: table)
+  }
+  var unregisteredBox: any TransitionBodyBox { body }
+
   func resolveElementsWork(
     content: TransitionContentSource,
     phase: TransitionPhase,
     in context: ResolveContext
   ) -> ResolveWork<[ResolvedNode]> {
-    registration.box.resolveElementsWork(content: content, phase: phase, in: context)
+    body.resolveElementsWork(content: content, phase: phase, in: context)
   }
 }
 
 extension AnyTransition {
   /// The registration the host attached to the body channel, or `nil` for a
   /// transition without a body and for one no host has registered.
-  package var bodyRegistration: TransitionBodyRegistration? {
-    bodyBox?.hostRegistration
+  ///
+  /// Pass the session's `table`: the session can run on any thread, so no
+  /// thread-local lookup reliably finds it.
+  package func bodyRegistration(preferring table: ConfinedValueTable?)
+    -> TransitionBodyRegistration?
+  {
+    bodyBox?.hostRegistration(preferring: table)
   }
 
   /// This transition with its body channel registered for `context`, the
@@ -221,7 +266,7 @@ extension AnyTransition {
   ) -> AnyTransition {
     guard let bodyBox else { return self }
     // Never wrap a registration in a registration.
-    let box = bodyBox.hostRegistration?.box ?? bodyBox
+    let box = bodyBox.unregisteredBox
     let registration = TransitionBodyRegistration(
       box: box,
       context: context.detachedForTransitionPhase(),

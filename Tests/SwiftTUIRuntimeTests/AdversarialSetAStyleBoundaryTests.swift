@@ -470,7 +470,6 @@ private final class StyleBoundaryValue<Value> {
   }
 }
 
-@MainActor
 private final class StyleBoundaryProbe {
   var baseProminence: ControlProminence?
   var bodyProminence: ControlProminence?
@@ -531,8 +530,8 @@ private struct StyleBoundaryChromeButton: ButtonStyle {
 private struct StyleBoundaryCapturingToggle: ToggleStyle {
   let probe: StyleBoundaryProbe
   func makeBody(configuration: ToggleStyleConfiguration) -> some View {
-    probe.toggle = configuration
-    return configuration.label
+    let _ = probe.toggle = configuration
+    configuration.label
   }
 }
 private struct StyleBoundaryEnvironmentButton: ButtonStyle {
@@ -654,7 +653,7 @@ private struct StyleBoundaryLink: LinkStyle {
 private struct StyleBoundaryProgressProbe: ProgressViewStyle {
   let probe: StyleBoundaryProbe
   func makeBody(configuration: ProgressViewStyleConfiguration) -> some View {
-    probe.progress.append(configuration)
-    return Text("Progress config")
+    let _ = probe.progress.append(configuration)
+    Text("Progress config")
   }
 }

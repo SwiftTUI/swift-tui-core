@@ -11,7 +11,7 @@ public struct AnyView: PrimitiveView, IterativeResolvableView {
   // Each erased closure can capture another erased view. A checkpoint may
   // drop the entire chain in one release, independently of frame-tree owners.
   #if os(WASI)
-    private let box: IterativeRelease<AnyViewStorage>
+    private let box: ConfinedIterativeRelease<AnyViewStorage>
     private var storage: AnyViewStorage { box.value }
   #else
     private let storage: AnyViewStorage
@@ -22,7 +22,7 @@ public struct AnyView: PrimitiveView, IterativeResolvableView {
     stateOwnerScope: StateOwnerScope?
   ) {
     #if os(WASI)
-      box = IterativeRelease(Self.makeStorage(view, stateOwnerScope: stateOwnerScope))
+      box = ConfinedIterativeRelease(Self.makeStorage(view, stateOwnerScope: stateOwnerScope))
     #else
       storage = Self.makeStorage(view, stateOwnerScope: stateOwnerScope)
     #endif
@@ -119,21 +119,24 @@ public struct AnyView: PrimitiveView, IterativeResolvableView {
     AnyViewStorage(
       typeID: .init(V.self),
       stateOwnerScope: stateOwnerScope,
-      resolve: { context in
-        resolveNodeWork(
-          view,
-          in: context,
-          stateOwnerScopeOverride: stateOwnerScope
-        )
-      }
+      view: view
     )
   }
 }
 
+/// The erased view is stored as an existential and reopened at resolve time,
+/// so erasing a view needs no isolation of its own.
 private struct AnyViewStorage {
   let typeID: ErasedViewTypeID
   let stateOwnerScope: StateOwnerScope?
-  let resolve: @MainActor (ResolveContext) -> ResolveWork<ResolvedNode>
+  let view: any View
+
+  func resolve(_ context: ResolveContext) -> ResolveWork<ResolvedNode> {
+    func open<V: View>(_ view: V) -> ResolveWork<ResolvedNode> {
+      resolveNodeWork(view, in: context, stateOwnerScopeOverride: stateOwnerScope)
+    }
+    return open(view)
+  }
 }
 
 extension AnyView: TypeErasingWrapperMarker {}

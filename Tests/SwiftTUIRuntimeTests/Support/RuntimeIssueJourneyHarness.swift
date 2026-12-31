@@ -1,4 +1,5 @@
 @_spi(Testing) import SwiftTUITestSupport
+import Synchronization
 import Testing
 
 @_spi(Testing) @testable import SwiftTUICore
@@ -81,10 +82,11 @@ final class RuntimeIssueJourneyHarness {
     )
     focusTracker.invalidator = scheduler
     runLoop.renderMode = mode
-    runLoop.runtimeIssueSink = RuntimeIssueSink {
-      log.reported.append($0)
-    } repeats: {
-      log.repeats += $0
+    runLoop.runtimeIssueSink = RuntimeIssueSink { issue in
+      // The harness runs its loop on the main actor.
+      MainActor.assumeIsolated { log.reported.append(issue) }
+    } repeats: { count in
+      MainActor.assumeIsolated { log.repeats += count }
     }
 
     let harness = RuntimeIssueJourneyHarness(

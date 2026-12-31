@@ -456,7 +456,8 @@ private struct ClipMorphShape: Shape {
   }
 }
 
-private struct ClipMorphRoot: View {
+@MainActor
+private struct ClipMorphRoot: @MainActor View {
   @State private var fraction = 0.25
   let trimmed: Bool
   let log: ClipMorphLog

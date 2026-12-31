@@ -24,11 +24,9 @@ public enum AppLaunchError: Error, Equatable, Sendable, CustomStringConvertible 
 ///
 /// A scene is a value type — a struct or an enum — matching the authoring
 /// invariant [View](https://swifttui.sh/docs/documentation/swifttuiviews/view) states.
-@MainActor
 public protocol Scene {
   associatedtype Body: Scene
 
-  @MainActor
   var body: Body { get }
 
   /// Value-type conformance guard; never implement it. The unconstrained
@@ -118,7 +116,7 @@ public struct WindowGroup<Content: View>: Scene {
   /// Creates a window scene with an explicit identifier.
   public init(
     id: WindowIdentifier = "window",
-    @ViewBuilder content: @escaping @MainActor () -> Content
+    @ViewBuilder content: @escaping () -> Content
   ) {
     self.title = nil
     self.id = id
@@ -135,7 +133,7 @@ public struct WindowGroup<Content: View>: Scene {
   public init<S: StringProtocol>(
     _ title: S,
     id: WindowIdentifier? = nil,
-    @ViewBuilder content: @escaping @MainActor () -> Content
+    @ViewBuilder content: @escaping () -> Content
   ) {
     let normalizedTitle = String(title)
     self.title = normalizedTitle
@@ -227,13 +225,12 @@ extension WindowGroup: Identifiable {
 ///
 /// An app is a value type — a struct or an enum — matching the authoring
 /// invariant [View](https://swifttui.sh/docs/documentation/swifttuiviews/view) states.
-@MainActor
 public protocol App {
   associatedtype Body: Scene
 
-  nonisolated init()
+  init()
 
-  @SceneBuilder @MainActor
+  @SceneBuilder
   var body: Body { get }
 
   /// Value-type conformance guard; never implement it. The unconstrained
@@ -257,4 +254,76 @@ extension App where Self: AnyObject {
       "SwiftTUI apps must be value types (a struct or an enum); a class cannot conform to App"
   )
   public static var _appValueTypeWitness: Void { () }
+}
+
+extension App where Self: SendableMetatype {
+  /// Runs this app's session on `executor` over `transport`.
+  ///
+  /// Requiring `SendableMetatype` ensures the app conformance is never
+  /// isolated to a global actor (even in a module with `MainActor` default
+  /// isolation), so the compiler rejects any `@MainActor` view anywhere in
+  /// `body` (directly or nested in generic containers).
+  package static func run(
+    on executor: some SerialExecutor,
+    transport: some TerminalTransport,
+    configuration: SessionConfiguration = .default
+  ) async throws(TerminalSessionError) -> SessionExit {
+    let host = AppExecutorHost(executor: executor)
+    let makeScene: @Sendable () -> any Scene = { Self().body }
+    if let taskExecutor = executor as? any TaskExecutor {
+      let result: Result<SessionExit, TerminalSessionError> =
+        await withTaskExecutorPreference(taskExecutor) {
+          do throws(TerminalSessionError) {
+            return .success(
+              try await host.run(
+                configuration: configuration,
+                on: transport,
+                makeScene: makeScene
+              )
+            )
+          } catch {
+            // recovery-ok: `result.get()` below throws the error to the caller.
+            return .failure(error)
+          }
+        }
+      return try result.get()
+    }
+    return try await host.run(configuration: configuration, on: transport, makeScene: makeScene)
+  }
+
+  #if !canImport(WASILibc)
+    /// Runs this app's session on `executor` over ``StandardIOTransport``.
+    ///
+    /// Use this from a custom `static func main() async` on an `App` type
+    /// conforming to `SendableMetatype` to execute the entire scene tree off
+    /// the main actor (for example on a ``DedicatedThreadExecutor``).
+    @discardableResult
+    public static func run(
+      on executor: some SerialExecutor,
+      configuration: SessionConfiguration = .default
+    ) async throws(TerminalSessionError) -> SessionExit {
+      try await run(on: executor, transport: StandardIOTransport(), configuration: configuration)
+    }
+  #endif
+}
+
+private actor AppExecutorHost {
+  private let executor: any SerialExecutor
+
+  init(executor: some SerialExecutor) {
+    self.executor = executor
+  }
+
+  nonisolated var unownedExecutor: UnownedSerialExecutor {
+    unsafe executor.asUnownedSerialExecutor()
+  }
+
+  func run(
+    configuration: SessionConfiguration,
+    on transport: some TerminalTransport,
+    makeScene: @Sendable () -> any Scene
+  ) async throws(TerminalSessionError) -> SessionExit {
+    let session = TerminalSession(appConfiguration: configuration, anyScene: makeScene)
+    return try await session.run(on: transport)
+  }
 }

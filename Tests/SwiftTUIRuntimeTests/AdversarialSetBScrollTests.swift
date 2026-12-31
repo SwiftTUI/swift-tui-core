@@ -434,7 +434,7 @@ private func setBFlag(_ value: Bool?) -> String {
 // MARK: - Fixtures
 
 @MainActor
-private struct SetBRow: View {
+private struct SetBRow: @MainActor View {
   let row: Int
   let lines: Int
 
@@ -447,7 +447,8 @@ private struct SetBRow: View {
   }
 }
 
-private struct SetBListStyle: ListStyle, Equatable {
+@MainActor
+private struct SetBListStyle: @MainActor ListStyle, @MainActor Equatable {
   @MainActor
   func resolveStyle(for configuration: ListStyleConfiguration) -> ResolvedListStyle {
     ResolvedListStyle(
@@ -459,7 +460,7 @@ private struct SetBListStyle: ListStyle, Equatable {
 }
 
 @MainActor
-private struct SetBFirstRowBottomList: View {
+private struct SetBFirstRowBottomList: @MainActor View {
   @State private var jumped: Bool? = nil
 
   var body: some View {
@@ -475,7 +476,7 @@ private struct SetBFirstRowBottomList: View {
 }
 
 @MainActor
-private struct SetBOversizedTargetList: View {
+private struct SetBOversizedTargetList: @MainActor View {
   let anchor: UnitPoint
 
   var body: some View {
@@ -491,7 +492,7 @@ private struct SetBOversizedTargetList: View {
 }
 
 @MainActor
-private struct SetBSelectableLongList: View {
+private struct SetBSelectableLongList: @MainActor View {
   @State private var selected: Int? = 0
 
   var body: some View {
@@ -504,7 +505,7 @@ private struct SetBSelectableLongList: View {
 }
 
 @MainActor
-private struct SetBResizableSelectableList: View {
+private struct SetBResizableSelectableList: @MainActor View {
   @State private var selected: Int? = 0
   @State private var short = false
 
@@ -523,7 +524,7 @@ private struct SetBResizableSelectableList: View {
 }
 
 @MainActor
-private struct SetBHeterogeneousList: View {
+private struct SetBHeterogeneousList: @MainActor View {
   @State private var short = false
 
   var body: some View {

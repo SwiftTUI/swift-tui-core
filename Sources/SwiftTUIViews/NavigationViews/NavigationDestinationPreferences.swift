@@ -14,7 +14,6 @@ import SwiftTUICore
 // machinery. `navigationDestinationPopAction` stays behind: it depends on the
 // file-scoped `private` `scopeDepth` helper.
 
-@MainActor
 package struct NavigationDestinationDeclaration: Sendable {
   package var sourceIdentity: Identity
   package var declarationIdentity: Identity
@@ -58,29 +57,27 @@ package enum NavigationDestinationDeclarationPreferenceKey: PreferenceKey {
   }
 }
 
-@MainActor
 package struct NavigationValueDestinationDeclaration: Sendable {
   package var sourceIdentity: Identity
   package var declarationIdentity: Identity
   package var valueTypeID: ObjectIdentifier
   package var valueTypeName: String
-  package var makePayload:
-    @MainActor @Sendable (AnyHashableSendable) -> NavigationDestinationPayload?
+  /// Held in the session's confined-value table: the preference carries only
+  /// its handle.
+  package var makePayload: ConfinedValue<(AnyHashableSendable) -> NavigationDestinationPayload?>
 
   package init(
     sourceIdentity: Identity,
     declarationIdentity: Identity,
     valueTypeID: ObjectIdentifier,
     valueTypeName: String,
-    makePayload:
-      @escaping @MainActor @Sendable (AnyHashableSendable) ->
-      NavigationDestinationPayload?
+    makePayload: @escaping (AnyHashableSendable) -> NavigationDestinationPayload?
   ) {
     self.sourceIdentity = sourceIdentity
     self.declarationIdentity = declarationIdentity
     self.valueTypeID = valueTypeID
     self.valueTypeName = valueTypeName
-    self.makePayload = makePayload
+    self.makePayload = ConfinedValue(makePayload)
   }
 }
 
@@ -111,37 +108,35 @@ package enum NavigationValueDestinationPreferenceKey: PreferenceKey {
   }
 }
 
-@MainActor
 package struct NavigationDestinationInstance: Sendable {
   package var identity: Identity
   package var payload: NavigationDestinationPayload
   package var bindingID: AnyID?
-  package var isActive: @MainActor @Sendable () -> Bool
-  package var dismiss: @MainActor @Sendable () -> Void
+  package var isActive: ConfinedValue<() -> Bool>
+  package var dismiss: ConfinedAction<Void>
 
   package init(
     identity: Identity,
     payload: NavigationDestinationPayload,
     bindingID: AnyID? = nil,
-    isActive: @escaping @MainActor @Sendable () -> Bool = { true },
-    dismiss: @escaping @MainActor @Sendable () -> Void
+    isActive: @escaping () -> Bool = { true },
+    dismiss: @escaping () -> Void
   ) {
     self.identity = identity
     self.payload = payload
     self.bindingID = bindingID
-    self.isActive = isActive
-    self.dismiss = dismiss
+    self.isActive = ConfinedValue(isActive)
+    self.dismiss = ConfinedAction(perform: dismiss)
   }
 }
 
-@MainActor
 package struct NavigationDestinationPopEntry: Sendable {
   package var scopeIdentity: Identity
-  package var dismiss: @MainActor @Sendable () -> Void
+  package var dismiss: ConfinedAction<Void>
 
   package init(
     scopeIdentity: Identity,
-    dismiss: @escaping @MainActor @Sendable () -> Void
+    dismiss: ConfinedAction<Void>
   ) {
     self.scopeIdentity = scopeIdentity
     self.dismiss = dismiss
@@ -150,18 +145,17 @@ package struct NavigationDestinationPopEntry: Sendable {
 
 /// Reset a binding only after the frame that selected the winner commits.
 /// A discarded draft must not dismiss a live (or replacement) destination.
-@MainActor
 package struct NavigationBindingReset: Sendable {
-  private let isActive: @MainActor @Sendable () -> Bool
-  private let reset: @MainActor @Sendable () -> Void
+  private let isActive: ConfinedValue<() -> Bool>
+  private let reset: ConfinedAction<Void>
 
   init(_ instance: NavigationDestinationInstance) {
     isActive = instance.isActive
     reset = instance.dismiss
   }
 
-  package func apply() {
-    if isActive() { reset() }
+  package func apply(preferring table: ConfinedValueTable? = nil) {
+    if isActive.value(preferring: table)?() == true { reset(preferring: table) }
   }
 }
 

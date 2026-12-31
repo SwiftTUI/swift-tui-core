@@ -216,7 +216,7 @@ package final class TerminalReaderHost: LayoutConfigurationHost,
       commands.protectsInput ? "Protected command: " : "Command: ")
   }
 
-  @MainActor @discardableResult
+  @discardableResult
   package func writeClipboard(_ text: String) throws -> Bool {
     let host = externalReaderOutput.map { $0 as? any ClipboardWritingHost }
     guard let host = host ?? (terminal as? any ClipboardWritingHost) else {
@@ -224,7 +224,7 @@ package final class TerminalReaderHost: LayoutConfigurationHost,
     }
     return try host.writeClipboard(text)
   }
-  @MainActor package func readClipboard() throws -> String? {
+  package func readClipboard() throws -> String? {
     let host = externalReaderOutput.map { $0 as? any ClipboardReadingHost }
     guard let host = host ?? (terminal as? any ClipboardReadingHost) else {
       throw ClipboardFailure(.noClipboard)
@@ -232,7 +232,7 @@ package final class TerminalReaderHost: LayoutConfigurationHost,
     return try host.readClipboard()
   }
 
-  @MainActor package func readPrimarySelection() throws -> String? {
+  package func readPrimarySelection() throws -> String? {
     if let externalReaderOutput {
       return try (externalReaderOutput as? any ClipboardReadingHost)?.readPrimarySelection()
     }
@@ -241,7 +241,6 @@ package final class TerminalReaderHost: LayoutConfigurationHost,
 }
 
 extension TerminalReaderHost: EditorClipboardWritingHost {
-  @MainActor
   package func writeEditorClipboard(_ text: String) throws -> EditorClipboardOutcome {
     let host = externalReaderOutput.map { $0 as? any ClipboardWritingHost }
     guard let host = host ?? (terminal as? any ClipboardWritingHost) else {

@@ -118,12 +118,12 @@ public enum Key: Equatable, Hashable, Sendable {
   case functionKey(Int)
 }
 
-@MainActor
 package final class KeyHandlerRegistry: Equatable {
-  package typealias KeyPressHandler = @MainActor (KeyPress) -> Bool
+  package let registryIdentityToken = RuntimeRegistryIdentityToken.issue()
+  package typealias KeyPressHandler = (KeyPress) -> Bool
   package typealias FocusedKeyPressHandler =
-    @MainActor (KeyPress, Identity) -> FocusedKeyPressResult
-  package typealias PasteHandler = @MainActor (String) -> Bool
+    (KeyPress, Identity) -> FocusedKeyPressResult
+  package typealias PasteHandler = (String) -> Bool
 
   package enum FocusedKeyPressResult {
     case ignored
@@ -167,7 +167,6 @@ package final class KeyHandlerRegistry: Equatable {
       action = .focused(focusedHandler)
     }
 
-    @MainActor
     package func dispatch(
       _ keyPress: KeyPress,
       focusedIdentity: Identity,
@@ -246,12 +245,12 @@ package final class KeyHandlerRegistry: Equatable {
     }
     lastEditorReaders = readers
   }
-  package var traverseFocus: (@MainActor (Int) -> Void)?
-  package var focusEditor: (@MainActor (Identity) -> Void)?
-  package var permitsEditorAction: (@MainActor (Identity) -> Bool)?
-  package var permitsVirtualEditorClipboard: (@MainActor (Identity, ObjectIdentifier) -> Bool)?
-  package var editingClock: (@MainActor () -> MonotonicInstant)?
-  package var currentFocus: (@MainActor () -> Identity?)?
+  package var traverseFocus: ((Int) -> Void)?
+  package var focusEditor: ((Identity) -> Void)?
+  package var permitsEditorAction: ((Identity) -> Bool)?
+  package var permitsVirtualEditorClipboard: ((Identity, ObjectIdentifier) -> Bool)?
+  package var editingClock: (() -> MonotonicInstant)?
+  package var currentFocus: (() -> Identity?)?
 
   private var keyPressHandlers: [Identity: ContributedHandlers<KeyPressRegistration>] = [:]
   private var pasteHandlers: [Identity: ContributedHandlers<PasteHandler>] = [:]
@@ -588,3 +587,7 @@ package final class KeyHandlerRegistry: Equatable {
     ownersByIdentity = ownersByIdentity.filter { liveIdentities.contains($0.key) }
   }
 }
+
+// Confined to the isolation domain that owns it, not to an actor.
+@available(*, unavailable)
+extension KeyHandlerRegistry: Sendable {}

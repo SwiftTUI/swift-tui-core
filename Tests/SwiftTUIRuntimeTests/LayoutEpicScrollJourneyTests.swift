@@ -136,7 +136,7 @@ struct LayoutEpicScrollJourneyTests {
 }
 
 @MainActor
-private struct TallCollectionFixture: View {
+private struct TallCollectionFixture: @MainActor View {
   let table: Bool
   var body: some View {
     ScrollView {
@@ -167,7 +167,7 @@ private struct TallCollectionFixture: View {
 }
 
 @MainActor
-private struct ScrollReversalFixture: View {
+private struct ScrollReversalFixture: @MainActor View {
   @State private var tab = 0
   var body: some View {
     TabView(selection: $tab) {

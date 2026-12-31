@@ -6,13 +6,15 @@ extension RunLoop {
     var drainEvents: () -> [RuntimeEvent]
     var hasPendingEvents: () -> Bool
     var cancel: () -> Void
-    var scheduleDeadlineWake: @Sendable (Duration) -> Void
+    /// Arms the deadline wake for an instant of the session clock, replacing
+    /// the armed one.
+    var scheduleDeadlineWake: @Sendable (MonotonicInstant) -> Void
     /// Synchronously reads, parses, and enqueues whatever a
     /// ``SynchronousInputPulling`` reader's source holds, returning the number
     /// of events delivered. A no-op returning `0` for stream-adapter readers.
     /// Called at the start of each outer-loop turn and before each frame
     /// acquisition in a drain pass (plan 2026-09-24-001 §4D, STUI-618).
-    var pullInput: @MainActor () -> Int = { 0 }
+    var pullInput: () -> Int = { 0 }
     /// Batches waiting in the pump buffer right now.
     var pendingBatchCount: () -> Int = { 0 }
     /// Enqueue instant of the oldest pending pump entry, if any.
@@ -20,32 +22,47 @@ extension RunLoop {
     /// Puts a wake into `stream` now, so the run loop's next wait for an
     /// event returns at once. See ``RunLoop/requestNextWake(using:acquiredFrames:)``.
     var wakeNow: @Sendable () -> Void = {}
+    /// The pump's own loops: the input and signal copy loops and the deadline
+    /// sleeper. ``RunLoop/withEventPump(_:)``
+    /// runs each in a child task of its caller and cancels them when its body
+    /// returns; nothing is delivered through a copy loop before that.
+    var workers: [@Sendable () async -> Void] = []
   }
 
-  package func makeEventPump() -> EventPump {
-    // Input and signal forwarders can still be unwinding after their last
-    // event ends a session. They need no UI registration sinks. Let them
-    // inherit the caller's other task locals, including its issue mailbox.
-    AccessibilityAnnouncementStorage.$currentTaskSink.withValue(nil) {
-      AnimationRegistrationStorage.$currentTaskSink.withValue(nil) {
-        TransitionRegistrationStorage.$currentTaskSink.withValue(nil) {
-          AnimationCompletionStorage.$currentTaskSink.withValue(nil) {
-            makeEventPumpWithoutRegistrationSinks()
-          }
-        }
-      }
+  /// Runs `body` with the session's event pump, its loops running as child
+  /// tasks of the caller: the input and signal copy loops and the deadline
+  /// sleeper.
+  /// When `body` returns or throws, the pump is cancelled and every loop is
+  /// cancelled and awaited before this returns.
+  package func withEventPump<Result>(
+    _ body: (EventPump) async throws -> Result
+  ) async throws -> Result {
+    let eventPump = makeEventPump()
+    return try await withBackgroundWorkers(
+      eventPump.workers,
+      onFinish: { eventPump.cancel() }
+    ) {
+      try await body(eventPump)
     }
   }
 
-  private func makeEventPumpWithoutRegistrationSinks() -> EventPump {
+  /// Builds the session's event pump. Its copy loops and deadline sleeper are
+  /// ``EventPump/workers``, not started here; use
+  /// ``withEventPump(_:)``.
+  ///
+  /// Every source feeding the pump (input, signals, scheduler wakes, deadline
+  /// wakes) only enqueues into the locked pump buffer and yields into one
+  /// wake stream that buffers a single wake. The run loop consumes that
+  /// stream on its own isolation; no callback needs to run on it.
+  package func makeEventPump() -> EventPump {
     let wakeNotifyingScheduler = scheduler as? any WakeNotifyingFrameScheduling
 
     let completion = EventPumpCompletion(remainingStreams: 2)
     let buffer = EventPumpBuffer()
     let renderSuspensionDiagnostics = renderSuspensionDiagnostics
     let ingressDiagnostics = ingressDiagnostics
-    var inputTask: Task<Void, Never>?
-    var signalTask: Task<Void, Never>?
+    var workers: [@Sendable () async -> Void] = []
+    let sessionClock = sessionClock
     // A pulling reader (the WASI stdin ring) is drained synchronously by the
     // run loop and by the reader's own idle poll; the stream adapter stays
     // for blocking readers. Exactly one delivery path per reader (plan
@@ -62,21 +79,22 @@ extension RunLoop {
 
       // Synchronous rendering holds MainActor. Copy input and signals into
       // the locked pump buffer independently so they are visible between
-      // frame acquisitions. UI dispatch stays on MainActor, and the pump
-      // cancels its owned copy tasks when the session ends.
+      // frame acquisitions. UI dispatch stays on MainActor. The copy loops
+      // are child tasks of the run (`withEventPump`), cancelled when it ends;
+      // their enqueues are marked as having crossed an executor.
       if let scopedReader = terminalInputReader as? any ScopedInputReading {
         let inputEvents = scopedReader.scopedInputEvents()
-        inputTask = Task.detached {
+        workers.append {
           for await event in inputEvents {
             renderSuspensionDiagnostics.recordInputEventQueuedIfSuspended()
-            if buffer.enqueue(event) { continuation.yield() }
+            if buffer.enqueue(event, crossedExecutor: true) { continuation.yield() }
             ingressDiagnostics.recordPumpEnqueue(depth: buffer.pendingBatchCount())
           }
           if buffer.enqueue(.inputEnded) { continuation.yield() }
           completion.streamFinished(continuation)
         }
       } else if let pullingReader {
-        let receive: @MainActor @Sendable (RuntimeEvent) -> Void = { event in
+        let receive: @Sendable (RuntimeEvent) -> Void = { event in
           renderSuspensionDiagnostics.recordInputEventQueuedIfSuspended()
           if buffer.enqueue(event) { continuation.yield() }
           ingressDiagnostics.recordPumpEnqueue(depth: buffer.pendingBatchCount())
@@ -99,10 +117,10 @@ extension RunLoop {
         )
       } else {
         let inputEvents = terminalInputReader.inputEvents()
-        inputTask = Task.detached {
+        workers.append {
           for await event in inputEvents {
             renderSuspensionDiagnostics.recordInputEventQueuedIfSuspended()
-            if buffer.enqueue(.input(event)) {
+            if buffer.enqueue(.input(event), crossedExecutor: true) {
               continuation.yield()
             }
             ingressDiagnostics.recordPumpEnqueue(depth: buffer.pendingBatchCount())
@@ -119,7 +137,7 @@ extension RunLoop {
         ?? AsyncStream { continuation in
           continuation.finish()
         }
-      signalTask = Task.detached {
+      workers.append {
         for await signalName in signalEvents {
           if buffer.enqueue(.signal(signalName)) {
             continuation.yield()
@@ -133,8 +151,11 @@ extension RunLoop {
       }
     }
 
-    let scheduleDeadlineWake: @Sendable (Duration) -> Void = { sleepDuration in
-      deadlineState.schedule(sleepDuration: sleepDuration)
+    let scheduleDeadlineWake: @Sendable (MonotonicInstant) -> Void = { deadline in
+      deadlineState.schedule(deadline: deadline)
+    }
+    workers.append {
+      await deadlineState.run(clock: sessionClock)
     }
 
     return EventPump(
@@ -146,8 +167,6 @@ extension RunLoop {
         buffer.hasPendingEvents()
       },
       cancel: {
-        inputTask?.cancel()
-        signalTask?.cancel()
         pullingReader?.uninstallPullDelivery()
         deadlineState.cancel()
         wakeNotifyingScheduler?.setWakeHandler(nil)
@@ -167,7 +186,8 @@ extension RunLoop {
       },
       wakeNow: {
         deadlineState.wakeNow()
-      }
+      },
+      workers: workers
     )
   }
 

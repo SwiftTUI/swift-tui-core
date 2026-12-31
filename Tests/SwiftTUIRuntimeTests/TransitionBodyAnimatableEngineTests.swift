@@ -707,7 +707,7 @@ private struct SiteFade: ViewModifier, Animatable {
   }
 
   func body(content: Content) -> some View {
-    let _ = log.values.append(progress)
+    let _ = MainActor.assumeIsolated { log.values.append(progress) }
     content.opacity(0.25 + 0.75 * max(0, min(1, progress)))
   }
 }
@@ -732,7 +732,7 @@ private struct SiteBar: View, Animatable {
   }
 
   var body: some View {
-    let _ = log.secondary.append(level)
+    let _ = MainActor.assumeIsolated { [log, level] in log.secondary.append(level) }
     Text(String(repeating: "#", count: max(0, min(4, Int((level * 4).rounded())))))
   }
 }
@@ -758,7 +758,7 @@ private struct ScalarData: View, Animatable {
   nonisolated var animatableData: Double = 3
 
   var body: some View {
-    let _ = log.secondary.append(animatableData)
+    let _ = MainActor.assumeIsolated { log.secondary.append(animatableData) }
     Text("###")
   }
 }
@@ -768,7 +768,9 @@ private struct PairData: View, Animatable {
   nonisolated var animatableData = AnimatablePair(7.0, 9.0)
 
   var body: some View {
-    let _ = log.secondary.append(contentsOf: [animatableData.first, animatableData.second])
+    let _ = MainActor.assumeIsolated {
+      log.secondary.append(contentsOf: [animatableData.first, animatableData.second])
+    }
     Text("PAIR")
   }
 }

@@ -374,7 +374,8 @@ private struct ResolvedTitledSection: View {
   }
 }
 
-private struct CompactListStyle: ListStyle, Equatable {
+@MainActor
+private struct CompactListStyle: @MainActor ListStyle, @MainActor Equatable {
   @MainActor
   func resolveStyle(for configuration: ListStyleConfiguration) -> ResolvedListStyle {
     ResolvedListStyle(

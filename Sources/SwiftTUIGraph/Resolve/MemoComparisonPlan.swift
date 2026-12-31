@@ -1,3 +1,5 @@
+import Synchronization
+
 /// Per-type comparison plans for implicit structural memoization.
 ///
 /// The memo gate compares an `Equatable` view value with its `==`. Most
@@ -21,10 +23,10 @@
 /// Compares one stored field of two values of the same concrete type, given
 /// the two value base pointers. All types are bound at plan-build time; the
 /// closure body does no reflection.
-@unsafe package struct MemoFieldComparator {
-  package let isEqual: @MainActor (UnsafeRawPointer, UnsafeRawPointer) -> Bool
+@unsafe package struct MemoFieldComparator: Sendable {
+  package let isEqual: @Sendable (UnsafeRawPointer, UnsafeRawPointer) -> Bool
 
-  package init(isEqual: @escaping @MainActor (UnsafeRawPointer, UnsafeRawPointer) -> Bool) {
+  package init(isEqual: @escaping @Sendable (UnsafeRawPointer, UnsafeRawPointer) -> Bool) {
     unsafe self.isEqual = isEqual
   }
 }
@@ -32,7 +34,6 @@
 /// A carrier whose stored representation erases the concrete type of a
 /// forwarded value. Compare its actual inputs through their normal plans.
 /// An unverified input must return nil, even when the carrier type matches.
-@MainActor
 package protocol ForwardedMemoValue {
   func compareMemoInputs(to other: Any) -> MemoComparison?
 }
@@ -42,7 +43,7 @@ package protocol ForwardedMemoValue {
 /// `@unsafe` because the field tier carries raw-pointer comparators; the
 /// unsafety is in *applying* one to value base pointers, and every
 /// application site spells `unsafe`.
-@unsafe package enum MemoComparisonPlan {
+@unsafe package enum MemoComparisonPlan: Sendable {
   /// The type conforms to `Equatable`: compare via its own `==`
   /// (the historical opt-in tier).
   case equatable
@@ -74,22 +75,29 @@ package enum MemoPlanTier: String {
   case unplannable
 }
 
-@MainActor
 package enum MemoComparisonPlanCache {
   /// `nil` value = the type was inspected and proven unplannable; cached so
-  /// the builder never re-walks it.
-  private static var plans: [ObjectIdentifier: MemoComparisonPlan?] = unsafe [:]
+  /// the builder never re-walks it. Plans depend only on the type, so one
+  /// process-wide cache serves every session, behind a lock.
+  private static let plans = unsafe Mutex<[ObjectIdentifier: MemoComparisonPlan?]>([:])
   private static let maximumFieldPlanDepth = 8
 
   /// Build-if-missing. Called from the capture site (cold per type).
   package static func plan(for type: Any.Type) -> MemoComparisonPlan? {
     let key = ObjectIdentifier(type)
-    if let cached = unsafe plans[key] {
+    if let cached = unsafe cachedPlan(for: type) {
       return unsafe cached
     }
+    // Built outside the lock: building is pure, so a racing builder of the
+    // same type produces an equivalent plan and the first insert wins.
     let built = unsafe buildPlan(for: type, depth: 0)
-    unsafe plans[key] = built
-    return unsafe built
+    return unsafe plans.withLock { plans in
+      if let cached = unsafe plans[key] {
+        return unsafe cached
+      }
+      unsafe plans[key] = built
+      return unsafe built
+    }
   }
 
   /// Whether the capture site should stash values of `type` for the gate.
@@ -101,7 +109,8 @@ package enum MemoComparisonPlanCache {
   /// the `Equatable`-only comparator (plans are built at capture time, so a
   /// captured value normally has one — trace-mode captures are the exception).
   package static func cachedPlan(for type: Any.Type) -> MemoComparisonPlan?? {
-    unsafe plans[ObjectIdentifier(type)]
+    let key = ObjectIdentifier(type)
+    return unsafe plans.withLock { unsafe $0[key] }
   }
 
   package static func diagnosticTier(for type: Any.Type) -> MemoPlanTier {
@@ -128,7 +137,7 @@ package enum MemoComparisonPlanCache {
 
   /// Test seam: drops all cached plans.
   package static func resetForTesting() {
-    unsafe plans.removeAll(keepingCapacity: false)
+    unsafe plans.withLock { unsafe $0.removeAll(keepingCapacity: false) }
   }
 
   // ───────────────────────────────────────────────────────────────────────
@@ -223,7 +232,10 @@ package enum MemoComparisonPlanCache {
       openedShim(MemoEquatableFieldShim<Never>.self, boundTo: fieldType)
       as? any MemoEquatableFieldComparing.Type
     {
-      return unsafe (equatableShim.comparator(atOffset: offset), witnessesValues: true)
+      let comparator = unsafe MemoFieldComparator { lhs, rhs in
+        unsafe equatableShim.isEqual(lhs, rhs, atOffset: offset)
+      }
+      return unsafe (comparator, witnessesValues: true)
     }
     if fieldType is AnyObject.Type {
       let comparator = unsafe openedClassIdentityComparator(for: fieldType, atOffset: offset)
@@ -259,7 +271,6 @@ package enum MemoComparisonPlanCache {
   }
 
   /// Applies every field comparator of one plan at the given value bases.
-  @MainActor
   package static func fieldsEqual(
     _ comparators: [MemoFieldComparator],
     _ lhsBase: UnsafeRawPointer,
@@ -355,19 +366,31 @@ package enum MemoComparisonPlanCache {
 /// when `F: Equatable`, so an `as? any MemoEquatableFieldComparing.Type` cast
 /// is the runtime conformance test — and inside the conformance, `T` is bound
 /// with its `Equatable` constraint so `==` dispatches statically.
-private protocol MemoEquatableFieldComparing {
-  @MainActor static func comparator(atOffset offset: Int) -> MemoFieldComparator
+///
+/// The protocol refines `SendableMetatype`, so the conformance (and the
+/// `Equatable` conformance it depends on) is never actor-isolated: plans are
+/// cached process-wide and their comparators may run in any session's
+/// isolation. A field whose `==` is isolated does not get an `Equatable`
+/// comparator.
+private protocol MemoEquatableFieldComparing: SendableMetatype {
+  static func isEqual(
+    _ lhs: UnsafeRawPointer,
+    _ rhs: UnsafeRawPointer,
+    atOffset offset: Int
+  ) -> Bool
 }
 
 private enum MemoEquatableFieldShim<T> {}
 
 extension MemoEquatableFieldShim: MemoEquatableFieldComparing where T: Equatable {
-  static func comparator(atOffset offset: Int) -> MemoFieldComparator {
-    unsafe MemoFieldComparator { lhs, rhs in
-      let lhsValue = unsafe (lhs + offset).assumingMemoryBound(to: T.self).pointee
-      let rhsValue = unsafe (rhs + offset).assumingMemoryBound(to: T.self).pointee
-      return lhsValue == rhsValue
-    }
+  static func isEqual(
+    _ lhs: UnsafeRawPointer,
+    _ rhs: UnsafeRawPointer,
+    atOffset offset: Int
+  ) -> Bool {
+    let lhsValue = unsafe (lhs + offset).assumingMemoryBound(to: T.self).pointee
+    let rhsValue = unsafe (rhs + offset).assumingMemoryBound(to: T.self).pointee
+    return lhsValue == rhsValue
   }
 }
 

@@ -1,6 +1,6 @@
 package import SwiftTUIGraph
+import Synchronization
 
-@MainActor
 package protocol IndexedChildSourceView {
   func indexedChildSource(
     in childContext: ResolveContext
@@ -14,37 +14,41 @@ package protocol IndexedChildSourceView {
 /// time would silently disable it (every rebuild would fresh-mint, correct
 /// but decorative). Increments compile out of release, so the probe costs
 /// nothing where no test reads it.
-@MainActor
 package enum IndexedChildSourceArtifactsProbe {
-  package private(set) static var adoptionCount = 0
-  package private(set) static var freshMintCount = 0
+  private static let _adoptionCount = Atomic<Int>(0)
+  package static var adoptionCount: Int { _adoptionCount.load(ordering: .relaxed) }
+  private static let _freshMintCount = Atomic<Int>(0)
+  package static var freshMintCount: Int { _freshMintCount.load(ordering: .relaxed) }
   /// Adoptions that verified through the integer-range id-space witness
   /// (R4-A) — the O(1) fast path that skips both the per-element ids
   /// materialization and the element-wise `==` verify.
-  package private(set) static var rangeWitnessAdoptionCount = 0
+  private static let _rangeWitnessAdoptionCount = Atomic<Int>(0)
+  package static var rangeWitnessAdoptionCount: Int {
+    _rangeWitnessAdoptionCount.load(ordering: .relaxed)
+  }
   package static func recordAdoption() {
     #if DEBUG
-      adoptionCount += 1
+      _adoptionCount.add(1, ordering: .relaxed)
     #endif
   }
 
   package static func recordRangeWitnessAdoption() {
     #if DEBUG
-      rangeWitnessAdoptionCount += 1
+      _rangeWitnessAdoptionCount.add(1, ordering: .relaxed)
     #endif
   }
 
   package static func recordFreshMint() {
     #if DEBUG
-      freshMintCount += 1
+      _freshMintCount.add(1, ordering: .relaxed)
     #endif
   }
 
   package static func reset() {
     #if DEBUG
-      adoptionCount = 0
-      freshMintCount = 0
-      rangeWitnessAdoptionCount = 0
+      _adoptionCount.store(0, ordering: .relaxed)
+      _freshMintCount.store(0, ordering: .relaxed)
+      _rangeWitnessAdoptionCount.store(0, ordering: .relaxed)
     #endif
   }
 }
@@ -52,7 +56,6 @@ package enum IndexedChildSourceArtifactsProbe {
 /// Process-latched R4-A resolve-reuse gate (`SWIFTTUI_COLLECTION_RESOLVE_REUSE`,
 /// kill switch, default on). Latched once outside the generic source class —
 /// generic types cannot host static stored state.
-@MainActor
 package enum HostedCollectionResolveReuse {
   package static let isEnabled = FeatureGate.collectionResolveReuse.initialIsEnabled()
 }
@@ -97,7 +100,6 @@ package func integerRangeIDWitness<Data: RandomAccessCollection, ID: Hashable & 
 /// selection value the tag names. An entry is only a place to look first: the
 /// row closure can give a row another tag without a change of the element IDs,
 /// so a reader asks the row again.
-@MainActor
 package final class RowValueIndex<Value: Hashable & Sendable> {
   package private(set) var rows: [Value: Int] = [:]
   private var valuesByRow: [Int: Value] = [:]
@@ -124,7 +126,6 @@ package final class RowValueIndex<Value: Hashable & Sendable> {
 /// element when the view has no tag that the selection can use. The element ID
 /// is known for each row; a tag is not, so this protocol answers for a tag one
 /// row at a time.
-@MainActor
 package protocol CollectionRowSource: IndexedChildSource {
   /// What the type of the row view says about the tags of the rows.
   var rowTagDeclaration: RowTagDeclaration { get }
@@ -163,16 +164,20 @@ extension CollectionRowSource {
 /// why the check is a plain main-actor-isolated load rather than anything
 /// synchronized. The run loop resets it at each frame head and samples it at
 /// commit into the `realized_rows` column of `frame-diagnostics.tsv`.
-@MainActor
 package enum IndexedChildRealizationProbe {
   /// Whether the probe counts. Latched from the environment on first access;
   /// settable so a test can measure the disarmed path (DEBUG defaults armed,
   /// so an unarmed assertion has no other way to reach that state).
-  package static var isArmed: Bool = FeatureGate.collectionProbes.initialIsEnabled()
+  private static let armed = Atomic<Bool>(FeatureGate.collectionProbes.initialIsEnabled())
+  package static var isArmed: Bool {
+    get { armed.load(ordering: .relaxed) }
+    set { armed.store(newValue, ordering: .relaxed) }
+  }
 
   /// Rows realized since the last ``reset()``. Always readable — the existing
   /// DEBUG suites assert on it directly and arming is additive to them.
-  package private(set) static var realizedChildCount = 0
+  private static let _realizedChildCount = Atomic<Int>(0)
+  package static var realizedChildCount: Int { _realizedChildCount.load(ordering: .relaxed) }
 
   /// The same count, or `nil` when the probe is disarmed. This is what the
   /// per-frame diagnostics sample reads: `nil` and `0` are opposite findings —
@@ -187,11 +192,11 @@ package enum IndexedChildRealizationProbe {
     guard isArmed else {
       return
     }
-    realizedChildCount += 1
+    _realizedChildCount.add(1, ordering: .relaxed)
   }
 
   package static func reset() {
-    realizedChildCount = 0
+    _realizedChildCount.store(0, ordering: .relaxed)
   }
 }
 
@@ -205,7 +210,6 @@ package enum IndexedChildRealizationProbe {
 /// values, and realized rows capture the declaring frame's `ResolveContext`
 /// (frame-scoped registries) — carrying them across frames is the
 /// stale-draft-registry bug class.
-@MainActor
 private final class ForEachSourceIdentityArtifacts<ID: Hashable & Sendable>:
   RetainedIndexedChildSourceArtifacts
 {
@@ -325,7 +329,6 @@ package struct ForEachAdoptedIdentityArtifacts {
 /// per-element `EntityIdentity` mints (a `String(reflecting:)` each) and the
 /// `explicitID` reflect-and-escape identity builds, which the eager fork
 /// otherwise pays for every element on every resolve of its host.
-@MainActor
 package func adoptedForEachIdentityArtifacts<ID: Hashable & Sendable>(
   ids: [ID],
   identityRoot: Identity
@@ -369,51 +372,43 @@ package struct IndexedRowContext: Sendable {
   package let tag: SelectionTag
 }
 
-@MainActor
+/// The lazy source behind a `ForEach` in a lazy container.
+///
+/// Two isolation domains use it. The frame head realizes elements:
+/// `realizeChild(at:)` evaluates the row content against the live graph.
+/// Layout reads only values: the frame-constant metadata below, fixed during
+/// `init`, and the elements the head has published to `elements`. An element
+/// layout needs before the head realized it becomes an
+/// `IndexedChildRealizationRequest`, never a call back into the realizer's
+/// session state.
 package final class ForEachIndexedChildSource<Data, ID, Content>: IndexedChildSource
 where Data: RandomAccessCollection, ID: Hashable & Sendable, Content: View {
   private let countStorage: Int
   private let identityRootStorage: Identity
   private let measurementSignatureStorage: IndexedChildMeasurementSignature
-
-  private let data: Data
-  private let id: KeyPath<Data.Element, ID>
-  private let ids: [ID]
-  private let entityIdentities: [EntityIdentity]
-  private let identityArtifacts: ForEachSourceIdentityArtifacts<ID>
-  private let content: @MainActor (Data.Element) -> Content
-  private let childContext: ResolveContext
-  private let authoringScope: StateOwnerScope?
-  /// The node mid-evaluation when the lazy container declared this source.
-  /// Realization runs later, from layout, where `ViewNodeContext.current` is
-  /// nil — so element mints anchor to this captured host instead (weak: a
-  /// departed host means the container is already tearing down). Typed via
-  /// the graph module directly — the authoring layer's `ViewNode` protocol
-  /// shadows the graph's node class.
-  private weak var mintHost: SwiftTUIGraph.ViewNode?
-  private var cache: [Int: ResolvedNode] = [:]
-  private var elementsCache: [Int: [ResolvedNode]] = [:]
-  /// The tags of each row that an element makes, by element.
-  private var rowTagsCache: [Int: [[SelectionTag]]] = [:]
-  /// How many rows each element makes in a `List` or a `Table`. A stack asks
-  /// for ``childElements(at:)``, whose number can differ for each element.
-  private var rowsPerElement: Int { declaredViewCount(of: Content.self).fixedCount ?? 1 }
-  package private(set) lazy var rowTagDeclaration = SwiftTUIViews.rowTagDeclaration(
-    of: Content.self)
+  private let duplicateEntityIssuesStorage: [RuntimeIssue]
+  // Per-element identities, candidate selection tags, and the id index,
+  // shared with the retained identity artifacts (pure functions of the ids;
+  // see `ForEachSourceIdentityArtifacts`). Copied out at `init` so the
+  // realization-free accessors read immutable values rather than the
+  // session artifacts object.
+  private let elementIdentitiesStorage: [Identity]
+  private let selectionTagsStorage: [SelectionTag]
+  private let indexByIDStorage: [ID: Int]
+  private let tableColumnWidthRetentionStorage: TableColumnWidthRetention
+  /// Elements the head realized, readable by layout.
+  private let elements: IndexedElementStore
+  /// The session-confined half that evaluates row content.
+  private let realizer: ConfinedIndexedChildRealizer
 
   package init(
     data: Data,
     id: KeyPath<Data.Element, ID>,
-    content: @escaping @MainActor (Data.Element) -> Content,
+    content: @escaping (Data.Element) -> Content,
     childContext: ResolveContext
   ) {
-    self.data = data
-    self.id = id
-    self.content = content
-    self.childContext = childContext
-    authoringScope = currentStateOwnerScope()
+    let authoringScope = currentStateOwnerScope()
     let host = ViewNodeContext.current
-    mintHost = host
     identityRootStorage = childContext.identity
     countStorage = data.count
 
@@ -426,6 +421,8 @@ where Data: RandomAccessCollection, ID: Hashable & Sendable, Content: View {
       HostedCollectionResolveReuse.isEnabled
       ? integerRangeIDWitness(data: data, id: id) : nil
 
+    let artifacts: ForEachSourceIdentityArtifacts<ID>
+    let ids: [ID]
     if let retained, let witness,
       retained.matches(
         integerRangeIDWitness: witness,
@@ -439,51 +436,64 @@ where Data: RandomAccessCollection, ID: Hashable & Sendable, Content: View {
       IndexedChildSourceArtifactsProbe.recordAdoption()
       IndexedChildSourceArtifactsProbe.recordRangeWitnessAdoption()
       ids = retained.ids
-      entityIdentities = retained.entityIdentities
-      measurementSignatureStorage = retained.signature
-      identityArtifacts = retained
-      Self.noteDeclared(retained, in: childContext)
-      return
-    }
-
-    let ids = data.map { $0[keyPath: id] }
-    self.ids = ids
-    if let retained,
-      retained.matches(ids: ids, identityRoot: childContext.identity, scope: scope)
-    {
-      IndexedChildSourceArtifactsProbe.recordAdoption()
-      // Stamp the witness onto artifacts that predate it (an eager-path mint
-      // carries none): the element-wise verify just proved `ids` equal to the
-      // retained array, and the witness was derived from this resolve's data,
-      // so the two certify each other. Subsequent range-shaped resolves adopt
-      // in O(1).
-      if retained.integerRangeIDWitness == nil, let witness {
-        retained.integerRangeIDWitness = witness
-      }
-      entityIdentities = retained.entityIdentities
-      measurementSignatureStorage = retained.signature
-      identityArtifacts = retained
+      artifacts = retained
       Self.noteDeclared(retained, in: childContext)
     } else {
-      IndexedChildSourceArtifactsProbe.recordFreshMint()
-      let artifacts = ForEachSourceIdentityArtifacts(
-        identityRoot: childContext.identity,
-        scope: scope,
-        ids: ids,
-        entityIdentities: makeEntityIdentities(ids: ids, scope: scope),
-        previousAliases: retained?.aliases ?? [:],
-        integerRangeIDWitness: witness
-      )
-      entityIdentities = artifacts.entityIdentities
-      measurementSignatureStorage = artifacts.signature
-      identityArtifacts = artifacts
-      Self.noteDeclared(artifacts, in: childContext)
-      host?.retainIndexedChildSourceArtifacts(
-        artifacts,
-        forIdentityRoot: childContext.identity
-      )
-      host?.forgetRowStates(under: childContext.identity, unless: artifacts.contains)
+      ids = data.map { $0[keyPath: id] }
+      if let retained,
+        retained.matches(ids: ids, identityRoot: childContext.identity, scope: scope)
+      {
+        IndexedChildSourceArtifactsProbe.recordAdoption()
+        // Stamp the witness onto artifacts that predate it (an eager-path
+        // mint carries none): the element-wise verify just proved `ids` equal
+        // to the retained array, and the witness was derived from this
+        // resolve's data, so the two certify each other. Subsequent
+        // range-shaped resolves adopt in O(1).
+        if retained.integerRangeIDWitness == nil, let witness {
+          retained.integerRangeIDWitness = witness
+        }
+        artifacts = retained
+        Self.noteDeclared(retained, in: childContext)
+      } else {
+        IndexedChildSourceArtifactsProbe.recordFreshMint()
+        artifacts = ForEachSourceIdentityArtifacts(
+          identityRoot: childContext.identity,
+          scope: scope,
+          ids: ids,
+          entityIdentities: makeEntityIdentities(ids: ids, scope: scope),
+          previousAliases: retained?.aliases ?? [:],
+          integerRangeIDWitness: witness
+        )
+        Self.noteDeclared(artifacts, in: childContext)
+        host?.retainIndexedChildSourceArtifacts(
+          artifacts,
+          forIdentityRoot: childContext.identity
+        )
+        host?.forgetRowStates(under: childContext.identity, unless: artifacts.contains)
+      }
     }
+    measurementSignatureStorage = artifacts.signature
+    duplicateEntityIssuesStorage = artifacts.duplicateEntityIssues
+    elementIdentitiesStorage = artifacts.elementIdentities
+    selectionTagsStorage = artifacts.selectionTags
+    indexByIDStorage = artifacts.indexByID
+    tableColumnWidthRetentionStorage = artifacts.tableColumnWidthRetention
+    let elements = IndexedElementStore()
+    self.elements = elements
+    realizer = ConfinedIndexedChildRealizer(
+      ForEachIndexedChildRealizer(
+        data: data,
+        id: id,
+        ids: ids,
+        entityIdentities: artifacts.entityIdentities,
+        identityArtifacts: artifacts,
+        content: content,
+        childContext: childContext,
+        authoringScope: authoringScope,
+        mintHost: host,
+        elements: elements
+      )
+    )
   }
 
   private static func noteDeclared(
@@ -493,27 +503,15 @@ where Data: RandomAccessCollection, ID: Hashable & Sendable, Content: View {
     artifacts.declaredFrameID = frameID
   }
 
-  // The frame-constant accessors read `private let` storage of Sendable
-  // type, fixed on the main actor during `init` and never written again, so
-  // they are genuinely nonisolated: the compiler proves the absence of a race
-  // rather than `withCheckedMainActorAccess` trapping on the absence of the
-  // main actor. That distinction is load-bearing, not cosmetic. The frame
-  // tail's layout worker legitimately holds the PREVIOUS frame's retained
-  // index, whose resolved nodes still reference live sources, and
-  // `RetainedInvalidationSummary` reads `identityRoot` off every one of them
-  // to decide which indexed subtrees an invalidation touches. Guarding an
-  // immutable read turned that legal, race-free access into a hard SIGTRAP
-  // on the worker queue (`_swift_task_checkIsolatedSwift`), which is what
-  // made `bun run perf:bench` die with no output at all.
-  //
-  // `HostedCollectionIndexedChildSource` already forwards these values to its
-  // base unguarded, so this also makes the two conformers agree.
-  //
-  // Everything below that touches `cache`, `elementsCache`, `content`, or the
-  // captured `mintHost` keeps the guard: those are the real off-main hazards,
-  // and the worker must never realize an element.
+  // Everything nonisolated below reads `let` storage of Sendable type, fixed
+  // during `init` and never written again, or the `Mutex`-guarded element
+  // store. The compiler proves these reads race-free; nothing here touches
+  // `content`, the resolve context, or the mint host.
+  // The frame tail's layout worker legitimately holds the PREVIOUS frame's
+  // retained index, whose resolved nodes still reference live sources, and
+  // `RetainedInvalidationSummary` reads `identityRoot` off every one of them.
   nonisolated package var duplicateEntityIssues: [RuntimeIssue] {
-    identityArtifacts.duplicateEntityIssues
+    duplicateEntityIssuesStorage
   }
 
   nonisolated package var count: Int {
@@ -526,6 +524,119 @@ where Data: RandomAccessCollection, ID: Hashable & Sendable, Content: View {
 
   nonisolated package var measurementSignature: IndexedChildMeasurementSignature {
     measurementSignatureStorage
+  }
+
+  nonisolated package var indexedChildRealizer: (any IndexedChildRealizer)? {
+    realizer
+  }
+
+  nonisolated package func availableChild(at index: Int) -> ResolvedNode? {
+    elements.child(at: index)
+  }
+
+  nonisolated package func availableChildElements(at index: Int) -> [ResolvedNode]? {
+    elements.elements(at: index)
+  }
+
+  /// The realized element. Only the frame head realizes: layout reads
+  /// through `availableChild(at:)`, and session callers through
+  /// `realizeChild(at:)` (or `realizingChild(at:)` on any source).
+  nonisolated package func child(at index: Int) -> ResolvedNode {
+    guard let child = elements.child(at: index) else {
+      preconditionFailure(unrealizedElementMessage(index))
+    }
+    return child
+  }
+
+  nonisolated package func childElements(at index: Int) -> [ResolvedNode] {
+    guard let cells = elements.elements(at: index) else {
+      preconditionFailure(unrealizedElementMessage(index))
+    }
+    return cells
+  }
+
+  /// Realization-free: pure function of the element id and the container's
+  /// identity root, byte-identical to the identity `realizeChild(at:)`
+  /// resolves the element under (interior re-identification aside — see the
+  /// protocol requirement's note).
+  nonisolated package func elementIdentity(at index: Int) -> Identity {
+    elementIdentitiesStorage[index]
+  }
+
+  nonisolated package func elementSelectionTag(at index: Int) -> SelectionTag? {
+    selectionTagsStorage[index]
+  }
+
+  nonisolated package func elementIndex(forSelectionTag tag: SelectionTag) -> Int? {
+    guard let id = tag.value(as: ID.self) else {
+      return nil
+    }
+    return indexByIDStorage[id]
+  }
+
+  nonisolated package var tableColumnWidthRetention: TableColumnWidthRetention? {
+    tableColumnWidthRetentionStorage
+  }
+
+  /// The identity artifacts the confined realizer shares with the host
+  /// node, or `nil` off the session.
+  fileprivate var sessionIdentityArtifacts: ForEachSourceIdentityArtifacts<ID>? {
+    (realizer.sessionRealizer() as? ForEachIndexedChildRealizer<Data, ID, Content>)?
+      .identityArtifacts
+  }
+}
+
+/// The session-confined half of a ``ForEachIndexedChildSource``: the row
+/// data, content closure and declaring context that realization evaluates
+/// against the live graph. The `Sendable` source names it by handle.
+private final class ForEachIndexedChildRealizer<Data, ID, Content>:
+  SessionIndexedChildRealizer
+where Data: RandomAccessCollection, ID: Hashable & Sendable, Content: View {
+  let data: Data
+  let id: KeyPath<Data.Element, ID>
+  let ids: [ID]
+  let entityIdentities: [EntityIdentity]
+  let identityArtifacts: ForEachSourceIdentityArtifacts<ID>
+  let content: (Data.Element) -> Content
+  let childContext: ResolveContext
+  let authoringScope: StateOwnerScope?
+  /// The node mid-evaluation when the lazy container declared this source.
+  /// Realization runs later, from the frame head between layout passes,
+  /// where `ViewNodeContext.current` is nil — so element mints anchor to
+  /// this captured host instead (weak: a departed host means the container
+  /// is already tearing down). Typed via the graph module directly — the
+  /// authoring layer's `ViewNode` protocol shadows the graph's node class.
+  weak var mintHost: SwiftTUIGraph.ViewNode?
+  let elements: IndexedElementStore
+  /// The tags of each row that an element makes, by element.
+  private var rowTagsCache: [Int: [[SelectionTag]]] = [:]
+  /// How many rows each element makes in a `List` or a `Table`. A stack asks
+  /// for ``realizeChildElements(at:preferring:)``, whose number can differ for each element.
+  private var rowsPerElement: Int { declaredViewCount(of: Content.self).fixedCount ?? 1 }
+  lazy var rowTagDeclaration = SwiftTUIViews.rowTagDeclaration(of: Content.self)
+
+  init(
+    data: Data,
+    id: KeyPath<Data.Element, ID>,
+    ids: [ID],
+    entityIdentities: [EntityIdentity],
+    identityArtifacts: ForEachSourceIdentityArtifacts<ID>,
+    content: @escaping (Data.Element) -> Content,
+    childContext: ResolveContext,
+    authoringScope: StateOwnerScope?,
+    mintHost: SwiftTUIGraph.ViewNode?,
+    elements: IndexedElementStore
+  ) {
+    self.data = data
+    self.id = id
+    self.ids = ids
+    self.entityIdentities = entityIdentities
+    self.identityArtifacts = identityArtifacts
+    self.content = content
+    self.childContext = childContext
+    self.authoringScope = authoringScope
+    self.mintHost = mintHost
+    self.elements = elements
   }
 
   private func iteration(at index: Int) -> ForEachIteration<Data.Element> {
@@ -543,107 +654,75 @@ where Data: RandomAccessCollection, ID: Hashable & Sendable, Content: View {
     )
   }
 
-  nonisolated package func child(at index: Int) -> ResolvedNode {
-    withCheckedMainActorAccess("IndexedChildSource.child(at:)") {
-      if let cached = cache[index] {
-        return cached
-      }
-
-      let realize = { [self] () -> ResolvedNode in
-        IndexedChildRealizationProbe.recordRealization()
-        let row = HostedRow(identityRoot: identityRoot, element: entityIdentities[index])
-        if let mintHost {
-          childContext.viewGraph?.restoreRowState(of: row, hostedBy: mintHost)
-        }
-        let iteration = iteration(at: index)
-        let view = iteration.makeView(content)
-        // Keep the tags now, so that a collection that reads them does not
-        // call the row closure again.
-        if !rowTagDeclaration.valueTypes.isEmpty, rowTagDeclaration.isReadableFromValue {
-          rowTagsCache[index] = SwiftTUIViews.rowTags(of: view, rowCount: rowsPerElement)
-        }
-        let rowContext = IndexedRowContext(
-          identity: iteration.context.identity, tag: identityArtifacts.selectionTags[index])
-        let normalized = IndexedRowContext.$current.withValue(rowContext) {
-          iteration.resolve(view, rebuilding: content)
-        }
-        // The realized element joins no children array — the container's
-        // resolved node keeps its lazy source instead of child nodes — so the
-        // mint would strand alive in the store when the container departs (the
-        // F04/F91 teardown-coherence leak; the gallery collections-tab
-        // warning). The captured resolve-lifetime scope supplies the live
-        // declaration host and owns this detached result there.
-        childContext.viewGraph?.reportDetachedResolvedLifetimeResult(normalized)
-        childContext.viewGraph?.noteRealizedRow(row, resolvedAs: normalized)
-        cache[index] = normalized
-        return normalized
-      }
-      if let graph = childContext.viewGraph {
-        return graph.withCapturedResolveLifetimeScope(hostedBy: mintHost) {
-          realize()
-        }
-      }
-      return realize()
+  func realizeChild(at index: Int, preferring _: ConfinedValueTable?) -> ResolvedNode {
+    if let realized = elements.child(at: index) {
+      return realized
     }
-  }
 
-  /// Realization-free: pure function of the element id and the container's
-  /// identity root, byte-identical to the identity `child(at:)` resolves the
-  /// element under (interior re-identification aside — see the protocol
-  /// requirement's note).
-  nonisolated package func elementIdentity(at index: Int) -> Identity {
-    withCheckedMainActorAccess("IndexedChildSource.elementIdentity(at:)") {
-      identityArtifacts.elementIdentities[index]
-    }
-  }
-
-  nonisolated package func elementSelectionTag(at index: Int) -> SelectionTag? {
-    withCheckedMainActorAccess("IndexedChildSource.elementSelectionTag(at:)") {
-      identityArtifacts.selectionTags[index]
-    }
-  }
-
-  nonisolated package func elementIndex(forSelectionTag tag: SelectionTag) -> Int? {
-    withCheckedMainActorAccess("IndexedChildSource.elementIndex(forSelectionTag:)") {
-      guard let id = tag.value(as: ID.self) else {
-        return nil
-      }
-      return identityArtifacts.indexByID[id]
-    }
-  }
-
-  nonisolated package var tableColumnWidthRetention: TableColumnWidthRetention? {
-    withCheckedMainActorAccess("IndexedChildSource.tableColumnWidthRetention") {
-      identityArtifacts.tableColumnWidthRetention
-    }
-  }
-
-  nonisolated package func childElements(at index: Int) -> [ResolvedNode] {
-    withCheckedMainActorAccess("IndexedChildSource.childElements(at:)") {
-      if let cached = elementsCache[index] {
-        return cached
-      }
-
-      // `child(at:)` realizes, entity-attaches, and hosted-detached-anchors
-      // the element mint; splicing here only decides how many stack cells it
-      // contributes (mirroring `ForEach.resolveElements`' EmptyView-drop and
-      // group-splice arms, which the eager path applies at the same seam).
-      let realized = child(at: index)
-      let flattened = iteration(at: index).consume(
-        realized,
-        as: .declaredChildren,
-        reportDetachedGroup: false
+    let realize = { [self] () -> ResolvedNode in
+      IndexedChildRealizationProbe.recordRealization()
+      let row = HostedRow(
+        identityRoot: identityArtifacts.identityRoot,
+        element: entityIdentities[index]
       )
-      elementsCache[index] = flattened
-      return flattened
+      if let mintHost {
+        childContext.viewGraph?.restoreRowState(of: row, hostedBy: mintHost)
+      }
+      let iteration = iteration(at: index)
+      let view = iteration.makeView(content)
+      // Keep the tags now, so that a collection that reads them does not
+      // call the row closure again.
+      if !rowTagDeclaration.valueTypes.isEmpty, rowTagDeclaration.isReadableFromValue {
+        rowTagsCache[index] = SwiftTUIViews.rowTags(of: view, rowCount: rowsPerElement)
+      }
+      let rowContext = IndexedRowContext(
+        identity: iteration.context.identity,
+        tag: identityArtifacts.selectionTags[index]
+      )
+      let normalized = IndexedRowContext.$current.withValue(rowContext) {
+        iteration.resolve(view, rebuilding: content)
+      }
+      // The realized element joins no children array — the container's
+      // resolved node keeps its lazy source instead of child nodes — so the
+      // mint would strand alive in the store when the container departs (the
+      // F04/F91 teardown-coherence leak; the gallery collections-tab
+      // warning). The captured resolve-lifetime scope supplies the live
+      // declaration host and owns this detached result there.
+      childContext.viewGraph?.reportDetachedResolvedLifetimeResult(normalized)
+      childContext.viewGraph?.noteRealizedRow(row, resolvedAs: normalized)
+      elements.publishChild(normalized, at: index)
+      return normalized
     }
+    if let graph = childContext.viewGraph {
+      return graph.withCapturedResolveLifetimeScope(hostedBy: mintHost) {
+        realize()
+      }
+    }
+    return realize()
   }
-}
 
-extension ForEachIndexedChildSource: CollectionRowSource {
-  package func rowTags(at index: Int) -> [SelectionTag] { rowTags(at: index, row: 0) }
+  func realizeChildElements(at index: Int, preferring table: ConfinedValueTable?)
+    -> [ResolvedNode]
+  {
+    if let realized = elements.elements(at: index) {
+      return realized
+    }
 
-  /// The tags of one of the rows that the element at `index` makes.
+    // `realizeChild(at:)` realizes, entity-attaches, and hosted-detached-
+    // anchors the element mint; splicing here only decides how many stack
+    // cells it contributes (mirroring `ForEach.resolveElements`' EmptyView-
+    // drop and group-splice arms, which the eager path applies at the same
+    // seam).
+    let realized = realizeChild(at: index, preferring: table)
+    let flattened = iteration(at: index).consume(
+      realized,
+      as: .declaredChildren,
+      reportDetachedGroup: false
+    )
+    elements.publishElements(flattened, at: index)
+    return flattened
+  }
+
   func rowTags(at index: Int, row: Int) -> [SelectionTag] {
     guard rowTagDeclaration.canCarryTags else { return [] }
     let rows: [[SelectionTag]]
@@ -655,15 +734,48 @@ extension ForEachIndexedChildSource: CollectionRowSource {
     } else {
       rows =
         rowsPerElement == 1
-        ? [tagsOfRealizedRow(child(at: index))] : childElements(at: index).map(tagsOfRealizedRow)
+        ? [tagsOfRealizedRow(realizeChild(at: index, preferring: nil))]
+        : realizeChildElements(at: index, preferring: nil).map(tagsOfRealizedRow)
     }
     rowTagsCache[index] = rows
     return rows.indices.contains(row) ? rows[row] : []
+  }
+}
+
+/// The trap message for reading an element through the value-only accessors
+/// before the frame head realized it: a framework bug, since layout reads
+/// through `availableChild(at:)` and session callers realize first.
+private func unrealizedElementMessage(_ index: Int) -> String {
+  "indexed element \(index) was read before the frame head realized it; layout reads "
+    + "elements through availableChild(at:), session callers through realizingChild(at:)"
+}
+
+extension ForEachIndexedChildSource: CollectionRowSource {
+  package var rowTagDeclaration: RowTagDeclaration {
+    guard
+      let realizer = realizer.sessionRealizer() as? ForEachIndexedChildRealizer<Data, ID, Content>
+    else {
+      preconditionFailure("Row tags were read off the session that owns this source.")
+    }
+    return realizer.rowTagDeclaration
+  }
+
+  package func rowTags(at index: Int) -> [SelectionTag] { rowTags(at: index, row: 0) }
+
+  /// The tags of one of the rows that the element at `index` makes.
+  func rowTags(at index: Int, row: Int) -> [SelectionTag] {
+    guard
+      let realizer = realizer.sessionRealizer() as? ForEachIndexedChildRealizer<Data, ID, Content>
+    else {
+      preconditionFailure("Row tags were read off the session that owns this source.")
+    }
+    return realizer.rowTags(at: index, row: row)
   }
 
   package func rowValueIndex<Value: Hashable & Sendable>(
     of _: Value.Type
   ) -> RowValueIndex<Value>? {
+    guard let identityArtifacts = sessionIdentityArtifacts else { return nil }
     if let index = identityArtifacts.rowValueIndex as? RowValueIndex<Value> { return index }
     let index = RowValueIndex<Value>()
     identityArtifacts.rowValueIndex = index
@@ -671,24 +783,32 @@ extension ForEachIndexedChildSource: CollectionRowSource {
   }
 }
 
-@MainActor
+/// A `List`/`Table` row source: the base source's elements with the hosted
+/// row chrome applied by `transform`.
+///
+/// Like `ForEachIndexedChildSource`, the frame head realizes rows and layout
+/// reads the published values. Table column-width application is layout
+/// state and lives with the published rows.
 package final class HostedCollectionIndexedChildSource: IndexedChildSource {
   private let base: any IndexedChildSource
-  private let transform: @MainActor (ResolvedNode, Int) -> ResolvedNode
-  /// Realized rows as the transform built them: each hosted cell framed at
-  /// its own width. Width applications never rewrite these, so a discovery
-  /// pass can read any realized row's own width again (STUI-1230).
-  private var cache: [Int: ResolvedNode] = [:]
-  /// `cache` rows re-framed at `tableColumnWidths`, built on demand.
-  private var widenedCache: [Int: ResolvedNode] = [:]
-  private var tableColumnWidths: [Int]?
+  /// Realized rows as the transform built them (each hosted cell framed at
+  /// its own width), read back re-framed at the applied table widths. Width
+  /// applications never rewrite the realized rows, so a discovery pass can
+  /// read any realized row's own width again (STUI-1230).
+  private let rows: IndexedElementStore
+  /// The session-confined half that applies the row chrome.
+  private let realizer: ConfinedIndexedChildRealizer
 
   package init(
     base: any IndexedChildSource,
-    transform: @escaping @MainActor (ResolvedNode, Int) -> ResolvedNode
+    transform: @escaping (ResolvedNode, Int) -> ResolvedNode
   ) {
     self.base = base
-    self.transform = transform
+    let rows = IndexedElementStore()
+    self.rows = rows
+    realizer = ConfinedIndexedChildRealizer(
+      HostedCollectionRowRealizer(base: base, transform: transform, rows: rows)
+    )
   }
 
   nonisolated package var duplicateEntityIssues: [RuntimeIssue] { base.duplicateEntityIssues }
@@ -698,25 +818,25 @@ package final class HostedCollectionIndexedChildSource: IndexedChildSource {
     base.measurementSignature
   }
 
+  nonisolated package var indexedChildRealizer: (any IndexedChildRealizer)? {
+    realizer
+  }
+
+  nonisolated package func availableChild(at index: Int) -> ResolvedNode? {
+    rows.child(at: index)
+  }
+
+  nonisolated package func availableChildElements(at index: Int) -> [ResolvedNode]? {
+    rows.child(at: index).map { [$0] }
+  }
+
+  /// The realized row. Only the frame head realizes; see
+  /// `ForEachIndexedChildSource.child(at:)`.
   nonisolated package func child(at index: Int) -> ResolvedNode {
-    withCheckedMainActorAccess("HostedCollectionIndexedChildSource.child(at:)") {
-      let node: ResolvedNode
-      if let cached = cache[index] {
-        node = cached
-      } else {
-        node = transform(base.child(at: index), index)
-        cache[index] = node
-      }
-      guard let tableColumnWidths else {
-        return node
-      }
-      if let widened = widenedCache[index] {
-        return widened
-      }
-      let widened = applyingHostedTableColumnWidths(tableColumnWidths, to: node)
-      widenedCache[index] = widened
-      return widened
+    guard let row = rows.child(at: index) else {
+      preconditionFailure(unrealizedElementMessage(index))
     }
+    return row
   }
 
   nonisolated package func childElements(at index: Int) -> [ResolvedNode] {
@@ -740,17 +860,48 @@ package final class HostedCollectionIndexedChildSource: IndexedChildSource {
   }
 
   nonisolated package func beginHostedTableColumnDiscovery() {
-    withCheckedMainActorAccess("HostedCollectionIndexedChildSource.beginTableDiscovery") {
-      tableColumnWidths = nil
-      widenedCache.removeAll(keepingCapacity: true)
-    }
+    rows.beginTableColumnDiscovery()
   }
 
   nonisolated package func applyHostedTableColumnWidths(_ widths: [Int]) {
-    withCheckedMainActorAccess("HostedCollectionIndexedChildSource.applyTableWidths") {
-      tableColumnWidths = widths
-      widenedCache.removeAll(keepingCapacity: true)
+    rows.applyTableColumnWidths(widths)
+  }
+
+}
+
+/// The session-confined half of a ``HostedCollectionIndexedChildSource``.
+private final class HostedCollectionRowRealizer: SessionIndexedChildRealizer {
+  private let base: any IndexedChildSource
+  private let transform: (ResolvedNode, Int) -> ResolvedNode
+  private let rows: IndexedElementStore
+
+  init(
+    base: any IndexedChildSource,
+    transform: @escaping (ResolvedNode, Int) -> ResolvedNode,
+    rows: IndexedElementStore
+  ) {
+    self.base = base
+    self.transform = transform
+    self.rows = rows
+  }
+
+  func realizeChild(at index: Int, preferring table: ConfinedValueTable?) -> ResolvedNode {
+    if rows.rawChild(at: index) == nil {
+      rows.publishChild(
+        transform(base.realizingChild(at: index, preferring: table), index),
+        at: index
+      )
     }
+    guard let row = rows.child(at: index) else {
+      preconditionFailure(unrealizedElementMessage(index))
+    }
+    return row
+  }
+
+  func realizeChildElements(at index: Int, preferring table: ConfinedValueTable?)
+    -> [ResolvedNode]
+  {
+    [realizeChild(at: index, preferring: table)]
   }
 }
 

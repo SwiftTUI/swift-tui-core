@@ -116,16 +116,15 @@ package enum PointerDispatchOutcome: Equatable, Sendable {
 }
 
 /// A recognizer aggregate that can preserve attachment roles through dispatch.
-@MainActor
 package protocol RoleAwarePointerDispatching: AnyObject {
   func handleClassified(event: LocalPointerEvent) -> PointerDispatchOutcome
   func handleDeadlineClassified(at instant: MonotonicInstant) -> PointerDispatchOutcome
 }
 
-@MainActor
 package final class PointerHandlerRegistry: Equatable {
-  package typealias Handler = @MainActor (LocalPointerEvent) -> PointerDispatchOutcome
-  package typealias HoverHandler = @MainActor @Sendable (HoverPhase) -> Void
+  package let registryIdentityToken = RuntimeRegistryIdentityToken.issue()
+  package typealias Handler = (LocalPointerEvent) -> PointerDispatchOutcome
+  package typealias HoverHandler = (HoverPhase) -> Void
 
   // Wheel modifiers contribute callbacks independently from the control's
   // primary handler. Ignoring a notch must leave the body handler available.
@@ -696,3 +695,7 @@ package final class PointerHandlerRegistry: Equatable {
     }
   }
 }
+
+// Confined to the isolation domain that owns it, not to an actor.
+@available(*, unavailable)
+extension PointerHandlerRegistry: Sendable {}

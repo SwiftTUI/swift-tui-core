@@ -64,7 +64,7 @@ extension FrameworkStressTableOutlineTests {
 }
 
 @MainActor
-private struct TableOutline001Root: View {
+private struct TableOutline001Root: @MainActor View {
   let generation: Int
 
   private var columns: [TableColumn] {
@@ -535,7 +535,10 @@ extension FrameworkStressTableOutlineTests {
         proposal: .init(width: 18, height: 8)
       )
 
-      #expect(registry.dispatch(identity: tableIdentity, keyPress: KeyPress(.arrowDown)))
+      #expect(
+        renderer.withOwnRegistry {
+          registry.dispatch(identity: tableIdentity, keyPress: KeyPress(.arrowDown))
+        })
       #expect(box.value == 2)
       #expect(box.writes == [2])
       #expect(priorBoxes.allSatisfy { $0.value == 2 && $0.writes == [2] })
@@ -592,7 +595,10 @@ extension FrameworkStressTableOutlineTests {
         proposal: .init(width: 16, height: 9)
       )
 
-      #expect(registry.dispatch(identity: tableIdentity, keyPress: KeyPress(.arrowDown)))
+      #expect(
+        renderer.withOwnRegistry {
+          registry.dispatch(identity: tableIdentity, keyPress: KeyPress(.arrowDown))
+        })
       #expect(box.value == order[1])
     }
   }
@@ -653,7 +659,10 @@ extension FrameworkStressTableOutlineTests {
         proposal: .init(width: 16, height: 8)
       )
 
-      #expect(registry.dispatch(identity: tableIdentity, keyPress: KeyPress(.arrowDown)) == enabled)
+      #expect(
+        renderer.withOwnRegistry {
+          registry.dispatch(identity: tableIdentity, keyPress: KeyPress(.arrowDown))
+        } == enabled)
       #expect(box.value == (enabled ? 2 : 1))
       #expect(box.writes == (enabled ? 1 : 0))
       #expect(retired.allSatisfy { $0.writes <= 1 })
@@ -716,7 +725,10 @@ extension FrameworkStressTableOutlineTests {
         proposal: .init(width: 18, height: 10)
       )
 
-      #expect(registry.dispatch(identity: tableIdentity, keyPress: KeyPress(.arrowDown)))
+      #expect(
+        renderer.withOwnRegistry {
+          registry.dispatch(identity: tableIdentity, keyPress: KeyPress(.arrowDown))
+        })
       #expect(box.value == (middleSelectable ? 2 : 3))
     }
   }
@@ -1340,7 +1352,10 @@ extension FrameworkStressTableOutlineTests {
         proposal: .init(width: 22, height: 10)
       )
 
-      #expect(registry.dispatch(identity: listIdentity, keyPress: KeyPress(.arrowDown)))
+      #expect(
+        renderer.withOwnRegistry {
+          registry.dispatch(identity: listIdentity, keyPress: KeyPress(.arrowDown))
+        })
       #expect(box.value == nodes[0].children?.first?.id)
     }
   }
@@ -1433,7 +1448,7 @@ extension FrameworkStressTableOutlineTests {
 }
 
 @MainActor
-private struct TableOutline024Fixture: View {
+private struct TableOutline024Fixture: @MainActor View {
   @State private var generation = 0
   @State private var fired = -1
 
@@ -1484,7 +1499,7 @@ extension FrameworkStressTableOutlineTests {
 }
 
 @MainActor
-private struct TableOutline025Fixture: View {
+private struct TableOutline025Fixture: @MainActor View {
   @State private var reversed = false
 
   private var nodes: [TableOutlineNode] {
@@ -1507,7 +1522,7 @@ private struct TableOutline025Fixture: View {
 }
 
 @MainActor
-private struct TableOutline025Row: View {
+private struct TableOutline025Row: @MainActor View {
   let title: String
   @State private var count = 0
 

@@ -178,7 +178,6 @@ struct GesturePairedRouteLivenessTests {
   }
 }
 
-@MainActor
 private final class ActivatableProbeGesture: GestureRecognizer {
   typealias Value = String
 

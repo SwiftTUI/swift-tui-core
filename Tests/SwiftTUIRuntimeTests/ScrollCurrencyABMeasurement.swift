@@ -181,7 +181,8 @@ extension Duration {
   }
 }
 
-private struct ABJumpList: View {
+@MainActor
+private struct ABJumpList: @MainActor View {
   let rowCount: Int
   let target: Int
   @State private var result = "none"

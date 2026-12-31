@@ -380,7 +380,8 @@ private func setCXHoverName(_ phase: HoverPhase) -> String {
   }
 }
 
-private struct SetCXHoverSheetRoot: View {
+@MainActor
+private struct SetCXHoverSheetRoot: @MainActor View {
   let log: SetCXLog
   @State private var shown = false
 
@@ -395,7 +396,8 @@ private struct SetCXHoverSheetRoot: View {
   }
 }
 
-private struct SetCXWheelNavigationRoot: View {
+@MainActor
+private struct SetCXWheelNavigationRoot: @MainActor View {
   let log: SetCXLog
   @State private var pushed = false
 
@@ -433,7 +435,8 @@ private struct SetCXLazySheetRoot: View {
   }
 }
 
-private struct SetCXTabsRoot: View {
+@MainActor
+private struct SetCXTabsRoot: @MainActor View {
   let log: SetCXLog
   var navigation = false
   var list = false
@@ -455,7 +458,8 @@ private struct SetCXTabsRoot: View {
   }
 }
 
-private struct SetCXTabAContent: View {
+@MainActor
+private struct SetCXTabAContent: @MainActor View {
   let log: SetCXLog
   let navigation: Bool
   let list: Bool
@@ -501,7 +505,8 @@ private struct SetCXTabAContent: View {
   }
 }
 
-private struct SetCXDestination: View {
+@MainActor
+private struct SetCXDestination: @MainActor View {
   let log: SetCXLog
   @State private var count = 0
   @State private var draft = "draft"

@@ -140,13 +140,39 @@ private struct OutlineIndexedSource: IndexedChildSource {
   let tags: [SelectionTag]
   /// What the outline's authored row content says about its tags. The row view
   /// around it has none.
-  let rowTagDeclaration: RowTagDeclaration
-  let readTags: @MainActor (Int) -> [SelectionTag]
+  private let rowTagDeclarationStorage: ConfinedValue<RowTagDeclaration>
+  private let readTagsStorage: ConfinedValue<(Int) -> [SelectionTag]>
+
+  init(
+    base: any CollectionRowSource,
+    tags: [SelectionTag],
+    rowTagDeclaration: RowTagDeclaration,
+    readTags: @escaping (Int) -> [SelectionTag]
+  ) {
+    self.base = base
+    self.tags = tags
+    rowTagDeclarationStorage = ConfinedValue(rowTagDeclaration)
+    readTagsStorage = ConfinedValue(readTags)
+  }
+
+  var rowTagDeclaration: RowTagDeclaration {
+    rowTagDeclarationStorage.value() ?? RowTagDeclaration()
+  }
+  func readTags(_ index: Int) -> [SelectionTag] {
+    readTagsStorage.value()?(index) ?? []
+  }
   var duplicateEntityIssues: [RuntimeIssue] { base.duplicateEntityIssues }
   var count: Int { base.count }
   var identityRoot: Identity { base.identityRoot }
   var measurementSignature: IndexedChildMeasurementSignature { base.measurementSignature }
   func child(at index: Int) -> ResolvedNode { base.child(at: index) }
+  func availableChild(at index: Int) -> ResolvedNode? { base.availableChild(at: index) }
+  func availableChildElements(at index: Int) -> [ResolvedNode]? {
+    base.availableChild(at: index).map { [$0] }
+  }
+  var indexedChildRealizer: (any IndexedChildRealizer)? {
+    base.indexedChildRealizer == nil ? nil : self
+  }
   func elementIdentity(at index: Int) -> Identity { base.elementIdentity(at: index) }
   func elementSelectionTag(at index: Int) -> SelectionTag? { tags[index] }
 }
@@ -155,12 +181,24 @@ extension OutlineIndexedSource: CollectionRowSource {
   func rowTags(at index: Int) -> [SelectionTag] {
     guard rowTagDeclaration.canCarryTags else { return [] }
     return rowTagDeclaration.isReadableFromValue
-      ? readTags(index) : tagsOfRealizedRow(child(at: index))
+      ? readTags(index) : tagsOfRealizedRow(realizingChild(at: index, preferring: nil))
   }
   func rowValueIndex<Value: Hashable & Sendable>(
     of valueType: Value.Type
   ) -> RowValueIndex<Value>? {
     base.rowValueIndex(of: valueType)
+  }
+}
+
+extension OutlineIndexedSource: IndexedChildRealizer {
+  func realizeChild(at index: Int, preferring table: ConfinedValueTable?) -> ResolvedNode {
+    base.realizingChild(at: index, preferring: table)
+  }
+
+  func realizeChildElements(at index: Int, preferring table: ConfinedValueTable?)
+    -> [ResolvedNode]
+  {
+    [realizeChild(at: index, preferring: table)]
   }
 }
 
@@ -176,7 +214,6 @@ private struct OutlineEntry<Element, ID: Hashable & Sendable> {
 }
 
 /// Only logical data and IDs are enumerated. Row producers run in the viewport.
-@MainActor
 private func outlineEntries<Element, ID: Hashable & Sendable>(
   _ elements: [Element], id: (Element) -> ID, children: (Element) -> [Element]?,
   collapsed: Set<[ID]>

@@ -174,7 +174,8 @@ private final class SetERetiredProbe {
   }
 }
 
-private struct SetERetiredRoot: View {
+@MainActor
+private struct SetERetiredRoot: @MainActor View {
   let kind: Int
   let model: SetERetiredModel
   let probe: SetERetiredProbe
@@ -198,7 +199,8 @@ private struct SetERetiredRoot: View {
   }
 }
 
-private struct SetERetiredLeaf: View {
+@MainActor
+private struct SetERetiredLeaf: @MainActor View {
   let kind: Int
   let probe: SetERetiredProbe
   @State private var value = 0
@@ -226,7 +228,8 @@ private struct SetERetiredLeaf: View {
   }
 }
 
-private struct SetERetiredModifier: ViewModifier {
+@MainActor
+private struct SetERetiredModifier: @MainActor ViewModifier {
   let probe: SetERetiredProbe
   @State private var value = 0
 
@@ -243,7 +246,8 @@ private struct SetERetiredCounter: DynamicProperty {
   @State var value = 0
 }
 
-private struct SetERetiredPropertyLeaf: View {
+@MainActor
+private struct SetERetiredPropertyLeaf: @MainActor View {
   let probe: SetERetiredProbe
   var counter = SetERetiredCounter()
 

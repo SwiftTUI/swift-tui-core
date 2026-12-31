@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 import Testing
 
 @testable import SwiftTUICore
@@ -180,7 +181,7 @@ struct ProfileActivationTests {
     _ = TextLayoutCache.shared
     let captured = CapturedRecords()
     let activation = ProfileActivation()
-    activation.activate(signals: [], sinks: [HandlerSink { captured.records.append($0) }])
+    activation.activate(signals: [], sinks: [HandlerSink { captured.append($0) }])
     activation.collectMemory()
     #expect(
       captured.records.contains {
@@ -191,7 +192,7 @@ struct ProfileActivationTests {
   @Test("The frame bridge derives a record and fans it to every sink")
   func frameBridgeFansOut() {
     let captured = CapturedRecords()
-    let bridge = ProfileFrameBridge(sinks: [HandlerSink { captured.records.append($0) }])
+    let bridge = ProfileFrameBridge(sinks: [HandlerSink { captured.append($0) }])
     bridge.record(Self.zeroArtifactSample())
     #expect(
       captured.records.contains {
@@ -263,7 +264,12 @@ struct ProfileActivationTests {
   }
 }
 
-@MainActor
-private final class CapturedRecords {
-  var records: [ProfileRecord] = []
+private final class CapturedRecords: Sendable {
+  private let storage = Mutex<[ProfileRecord]>([])
+
+  var records: [ProfileRecord] { storage.withLock { $0 } }
+
+  func append(_ record: ProfileRecord) {
+    storage.withLock { $0.append(record) }
+  }
 }

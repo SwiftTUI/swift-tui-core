@@ -10,6 +10,14 @@ extension RunLoop {
   package func handleAccessibilityAction(
     _ request: AccessibilityActionRequest
   ) -> AccessibilityActionResult {
+    LiveViewGraphRegistry.withBound(renderer.viewGraph.liveGraphs) {
+      handleAccessibilityActionBound(request)
+    }
+  }
+
+  private func handleAccessibilityActionBound(
+    _ request: AccessibilityActionRequest
+  ) -> AccessibilityActionResult {
     guard
       let node = presentedSemanticSnapshot.accessibilityNodes.first(where: {
         $0.typedActionTarget == request.actionTarget
@@ -149,7 +157,6 @@ package struct AccessibilityTargetLifetimes {
   private var active: [Key: Entry] = [:]
   private var next: UInt64 = 0
 
-  @MainActor
   package mutating func stamp(_ snapshot: inout SemanticSnapshot, editors: KeyHandlerRegistry) {
     var present: [Key: Entry] = [:]
     for index in snapshot.accessibilityNodes.indices {

@@ -248,7 +248,8 @@ struct GestureTransactionTests {
   }
 }
 
-private struct InertTransactionProbe: View {
+@MainActor
+private struct InertTransactionProbe: @MainActor View {
   @GestureState var drag = Vector(dx: 0, dy: 0)
   let observedContinuity: LockedBox<[Bool]>
   let observedAnimations: LockedBox<[Bool]>
@@ -320,7 +321,8 @@ private final class CapturedGestureStateBox {
   var snapshot: ImperativeStateOwnerScopeSnapshot?
 }
 
-private struct TeardownResetProbe: View {
+@MainActor
+private struct TeardownResetProbe: @MainActor View {
   @GestureState var drag: Vector
   let captured: CapturedGestureStateBox
 
@@ -343,7 +345,8 @@ private struct TeardownResetProbe: View {
 
 /// A pin whose opacity tracks the drag so gesture-state writes produce an
 /// animatable change the controller can observe.
-private struct DragOpacityProbe: View {
+@MainActor
+private struct DragOpacityProbe: @MainActor View {
   @GestureState var drag = Vector(dx: 0, dy: 0)
   let bodyAnimation: Animation?
 

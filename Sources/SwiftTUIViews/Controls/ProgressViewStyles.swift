@@ -22,7 +22,7 @@ public import SwiftTUICore
 /// `progressViewStyle(_:)`, which stores the style in the environment
 /// for its subtree; the nearest modifier wins.
 ///
-/// A conformance is a `Sendable` value type; a class cannot conform.
+/// A conformance is a value type; a class cannot conform.
 ///
 /// Each control has its own copy of the `State` that a style declares, in the
 /// style or in a view that `makeBody` returns, because the body of a style has
@@ -45,7 +45,9 @@ public import SwiftTUICore
 /// ProgressView("Sync", value: done, total: 4)
 ///   .progressViewStyle(PercentProgressViewStyle())
 /// ```
-public protocol ProgressViewStyle: Sendable {
+///
+/// See <doc:Style-System> and <doc:Authoring-Styles>.
+public protocol ProgressViewStyle {
   /// The view type ``makeBody(configuration:)`` returns.
   associatedtype Body: View
   /// The label this style reports in snapshots, debug bundles, and style
@@ -65,7 +67,7 @@ public protocol ProgressViewStyle: Sendable {
   ///   slots, the bar width, the indeterminate phase, and the reduced-motion
   ///   policy.
   /// - Returns: The replacement body for the progress view.
-  @ViewBuilder @MainActor
+  @ViewBuilder
   func makeBody(configuration: ProgressViewStyleConfiguration) -> Body
 
   /// Value-type conformance guard; use its default implementation.
@@ -101,7 +103,7 @@ extension ProgressViewStyle where Self: AnyObject {
 ///
 /// A progress view has no binding, no focus stop, and no routes, so a style
 /// only arranges and paints what it is given.
-public struct ProgressViewStyleConfiguration: Sendable {
+public struct ProgressViewStyleConfiguration {
   /// The captured authored label.
   ///
   /// Place it in the style body to render the caption; the authored content
@@ -112,7 +114,7 @@ public struct ProgressViewStyleConfiguration: Sendable {
     package init<V: View>(
       stateOwnerScope: StateOwnerScope?,
       accessibilityContext: ResolveContext? = nil,
-      @ViewBuilder content: @escaping @MainActor () -> V
+      @ViewBuilder content: @escaping () -> V
     ) {
       payload = CapturedSubviewPayload(stateOwnerScope: stateOwnerScope, content: content)
         .anchored(in: accessibilityContext, slotName: "AuthoredLabel")
@@ -121,7 +123,7 @@ public struct ProgressViewStyleConfiguration: Sendable {
     /// Captures `content` as the authored label of a fixture-constructed
     /// configuration for a style test.
     @_spi(StyleFixtures)
-    public init<V: View>(@ViewBuilder content: @escaping @MainActor () -> V) {
+    public init<V: View>(@ViewBuilder content: @escaping () -> V) {
       payload = CapturedSubviewPayload(content: content)
     }
 
@@ -139,7 +141,7 @@ public struct ProgressViewStyleConfiguration: Sendable {
     package init<V: View>(
       stateOwnerScope: StateOwnerScope?,
       accessibilityContext: ResolveContext? = nil,
-      @ViewBuilder content: @escaping @MainActor () -> V
+      @ViewBuilder content: @escaping () -> V
     ) {
       payload = CapturedSubviewPayload(stateOwnerScope: stateOwnerScope, content: content)
         .anchored(in: accessibilityContext, slotName: "AuthoredValue")
@@ -148,7 +150,7 @@ public struct ProgressViewStyleConfiguration: Sendable {
     /// Captures `content` as the authored current-value label of a
     /// fixture-constructed configuration for a style test.
     @_spi(StyleFixtures)
-    public init<V: View>(@ViewBuilder content: @escaping @MainActor () -> V) {
+    public init<V: View>(@ViewBuilder content: @escaping () -> V) {
       payload = CapturedSubviewPayload(content: content)
     }
 
@@ -232,8 +234,7 @@ public struct ProgressViewStyleConfiguration: Sendable {
 
 /// Type-erased storage for a concrete ``ProgressViewStyle``, the value the
 /// environment carries.
-public struct AnyProgressViewStyle: Sendable, CustomStringConvertible, CustomDebugStringConvertible
-{
+public struct AnyProgressViewStyle: CustomStringConvertible, CustomDebugStringConvertible {
   package let snapshotLabel: String
   private let box: any AnyProgressViewStyleBox
 
@@ -273,7 +274,6 @@ public struct AnyProgressViewStyle: Sendable, CustomStringConvertible, CustomDeb
   /// A bar painted twice per cell.
   public static var gradient: Self { Self(GradientProgressViewStyle()) }
 
-  @MainActor
   package func resolveBody(
     configuration: ProgressViewStyleConfiguration, in context: ResolveContext
   ) -> ResolveWork<ResolvedNode> {
@@ -304,7 +304,6 @@ public struct AutomaticProgressViewStyle: ProgressViewStyle {
   ///
   /// - Parameter configuration: The progress view's captured content and state.
   /// - Returns: The same body ``LinearProgressViewStyle`` produces.
-  @MainActor
   public func makeBody(configuration: ProgressViewStyleConfiguration) -> some View {
     LinearProgressViewStyleBody(configuration: configuration)
   }
@@ -340,7 +339,6 @@ public struct LinearProgressViewStyle: ProgressViewStyle {
   ///
   /// - Parameter configuration: The progress view's captured content and state.
   /// - Returns: The linear body for the progress view.
-  @MainActor
   public func makeBody(configuration: ProgressViewStyleConfiguration) -> some View {
     LinearProgressViewStyleBody(configuration: configuration)
   }
@@ -362,7 +360,6 @@ extension LinearProgressViewStyle: ReuseTransparentStyle {}
 public struct ThinProgressViewStyle: ProgressViewStyle, ReuseTransparentStyle {
   public init() {}
   public var snapshotLabel: String { "AnyProgressViewStyle.thin" }
-  @MainActor
   public func makeBody(configuration: ProgressViewStyleConfiguration) -> some View {
     LinearProgressViewStyleBody(configuration: configuration, treatment: .thin)
   }
@@ -389,7 +386,6 @@ public struct GradientProgressViewStyle: ProgressViewStyle, Equatable {
     self.end = end
   }
   public var snapshotLabel: String { "AnyProgressViewStyle.gradient" }
-  @MainActor
   public func makeBody(configuration: ProgressViewStyleConfiguration) -> some View {
     LinearProgressViewStyleBody(configuration: configuration, treatment: .gradient(self))
   }
@@ -421,7 +417,6 @@ public struct CircularProgressViewStyle: ProgressViewStyle {
   ///
   /// - Parameter configuration: The progress view's captured content and state.
   /// - Returns: The circular body for the progress view.
-  @MainActor
   public func makeBody(configuration: ProgressViewStyleConfiguration) -> some View {
     CircularProgressViewStyleBody(configuration: configuration)
   }
@@ -437,14 +432,12 @@ extension CircularProgressViewStyle: ReuseTransparentStyle {}
 
 private protocol AnyProgressViewStyleBox: AnyStyleBox {
 
-  @MainActor
   func resolveBody(configuration: ProgressViewStyleConfiguration, in context: ResolveContext)
     -> ResolveWork<ResolvedNode>
 }
 
 extension ConcreteStyleBox: AnyProgressViewStyleBox where S: ProgressViewStyle {
 
-  @MainActor
   func resolveBody(configuration: ProgressViewStyleConfiguration, in context: ResolveContext)
     -> ResolveWork<ResolvedNode>
   {
@@ -473,7 +466,7 @@ private struct ProgressStyleHeader: View {
 }
 
 private struct LinearProgressViewStyleBody: View {
-  enum Treatment: Sendable {
+  enum Treatment {
     case standard, thin
     case gradient(GradientProgressViewStyle)
   }

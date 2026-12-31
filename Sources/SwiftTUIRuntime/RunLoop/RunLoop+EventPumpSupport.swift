@@ -1,16 +1,31 @@
 import SwiftTUICore
 import Synchronization
 
-/// Wakes the run loop immediately or at a deadline. A cooperative input
-/// reader can share its existing idle poll with the deadline wake. Other
-/// hosts keep a single sleep task.
+/// Wakes the run loop on its own account: when a future deadline arrives, or
+/// at once. A cooperative input reader can share its existing idle poll with
+/// the deadline wake.
+///
+/// The deadline sleeper is one loop, ``run(clock:)``, that the event pump's
+/// owner runs in a child task of the session run. ``schedule(deadline:)``
+/// replaces the armed deadline (as cancelling and re-arming a sleep did) and
+/// interrupts a sleep in progress, so the loop always sleeps toward the latest
+/// request and a superseded deadline never wakes the run loop.
 ///
 /// All mutable state is guarded by a `Mutex`, making this type safe for
 /// concurrent access from multiple tasks.
 package final class DeadlineWakeState: Sendable {
   private struct State: Sendable {
     var continuation: AsyncStream<Void>.Continuation?
-    var task: Task<Void, Never>?
+    /// The armed deadline, `nil` once it has fired or was cleared.
+    var deadline: MonotonicInstant?
+    /// Advances on every ``schedule(deadline:)`` and ``cancel()``.
+    var generation: UInt64 = 0
+    /// The one suspended ``waitForSchedule(after:)``, by wait id.
+    var waiter: (id: UInt64, continuation: CheckedContinuation<Void, Never>)?
+    /// A wait whose task was cancelled before it suspended.
+    var cancelledWaitID: UInt64?
+    var nextWaitID: UInt64 = 0
+    /// Shared idle-poll deadline for a cooperative input reader.
     var pollDeadline: ContinuousClock.Instant?
   }
 
@@ -25,21 +40,25 @@ package final class DeadlineWakeState: Sendable {
     state.withLock { $0.continuation = continuation }
   }
 
-  func schedule(sleepDuration: Duration, now: ContinuousClock.Instant = .now) {
-    state.withLock { state in
-      if polling {
-        state.pollDeadline = now.advanced(by: sleepDuration)
-        return
-      }
-      state.task?.cancel()
-      let continuation = state.continuation
-      state.task = Task.detached {
-        // recovery-ok: cancelled, and the code below asks for that.
-        try? await Task.sleep(for: sleepDuration)
-        guard !Task.isCancelled else { return }
-        continuation?.yield()
-      }
+  /// Arms the wake for `deadline`, replacing any armed one.
+  func schedule(deadline: MonotonicInstant) {
+    let waiter = state.withLock { state -> CheckedContinuation<Void, Never>? in
+      state.deadline = deadline
+      state.generation &+= 1
+      return Self.takeWaiter(&state)
     }
+    waiter?.resume()
+  }
+
+  /// Arms the shared poll deadline for a cooperative input reader.
+  func schedule(sleepDuration: Duration, now: ContinuousClock.Instant = .now) {
+    if polling {
+      state.withLock { state in
+        state.pollDeadline = now.advanced(by: sleepDuration)
+      }
+      return
+    }
+    schedule(deadline: MonotonicInstant.now().advanced(by: sleepDuration))
   }
 
   /// A timer-only WASI poll blocks input until it returns. Bound that one
@@ -57,18 +76,116 @@ package final class DeadlineWakeState: Sendable {
   }
 
   /// Yields into the event pump stream now. The stream buffers one wake, so
-  /// this joins a wake that is already waiting there. A pending
-  /// deadline-wake task is left alone: the run loop asks for its next wake
-  /// again at the end of the turn this one starts.
+  /// this joins a wake that is already waiting there. An armed deadline is
+  /// left alone: the run loop asks for its next wake again at the end of the
+  /// turn this one starts.
   func wakeNow() {
     state.withLock { $0.continuation }?.yield()
   }
 
+  /// Disarms the deadline. The sleeper loop ends when its task is cancelled.
   func cancel() {
-    state.withLock {
-      $0.pollDeadline = nil
-      $0.task?.cancel()
+    let waiter = state.withLock { state -> CheckedContinuation<Void, Never>? in
+      state.pollDeadline = nil
+      state.deadline = nil
+      state.generation &+= 1
+      return Self.takeWaiter(&state)
     }
+    waiter?.resume()
+  }
+
+  /// The deadline sleeper. Runs until its task is cancelled.
+  func run(clock: SessionClock) async {
+    var seen: UInt64 = 0
+    while !Task.isCancelled {
+      let armed = state.withLock { state -> (UInt64, MonotonicInstant?) in
+        (state.generation, state.deadline)
+      }
+      guard armed.0 != seen || armed.1 != nil else {
+        await waitForSchedule(after: seen)
+        continue
+      }
+      seen = armed.0
+      guard let deadline = armed.1 else { continue }
+      let elapsed = await sleep(until: deadline, unlessRescheduledAfter: seen, clock: clock)
+      guard elapsed else { continue }
+      let continuation = state.withLock { state -> AsyncStream<Void>.Continuation? in
+        // A request after this deadline was armed supersedes it.
+        guard state.generation == seen else { return nil }
+        state.deadline = nil
+        return state.continuation
+      }
+      continuation?.yield()
+    }
+  }
+
+  /// Sleeps until `deadline`. Returns `false` instead when a newer request
+  /// arrives first or the task is cancelled.
+  private func sleep(
+    until deadline: MonotonicInstant,
+    unlessRescheduledAfter generation: UInt64,
+    clock: SessionClock
+  ) async -> Bool {
+    await withTaskGroup(of: Bool.self) { group in
+      group.addTask {
+        do {
+          try await clock.sleep(until: deadline)
+          return true
+        } catch {
+          // recovery-ok: a cancelled wait did not reach the deadline.
+          return false
+        }
+      }
+      group.addTask {
+        await self.waitForSchedule(after: generation)
+        return false
+      }
+      let elapsed = await group.next() ?? false
+      group.cancelAll()
+      return elapsed && !Task.isCancelled
+    }
+  }
+
+  /// Returns once a request newer than `generation` exists, or when the
+  /// calling task is cancelled.
+  private func waitForSchedule(after generation: UInt64) async {
+    let id = state.withLock { state -> UInt64 in
+      state.nextWaitID &+= 1
+      return state.nextWaitID
+    }
+    await withTaskCancellationHandler {
+      await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+        let resumeNow = state.withLock { state -> Bool in
+          if state.generation != generation || state.cancelledWaitID == id {
+            state.cancelledWaitID = nil
+            return true
+          }
+          state.waiter = (id, continuation)
+          return false
+        }
+        if resumeNow {
+          continuation.resume()
+        }
+      }
+    } onCancel: {
+      let waiter = state.withLock { state -> CheckedContinuation<Void, Never>? in
+        guard let waiter = state.waiter, waiter.id == id else {
+          state.cancelledWaitID = id
+          return nil
+        }
+        state.waiter = nil
+        return waiter.continuation
+      }
+      waiter?.resume()
+    }
+  }
+
+  private static func takeWaiter(
+    _ state: inout State
+  ) -> CheckedContinuation<Void, Never>? {
+    let waiter = state.waiter
+    state.waiter = nil
+    return waiter?.continuation
   }
 }
 

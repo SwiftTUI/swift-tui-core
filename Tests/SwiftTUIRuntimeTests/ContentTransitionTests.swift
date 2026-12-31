@@ -335,7 +335,8 @@ private struct ObservedRow: CustomStringConvertible {
 /// Row 0: the undimmed reference. Row 1: the transitioning text. Row 2: the
 /// button whose action flips the string (inside `withAnimation` unless
 /// `animation` is nil).
-private struct RollFixture: View {
+@MainActor
+private struct RollFixture: @MainActor View {
   var from: String
   var to: String
   var transition: ContentTransition

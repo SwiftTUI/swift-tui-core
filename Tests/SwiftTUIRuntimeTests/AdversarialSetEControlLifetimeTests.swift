@@ -110,7 +110,8 @@ private final class SetEControlModel {
   }
 }
 
-private struct SetELifetimeControlRoot: View {
+@MainActor
+private struct SetELifetimeControlRoot: @MainActor View {
   let kind: Int
   let model: SetEControlModel
   let keepID: Identity

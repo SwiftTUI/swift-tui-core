@@ -1,4 +1,3 @@
-@MainActor
 package final class FrameHeadRegistrationDraft {
   package let draftRegistrations: RuntimeRegistrationSet
   private var didDiscard = false
@@ -16,3 +15,7 @@ package final class FrameHeadRegistrationDraft {
     didDiscard = true
   }
 }
+
+// Confined to the isolation domain that owns it, not to an actor.
+@available(*, unavailable)
+extension FrameHeadRegistrationDraft: Sendable {}

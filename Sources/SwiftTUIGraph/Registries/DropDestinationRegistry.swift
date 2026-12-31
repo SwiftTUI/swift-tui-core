@@ -17,9 +17,9 @@ public struct DropContext: Equatable, Sendable {
 }
 
 package typealias DropDestinationHandler =
-  @MainActor @Sendable ([DroppedPath], DropContext) -> Bool
+  ([DroppedPath], DropContext) -> Bool
 
-package struct DropDestinationRegistrySnapshot: Sendable {
+package struct DropDestinationRegistrySnapshot {
   package var handlersByScope: [Identity: DropDestinationHandler]
   package var ownersByScope: [Identity: RuntimeRegistrationOwnerKey]
 
@@ -38,8 +38,8 @@ package struct DropDestinationRegistrySnapshot: Sendable {
 
 /// Owns the live handler at each registered view identity. Placement supplies
 /// the matching destination routes independently of keyboard focus regions.
-@MainActor
 package final class DropDestinationRegistry: Equatable {
+  package let registryIdentityToken = RuntimeRegistryIdentityToken.issue()
   private var store = IdentityKeyedRegistryStorage<DropDestinationHandler>()
 
   package init() {}
@@ -68,7 +68,7 @@ package final class DropDestinationRegistry: Equatable {
 
   package func register(
     at scope: Identity,
-    handler: @escaping @MainActor @Sendable ([DroppedPath]) -> Bool
+    handler: @escaping ([DroppedPath]) -> Bool
   ) {
     register(at: scope) { paths, _ in
       handler(paths)
@@ -140,3 +140,7 @@ package final class DropDestinationRegistry: Equatable {
     }
   }
 }
+
+// Confined to the isolation domain that owns it, not to an actor.
+@available(*, unavailable)
+extension DropDestinationRegistry: Sendable {}

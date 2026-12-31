@@ -402,9 +402,12 @@ struct AdversarialSetASceneBoundaryTests {
     let original = SceneSessionResources(
       host: SceneBoundaryTerminal(),
       terminalInputReader: SceneBoundaryInput(keys: []),
-      sceneHostKind: .custom("owner"), environmentValues: ["marker": "retained"],
-      runtimeConfiguration: .init(debug: true), renderMode: .sync)
-    original.runtimeIssueSink = .init { issue in probe.issueCodes.append(issue.code) }
+      sceneHostKind: .custom("owner"),
+      environmentValues: ["marker": "retained"],
+      runtimeConfiguration: .init(debug: true),
+      renderMode: .sync
+    )
+    original.runtimeIssueSink = .onMainActor { issue in probe.issueCodes.append(issue.code) }
     let endpoint = SharedSceneEndpoint(
       descriptor: .init(id: "secondary", title: nil, isDefault: false),
       resources: original, isPrimary: false)
@@ -488,7 +491,8 @@ private final class SceneBoundaryProbe {
   var issueCodes: [String] = []
 }
 
-private struct SceneBoundaryDuplicateApp: App {
+@MainActor
+private struct SceneBoundaryDuplicateApp: @MainActor App {
   var body: some Scene {
     WindowGroup("Unique", id: "unique") { Text("Requested") }
     WindowGroup("Duplicate one", id: "duplicate") { Text("One") }
@@ -496,7 +500,8 @@ private struct SceneBoundaryDuplicateApp: App {
   }
 }
 
-private struct SceneBoundaryTerminationCommand: View {
+@MainActor
+private struct SceneBoundaryTerminationCommand: @MainActor View {
   let probe: SceneBoundaryProbe
   @Environment(\.requestTermination) private var requestTermination
   var body: some View {
@@ -517,7 +522,8 @@ private struct SceneBoundaryTerminationCommand: View {
   }
 }
 
-private struct SceneBoundaryDeferredScene: Scene {
+@MainActor
+private struct SceneBoundaryDeferredScene: @MainActor Scene {
   let probe: SceneBoundaryProbe
   var body: some Scene {
     probe.builds += 1
@@ -525,7 +531,6 @@ private struct SceneBoundaryDeferredScene: Scene {
   }
 }
 
-@MainActor
 private struct SceneBoundarySelectionVisitor: WindowSceneConfigurationVisitor {
   var visits = 0
   mutating func visit<Content: View>(
@@ -536,7 +541,8 @@ private struct SceneBoundarySelectionVisitor: WindowSceneConfigurationVisitor {
   }
 }
 
-private struct SceneBoundaryHostedApp: App {
+@MainActor
+private struct SceneBoundaryHostedApp: @MainActor App {
   let probe: SceneBoundaryProbe?
   nonisolated init() { probe = nil }
   init(probe: SceneBoundaryProbe) { self.probe = probe }
@@ -545,7 +551,8 @@ private struct SceneBoundaryHostedApp: App {
   }
 }
 
-private struct SceneBoundaryCounter: View {
+@MainActor
+private struct SceneBoundaryCounter: @MainActor View {
   let probe: SceneBoundaryProbe?
   @State private var first = 0
   @State private var second = 0

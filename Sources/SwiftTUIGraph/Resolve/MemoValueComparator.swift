@@ -43,11 +43,12 @@ package enum MemoBlockReason: String, Equatable, Sendable {
   case existential
 }
 
-// `@MainActor`: comparison runs only during resolve (main actor), and this lets
-// the `Equatable` fast path call a `@MainActor`-isolated `==` — which views need,
-// since a view value's stored content is itself main-actor-isolated (e.g.
-// ``EquatableView``'s `content`).
-@MainActor
+// Nonisolated: comparison runs during resolve in the owning session's
+// isolation. A view value may carry an isolated `Equatable` conformance (e.g.
+// ``EquatableView``'s `@MainActor Equatable`); the `as? any Equatable` casts
+// below find such a conformance only while running on its actor (SE-0470), so
+// off that actor the value is treated as non-`Equatable` (not memoizable)
+// rather than calling its `==` from the wrong isolation.
 package enum MemoValueComparator {
   /// The `Equatable` tier of the production memo gate's ``compareForReuse(_:_:)``,
   /// and its path for a value with no cached plan: returns `.equal`/`.changed`
@@ -71,11 +72,9 @@ package enum MemoValueComparator {
   /// ``compareForReuseEquatableTier(_:_:)`` and diagnostic
   /// ``diagnosticReflectiveCompare(_:_:)``.
   ///
-  /// May dispatch to a `@MainActor`-isolated `==` (e.g. ``EquatableView``'s,
-  /// whose `content` is a main-actor `View` value). Because the conformance is
-  /// laundered through `Any`, strict concurrency cannot prove the caller's
-  /// isolation here — which is why the whole comparator is `@MainActor`. Do NOT
-  /// make this (or `compareForReuseEquatableTier`) callable from a nonisolated context.
+  /// May dispatch to an isolated `==` (e.g. ``EquatableView``'s
+  /// `@MainActor Equatable`): the caller's cast to `any Equatable` only
+  /// succeeds for such a conformance while running on its actor.
   private static func openEquatable(_ lhs: any Equatable, _ rhs: Any) -> Bool {
     func compare<T: Equatable>(_ l: T) -> Bool {
       guard let r = rhs as? T else { return false }

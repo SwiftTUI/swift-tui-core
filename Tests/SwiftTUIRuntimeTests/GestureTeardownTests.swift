@@ -113,7 +113,7 @@ struct GestureTeardownTests {
 }
 
 @MainActor
-private final class TearDownTracker: GestureRecognizer {
+private final class TearDownTracker: @MainActor GestureRecognizer {
   typealias Value = Int
   var phase: GestureRecognizerPhase = .possible
   var tornDown = false
@@ -126,7 +126,7 @@ private final class TearDownTracker: GestureRecognizer {
 }
 
 @MainActor
-private final class ActiveTracker: GestureRecognizer {
+private final class ActiveTracker: @MainActor GestureRecognizer {
   typealias Value = Int
   var phase: GestureRecognizerPhase = .possible
   var tornDown = false

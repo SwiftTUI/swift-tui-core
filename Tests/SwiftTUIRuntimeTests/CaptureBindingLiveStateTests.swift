@@ -28,7 +28,8 @@ struct CaptureBindingLiveStateTests {
     static let field = testIdentity("CaptureBindingLiveField")
   }
 
-  private struct CaptureBindingLiveRoot: View {
+  @MainActor
+  private struct CaptureBindingLiveRoot: @MainActor View {
     @State private var text = ""
     let log: CapturedClosureLog
 

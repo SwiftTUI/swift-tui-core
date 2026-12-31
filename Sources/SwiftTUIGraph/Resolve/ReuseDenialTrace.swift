@@ -1,4 +1,5 @@
 import SwiftTUIPrimitives
+import Synchronization
 
 package enum ReuseDenialReason: String, CaseIterable, Sendable {
   case cacheCanReuseDenied = "cache-can-reuse-denied"
@@ -60,36 +61,69 @@ package enum ReuseDenialReason: String, CaseIterable, Sendable {
 /// dumps and resets the per-frame histogram at `beginFrame`, so the
 /// stream shows one `[REUSE-TRACE]` line per frame. Used to find what re-resolves
 /// the background on sheet/palette open.
-/// Process-global by design (F119): this subsystem's state is `@MainActor`
-/// statics keyed by per-`ViewGraph` frame IDs, so two live graphs in one
-/// process would interleave counters and misattribute trace lines. Note-only
-/// until multi-scene hosting is real; the fix shape is scoping to the
-/// `ViewGraph` instance (or task-locals, the animation-sink storages' shape).
-@MainActor
+/// Process-global by design (F119): this subsystem's state is `Atomic`/`Mutex`
+/// statics, safe to record from any isolation domain, but keyed by per-graph
+/// frame IDs, so two concurrently rendering graphs interleave counters and
+/// trace lines. The fix shape, if multi-session tracing needs it, is scoping
+/// to the `ViewGraph` instance.
 package enum ReuseDenialTrace {
-  package static var isEnabled: Bool = DebugTraceSelection.current.isArmed(
-    .reuse, switch: .reuseTrace, file: .reuseTraceFile)
+  package static let fileEnvironmentVariableName = SwiftTUIEnvironmentVariable.reuseTraceFile
+    .rawValue
+
+  private static let _isEnabled = Atomic<Bool>(
+    DebugTraceSelection.current.isArmed(.reuse, switch: .reuseTrace, file: .reuseTraceFile)
+  )
+  package static var isEnabled: Bool {
+    get { _isEnabled.load(ordering: .relaxed) }
+    set { _isEnabled.store(newValue, ordering: .relaxed) }
+  }
 
   /// The file that each `[REUSE-TRACE]` line is appended to (created if
   /// missing). `SWIFTTUI_REUSE_TRACE_FILE` names it, and arms the trace. When
   /// `nil`, the lines go to `reuse.log` in the debug bundle or in the run's
   /// directory. Resolved once on first emit; settable for tests.
-  package static var outputFilePath: String? = FeatureFlags.environmentValue(.reuseTraceFile)
+  private static let _outputFilePath = Mutex<String?>(
+    FeatureFlags.environmentValue(.reuseTraceFile)
+  )
+  package static var outputFilePath: String? {
+    get { _outputFilePath.withLock { $0 } }
+    set { _outputFilePath.withLock { $0 = newValue } }
+  }
 
-  package private(set) static var reasonCounts: [ReuseDenialReason: Int] = [:]
-  package private(set) static var environmentKeyDiffCounts: [String: Int] = [:]
-  package private(set) static var invalidatedIdentityPaths: Set<String> = []
-  package private(set) static var suppressionScopeDescriptions: [String] = []
+  private static let _reasonCounts = Mutex<[ReuseDenialReason: Int]>([:])
+  package private(set) static var reasonCounts: [ReuseDenialReason: Int] {
+    get { _reasonCounts.withLock { $0 } }
+    set { _reasonCounts.withLock { $0 = newValue } }
+  }
+  private static let _environmentKeyDiffCounts = Mutex<[String: Int]>([:])
+  package private(set) static var environmentKeyDiffCounts: [String: Int] {
+    get { _environmentKeyDiffCounts.withLock { $0 } }
+    set { _environmentKeyDiffCounts.withLock { $0 = newValue } }
+  }
+  private static let _invalidatedIdentityPaths = Mutex<Set<String>>([])
+  package private(set) static var invalidatedIdentityPaths: Set<String> {
+    get { _invalidatedIdentityPaths.withLock { $0 } }
+    set { _invalidatedIdentityPaths.withLock { $0 = newValue } }
+  }
+  private static let _suppressionScopeDescriptions = Mutex<[String]>([])
+  package private(set) static var suppressionScopeDescriptions: [String] {
+    get { _suppressionScopeDescriptions.withLock { $0 } }
+    set { _suppressionScopeDescriptions.withLock { $0 = newValue } }
+  }
 
   package static func record(_ reason: ReuseDenialReason) {
     guard isEnabled else { return }
-    reasonCounts[reason, default: 0] += 1
+    _reasonCounts.withLock { $0[reason, default: 0] += 1 }
   }
 
   /// Identity paths denied for `suppressed` this frame (capped), so a
   /// multi-hundred-node `suppressed=` count can be decomposed by subtree —
   /// e.g. tab-strip chrome vs content payload on a focus-move frame.
-  package private(set) static var suppressedIdentityPaths: [String] = []
+  private static let _suppressedIdentityPaths = Mutex<[String]>([])
+  package private(set) static var suppressedIdentityPaths: [String] {
+    get { _suppressedIdentityPaths.withLock { $0 } }
+    set { _suppressedIdentityPaths.withLock { $0 = newValue } }
+  }
 
   private static let maxRecordedSuppressedIdentityPaths = 512
 
@@ -97,19 +131,19 @@ package enum ReuseDenialTrace {
     guard isEnabled,
       suppressedIdentityPaths.count < maxRecordedSuppressedIdentityPaths
     else { return }
-    suppressedIdentityPaths.append(path)
+    _suppressedIdentityPaths.withLock { $0.append(path) }
   }
 
   package static func recordEnvironmentKeyDiff(_ key: String) {
     guard isEnabled else { return }
-    environmentKeyDiffCounts[key, default: 0] += 1
+    _environmentKeyDiffCounts.withLock { $0[key, default: 0] += 1 }
   }
 
   /// Records the set of invalidated identity paths seen on a conflict (deduped),
   /// to reveal which dirty ancestor blocks the background's descendants.
   package static func recordInvalidatedIdentity(_ path: String) {
     guard isEnabled else { return }
-    invalidatedIdentityPaths.insert(path)
+    _invalidatedIdentityPaths.withLock { _ = $0.insert(path) }
   }
 
   /// Identity paths denied for `invalidation-conflict` this frame (capped) —
@@ -117,7 +151,11 @@ package enum ReuseDenialTrace {
   /// multi-hundred-node `invalidation-conflict=` count can be decomposed into
   /// the denied nodes themselves, not just the invalidated identities that
   /// caused the denials.
-  package private(set) static var conflictIdentityPaths: [String] = []
+  private static let _conflictIdentityPaths = Mutex<[String]>([])
+  package private(set) static var conflictIdentityPaths: [String] {
+    get { _conflictIdentityPaths.withLock { $0 } }
+    set { _conflictIdentityPaths.withLock { $0 = newValue } }
+  }
 
   private static let maxRecordedConflictIdentityPaths = 512
 
@@ -125,7 +163,7 @@ package enum ReuseDenialTrace {
     guard isEnabled,
       conflictIdentityPaths.count < maxRecordedConflictIdentityPaths
     else { return }
-    conflictIdentityPaths.append(path)
+    _conflictIdentityPaths.withLock { $0.append(path) }
   }
 
   /// Identity paths denied for `no-node` this frame (capped) — the door
@@ -133,7 +171,11 @@ package enum ReuseDenialTrace {
   /// fresh subtree there. Decomposes a `no-node=` storm into the identities
   /// that failed to map (the coalesced flip+scroll seam's signature: a
   /// selective frame re-minting a committed subtree wholesale).
-  package private(set) static var noNodeIdentityPaths: [String] = []
+  private static let _noNodeIdentityPaths = Mutex<[String]>([])
+  package private(set) static var noNodeIdentityPaths: [String] {
+    get { _noNodeIdentityPaths.withLock { $0 } }
+    set { _noNodeIdentityPaths.withLock { $0 = newValue } }
+  }
 
   private static let maxRecordedNoNodeIdentityPaths = 512
 
@@ -141,15 +183,20 @@ package enum ReuseDenialTrace {
     guard isEnabled,
       noNodeIdentityPaths.count < maxRecordedNoNodeIdentityPaths
     else { return }
-    noNodeIdentityPaths.append(path)
+    _noNodeIdentityPaths.withLock { $0.append(path) }
   }
 
   /// Test seam: observes each frame's reason histogram at `dumpAndReset`,
   /// before the per-frame reset erases it. Lets a deterministic fixture pin a
   /// specific frame's counter (e.g. the palette dismissal frame's
   /// `invalidation-conflict`) without parsing the emitted trace text.
-  package static var onFrameSummary:
-    ((_ frameID: UInt64, _ reasonCounts: [ReuseDenialReason: Int]) -> Void)?
+  package typealias FrameSummaryObserver =
+    @Sendable (_ frameID: UInt64, _ reasonCounts: [ReuseDenialReason: Int]) -> Void
+  private static let _onFrameSummary = Mutex<FrameSummaryObserver?>(nil)
+  package static var onFrameSummary: FrameSummaryObserver? {
+    get { _onFrameSummary.withLock { $0 } }
+    set { _onFrameSummary.withLock { $0 = newValue } }
+  }
 
   /// Records a description of one leg of the frame's retained-reuse
   /// suppression scope (focus or press moves), so a
@@ -159,28 +206,32 @@ package enum ReuseDenialTrace {
   /// on the frame's trace line.
   package static func recordSuppressionScopeDescription(_ description: String) {
     guard isEnabled else { return }
-    suppressionScopeDescriptions.append(description)
+    _suppressionScopeDescriptions.withLock { $0.append(description) }
   }
 
   /// Records one dirty-plan's frontier target identities (per resolve pass),
   /// so overlapping-target multiplicity — the same subtree resolved by more
   /// than one frontier evaluator in a frame — is attributable from the trace.
-  package private(set) static var planTargetDescriptions: [String] = []
+  private static let _planTargetDescriptions = Mutex<[String]>([])
+  package private(set) static var planTargetDescriptions: [String] {
+    get { _planTargetDescriptions.withLock { $0 } }
+    set { _planTargetDescriptions.withLock { $0 = newValue } }
+  }
 
   package static func recordPlanTargets(_ paths: [String]) {
     guard isEnabled else { return }
-    planTargetDescriptions.append(paths.joined(separator: "+"))
+    _planTargetDescriptions.withLock { $0.append(paths.joined(separator: "+")) }
   }
 
   package static func reset() {
-    reasonCounts.removeAll(keepingCapacity: true)
-    environmentKeyDiffCounts.removeAll(keepingCapacity: true)
-    invalidatedIdentityPaths.removeAll(keepingCapacity: true)
-    suppressionScopeDescriptions.removeAll(keepingCapacity: true)
-    suppressedIdentityPaths.removeAll(keepingCapacity: true)
-    conflictIdentityPaths.removeAll(keepingCapacity: true)
-    noNodeIdentityPaths.removeAll(keepingCapacity: true)
-    planTargetDescriptions.removeAll(keepingCapacity: true)
+    _reasonCounts.withLock { $0.removeAll(keepingCapacity: true) }
+    _environmentKeyDiffCounts.withLock { $0.removeAll(keepingCapacity: true) }
+    _invalidatedIdentityPaths.withLock { $0.removeAll(keepingCapacity: true) }
+    _suppressionScopeDescriptions.withLock { $0.removeAll(keepingCapacity: true) }
+    _suppressedIdentityPaths.withLock { $0.removeAll(keepingCapacity: true) }
+    _conflictIdentityPaths.withLock { $0.removeAll(keepingCapacity: true) }
+    _noNodeIdentityPaths.withLock { $0.removeAll(keepingCapacity: true) }
+    _planTargetDescriptions.withLock { $0.removeAll(keepingCapacity: true) }
   }
 
   /// Writes the accumulated histogram (if non-empty) and resets it.

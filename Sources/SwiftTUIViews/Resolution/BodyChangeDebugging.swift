@@ -46,7 +46,6 @@ extension ViewModifier {
 }
 
 #if DEBUG
-  @MainActor
   private func emitBodyChanges(
     _ type: Any.Type, kind: BodyChangeRecord.Kind, format: BodyChangeFormat
   ) {
@@ -63,15 +62,11 @@ extension ViewModifier {
     BodyChangeOutput.emit(record, format: format)
   }
 
-  @MainActor
   package func withBodyChangeScope<Value, Result>(
     _ value: Value, kind: BodyChangeRecord.Kind, _ apply: () -> Result
   ) -> Result {
     guard let node = ViewNodeContext.current, let graph = node.ownerGraph else {
-      let saved = BodyChangeScope.current
-      BodyChangeScope.current = nil
-      defer { BodyChangeScope.current = saved }
-      return apply()
+      return BodyChangeScope.withCurrent(nil, apply)
     }
     let scope = graph.debugBodyChanges.makeScope(type: Value.self, kind: kind, node: node)
     scope.names = { bodyChangePropertyNames(in: value) }
@@ -80,16 +75,14 @@ extension ViewModifier {
 
   /// Framework-only wrapper metadata. Implementations may inspect declaration
   /// and capture tokens, never wrappedValue or an application's computed data.
-  @MainActor
   package protocol BodyDebugStateDeclaring {
     func bodyDebugStateSlot(path: StateSlotPath) -> GraphStateSlotKey?
   }
 
-  @MainActor
   private func bodyChangePropertyNames<Value>(in value: Value) -> [GraphStateSlotKey: String] {
     var result: [GraphStateSlotKey: String] = [:]
     var visited = 0
-    @MainActor func visit<T>(_ value: T, path: StateSlotPath, labels: [String], depth: Int) {
+    func visit<T>(_ value: T, path: StateSlotPath, labels: [String], depth: Int) {
       guard depth < 16, visited < 256,
         RuntimeFieldReflection.metadataKind(of: T.self) == RuntimeFieldReflection.structureKind
       else { return }
@@ -102,7 +95,7 @@ extension ViewModifier {
           guard info.isStrong, info.fieldType is any DynamicProperty.Type,
             owner?.ownsDynamicPropertyTraversal(ofStoredFieldAt: index) != true
           else { continue }
-          @MainActor func open<Field>(_ type: Field.Type) {
+          func open<Field>(_ type: Field.Type) {
             let field = unsafe UnsafeRawPointer(pointer).advanced(by: info.offset)
               .assumingMemoryBound(to: Field.self).pointee
             let name = labels + [info.name]

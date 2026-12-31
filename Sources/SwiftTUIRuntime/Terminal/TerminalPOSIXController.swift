@@ -53,6 +53,9 @@ import Synchronization
     /// the descriptor. Windows also bounds the caller's wait for a blocking
     /// WriteFile. The default checks once before calling write.
     func write(_ output: String, to fileDescriptor: Int32, budget: TerminalWriteBudget) throws
+    /// Writes raw bytes. The default decodes them as UTF-8 and calls
+    /// `write(_:to:)`; the POSIX controller writes them unchanged.
+    func write(bytes: [UInt8], to fileDescriptor: Int32) throws
     /// Reads at most `maxBytes` once input is ready, or returns `[]` when
     /// `timeoutMilliseconds` passes first (and at once when `maxBytes` is not
     /// positive). The POSIX arm hands the timeout to poll(2), clamped to its
@@ -79,6 +82,10 @@ import Synchronization
 
     func cellPixelSize(of _: Int32) throws -> PixelSize? {
       nil
+    }
+
+    func write(bytes: [UInt8], to fileDescriptor: Int32) throws {
+      try write(String(decoding: bytes, as: UTF8.self), to: fileDescriptor)
     }
   }
 
@@ -212,6 +219,22 @@ import Synchronization
     }
 
     func write(_ output: String, to fileDescriptor: Int32, budget: TerminalWriteBudget) throws {
+      try write(bytes: Array(output.utf8), to: fileDescriptor, budget: budget)
+    }
+
+    func write(bytes: [UInt8], to fileDescriptor: Int32) throws {
+      try write(
+        bytes: bytes,
+        to: fileDescriptor,
+        budget: TerminalWriteBudget(deadline: .now + .seconds(1))
+      )
+    }
+
+    private func write(
+      bytes: [UInt8],
+      to fileDescriptor: Int32,
+      budget: TerminalWriteBudget
+    ) throws {
       #if !canImport(Darwin)
         var savedFlags: Int32?
         if fileDescriptor != nonblockingRawTerminal {
@@ -226,7 +249,6 @@ import Synchronization
         }
         defer { if let savedFlags { _ = fcntl(fileDescriptor, F_SETFL, savedFlags) } }
       #endif
-      let bytes = Array(output.utf8)
       let totalBytes = bytes.count
 
       try bytes.withUnsafeBytes { rawBuffer in

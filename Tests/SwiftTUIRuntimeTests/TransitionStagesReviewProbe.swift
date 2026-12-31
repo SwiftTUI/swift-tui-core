@@ -130,7 +130,8 @@ final class StagesReviewProbe<Content: View> {
   }
 }
 
-struct StagesReviewProbeRoot<Content: View>: View {
+@MainActor
+struct StagesReviewProbeRoot<Content: View>: @MainActor View {
   @State private var step = 0
   @State private var value = 0.0
   let log: StagesReviewLog

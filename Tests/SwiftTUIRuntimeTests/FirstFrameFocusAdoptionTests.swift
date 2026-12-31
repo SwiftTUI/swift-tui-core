@@ -1,4 +1,5 @@
 @_spi(Testing) import SwiftTUITestSupport
+import Synchronization
 import Testing
 
 @testable import SwiftTUICore
@@ -44,7 +45,7 @@ struct FirstFrameFocusAdoptionTests {
     #expect(observation.focusSyncRerenders == expected.renderPasses - 1)
     #expect(observation.evaluationOrder == expected.evaluationOrder)
     #expect(observation.reevaluatedInPassTwo == expected.reevaluatedInPassTwo)
-    #expect(observation.passTwoRepeatsPassOne)
+    #expect(observation.passTwoEvaluatesNoMore)
     #expect(observation.appearEvents == expected.appearEvents)
     #expect(harness.focusLanded(on: expected.focus))
     #expect(harness.focusIsFirstRegion == expected.focusIsFirstRegion)
@@ -233,8 +234,9 @@ struct FirstFrameObservation {
   var evaluationOrder: [String]
   /// The probes whose bodies pass two evaluated.
   var reevaluatedInPassTwo: Set<String>
-  /// Whether pass two evaluated each of those bodies as often as pass one.
-  var passTwoRepeatsPassOne: Bool
+  /// Whether pass two evaluated none of those bodies more often than pass one.
+  /// It can evaluate fewer lazy rows: it realizes only those layout asks for.
+  var passTwoEvaluatesNoMore: Bool
   /// `onAppear` actions, in delivery order.
   var appearEvents: [String]
   var firstFrame: String
@@ -284,15 +286,14 @@ final class FirstFrameRecorder {
   }
 }
 
-@MainActor
 private final class FirstFrameSink: FrameDiagnosticSink {
-  private(set) var committedSamples: [CommittedFrameSample] = []
+  private let samples = Mutex<[CommittedFrameSample]>([])
 
-  nonisolated init() {}
+  var committedSamples: [CommittedFrameSample] { samples.withLock { $0 } }
 
   func record(_ sample: RuntimeFrameSample) {
     if case .committed(let committed) = sample {
-      committedSamples.append(committed)
+      samples.withLock { $0.append(committed) }
     }
   }
 }
@@ -404,7 +405,7 @@ final class FirstFrameHarness {
       focusSyncRerenders: firstSample.focusSyncRerenders,
       evaluationOrder: recorder.evaluationOrder,
       reevaluatedInPassTwo: Set(passTwo.keys),
-      passTwoRepeatsPassOne: passTwo.allSatisfy { passOne[$0.key] == $0.value },
+      passTwoEvaluatesNoMore: passTwo.allSatisfy { $0.value <= passOne[$0.key, default: 0] },
       appearEvents: recorder.appearEvents,
       firstFrame: firstFrame
     )
@@ -455,7 +456,8 @@ enum FirstFrameIDs {
   static let base = testIdentity("FirstFrame", "Base")
 }
 
-struct FirstFrameRoot: View {
+@MainActor
+struct FirstFrameRoot: @MainActor View {
   let tree: FirstFrameTree
   let recorder: FirstFrameRecorder
 
@@ -528,7 +530,8 @@ struct FirstFrameRoot: View {
 }
 
 /// Reads no focus and stores no closure, so the second pass reuses it.
-private struct StaticProbe: View {
+@MainActor
+private struct StaticProbe: @MainActor View {
   let recorder: FirstFrameRecorder
 
   var body: some View {
@@ -539,7 +542,8 @@ private struct StaticProbe: View {
   }
 }
 
-private struct CountedButton: View {
+@MainActor
+private struct CountedButton: @MainActor View {
   let title: String
   let probe: String
   let recorder: FirstFrameRecorder
@@ -556,7 +560,8 @@ private enum FormField: Hashable {
   case second
 }
 
-private struct FocusStateForm: View {
+@MainActor
+private struct FocusStateForm: @MainActor View {
   let defaultField: FormField?
   let recorder: FirstFrameRecorder
   @FocusState private var field: FormField?
@@ -584,7 +589,8 @@ private struct FocusStateForm: View {
   }
 }
 
-private struct PreferredDefaultScope: View {
+@MainActor
+private struct PreferredDefaultScope: @MainActor View {
   let recorder: FirstFrameRecorder
   @Namespace private var namespace
 
@@ -601,7 +607,8 @@ private struct PreferredDefaultScope: View {
   }
 }
 
-private struct LazyRows: View {
+@MainActor
+private struct LazyRows: @MainActor View {
   let recorder: FirstFrameRecorder
 
   var body: some View {
@@ -617,7 +624,8 @@ private struct LazyRows: View {
   }
 }
 
-private struct LazyRow: View {
+@MainActor
+private struct LazyRow: @MainActor View {
   let index: Int
   let recorder: FirstFrameRecorder
 

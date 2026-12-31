@@ -11,7 +11,6 @@ import Testing
 // in types that do NOT conform to DynamicProperty stay on the legacy
 // silent-sharing path, which now reports a duplicate-claim RuntimeIssue.
 @propertyWrapper
-@MainActor
 private struct QualifiedCounter: DynamicProperty {
   private let state: State<Int>
 
@@ -69,7 +68,8 @@ private enum UndiscoveredSlotCapture {
   static var current: SlotIdentityCapture?
 }
 
-private struct QualifiedHost: View {
+@MainActor
+private struct QualifiedHost: @MainActor View {
   @QualifiedCounter private var first: Int
   @QualifiedCounter private var second: Int
   private let capture: SlotIdentityCapture
@@ -87,7 +87,8 @@ private struct QualifiedHost: View {
   }
 }
 
-private struct UndiscoveredHost: View {
+@MainActor
+private struct UndiscoveredHost: @MainActor View {
   @UndiscoveredCounter private var first: Int
   @UndiscoveredCounter private var second: Int
 
@@ -96,7 +97,8 @@ private struct UndiscoveredHost: View {
   }
 }
 
-private struct CapturedUndiscoveredHost: View {
+@MainActor
+private struct CapturedUndiscoveredHost: @MainActor View {
   @UndiscoveredCounter private var first: Int
   @UndiscoveredCounter private var second: Int
 

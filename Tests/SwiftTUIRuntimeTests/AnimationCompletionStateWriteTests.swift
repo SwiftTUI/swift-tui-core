@@ -121,19 +121,20 @@ struct AnimationCompletionStateWriteTests {
 /// Captures the closure `withAnimation` registers, so a test can fire it the
 /// way the controller does.
 @MainActor
-private final class CapturingCompletionSink: AnimationCompletionSink {
-  var lastClosure: (@MainActor @Sendable () -> Void)?
+private final class CapturingCompletionSink: @MainActor AnimationCompletionSink {
+  var lastClosure: (() -> Void)?
 
   func registerCompletion(
     batchID: AnimationBatchID,
     barrier _: AnimationCompletionBarrier = .logicallyComplete,
-    closure: @escaping @MainActor @Sendable () -> Void
+    closure: @escaping () -> Void
   ) {
     lastClosure = closure
   }
 }
 
-private struct CompletionWritesStateView: View {
+@MainActor
+private struct CompletionWritesStateView: @MainActor View {
   @State private var armed = false
 
   var body: some View {

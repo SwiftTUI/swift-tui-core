@@ -137,3 +137,6 @@ extension CellRect {
         y: SaturatingConversion.subtracting(origin.y, point.y)), size: size)
   }
 }
+
+@available(*, unavailable)
+extension RasterCellCapture: Sendable {}

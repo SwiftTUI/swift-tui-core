@@ -65,7 +65,6 @@ private enum TestSceneSessionError: Error, Equatable, Sendable, CustomStringConv
   }
 }
 
-@MainActor
 private struct TestSceneSessionSelection {
   let rootIdentity: Identity
   let run:
@@ -76,7 +75,6 @@ private struct TestSceneSessionSelection {
     ) async throws -> RunLoopResult<SceneSessionState>
 }
 
-@MainActor
 private struct TestSceneSessionSelectionVisitor: WindowSceneConfigurationVisitor {
   let sessionName: String
 

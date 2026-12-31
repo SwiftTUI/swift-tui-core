@@ -10,7 +10,7 @@ struct ContinuationResolveParityTests {
   func queuedScopesRemainIndependent() {
     let certificate = MemoObservationCertificate(isCurrent: { true })
     let source: ResolveWork<Int> = withPersistentDormantStateSlot {
-      MemoObservationCertificateScope.$current.withValue(certificate) {
+      MemoObservationCertificateScope.withValue(certificate) {
         .deferred {
           #expect(DormantStateSlotPolicyScope.current == .persistent)
           #expect(MemoObservationCertificateScope.current === certificate)
@@ -266,7 +266,8 @@ struct ContinuationResolveParityTests {
     var lastSeenCount: Int?
   }
 
-  private struct CountingLeaf: View {
+  @MainActor
+  private struct CountingLeaf: @MainActor View {
     @State private var count = 0
     let captured: StateProbeBox
 

@@ -13,8 +13,12 @@ struct PaletteStyleRuntimeTests {
     let site = Identity(components: [.indexed("entry:Row", index: 3)])
       .explicitID("item/%#2[1]", occurrence: 2)
     let command = ActivePaletteCommand(
-      identity: site, name: "Apply style", description: nil, isEnabled: true,
-      action: { probe.activations += 1 })
+      identity: site,
+      name: "Apply style",
+      description: nil,
+      isEnabled: true,
+      action: ConfinedAction(perform: { probe.activations += 1 })
+    )
     let size = CellSize(width: 64, height: 24)
     let harness = try StressRuntimeHarness(
       rootIdentity: testIdentity("PaletteRoute"), size: size
@@ -301,7 +305,8 @@ private final class PaletteJourneyProbe {
   var disappearances = 0
 }
 
-private struct PaletteJourney: View {
+@MainActor
+private struct PaletteJourney: @MainActor View {
   let probe: PaletteJourneyProbe
   let styleIndex: Int
   @State private var presented = false
@@ -331,7 +336,8 @@ private struct PaletteJourney: View {
   }
 }
 
-private struct PaletteJourneyStyle: PaletteStyle {
+@MainActor
+private struct PaletteJourneyStyle: @MainActor PaletteStyle {
   let probe: PaletteJourneyProbe
   var omitRoutes = false
   var duplicateRoutes = false
@@ -352,8 +358,8 @@ private struct PaletteJourneyStyle: PaletteStyle {
       Button("Cancel") { configuration.dismiss() }
     }
     .frame(minWidth: 44, alignment: .leading)
-    .onAppear { probe.appearances += 1 }
-    .onDisappear { probe.disappearances += 1 }
+    .onAppear { [probe] in MainActor.assumeIsolated { probe.appearances += 1 } }
+    .onDisappear { [probe] in MainActor.assumeIsolated { probe.disappearances += 1 } }
   }
 }
 
@@ -366,7 +372,8 @@ private final class PaletteSelectionProbe {
   var activatedRevision = -1
 }
 
-private struct PaletteSelectionJourney: View {
+@MainActor
+private struct PaletteSelectionJourney: @MainActor View {
   let probe: PaletteSelectionProbe
   @State private var label = "Command"
   @State private var items = [1, 2, 3]
@@ -393,7 +400,8 @@ private struct PaletteSelectionJourney: View {
   }
 }
 
-private struct PaletteRankingJourney: View {
+@MainActor
+private struct PaletteRankingJourney: @MainActor View {
   let names: [String]
   var body: some View {
     Group {

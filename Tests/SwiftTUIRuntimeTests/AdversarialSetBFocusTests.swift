@@ -269,7 +269,8 @@ private struct SetBGhostFocusFixture: View {
   }
 }
 
-private struct SetBChainedToasts: View {
+@MainActor
+private struct SetBChainedToasts: @MainActor View {
   let probe: SetBEventProbe
   @State private var a = false
   @State private var b = false
@@ -308,7 +309,8 @@ private struct SetBItemSwapFixture: View {
   }
 }
 
-private struct SetBRemovedFocusFixture: View {
+@MainActor
+private struct SetBRemovedFocusFixture: @MainActor View {
   static let fieldIdentity = testIdentity("SetBFocus", "RemovedField")
   enum Field: Hashable { case name }
   @FocusState private var field: Field?
@@ -363,7 +365,8 @@ private struct SetBCounterPane: View {
   }
 }
 
-private struct SetBNoOpToggleFixture: View {
+@MainActor
+private struct SetBNoOpToggleFixture: @MainActor View {
   let probe: SetBEventProbe
   @State private var show = false
 
@@ -387,7 +390,8 @@ private struct SetBNoOpToggleFixture: View {
   }
 }
 
-private struct SetBQueuedAlertFixture: View {
+@MainActor
+private struct SetBQueuedAlertFixture: @MainActor View {
   let probe: SetBEventProbe
   @State private var a = false
   @State private var b = false

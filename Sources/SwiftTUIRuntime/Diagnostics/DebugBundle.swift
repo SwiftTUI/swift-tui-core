@@ -1,4 +1,5 @@
 import SwiftTUICore
+import Synchronization
 
 #if canImport(Darwin)
   import Darwin
@@ -28,12 +29,15 @@ import SwiftTUICore
 /// uses the run's own directory beside the run log (``RunFiles/runDirectory``).
 /// Bundle creation does not print to the terminal.
 /// Unavailable on WASI (no path-based file sinks).
-@MainActor
 @_spi(Launch) public enum DebugBundle {
+  private static let preparedDirectoryStorage = Mutex<String?>(nil)
+
   /// The bundle directory this session prepared (installed default or
   /// explicit `SWIFTTUI_DEBUG_DIR` with the manifest written), or `nil` when
   /// no bundle is active.
-  @_spi(Launch) public private(set) static var preparedDirectory: String?
+  @_spi(Launch) public static var preparedDirectory: String? {
+    preparedDirectoryStorage.withLock { $0 }
+  }
 
   /// Arms the session bundle, and begins the run log with its header. Installs
   /// a default directory when `configuration.debug` is set and
@@ -65,7 +69,8 @@ import SwiftTUICore
       else {
         return
       }
-      preparedDirectory = DebugLogRouter.activeDebugDirectory()
+      let active = DebugLogRouter.activeDebugDirectory()
+      preparedDirectoryStorage.withLock { $0 = active }
     #endif
   }
 
@@ -73,7 +78,7 @@ import SwiftTUICore
   /// `DebugLogRouter.resetInstalledDefaultDirectoryForTesting()` so bundle
   /// tests leave no process-global state behind.
   @_spi(Testing) public static func resetForTesting() {
-    preparedDirectory = nil
+    preparedDirectoryStorage.withLock { $0 = nil }
   }
 
   /// What the run log of a debug run begins with. A host adds what only it

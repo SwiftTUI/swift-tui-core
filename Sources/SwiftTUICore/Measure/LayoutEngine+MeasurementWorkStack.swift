@@ -455,6 +455,10 @@ extension LayoutEngine {
     work: inout [MeasurementWorkItem],
     results: inout [MeasuredNode]
   ) {
+    if passContext?.abandonsRemainingMeasurement == true {
+      results.append(realizationPlaceholderMeasurement(for: node, proposal: proposal))
+      return
+    }
     let hasInvalidatedIndexedDescendant =
       allowsReuse
       && hasInvalidatedIndexedDescendant(
@@ -496,7 +500,7 @@ extension LayoutEngine {
         childMeasurements: [],
         containerAllocationSnapshot: nil
       )
-      cache?.store(measured, for: node)
+      storeInMeasurementCache(measured, for: node, passContext: passContext)
       results.append(measured)
       return
     }
@@ -605,7 +609,8 @@ extension LayoutEngine {
           grade: grade,
           passContext: passContext,
           localMetrics: &localMetrics,
-          work: &work
+          work: &work,
+          results: &results
         )
       {
         return
@@ -633,6 +638,7 @@ extension LayoutEngine {
         axis: axis,
         spacing: spacing,
         grade: grade,
+        passContext: passContext,
         localMetrics: &localMetrics,
         work: &work
       )

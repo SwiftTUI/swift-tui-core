@@ -128,7 +128,8 @@ private final class InputEndedHarness {
   }
 }
 
-private struct InputEndedHarnessView: View {
+@MainActor
+private struct InputEndedHarnessView: @MainActor View {
   let value: Int
   let terminationProbe: InputEndedTerminationProbe
 

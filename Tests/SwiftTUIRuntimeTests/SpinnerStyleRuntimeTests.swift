@@ -12,7 +12,8 @@ import Testing
 @MainActor
 @Suite(.serialized)
 struct SpinnerStyleRuntimeTests {
-  private struct EditedPreset: SpinnerStyle {
+  @MainActor
+  private struct EditedPreset: @MainActor SpinnerStyle {
     let editActive: Bool
     @MainActor
     func resolveStyle(for configuration: SpinnerStyleConfiguration) -> ResolvedSpinnerStyle {

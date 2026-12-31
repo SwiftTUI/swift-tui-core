@@ -40,7 +40,7 @@ struct AnimationScopedReuseRuntimeTests {
       }
     )
 
-    try await withAnimationSinks(runLoop.renderer.internalAnimationController) {
+    try await withAnimationSinks(runLoop.renderer) {
       scheduler.requestInvalidation(of: [rootIdentity])
       var acquiredFrames = 0
       try runLoop.renderPendingFramesSync(acquiredFrames: &acquiredFrames)
@@ -98,7 +98,7 @@ struct AnimationScopedReuseRuntimeTests {
       }
     )
 
-    try await withAnimationSinks(runLoop.renderer.internalAnimationController) {
+    try await withAnimationSinks(runLoop.renderer) {
 
       // Mount + the onAppear-triggered follow-up frame that starts the panel's
       // removal transition. The synchronous driver keeps the removal start
@@ -227,7 +227,8 @@ extension AnimationScopedReuseRuntimeTests {
   }
 }
 
-private struct FocusRelocationScopedReuseProbe: View {
+@MainActor
+private struct FocusRelocationScopedReuseProbe: @MainActor View {
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
       RelocationPanelSection()
@@ -239,7 +240,8 @@ private struct FocusRelocationScopedReuseProbe: View {
   }
 }
 
-private struct RelocationPanelSection: View {
+@MainActor
+private struct RelocationPanelSection: @MainActor View {
   @State private var showPanel: Bool = true
   @FocusState private var survivorFocused: Bool
 
@@ -279,7 +281,8 @@ private struct RelocationFocusReadout: View {
   }
 }
 
-private struct RemovalScopedReuseProbe: View {
+@MainActor
+private struct RemovalScopedReuseProbe: @MainActor View {
   @State private var showPanel: Bool = true
   let siblingCounter: ScopedReuseEvaluationCounter
 
@@ -302,7 +305,8 @@ private struct RemovalScopedReuseProbe: View {
   }
 }
 
-private struct PropertyScopedReuseProbe: View {
+@MainActor
+private struct PropertyScopedReuseProbe: @MainActor View {
   @State private var opacity = 1.0
   let counter: ScopedReuseEvaluationCounter
 
@@ -320,7 +324,8 @@ private struct PropertyScopedReuseProbe: View {
   }
 }
 
-private struct ScopedReuseSibling: View {
+@MainActor
+private struct ScopedReuseSibling: @MainActor View {
   let counter: ScopedReuseEvaluationCounter
 
   var body: some View {

@@ -371,7 +371,8 @@ private struct AlertBehindToastFixture: View {
 
 // 1:1 shape mirror of the gallery's PresentationLabTab (same modifier stack,
 // same section structure), hosted in a tab like the gallery hosts it.
-private struct LabMirrorFixture: View {
+@MainActor
+private struct LabMirrorFixture: @MainActor View {
   @State private var selectedTab = "lab"
 
   var body: some View {
@@ -395,7 +396,8 @@ private struct LabMirrorFixture: View {
   }
 }
 
-private struct LabMirrorTab: View {
+@MainActor
+private struct LabMirrorTab: @MainActor View {
   @State private var showAlert = false
   @State private var showConfirmation = false
   @State private var showSheet = false
@@ -638,7 +640,8 @@ private struct LabMirrorDemoTip: PopoverTip {
   }
 }
 
-private struct TipDismissTabFixture: View {
+@MainActor
+private struct TipDismissTabFixture: @MainActor View {
   @State private var selectedTab = "lab"
   @State private var showSheet = false
   @State private var showDemoTip = false
@@ -714,7 +717,8 @@ private struct TipDismissTabFixture: View {
   }
 }
 
-private struct TipDismissFixture: View {
+@MainActor
+private struct TipDismissFixture: @MainActor View {
   @State private var showDemoTip = false
   @State private var tipResult = "no tip action"
 

@@ -31,7 +31,8 @@ struct FlattenedStateOwnerClaimTests {
   /// The body hands out a reader closure and the projected binding without
   /// reading `offset` itself, so the update pass records a slot claim on the
   /// authored node while no graph slot materializes during resolve.
-  private struct DeferredReadChild: View {
+  @MainActor
+  private struct DeferredReadChild: @MainActor View {
     @State private var offset = 0
     let sink: DeferredReadSink
 
@@ -46,7 +47,8 @@ struct FlattenedStateOwnerClaimTests {
   /// A conditional-branch layer over the child: an identity-extending,
   /// node-less layer whose single element the enclosing chain absorbs, so the
   /// child's own node is index-shadowed by the absorber's reindex.
-  private struct BranchingHost: View {
+  @MainActor
+  private struct BranchingHost: @MainActor View {
     var showsChild: Bool
     let sink: DeferredReadSink
 

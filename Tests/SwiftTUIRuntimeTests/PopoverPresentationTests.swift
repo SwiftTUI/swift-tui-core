@@ -310,12 +310,10 @@ private struct PopoverPresentationTestTip: PopoverTip {
     self.isEligible = isEligible
   }
 
-  @MainActor
   var title: Text {
     Text(titleText)
   }
 
-  @MainActor
   var message: Text? {
     messageText.map { Text($0) }
   }

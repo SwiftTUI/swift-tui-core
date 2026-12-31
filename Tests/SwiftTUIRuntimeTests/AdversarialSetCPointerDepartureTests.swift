@@ -175,7 +175,8 @@ private final class SetCDepartureLog {
   }
 }
 
-private struct SetCHoverRoot: View {
+@MainActor
+private struct SetCHoverRoot: @MainActor View {
   @State private var shown = true
   @State private var generation = 0
   let log: SetCDepartureLog
@@ -200,7 +201,8 @@ private struct SetCHoverRoot: View {
   }
 }
 
-private struct SetCWheelRoot: View {
+@MainActor
+private struct SetCWheelRoot: @MainActor View {
   @State private var shown = true
   @State private var generation = 0
   let log: SetCDepartureLog
@@ -230,7 +232,8 @@ private struct SetCWheelRoot: View {
   }
 }
 
-private struct SetCListHoverRoot: View {
+@MainActor
+private struct SetCListHoverRoot: @MainActor View {
   let log: SetCDepartureLog
 
   var body: some View {

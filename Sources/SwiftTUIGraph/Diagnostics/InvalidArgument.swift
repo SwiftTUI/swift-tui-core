@@ -16,6 +16,7 @@ package enum InvalidArgument: String, RuntimeIssueReason, CaseIterable {
   case tilePaint
   case styleNesting
   case animatedImageFrames
+  case frameInterval
 
   /// What is wrong, and what SwiftTUI uses in its place.
   package var message: String {
@@ -34,6 +35,7 @@ package enum InvalidArgument: String, RuntimeIssueReason, CaseIterable {
     case .tilePaint: "A tile style cannot paint another tile style. It draws nothing."
     case .animatedImageFrames:
       "The frames of an AnimatedImage do not make a sequence. It draws nothing."
+    case .frameInterval: "A session needs a frame interval above 0. It uses 33 milliseconds."
     case .styleNesting: "A style refers to itself, so it has no color."
     }
   }

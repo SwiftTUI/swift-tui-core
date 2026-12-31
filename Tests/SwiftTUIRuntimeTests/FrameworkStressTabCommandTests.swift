@@ -55,7 +55,7 @@ extension FrameworkStressTabCommandTests {
 }
 
 @MainActor
-private struct StressTC001Fixture: View {
+private struct StressTC001Fixture: @MainActor View {
   static let tabsIdentity = testIdentity("StressTC001", "Tabs")
 
   @State private var rotated = false
@@ -123,7 +123,7 @@ extension FrameworkStressTabCommandTests {
 }
 
 @MainActor
-private struct StressTC002Fixture: View {
+private struct StressTC002Fixture: @MainActor View {
   static let tabsIdentity = testIdentity("StressTC002", "Tabs")
 
   @State private var includesB = true
@@ -176,7 +176,7 @@ extension FrameworkStressTabCommandTests {
 }
 
 @MainActor
-private struct StressTC003Fixture: View {
+private struct StressTC003Fixture: @MainActor View {
   @State private var hasPrefix = false
   @State private var selection = "a"
 
@@ -223,7 +223,7 @@ extension FrameworkStressTabCommandTests {
 }
 
 @MainActor
-private struct StressTC004Fixture: View {
+private struct StressTC004Fixture: @MainActor View {
   @State private var hasPrefix = true
   @State private var selection = "a"
 
@@ -272,7 +272,7 @@ extension FrameworkStressTabCommandTests {
 }
 
 @MainActor
-private struct StressTC005Fixture: View {
+private struct StressTC005Fixture: @MainActor View {
   static let tabsIdentity = testIdentity("StressTC005", "Tabs")
 
   @State private var usesPowerline = false
@@ -332,7 +332,7 @@ extension FrameworkStressTabCommandTests {
 }
 
 @MainActor
-private struct StressTC006Fixture: View {
+private struct StressTC006Fixture: @MainActor View {
   static let tabsIdentity = testIdentity("StressTC006", "Tabs")
 
   @State private var usesLiteral = true
@@ -386,7 +386,7 @@ extension FrameworkStressTabCommandTests {
 }
 
 @MainActor
-private struct StressTC007Fixture: View {
+private struct StressTC007Fixture: @MainActor View {
   @State private var reversed = false
   @State private var selection = "one"
 
@@ -444,7 +444,7 @@ extension FrameworkStressTabCommandTests {
 }
 
 @MainActor
-private struct StressTC008Fixture: View {
+private struct StressTC008Fixture: @MainActor View {
   @State private var includesB = true
   @State private var selection = "b"
 
@@ -509,7 +509,7 @@ private struct StressTC009ToolbarStyle: ToolbarStyle {
 }
 
 @MainActor
-private struct StressTC009Fixture: View {
+private struct StressTC009Fixture: @MainActor View {
   let probe: TabCommandStressProbe
   @State private var atBottom = false
 
@@ -556,7 +556,7 @@ extension FrameworkStressTabCommandTests {
 }
 
 @MainActor
-private struct StressTC010Fixture: View {
+private struct StressTC010Fixture: @MainActor View {
   let probe: TabCommandStressProbe
   @State private var hasPrefix = false
 
@@ -612,7 +612,7 @@ extension FrameworkStressTabCommandTests {
 }
 
 @MainActor
-private struct StressTC011Fixture: View {
+private struct StressTC011Fixture: @MainActor View {
   let probe: TabCommandStressProbe
   @State private var hasPrefix = true
 
@@ -669,7 +669,7 @@ extension FrameworkStressTabCommandTests {
 }
 
 @MainActor
-private struct StressTC012Fixture: View {
+private struct StressTC012Fixture: @MainActor View {
   let probe: TabCommandStressProbe
   @State private var innerHosted = true
 
@@ -738,7 +738,7 @@ extension FrameworkStressTabCommandTests {
 }
 
 @MainActor
-private struct StressTC013Fixture: View {
+private struct StressTC013Fixture: @MainActor View {
   let probe: TabCommandStressProbe
   @State private var innerHosted = false
 
@@ -807,7 +807,7 @@ extension FrameworkStressTabCommandTests {
 }
 
 @MainActor
-private struct StressTC014Fixture: View {
+private struct StressTC014Fixture: @MainActor View {
   let probe: TabCommandStressProbe
   @State private var wide = false
 
@@ -854,7 +854,7 @@ extension FrameworkStressTabCommandTests {
 }
 
 @MainActor
-private struct StressTC015Fixture: View {
+private struct StressTC015Fixture: @MainActor View {
   let probe: TabCommandStressProbe
   @State private var enabled = true
   @State private var generation = 0
@@ -918,7 +918,7 @@ extension FrameworkStressTabCommandTests {
 }
 
 @MainActor
-private struct StressTC016Fixture: View {
+private struct StressTC016Fixture: @MainActor View {
   let probe: TabCommandStressProbe
   @State private var showsPalette = false
 
@@ -987,7 +987,7 @@ extension FrameworkStressTabCommandTests {
 }
 
 @MainActor
-private struct StressTC017Fixture: View {
+private struct StressTC017Fixture: @MainActor View {
   let probe: TabCommandStressProbe
   @State private var showsPalette = false
 
@@ -1055,7 +1055,7 @@ extension FrameworkStressTabCommandTests {
 }
 
 @MainActor
-private struct StressTC018Fixture: View {
+private struct StressTC018Fixture: @MainActor View {
   let probe: TabCommandStressProbe
   @State private var showsPalette = false
 
@@ -1123,7 +1123,7 @@ extension FrameworkStressTabCommandTests {
 }
 
 @MainActor
-private struct StressTC019Fixture: View {
+private struct StressTC019Fixture: @MainActor View {
   let probe: TabCommandStressProbe
   @State private var showsPalette = false
 
@@ -1178,7 +1178,7 @@ extension FrameworkStressTabCommandTests {
 }
 
 @MainActor
-private struct StressTC020Fixture: View {
+private struct StressTC020Fixture: @MainActor View {
   let probe: TabCommandStressProbe
   @State private var showsPalette = false
 
@@ -1224,7 +1224,7 @@ extension FrameworkStressTabCommandTests {
 }
 
 @MainActor
-private struct StressTC021Fixture: View {
+private struct StressTC021Fixture: @MainActor View {
   let probe: TabCommandStressProbe
   @State private var replacement = false
 
@@ -1280,7 +1280,7 @@ extension FrameworkStressTabCommandTests {
 }
 
 @MainActor
-private struct StressTC022Fixture: View {
+private struct StressTC022Fixture: @MainActor View {
   let probe: TabCommandStressProbe
   @State private var usesAlt = false
 
@@ -1338,7 +1338,7 @@ extension FrameworkStressTabCommandTests {
 }
 
 @MainActor
-private struct StressTC023Fixture: View {
+private struct StressTC023Fixture: @MainActor View {
   let probe: TabCommandStressProbe
   @State private var reversed = false
 
@@ -1401,7 +1401,7 @@ extension FrameworkStressTabCommandTests {
 }
 
 @MainActor
-private struct StressTC024Fixture: View {
+private struct StressTC024Fixture: @MainActor View {
   let probe: TabCommandStressProbe
   @State private var outerClaims = true
 
@@ -1481,7 +1481,7 @@ private final class StressTC025Model {
 }
 
 @MainActor
-private struct StressTC025Fixture: View {
+private struct StressTC025Fixture: @MainActor View {
   let probe: TabCommandStressProbe
   let model: StressTC025Model
 

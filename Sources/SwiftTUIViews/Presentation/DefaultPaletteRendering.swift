@@ -33,7 +33,7 @@ public struct DefaultPaletteStyle: PaletteStyle {
   /// - Parameter configuration: The palette's title, its commands, and the
   ///   render state.
   /// - Returns: The default palette body.
-  @MainActor public func makeBody(configuration: PaletteStyleConfiguration) -> some View {
+  public func makeBody(configuration: PaletteStyleConfiguration) -> some View {
     DefaultPaletteStyleBody(configuration: configuration)
   }
 }
@@ -82,7 +82,7 @@ private struct DefaultPaletteStyleBody: View {
       )
       .focused($isQueryFocused)
       .prefersDefaultFocus(in: filterFocusNamespace)
-      .onKeyPress(perform: handleFilterKeyPress)
+      .onKeyPress(performWithFollowUp: handleFilterKeyPress)
       Divider()
       matchList
     }
@@ -168,9 +168,7 @@ private struct DefaultPaletteStyleBody: View {
     isSelected: Bool
   ) -> some View {
     command.route {
-      Button {
-        command.perform()
-      } label: {
+      Button(action: { command.perform() }) {
         HStack(spacing: 1) {
           Text(isSelected ? configuration.styleEnvironment.chromeGlyphs.paletteMarker : " ")
             .foregroundStyle(isSelected ? .tint : .background)
@@ -194,28 +192,27 @@ private struct DefaultPaletteStyleBody: View {
     }
   }
 
-  private func handleFilterKeyPress(_ keyPress: KeyPress) -> KeyPressResult {
+  private func handleFilterKeyPress(_ keyPress: KeyPress) -> KeyPressOutcome {
     if keyPress.modifiers == [] {
       switch keyPress.key {
       case .arrowDown, .tab:
         moveSelection(by: 1)
-        return .handled
+        return KeyPressOutcome(.handled)
       case .arrowUp:
         moveSelection(by: -1)
-        return .handled
+        return KeyPressOutcome(.handled)
       case .return:
-        openSelectedCommand()
-        return .handled
+        return KeyPressOutcome(.handled, followUp: selectedCommandActivation())
       default:
-        return .ignored
+        return KeyPressOutcome(.ignored)
       }
     }
 
     if keyPress == KeyPress(.tab, modifiers: .shift) {
       moveSelection(by: -1)
-      return .handled
+      return KeyPressOutcome(.handled)
     }
-    return .ignored
+    return KeyPressOutcome(.ignored)
   }
 
   private func moveSelection(by delta: Int) {
@@ -238,18 +235,20 @@ private struct DefaultPaletteStyleBody: View {
     }
   }
 
-  private func openSelectedCommand() {
+  /// The selected command's activation, which the key handler runs once the
+  /// key press is handled.
+  private func selectedCommandActivation() -> (() -> Void)? {
     let rows = matches
     guard
       let selected = effectiveSelectedIndex(in: rows),
       rows.indices.contains(selected)
     else {
-      return
+      return nil
     }
 
     let command = rows[selected].command
-    guard command.isEnabled else { return }
-    command.perform()
+    guard command.isEnabled else { return nil }
+    return { command.perform() }
   }
 
   private func reconcileSelection(for keys: [AnyID]) {

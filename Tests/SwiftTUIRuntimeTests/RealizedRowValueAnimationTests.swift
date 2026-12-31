@@ -18,7 +18,8 @@ import Testing
     var completions = 0
   }
 
-  private struct Gauge: View, Animatable {
+  @MainActor
+  private struct Gauge: @MainActor View, Animatable {
     let index: Int
     var level: Double
     let log: Log
@@ -43,7 +44,8 @@ import Testing
     }
   }
 
-  private struct Scene: View {
+  @MainActor
+  private struct Scene: @MainActor View {
     let container: Container
     let log: Log
     @State private var full = false

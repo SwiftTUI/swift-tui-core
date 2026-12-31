@@ -1,3 +1,5 @@
+import Synchronization
+
 /// The reuse certification produced by one dynamic-property update.
 public enum DynamicPropertyUpdateResult: Equatable, Sendable {
   /// The property registered every dependency and certifies that its
@@ -70,14 +72,12 @@ public struct DynamicPropertyContext: Sendable {
 ///
 /// A conforming type is a value type — a struct or an enum — like the views
 /// and modifiers that hold it. Class-typed *fields* stay unrestricted.
-@MainActor
 public protocol DynamicProperty {
   /// Refreshes the property's state before the enclosing body evaluates.
   ///
   /// Nested dynamic properties update first. The default is conservative:
   /// third-party storage that does not explicitly certify transparency denies
   /// retained and memoized reuse.
-  @MainActor
   mutating func update(in context: DynamicPropertyContext) -> DynamicPropertyUpdateResult
 
   /// Value-type conformance guard; never implement it. The unconstrained
@@ -89,7 +89,6 @@ public protocol DynamicProperty {
 }
 
 extension DynamicProperty {
-  @MainActor
   public mutating func update(in context: DynamicPropertyContext)
     -> DynamicPropertyUpdateResult
   {
@@ -130,9 +129,10 @@ package struct DynamicPropertyLeaseRegistrationKey: Hashable, Sendable {
   var occurrenceOrdinal: Int
 }
 
-@MainActor
 private enum DynamicPropertyLeaseTokenSource {
-  private static var nextToken: UInt64 = 0
+  /// Process-wide and atomic so lease tokens stay unique whatever isolation
+  /// domain issues them.
+  private static let nextToken = Atomic<UInt64>(0)
 
   static func issue(
     containerType: Any.Type,
@@ -145,7 +145,7 @@ private enum DynamicPropertyLeaseTokenSource {
     else {
       return .inert
     }
-    let graphScope = StateGraphScopeID(graph)
+    let inbox = graph.dynamicPropertyLeaseInbox
     let nodeID = node.viewNodeID
     let occurrenceOrdinal = node.claimDynamicPropertyLeaseOccurrenceOrdinal()
     let key = DynamicPropertyLeaseRegistrationKey(
@@ -154,21 +154,59 @@ private enum DynamicPropertyLeaseTokenSource {
       fieldPath: fieldPath,
       occurrenceOrdinal: occurrenceOrdinal
     )
-    nextToken &+= 1
-    let token = nextToken
+    let token = nextToken.wrappingAdd(1, ordering: .relaxed).newValue
     node.registerDynamicPropertyLease(key, token: token)
 
-    return DynamicPropertyInvalidationLease {
-      Task { @MainActor in
-        guard
-          let liveGraph = LiveViewGraphRegistry.graph(for: graphScope),
-          let liveNode = liveGraph.nodeForViewNodeID(nodeID),
-          liveNode.isDynamicPropertyLeaseCurrent(key, token: token)
-        else {
-          return
-        }
-        liveNode.invalidator?.requestInvalidation(of: [liveNode.identity])
-      }
+    // The lease reaches only the graph's `Sendable` inbox. The graph's
+    // session checks the registration against its live node when it drains
+    // the inbox (``ViewGraph/drainDynamicPropertyLeaseInvalidations()``).
+    return DynamicPropertyInvalidationLease { [weak inbox] in
+      inbox?.post(.init(nodeID: nodeID, key: key, token: token))
+    }
+  }
+}
+
+/// Lease fires waiting for the session of the graph that issued the leases.
+///
+/// A lease may fire on any executor. It records the fire here, under a lock,
+/// and wakes the session through a thread-safe invalidator; the session
+/// drains the inbox at its next frame head and invalidates each owner whose
+/// registration is still current.
+package final class DynamicPropertyLeaseInbox: Sendable {
+  package struct Fire: Sendable {
+    package var nodeID: ViewNodeID
+    package var key: DynamicPropertyLeaseRegistrationKey
+    package var token: UInt64
+  }
+
+  private struct State {
+    var fires: [Fire] = []
+    weak var wake: (any ThreadSafeInvalidating)?
+  }
+
+  private let state = Mutex(State())
+
+  package init() {}
+
+  /// Sets the invalidator that wakes the session when a lease fires.
+  package func attachWake(_ wake: (any ThreadSafeInvalidating)?) {
+    state.withLock { $0.wake = wake }
+  }
+
+  fileprivate func post(_ fire: Fire) {
+    let wake = state.withLock { state in
+      state.fires.append(fire)
+      return state.wake
+    }
+    // An empty request schedules a frame; its head drains the fire.
+    wake?.requestInvalidation(of: [])
+  }
+
+  /// The fires recorded since the last drain.
+  package func drain() -> [Fire] {
+    state.withLock { state in
+      defer { state.fires.removeAll() }
+      return state.fires
     }
   }
 }
@@ -176,7 +214,6 @@ private enum DynamicPropertyLeaseTokenSource {
 extension DynamicPropertyContext {
   package static let leaseIndependent = Self(invalidationLease: .inert)
 
-  @MainActor
   package static func current(
     containerType: Any.Type,
     structuralPath: String,

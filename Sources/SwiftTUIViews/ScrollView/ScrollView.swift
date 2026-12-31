@@ -369,7 +369,7 @@ public struct ScrollView<Content: View>: PrimitiveView, IterativeResolvableView 
     motion: ScrollInputMotion?,
     binding: Binding<ScrollCellOffset>,
     panBinding: Binding<ScrollPanAnchor?>
-  ) -> @MainActor (LocalPointerEvent) -> PointerDispatchOutcome {
+  ) -> (LocalPointerEvent) -> PointerDispatchOutcome {
     return { event in
       switch event.kind {
       case .scrolled(let deltaX, let deltaY):
@@ -502,7 +502,7 @@ public struct ScrollView<Content: View>: PrimitiveView, IterativeResolvableView 
   private func makeIndicatorPointerHandler(
     axis: ScrollIndicatorAxis, fractional: Bool, anchor: Binding<ScrollPanAnchor?>,
     binding: Binding<ScrollCellOffset>
-  ) -> @MainActor (LocalPointerEvent) -> PointerDispatchOutcome {
+  ) -> (LocalPointerEvent) -> PointerDispatchOutcome {
     return { event in
       switch event.kind {
       case .down(.primary), .dragged(.primary), .up(.primary):
@@ -561,7 +561,6 @@ public struct ScrollView<Content: View>: PrimitiveView, IterativeResolvableView 
 /// A closure-backed binding may write external storage without scheduling
 /// a frame. Scope the request to the viewport itself so it also works for
 /// those bindings and does not animate other readers of the destination.
-@MainActor
 private struct ScrollInputMotion {
   let animation: Animation
   let identity: Identity

@@ -1,12 +1,10 @@
 import SwiftTUICore
 
-@MainActor
 package final class DeclaredChildrenWorkState {
   package var nextIndex = 0
   package var nodes: [ResolvedNode] = []
 }
 
-@MainActor
 package func appendDeclaredChildWork<V: View>(
   _ view: V, in context: ResolveContext, kindName: ViewKind,
   into state: DeclaredChildrenWorkState
@@ -35,7 +33,6 @@ package func appendDeclaredChildWork<V: View>(
   }
 }
 
-@MainActor
 package func resolveDeclaredChildrenWork<V: View>(
   _ view: V, in context: ResolveContext, kindName: ViewKind
 ) -> ResolveWork<[ResolvedNode]> {
@@ -48,9 +45,9 @@ package func resolveDeclaredChildrenWork<V: View>(
   }
 }
 
-@MainActor
 package func resolveSequentially<Element>(
-  _ elements: [Element], _ operation: @escaping @MainActor (Element) -> ResolveWork<Void>
+  _ elements: [Element],
+  _ operation: @escaping (Element) -> ResolveWork<Void>
 ) -> ResolveWork<Void> {
   func next(_ index: Int) -> ResolveWork<Void> {
     .deferred {

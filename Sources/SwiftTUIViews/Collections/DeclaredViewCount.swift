@@ -22,7 +22,6 @@ package enum DeclaredViewCount: Hashable, Sendable {
 }
 
 /// A view that does not stand for exactly one view.
-@MainActor
 protocol DeclaredViewCounting {
   static var declaredViewCount: DeclaredViewCount { get }
 }
@@ -30,13 +29,13 @@ protocol DeclaredViewCounting {
 /// The number of views that a view of type `V` declares. A view that arranges
 /// no others declares itself, and a view with a body declares what its body
 /// declares.
-@MainActor
 package func declaredViewCount<V: View>(of type: V.Type) -> DeclaredViewCount {
+  let walk = DeclaredViewCountWalk.current
   let key = ObjectIdentifier(type)
-  if let cached = DeclaredViewCountWalk.cache[key] { return cached }
+  if let cached = walk.cache[key] { return cached }
   // A body that holds a view of its own type can only end through a condition.
-  guard DeclaredViewCountWalk.entered.insert(key).inserted else { return .varies }
-  defer { DeclaredViewCountWalk.entered.remove(key) }
+  guard walk.entered.insert(key).inserted else { return .varies }
+  defer { walk.entered.remove(key) }
   let count: DeclaredViewCount
   if let counting = type as? any DeclaredViewCounting.Type {
     count = counting.declaredViewCount
@@ -45,15 +44,16 @@ package func declaredViewCount<V: View>(of type: V.Type) -> DeclaredViewCount {
   } else {
     count = .fixed(1)
   }
-  if DeclaredViewCountWalk.entered.count == 1 { DeclaredViewCountWalk.cache[key] = count }
+  if walk.entered.count == 1 { walk.cache[key] = count }
   return count
 }
 
 /// The types ``declaredViewCount(of:)`` has read, and is reading.
-@MainActor
-private enum DeclaredViewCountWalk {
-  static var entered: Set<ObjectIdentifier> = []
-  static var cache: [ObjectIdentifier: DeclaredViewCount] = [:]
+private final class DeclaredViewCountWalk {
+  private static let perThread = PerThreadInstance { DeclaredViewCountWalk() }
+  static var current: DeclaredViewCountWalk { perThread.instance }
+  var entered: Set<ObjectIdentifier> = []
+  var cache: [ObjectIdentifier: DeclaredViewCount] = [:]
 }
 
 extension EmptyView: DeclaredViewCounting {

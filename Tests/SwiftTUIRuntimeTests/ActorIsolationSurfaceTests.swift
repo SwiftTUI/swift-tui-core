@@ -38,7 +38,8 @@ struct ActorIsolationSurfaceTests {
       )
     }
 
-    struct BindingSurface: View {
+    @MainActor
+    struct BindingSurface: @MainActor View {
       let box: Box
 
       var body: some View {
@@ -79,7 +80,7 @@ struct ActorIsolationSurfaceTests {
     }
 
     let identity = testIdentity("ActorIsolation", "Task")
-    let artifacts = DefaultRenderer().render(
+    let artifacts = DefaultRenderer(liveGraphs: .mainActor).render(
       TaskSurface(),
       context: .init(identity: identity)
     )
@@ -88,13 +89,11 @@ struct ActorIsolationSurfaceTests {
     #expect(!artifacts.commitEffects.lifecycle.isEmpty)
   }
 
-  /// The renderer's isolation comes from its type, which also makes it
-  /// `Sendable`: code off the main actor can hold one and call it with `await`.
-  @Test("a renderer can be held off the main actor and renders on it")
-  func rendererIsHeldOffTheMainActor() async {
-    let renderer = DefaultRenderer()
+  /// A renderer names no actor: it belongs to whichever isolation makes it.
+  @Test("a renderer made off the main actor renders there")
+  func rendererRendersOffTheMainActor() async {
     let lines = await Task.detached {
-      await renderer.render(Text("Held")).rasterSurface.lines
+      DefaultRenderer().render(Text("Held")).rasterSurface.lines
     }.value
     #expect(lines == ["Held"])
   }
@@ -172,7 +171,6 @@ private struct ActorIsolationSceneSelection {
   let artifacts: RenderResult
 }
 
-@MainActor
 private struct ActorIsolationSceneVisitor: WindowSceneConfigurationVisitor {
   mutating func visit<Content: View>(
     descriptor _: SceneDescriptor,

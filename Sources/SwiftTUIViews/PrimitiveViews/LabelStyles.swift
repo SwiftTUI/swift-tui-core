@@ -23,7 +23,7 @@ public import SwiftTUICore
 /// `labelStyle(_:)`, which stores it in the environment for that subtree; the
 /// nearest modifier wins.
 ///
-/// A conformance is a `Sendable` value type; a class cannot conform. A style
+/// A conformance is a value type; a class cannot conform. A style
 /// may store dynamic properties, which are prepared before `makeBody` runs.
 ///
 /// Each control has its own copy of the `State` that a style declares, in the
@@ -43,7 +43,9 @@ public import SwiftTUICore
 /// Label("Save") { Text("*") }
 ///   .labelStyle(CaptionLabelStyle())
 /// ```
-public protocol LabelStyle: Sendable {
+///
+/// See <doc:Style-System> and <doc:Authoring-Styles>.
+public protocol LabelStyle {
   /// The view type ``LabelStyle/makeBody(configuration:)`` returns.
   associatedtype Body: View
 
@@ -62,7 +64,7 @@ public protocol LabelStyle: Sendable {
   /// - Parameter configuration: The captured title and icon slots plus the
   ///   style environment for this label.
   /// - Returns: The view that renders in the label's place.
-  @ViewBuilder @MainActor
+  @ViewBuilder
   func makeBody(configuration: LabelStyleConfiguration) -> Body
 
   /// Value-type conformance guard; use its default implementation.
@@ -99,8 +101,9 @@ extension LabelStyle where Self: AnyObject {
 ///
 /// A label has no interactive state, so the configuration carries no binding
 /// and no route wrapper. The framework builds this value while it resolves a
-/// ``Label``; test targets build one directly through the fixture initializer.
-public struct LabelStyleConfiguration: Sendable {
+/// ``Label``; test targets build one directly through the fixture initializer
+/// (see <doc:Testing-Styles>).
+public struct LabelStyleConfiguration {
   /// The captured, authored title.
   ///
   /// Placing this view in the body renders the title the label was declared
@@ -112,7 +115,7 @@ public struct LabelStyleConfiguration: Sendable {
     package init<V: View>(
       stateOwnerScope: StateOwnerScope?,
       accessibilityContext: ResolveContext? = nil,
-      @ViewBuilder content: @escaping @MainActor () -> V
+      @ViewBuilder content: @escaping () -> V
     ) {
       payload = CapturedSubviewPayload(stateOwnerScope: stateOwnerScope, content: content)
         .anchored(in: accessibilityContext, slotName: "AuthoredLabel")
@@ -123,7 +126,7 @@ public struct LabelStyleConfiguration: Sendable {
     /// - Parameter content: The view builder standing in for the authored
     ///   title.
     @_spi(StyleFixtures)
-    public init<V: View>(@ViewBuilder content: @escaping @MainActor () -> V) {
+    public init<V: View>(@ViewBuilder content: @escaping () -> V) {
       payload = CapturedSubviewPayload(content: content)
     }
 
@@ -143,7 +146,7 @@ public struct LabelStyleConfiguration: Sendable {
 
     package init<V: View>(
       stateOwnerScope: StateOwnerScope?,
-      @ViewBuilder content: @escaping @MainActor () -> V
+      @ViewBuilder content: @escaping () -> V
     ) {
       payload = CapturedSubviewPayload(stateOwnerScope: stateOwnerScope, content: content)
     }
@@ -153,7 +156,7 @@ public struct LabelStyleConfiguration: Sendable {
     /// - Parameter content: The view builder standing in for the authored
     ///   icon.
     @_spi(StyleFixtures)
-    public init<V: View>(@ViewBuilder content: @escaping @MainActor () -> V) {
+    public init<V: View>(@ViewBuilder content: @escaping () -> V) {
       payload = CapturedSubviewPayload(content: content)
     }
 
@@ -196,7 +199,7 @@ public struct LabelStyleConfiguration: Sendable {
 /// available as a static on this type. The value participates in retained
 /// reuse: the stateless built-ins compare equal by type, and a custom style
 /// compares by value when it conforms to `Equatable`.
-public struct AnyLabelStyle: Sendable, CustomStringConvertible, CustomDebugStringConvertible {
+public struct AnyLabelStyle: CustomStringConvertible, CustomDebugStringConvertible {
   package let snapshotLabel: String
   private let box: any AnyLabelStyleBox
 
@@ -234,7 +237,6 @@ public struct AnyLabelStyle: Sendable, CustomStringConvertible, CustomDebugStrin
     Self(IconOnlyLabelStyle())
   }
 
-  @MainActor
   package func resolveBody(
     configuration: LabelStyleConfiguration,
     in context: ResolveContext
@@ -267,7 +269,6 @@ public struct AutomaticLabelStyle: LabelStyle {
   ///
   /// - Parameter configuration: The captured title and icon slots.
   /// - Returns: The row that renders in the label's place.
-  @MainActor
   public func makeBody(configuration: LabelStyleConfiguration) -> some View {
     TitleAndIconLabelStyleBody(configuration: configuration)
   }
@@ -294,7 +295,6 @@ public struct TitleAndIconLabelStyle: LabelStyle {
   ///
   /// - Parameter configuration: The captured title and icon slots.
   /// - Returns: The row that renders in the label's place.
-  @MainActor
   public func makeBody(configuration: LabelStyleConfiguration) -> some View {
     TitleAndIconLabelStyleBody(configuration: configuration)
   }
@@ -320,7 +320,6 @@ public struct TitleOnlyLabelStyle: LabelStyle {
   ///
   /// - Parameter configuration: The captured title and icon slots.
   /// - Returns: The title slot, rendered in the label's place.
-  @MainActor
   public func makeBody(configuration: LabelStyleConfiguration) -> some View {
     TitleOnlyLabelStyleBody(configuration: configuration)
   }
@@ -346,7 +345,6 @@ public struct IconOnlyLabelStyle: LabelStyle {
   ///
   /// - Parameter configuration: The captured title and icon slots.
   /// - Returns: The icon slot, rendered in the label's place.
-  @MainActor
   public func makeBody(configuration: LabelStyleConfiguration) -> some View {
     IconOnlyLabelStyleBody(configuration: configuration)
   }
@@ -361,7 +359,6 @@ extension IconOnlyLabelStyle: ReuseTransparentStyle {}
 
 private protocol AnyLabelStyleBox: AnyStyleBox {
 
-  @MainActor
   func resolveBody(
     configuration: LabelStyleConfiguration,
     in context: ResolveContext
@@ -370,7 +367,6 @@ private protocol AnyLabelStyleBox: AnyStyleBox {
 
 extension ConcreteStyleBox: AnyLabelStyleBox where S: LabelStyle {
 
-  @MainActor
   func resolveBody(
     configuration: LabelStyleConfiguration,
     in context: ResolveContext

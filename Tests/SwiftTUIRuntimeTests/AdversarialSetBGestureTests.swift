@@ -495,7 +495,7 @@ private func setBEvent(
 
 private func setBContext(
   _ name: String,
-  requestDeadline: @escaping @MainActor @Sendable (MonotonicInstant) -> Void = { _ in }
+  requestDeadline: @escaping (MonotonicInstant) -> Void = { _ in }
 ) -> GestureRecognizerBuildContext {
   GestureRecognizerBuildContext(
     attachingIdentity: testIdentity("SetBGesture", name),

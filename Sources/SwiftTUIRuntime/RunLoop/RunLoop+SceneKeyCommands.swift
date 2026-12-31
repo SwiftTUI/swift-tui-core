@@ -4,7 +4,6 @@ import SwiftTUIViews
 /// A single window's commands and their focused values travel together.
 /// No view owns a shortcut table. The browser advertises the same winning
 /// bindings (including disabled winners) that the run loop dispatches.
-@MainActor
 package struct ResolvedSceneKeyCommands {
   package private(set) var bindings: [KeyBinding: KeyCommand] = [:]
   private(set) var issues: [RuntimeIssue] = []
@@ -85,7 +84,7 @@ extension RunLoop {
   /// Supplies a scene declaration to a test run loop before its first frame.
   @_spi(Testing)
   public func installKeyCommands(
-    @KeyCommandsBuilder _ content: @escaping @MainActor (FocusedValues) -> KeyCommandSet
+    @KeyCommandsBuilder _ content: @escaping (FocusedValues) -> KeyCommandSet
   ) {
     sceneKeyCommandBuilders.append(content)
   }
@@ -93,7 +92,7 @@ extension RunLoop {
   /// Supplies a command set that reads focused values from its own body.
   @_spi(Testing)
   public func installKeyCommands(
-    @KeyCommandsBuilder _ content: @escaping @MainActor () -> KeyCommandSet
+    @KeyCommandsBuilder _ content: @escaping () -> KeyCommandSet
   ) {
     sceneKeyCommandBuilders.append { _ in content() }
   }

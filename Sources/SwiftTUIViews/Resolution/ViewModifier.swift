@@ -12,7 +12,6 @@ public import SwiftTUICore
 /// only the destination data. To run the modifier with each intermediate
 /// sample, apply it to a shared container such as `VStack`. This also
 /// applies when a transition body returns multiple views.
-@MainActor
 public protocol ViewModifier {
   associatedtype Body: View
   typealias Content = ViewModifierContent<Self>
@@ -64,7 +63,6 @@ extension ViewModifier where Body == Never {
 // | `PlaceholderContentView` | public  | The stand-in that a closure-taking modifier, for  |
 // |                          |         | example `animation(_:body:)`, gives to its        |
 // |                          |         | closure. A SwiftUI name.                          |
-@MainActor
 package struct ModifierResolveInputs<Base: View> {
   package let base: Base
   package let authoringScope: CapturedSubviewScope?
@@ -293,7 +291,6 @@ package struct ModifierResolveInputs<Base: View> {
   }
 }
 
-@MainActor
 package protocol PrimitiveViewModifier: ViewModifier where Body == Never {
   func makeResolveWork<Base: View>(
     content: ModifierResolveInputs<Base>, in context: ResolveContext
@@ -320,7 +317,6 @@ package protocol PrimitiveViewModifier: ViewModifier where Body == Never {
 /// the lease, and a content with a dynamic-property surface denies the outer
 /// reuse door. `ContextEditingModifierTotalityTests` lists every modifier that
 /// edits its content's context and still states nothing.
-@MainActor
 package protocol ContextEditingPrimitiveViewModifier: PrimitiveViewModifier {
   /// Returns the exact same-node context in which this modifier resolves its
   /// content.
@@ -353,7 +349,6 @@ extension IterativePrimitiveViewModifier {
 
 /// Keep the base and its scope together across type erasure. A composed
 /// modifier sees the same carrier type for every base it can be applied to.
-@MainActor
 protocol ComposedModifierInputs {
   func resolveContent(in context: ResolveContext) -> ResolveWork<[ResolvedNode]>
   func compareInputs(to other: any ComposedModifierInputs) -> MemoComparison?
@@ -444,7 +439,6 @@ public struct ModifiedContent<Content, Modifier> {
   public var modifier: Modifier
   package var authoringScope: CapturedSubviewScope
 
-  @MainActor
   public init(content: Content, modifier: Modifier) {
     self.content = content
     self.modifier = modifier

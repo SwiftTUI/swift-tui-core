@@ -50,7 +50,6 @@ extension View {
   }
 }
 
-@MainActor
 private final class CellPreparationRecord {
   weak var run: AnyObject?
   init(_ run: AnyObject) { self.run = run }

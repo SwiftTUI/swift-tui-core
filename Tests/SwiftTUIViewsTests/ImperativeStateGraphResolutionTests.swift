@@ -31,7 +31,8 @@ struct ImperativeStateGraphResolutionTests {
   /// accessors below), reproducing the shape that left `LogoTab.isDragging`
   /// stale. The slot ordinal is pinned so the test can inspect the graph slot
   /// directly.
-  private struct BodyNeverReadsFlagProbe: View {
+  @MainActor
+  private struct BodyNeverReadsFlagProbe: @MainActor View {
     static let flagColumn: UInt = 7
 
     @State private var flag: Bool
@@ -201,7 +202,8 @@ struct ImperativeStateGraphResolutionTests {
     var binding: Binding<Payload?>?
   }
 
-  private struct PayloadProbe: View {
+  @MainActor
+  private struct PayloadProbe: @MainActor View {
     @State private var payload: Payload?
     let capture: PayloadCapture
 

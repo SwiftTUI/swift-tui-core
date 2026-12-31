@@ -334,7 +334,7 @@ public struct TimelineView<Schedule: TimelineSchedule, Content: View>: View {
   /// The schedule driving updates.
   public let schedule: Schedule
   /// The closure that produces the content for a given context.
-  public let content: @MainActor (TimelineViewContext) -> Content
+  public let content: (TimelineViewContext) -> Content
   /// The state owner scope of the body that created `content`; the closure
   /// is evaluated under it so an enclosing view's `@State` reads through its
   /// own owner (see ``KeyframeAnimator``).
@@ -351,7 +351,7 @@ public struct TimelineView<Schedule: TimelineSchedule, Content: View>: View {
   public init(
     _ schedule: Schedule,
     @ViewBuilder content:
-      @escaping @MainActor (TimelineViewContext) -> Content
+      @escaping (TimelineViewContext) -> Content
   ) {
     self.schedule = schedule
     self.content = content
@@ -387,7 +387,6 @@ public struct TimelineView<Schedule: TimelineSchedule, Content: View>: View {
       }
   }
 
-  @MainActor
   private func run(mode: TimelineScheduleMode) async {
     // Keep the displayed pose, without an extra phase jump when policy flips.
     // Returning to normal reanchors future ticks and never replays a backlog.

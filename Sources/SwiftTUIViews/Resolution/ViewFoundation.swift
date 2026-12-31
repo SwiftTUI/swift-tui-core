@@ -3,7 +3,6 @@ package struct Resolver {
   package init() {}
 
   /// Resolves `root` in the supplied context.
-  @MainActor
   package func resolve<V: View>(
     _ root: V,
     in context: ResolveContext = .init()
@@ -12,7 +11,6 @@ package struct Resolver {
   }
 }
 
-@MainActor
 package func scopedAnyView<V: View>(
   stateOwnerScope: StateOwnerScope? = currentStateOwnerScope(),
   _ build: () -> V
@@ -27,7 +25,6 @@ package func scopedAnyView<V: View>(
   }
 }
 
-@MainActor
 package func appendDeclaredChildNodes<V: View>(
   _ view: V,
   in context: ResolveContext,
@@ -76,7 +73,6 @@ package func appendDeclaredChildNodes<V: View>(
   }
 }
 
-@MainActor
 package func resolveDeclaredChildren<V: View>(
   _ view: V,
   in context: ResolveContext,
@@ -124,7 +120,6 @@ package func assignEntityIdentityOccurrences(to resolved: inout [ResolvedNode]) 
 /// cheaply before deciding which children actually need to be resolved.
 /// Only evaluating selected children avoids firing lifecycle handlers
 /// (`.onAppear`, `.task`) on subtrees that should not yet be live.
-@MainActor
 package func enumerateDeclaredChildViews<V: View>(
   _ view: V,
   in context: ResolveContext,
@@ -133,7 +128,7 @@ package func enumerateDeclaredChildViews<V: View>(
   visitor: (
     _ child: Any,
     _ childContext: ResolveContext,
-    _ resolveOne: @escaping @MainActor () -> ResolvedNode
+    _ resolveOne: @escaping () -> ResolvedNode
   ) -> Void
 ) {
   let erased: Any = view
@@ -162,7 +157,6 @@ package func enumerateDeclaredChildViews<V: View>(
   }
 }
 
-@MainActor
 package func appendScopedDeclaredBuilderChildren<V: View>(
   from view: V,
   into children: inout [ScopedContentPayload]
@@ -177,7 +171,6 @@ package func appendScopedDeclaredBuilderChildren<V: View>(
   )
 }
 
-@MainActor
 package func appendScopedDeclaredBuilderChildren<V: View>(
   from view: V,
   in context: DeclaredPayloadTraversalContext,
@@ -203,7 +196,6 @@ package func appendScopedDeclaredBuilderChildren<V: View>(
   )
 }
 
-@MainActor
 package func scopedDeclaredBuilderChildren<V: View>(
   from view: V
 ) -> [ScopedContentPayload] {
@@ -215,7 +207,6 @@ package func scopedDeclaredBuilderChildren<V: View>(
   return children
 }
 
-@MainActor
 package func appendLazyDeclaredBuilderChildren<V: View>(
   from view: V,
   debugName: String,
@@ -240,7 +231,6 @@ package func appendLazyDeclaredBuilderChildren<V: View>(
   )
 }
 
-@MainActor
 package func lazyDeclaredBuilderChildren<V: View>(
   from view: V,
   debugName: String,
@@ -258,7 +248,6 @@ package func lazyDeclaredBuilderChildren<V: View>(
   return children
 }
 
-@MainActor
 package func resolveElements<V: View>(_ view: V, in context: ResolveContext) -> [ResolvedNode] {
   resolveElementsWork(view, in: context).run()
 }
@@ -286,7 +275,6 @@ package func resolveElements<V: View>(_ view: V, in context: ResolveContext) -> 
 /// the host reads the element's identity and entity off the payload's top
 /// node, which is what lets payload identities follow element IDs across a
 /// reorder.
-@MainActor
 package func normalizeResolvedElements(
   _ resolvedElements: [ResolvedNode],
   in context: ResolveContext,
@@ -326,10 +314,9 @@ struct ViewEvaluationProducer<Content: View> {
   let entityIdentity: EntityIdentity
   let structuralPath: StructuralPath
   var declaredChildReplayBoundary: DeclaredChildReplayBoundary? = nil
-  let makeView: @MainActor (ResolveContext) -> Content
+  let makeView: (ResolveContext) -> Content
 }
 
-@MainActor
 func installViewEvaluator<V: View>(
   for view: V,
   in context: ResolveContext,
@@ -444,7 +431,6 @@ func installViewEvaluator<V: View>(
   }
 }
 
-@MainActor
 package func resolveNode<V: View>(
   _ view: V,
   in context: ResolveContext
@@ -456,7 +442,6 @@ package func resolveNode<V: View>(
   )
 }
 
-@MainActor
 func resolveNode<V: View>(
   _ view: V,
   in context: ResolveContext,
@@ -484,7 +469,6 @@ func resolveNode<V: View>(
 /// The memo shadow oracle (``MemoSkipTrace``) measures the *full* reflective
 /// addressable population on the frames `graph` samples, so it captures every
 /// value, planned or not.
-@MainActor
 func shouldCaptureMemoViewValue<V: View>(_ view: V, in graph: ViewGraph?) -> Bool {
   if MemoSkipTrace.observes(graph) { return true }
   return MemoComparisonPlanCache.hasPlan(for: V.self)
@@ -507,7 +491,6 @@ struct MemoComputationObservation {
 /// view value is structurally equal to the committed value, and it passes the
 /// non-dirty reuse guards — returns a token for the shadow oracle. Records
 /// blocked-field reasons (closure / AnyView / existential) along the way.
-@MainActor
 func beginMemoObservation<V: View>(
   _ view: V,
   graphNode: SwiftTUICore.ViewNode?,
@@ -597,7 +580,6 @@ func beginMemoObservation<V: View>(
   }
 }
 
-@MainActor
 func finishMemoObservation(
   _ observation: MemoComputationObservation,
   newResolved: ResolvedNode,
@@ -627,7 +609,6 @@ func finishMemoObservation(
   }
 }
 
-@MainActor
 package func rebasedStateOwnerScope(
   _ stateOwnerScope: StateOwnerScope,
   viewNode: SwiftTUICore.ViewNode?

@@ -328,7 +328,7 @@ struct MatchedGeometryTransitionTests {
 // MARK: - Fixtures
 
 @MainActor
-private struct MatchedTransitionRasterFixture: View {
+private struct MatchedTransitionRasterFixture: @MainActor View {
   let right: Bool
 
   var body: some View {

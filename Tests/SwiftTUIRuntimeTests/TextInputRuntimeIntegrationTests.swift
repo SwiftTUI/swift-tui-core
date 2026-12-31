@@ -592,7 +592,7 @@ private final class PasteTextBox {
 }
 
 @MainActor
-private struct PasteTextFieldFixture: View {
+private struct PasteTextFieldFixture: @MainActor View {
   let box: PasteTextBox
 
   var body: some View {
@@ -603,7 +603,7 @@ private struct PasteTextFieldFixture: View {
 }
 
 @MainActor
-private struct TabTraversalTextFieldFixture: View {
+private struct TabTraversalTextFieldFixture: @MainActor View {
   let first: PasteTextBox
   let second: PasteTextBox
 
@@ -620,7 +620,7 @@ private struct TabTraversalTextFieldFixture: View {
 }
 
 @MainActor
-private struct PasteSecureFieldFixture: View {
+private struct PasteSecureFieldFixture: @MainActor View {
   let box: PasteTextBox
 
   var body: some View {
@@ -631,7 +631,7 @@ private struct PasteSecureFieldFixture: View {
 }
 
 @MainActor
-private struct PasteTextEditorFixture: View {
+private struct PasteTextEditorFixture: @MainActor View {
   let box: PasteTextBox
 
   var body: some View {
@@ -675,6 +675,7 @@ private func makeTextInputRunLoop<V: View>(
     viewBuilder: { _, _ in content() }
   )
   focusTracker.invalidator = runLoop.scheduler
+  runLoop.adoptSession(owner: MainActor.shared)
   return (runLoop, host)
 }
 
@@ -732,13 +733,11 @@ private class TextInputRuntimeTerminalHost: TerminalHost,
   func moveCursor(to point: CellPoint) throws { movedCursorPoints.append(point) }
 
   @discardableResult
-  @MainActor
   func writeClipboard(_ text: String) throws -> Bool {
     clipboardWrites.append(text)
     return true
   }
 
-  @MainActor
   func readClipboard() throws -> String? {
     clipboardReadCount += 1
     return clipboardReadText

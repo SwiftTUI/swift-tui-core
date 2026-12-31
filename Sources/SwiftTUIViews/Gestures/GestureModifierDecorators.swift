@@ -17,12 +17,11 @@ import SwiftTUICore
 
 // MARK: - .onEnded
 
-@MainActor
 final class OnEndedDecorator<V>: GestureRecognizer {
   typealias Value = V
   let inner: AnyGestureRecognizer
   private(set) var stateOwnerScope: ImperativeStateOwnerScopeSnapshot?
-  private(set) var action: @MainActor (V) -> Void
+  private(set) var action: (V) -> Void
   private var didFire = false
 
   func reArm() {
@@ -34,7 +33,7 @@ final class OnEndedDecorator<V>: GestureRecognizer {
   init(
     inner: AnyGestureRecognizer,
     stateOwnerScope: ImperativeStateOwnerScopeSnapshot?,
-    action: @escaping @MainActor (V) -> Void
+    action: @escaping (V) -> Void
   ) {
     self.inner = inner
     self.stateOwnerScope = stateOwnerScope
@@ -91,12 +90,11 @@ final class OnEndedDecorator<V>: GestureRecognizer {
 
 // MARK: - .onChanged
 
-@MainActor
 final class OnChangedDecorator<V: Equatable>: GestureRecognizer {
   typealias Value = V
   let inner: AnyGestureRecognizer
   private(set) var stateOwnerScope: ImperativeStateOwnerScopeSnapshot?
-  private(set) var action: @MainActor (V) -> Void
+  private(set) var action: (V) -> Void
   private var lastValue: V?
 
   func reArm() {
@@ -108,7 +106,7 @@ final class OnChangedDecorator<V: Equatable>: GestureRecognizer {
   init(
     inner: AnyGestureRecognizer,
     stateOwnerScope: ImperativeStateOwnerScopeSnapshot?,
-    action: @escaping @MainActor (V) -> Void
+    action: @escaping (V) -> Void
   ) {
     self.inner = inner
     self.stateOwnerScope = stateOwnerScope
@@ -164,12 +162,11 @@ final class OnChangedDecorator<V: Equatable>: GestureRecognizer {
 
 // MARK: - .map
 
-@MainActor
 final class MapDecorator<From, To>: GestureRecognizer {
   typealias Value = To
   let inner: AnyGestureRecognizer
   private(set) var stateOwnerScope: ImperativeStateOwnerScopeSnapshot?
-  private(set) var transform: @MainActor (From) -> To
+  private(set) var transform: (From) -> To
 
   func reArm() {
     inner.reArm()
@@ -178,7 +175,7 @@ final class MapDecorator<From, To>: GestureRecognizer {
   init(
     inner: AnyGestureRecognizer,
     stateOwnerScope: ImperativeStateOwnerScopeSnapshot?,
-    transform: @escaping @MainActor (From) -> To
+    transform: @escaping (From) -> To
   ) {
     self.inner = inner
     self.stateOwnerScope = stateOwnerScope
@@ -224,14 +221,13 @@ final class MapDecorator<From, To>: GestureRecognizer {
 
 // MARK: - .updating($gestureState)
 
-@MainActor
 final class UpdatingDecorator<V, S>: GestureRecognizer {
   typealias Value = V
 
   let inner: AnyGestureRecognizer
   private(set) var binding: GestureStateBinding<S>
   private(set) var stateOwnerScope: ImperativeStateOwnerScopeSnapshot?
-  private(set) var updater: @MainActor (V, inout S, inout Transaction) -> Void
+  private(set) var updater: (V, inout S, inout Transaction) -> Void
 
   /// Tracks whether this decorator's updater has actually written to
   /// `binding` during the gesture's lifetime. Guards `binding.resetToSeed()`:
@@ -254,7 +250,7 @@ final class UpdatingDecorator<V, S>: GestureRecognizer {
     inner: AnyGestureRecognizer,
     binding: GestureStateBinding<S>,
     stateOwnerScope: ImperativeStateOwnerScopeSnapshot?,
-    updater: @escaping @MainActor (V, inout S, inout Transaction) -> Void
+    updater: @escaping (V, inout S, inout Transaction) -> Void
   ) {
     self.inner = inner
     self.binding = binding

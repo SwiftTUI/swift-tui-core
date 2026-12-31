@@ -422,7 +422,8 @@ private final class GeometrySheetAnimationLog {
   func dismissed() { dismissals += 1 }
 }
 
-private struct AnimatedGeometrySheet: View {
+@MainActor
+private struct AnimatedGeometrySheet: @MainActor View {
   let inside: Bool
   let log: GeometrySheetAnimationLog
   @State private var shown = false

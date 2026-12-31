@@ -688,7 +688,8 @@ final class AnimatableValueLog {
 /// A modifier that is both `@MainActor`, as every `ViewModifier` is, and
 /// `Animatable`, which is nonisolated: `animatableData` is declared
 /// `nonisolated`, and reads a `Sendable` stored property.
-private struct ProgressFade: ViewModifier, Animatable {
+@MainActor
+private struct ProgressFade: @MainActor ViewModifier, Animatable {
   var progress: Double
   let log: AnimatableValueLog
 
@@ -704,7 +705,8 @@ private struct ProgressFade: ViewModifier, Animatable {
   }
 }
 
-private struct ColumnShift: ViewModifier, Animatable {
+@MainActor
+private struct ColumnShift: @MainActor ViewModifier, Animatable {
   var progress: Double
   let log: AnimatableValueLog
 
@@ -719,7 +721,8 @@ private struct ColumnShift: ViewModifier, Animatable {
   }
 }
 
-private struct SampledShiftAndFade: ViewModifier, Animatable {
+@MainActor
+private struct SampledShiftAndFade: @MainActor ViewModifier, Animatable {
   var progress: Double
   let log: AnimatableValueLog
   var disableContent = false
@@ -742,7 +745,8 @@ private struct SampledShiftAndFade: ViewModifier, Animatable {
 }
 
 /// `ProgressFade` without the conformance.
-private struct PlainProgressFade: ViewModifier {
+@MainActor
+private struct PlainProgressFade: @MainActor ViewModifier {
   var progress: Double
   let log: AnimatableValueLog
 
@@ -753,7 +757,8 @@ private struct PlainProgressFade: ViewModifier {
   }
 }
 
-private struct LevelGauge: View, Animatable {
+@MainActor
+private struct LevelGauge: @MainActor View, Animatable {
   var level: Double
   let log: AnimatableValueLog
   var secondary = false
@@ -770,7 +775,8 @@ private struct LevelGauge: View, Animatable {
 }
 
 /// A view whose body root is a conditional.
-private struct BranchingGauge: View, Animatable {
+@MainActor
+private struct BranchingGauge: @MainActor View, Animatable {
   var level: Double
   let log: AnimatableValueLog
 
@@ -790,7 +796,8 @@ private struct BranchingGauge: View, Animatable {
 }
 
 /// A view whose body root is a lone `Group`.
-private struct GroupedGauge: View, Animatable {
+@MainActor
+private struct GroupedGauge: @MainActor View, Animatable {
   var level: Double
   let log: AnimatableValueLog
 
@@ -808,7 +815,8 @@ private struct GroupedGauge: View, Animatable {
 }
 
 /// A conformer with nothing to animate.
-private struct EmptyDataBadge: ViewModifier, Animatable {
+@MainActor
+private struct EmptyDataBadge: @MainActor ViewModifier, Animatable {
   var label: String
   let log: AnimatableValueLog
 
@@ -826,7 +834,8 @@ private struct EmptyDataBadge: ViewModifier, Animatable {
   }
 }
 
-private struct HostedCounter: View {
+@MainActor
+private struct HostedCounter: @MainActor View {
   @State private var count = 0
   let log: AnimatableValueLog
 
@@ -837,7 +846,8 @@ private struct HostedCounter: View {
   }
 }
 
-private struct BesideOwner: View {
+@MainActor
+private struct BesideOwner: @MainActor View {
   let log: AnimatableValueLog
 
   var body: some View {
@@ -849,7 +859,8 @@ private struct BesideOwner: View {
   }
 }
 
-private struct ApartFromOwner: View {
+@MainActor
+private struct ApartFromOwner: @MainActor View {
   let log: AnimatableValueLog
 
   var body: some View {
@@ -916,7 +927,7 @@ enum AnimatableValueFrames {
     let controller = renderer.internalAnimationController
     let root = testIdentity("animatable-value", "frames", name)
     let start = MonotonicInstant(offset: .seconds(100))
-    return await withAnimationSinks(controller) {
+    return await withAnimationSinks(renderer) {
       controller.register(animation)
       _ = await renderer.renderArtifactsAsync(
         view(0, log), context: .init(identity: root), proposal: proposal, frameInstant: start)
@@ -1172,7 +1183,8 @@ final class AnimatableValueProbe<Content: View> {
   }
 }
 
-struct AnimatableValueProbeRoot<Content: View>: View {
+@MainActor
+struct AnimatableValueProbeRoot<Content: View>: @MainActor View {
   @State private var progress: Double
   @State private var policy: AnimatableValueProbePolicy
   /// Whether the view under test has a view below it. A view that departs
@@ -1217,7 +1229,8 @@ struct AnimatableValueProbeRoot<Content: View>: View {
 @MainActor
 private final class PlainChildWriteBinding { var dimmed: Binding<Bool>? }
 
-private struct PlainChildWriteView: View {
+@MainActor
+private struct PlainChildWriteView: @MainActor View {
   let binding: PlainChildWriteBinding
   @State private var dimmed = false
   var body: some View {
@@ -1232,7 +1245,8 @@ private final class ValueMoveLog {
   var samples: [(owner: ViewNodeID, value: Double)] = []
 }
 
-private struct MovingValueGauge: View, Animatable {
+@MainActor
+private struct MovingValueGauge: @MainActor View, Animatable {
   var level: Double
   let movement: ValueMoveLog
   nonisolated var animatableData: Double {
@@ -1252,7 +1266,8 @@ private struct MovingValueGauge: View, Animatable {
   }
 }
 
-private struct ValueMoveScene: View {
+@MainActor
+private struct ValueMoveScene: @MainActor View {
   var level: Double
   let movement: ValueMoveLog
   let replace: Bool

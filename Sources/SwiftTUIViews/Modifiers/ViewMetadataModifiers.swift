@@ -295,7 +295,6 @@ extension IDModifier: EntityRouteProvidingModifier {
   }
 }
 
-@MainActor
 private func exactEntityIdentity(
   _ identity: Identity,
   occurrence: Int = 0,
@@ -357,7 +356,7 @@ package struct ExactIdentityModifier: IterativePrimitiveViewModifier, Sendable, 
           in: routedContext
         )
       }.map { hosted in
-        return [
+        [
           ResolvedNode(
             identity: context.identity,
             kind: .view(.explicitIdentityHost),

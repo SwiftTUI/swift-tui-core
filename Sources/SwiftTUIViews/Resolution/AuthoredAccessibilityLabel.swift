@@ -63,7 +63,6 @@ extension AuthoredAccessibilityLabel: AdditionalDynamicPropertyUpdating {
 }
 
 extension SemanticMetadata {
-  @MainActor
   package func namingControl<Label: View>(with label: Label) -> Self {
     var metadata = self
     metadata.usesAuthoredAccessibilityLabel = true
@@ -78,7 +77,6 @@ extension SemanticMetadata {
 
 /// Styles may omit a generic authored slot. Resolve that slot only when no placed
 /// source exists, retaining its captured authoring scope without painting it twice.
-@MainActor
 package func retainingAuthoredAccessibilitySlot<Slot: View>(
   in styled: ResolvedNode, slot: Slot, required: Bool, isValue: Bool = false,
   context: ResolveContext

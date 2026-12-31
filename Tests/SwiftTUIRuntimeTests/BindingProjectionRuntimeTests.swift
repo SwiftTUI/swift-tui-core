@@ -149,7 +149,8 @@ private struct ProjectedWriteProbe: View {
   }
 }
 
-private struct AmbientVersusStoredProbe: View {
+@MainActor
+private struct AmbientVersusStoredProbe: @MainActor View {
   @State private var level = 0.0
   let stored: Animation
   let ambient: Animation

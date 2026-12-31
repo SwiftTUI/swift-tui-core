@@ -450,7 +450,7 @@ private final class DataDrivenBooleanSource {
 }
 
 @MainActor
-private struct DataDrivenInactiveFixture: View {
+private struct DataDrivenInactiveFixture: @MainActor View {
   let probe: DataDrivenPresentationProbe
   @State private var presented = false
 
@@ -463,7 +463,7 @@ private struct DataDrivenInactiveFixture: View {
 }
 
 @MainActor
-private struct DataDrivenItemEscapeFixture: View {
+private struct DataDrivenItemEscapeFixture: @MainActor View {
   let probe: DataDrivenPresentationProbe
   @State private var item: DataDrivenPresentationItem?
 
@@ -481,7 +481,7 @@ private struct DataDrivenItemEscapeFixture: View {
 }
 
 @MainActor
-private struct DataDrivenDirectMutationFixture: View {
+private struct DataDrivenDirectMutationFixture: @MainActor View {
   let probe: DataDrivenPresentationProbe
   @State private var presented = false
 
@@ -497,7 +497,7 @@ private struct DataDrivenDirectMutationFixture: View {
 }
 
 @MainActor
-private struct DataDrivenItemReplacementFixture: View {
+private struct DataDrivenItemReplacementFixture: @MainActor View {
   let probe: DataDrivenPresentationProbe
   @State private var item: DataDrivenPresentationItem?
 
@@ -515,7 +515,7 @@ private struct DataDrivenItemReplacementFixture: View {
 }
 
 @MainActor
-private struct DataDrivenItemReplacementContent: View {
+private struct DataDrivenItemReplacementContent: @MainActor View {
   var current: DataDrivenPresentationItem
   var item: Binding<DataDrivenPresentationItem?>
   @State private var localCount = 0
@@ -536,7 +536,7 @@ private struct DataDrivenItemReplacementContent: View {
 }
 
 @MainActor
-private struct DataDrivenSourceRemovalFixture: View {
+private struct DataDrivenSourceRemovalFixture: @MainActor View {
   let probe: DataDrivenPresentationProbe
   @State private var showsPresenter = true
 
@@ -553,7 +553,7 @@ private struct DataDrivenSourceRemovalFixture: View {
 }
 
 @MainActor
-private struct DataDrivenDismissOwnerFixture: View {
+private struct DataDrivenDismissOwnerFixture: @MainActor View {
   @State private var presented = false
   @State private var dismissCount = 0
 
@@ -569,7 +569,7 @@ private struct DataDrivenDismissOwnerFixture: View {
 }
 
 @MainActor
-private struct DataDrivenPopoverFixture: View {
+private struct DataDrivenPopoverFixture: @MainActor View {
   let probe: DataDrivenPresentationProbe
   @State private var presented = false
 
@@ -582,7 +582,7 @@ private struct DataDrivenPopoverFixture: View {
 }
 
 @MainActor
-private struct DataDrivenPaletteFixture: View {
+private struct DataDrivenPaletteFixture: @MainActor View {
   let probe: DataDrivenPresentationProbe
   @State private var presented = false
 
@@ -597,7 +597,7 @@ private struct DataDrivenPaletteFixture: View {
 }
 
 @MainActor
-private struct DataDrivenDefaultAlertFixture: View {
+private struct DataDrivenDefaultAlertFixture: @MainActor View {
   let probe: DataDrivenPresentationProbe
   @State private var item: DataDrivenPresentationItem?
 
@@ -613,7 +613,7 @@ private struct DataDrivenDefaultAlertFixture: View {
 }
 
 @MainActor
-private struct DataDrivenFullScreenFixture: View {
+private struct DataDrivenFullScreenFixture: @MainActor View {
   let probe: DataDrivenPresentationProbe
   @State private var presented = false
 
@@ -632,7 +632,7 @@ private struct DataDrivenFullScreenFixture: View {
 }
 
 @MainActor
-private struct DataDrivenTipFixture: View {
+private struct DataDrivenTipFixture: @MainActor View {
   let probe: DataDrivenPresentationProbe
   @State private var presented = false
 
@@ -647,7 +647,7 @@ private struct DataDrivenTipFixture: View {
 }
 
 @MainActor
-private struct DataDrivenToastFixture: View {
+private struct DataDrivenToastFixture: @MainActor View {
   let presented: DataDrivenBooleanSource
   let probe: DataDrivenPresentationProbe
 

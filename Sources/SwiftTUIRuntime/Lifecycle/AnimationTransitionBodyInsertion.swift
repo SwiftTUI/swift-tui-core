@@ -64,6 +64,8 @@ enum AnimationTransitionBodyInsertion {
 
     /// The scratch trees and the boundary identities needed for the placed drawing.
     var roots: [ResolvedNode] = []
+    /// The realizers of the layout-dependent content in ``roots``.
+    var layoutContentTable: LayoutDependentContentTable?
     var boundaries: Set<Identity> = []
     /// Every node of the body except the content stand-ins, in tree order.
     var wrappers: [Wrapper] = []
@@ -115,14 +117,14 @@ enum AnimationTransitionBodyInsertion {
   ///
   /// `evaluated` is the phase when the caller has evaluated it already, with
   /// a sink of its own. Without it the phase is evaluated here.
-  @MainActor
   static func willAppearRoots(
     of registration: TransitionBodyRegistration,
     evaluated: TransitionPhaseTree? = nil,
     root: ResolvedNode,
     parents: [Identity: Identity]
-  ) -> [ResolvedNode] {
-    (evaluated ?? registration.resolve(phase: .willAppear)).roots.map { phaseRoot in
+  ) -> TransitionPhaseTree {
+    var tree = evaluated ?? registration.resolve(phase: .willAppear)
+    tree.roots = tree.roots.map { phaseRoot in
       var phaseRoot = phaseRoot
       if let stamps = registration.rootStamps[phaseRoot.identity],
         let live = subtree(at: phaseRoot.identity, root: root, parents: parents)
@@ -132,6 +134,7 @@ enum AnimationTransitionBodyInsertion {
       }
       return phaseRoot
     }
+    return tree
   }
 
   /// Evaluates the `.willAppear` phase of `registration` and flattens it.
@@ -141,17 +144,18 @@ enum AnimationTransitionBodyInsertion {
   /// `Animatable` views and modifiers starts
   /// (``willAppearRoots(of:evaluated:root:parents:)``). The phase is then not
   /// evaluated a second time.
-  @MainActor
   static func origin(
     of registration: TransitionBodyRegistration,
     in frame: Frame,
-    willAppearRoots: [ResolvedNode]? = nil
+    willAppearRoots: TransitionPhaseTree? = nil
   ) -> Origin {
     var origin = Origin()
-    let roots =
+    let tree =
       willAppearRoots
       ?? Self.willAppearRoots(of: registration, root: frame.root, parents: frame.parents)
+    let roots = tree.roots
     origin.roots = roots
+    origin.layoutContentTable = tree.layoutContentTable
     origin.boundaries = Set(registration.boundaryIdentities)
     for root in roots {
       collect(root, into: &origin)
@@ -173,7 +177,6 @@ enum AnimationTransitionBodyInsertion {
   /// nodes of `origin` inside that subtree whose slots differ from the live
   /// tree's, and the content views that inherit a foreground style or a tint
   /// the body changed.
-  @MainActor
   static func changes(
     from origin: Origin,
     insertedIdentity: Identity,
@@ -183,7 +186,12 @@ enum AnimationTransitionBodyInsertion {
     if let source = origin.roots.first(where: { $0.identity == insertedIdentity }),
       let destination = subtree(at: insertedIdentity, root: frame.root, parents: frame.parents),
       let drawing = TransitionBodyDrawing.change(
-        from: source, to: destination, frozen: nil, boundaries: origin.boundaries)
+        from: source,
+        to: destination,
+        frozen: nil,
+        boundaries: origin.boundaries,
+        contentTable: origin.layoutContentTable
+      )
     {
       changes.append(drawing)
     }

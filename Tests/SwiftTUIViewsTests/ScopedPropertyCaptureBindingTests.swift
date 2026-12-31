@@ -1,4 +1,5 @@
 import Observation
+import Synchronization
 import Testing
 
 @testable import SwiftTUICore
@@ -204,13 +205,17 @@ struct ScopedPropertyCaptureBindingTests {
     #expect(read() == ["declaration"])
   }
 
+  /// Stands in for a graph's run loop: publishes the graph's live focused
+  /// values.
   @MainActor
   private final class Provider {
-    var values: FocusedValues?
+    private let graph: ViewGraph
+    /// The registry holds the publisher weakly: no owner, no live values.
+    private var owner: ViewGraph? = ViewGraph()
     var first = 4
     var second = 4
 
-    init() { values = .init() }
+    init(graph: ViewGraph) { self.graph = graph }
 
     func publish(_ title: String, second: Bool = false) {
       var next = FocusedValues()
@@ -220,25 +225,29 @@ struct ScopedPropertyCaptureBindingTests {
         ? Binding(
           get: { [weak self] in self?.second ?? 0 }, set: { [weak self] in self?.second = $0 })
         : Binding(
-          get: { [weak self] in self?.first ?? 0 }, set: { [weak self] in self?.first = $0 })
-      values = next
+          get: { [weak self] in self?.first ?? 0 },
+          set: { [weak self] in self?.first = $0 }
+        )
+      guard let owner else { return }
+      LiveFocusedValuesRegistry.publish(
+        next,
+        for: graph.stateGraphScopeID,
+        owner: owner,
+        in: graph.liveGraphs
+      )
     }
+
+    func retire() { owner = nil }
   }
 
   @Test("captured focused readers remain live and select the current publisher in their own graph")
   func liveFocusedServices() throws {
     let first = ViewGraph()
     let second = ViewGraph()
-    let provider = Provider()
+    let provider = Provider(graph: first)
     provider.publish("first")
-    LiveFocusedValuesRegistry.register(scope: first.stateGraphScopeID) { [weak provider] in
-      provider?.values
-    }
-    let otherProvider = Provider()
+    let otherProvider = Provider(graph: second)
     otherProvider.publish("foreign")
-    LiveFocusedValuesRegistry.register(scope: second.stateGraphScopeID) { [weak otherProvider] in
-      otherProvider?.values
-    }
     let log = Log()
     resolve(log, graph: first)
     let title = try #require(log.title)
@@ -263,8 +272,10 @@ struct ScopedPropertyCaptureBindingTests {
     press.captureTitle = "press"
     LiveFocusedValuesRegistry.withFocusedValuesOverride(press) { #expect(title() == "press") }
     #expect(title() == "second")
-    provider.values = nil
-    withImperativeStateOwnerScope(log.scope) { #expect(title() == "declaration") }
+    provider.retire()
+    // With no publisher left, a reader keeps the values its resolve saw: the
+    // set that its graph's run loop had published by then.
+    withImperativeStateOwnerScope(log.scope) { #expect(title() == "first") }
   }
 
   @MainActor
@@ -278,11 +289,13 @@ struct ScopedPropertyCaptureBindingTests {
   func environmentForms() throws {
     let declared = CaptureEnvironmentModel()
     let registered = CaptureEnvironmentModel()
+    let declaredCalls = Mutex(0)
+    let registeredCalls = Mutex(0)
     var declaration = environment("declaration")
     declaration[CaptureEnvironmentModel.self] = declared
     declaration._isFocused = true
     declaration.requestTermination = RequestTerminationAction {
-      declared.calls += 1
+      declaredCalls.withLock { $0 += 1 }
       return true
     }
     let prepared = EnvironmentValuesStorage.binding(declaration) {
@@ -291,12 +304,12 @@ struct ScopedPropertyCaptureBindingTests {
     #expect(prepared.model === declared)
     #expect(prepared.focus)
     #expect(prepared.action())
-    #expect(declared.calls == 1)
+    #expect(declaredCalls.withLock { $0 } == 1)
 
     var registration = environment("registration")
     registration[CaptureEnvironmentModel.self] = registered
     registration.requestTermination = RequestTerminationAction {
-      registered.calls += 1
+      registeredCalls.withLock { $0 += 1 }
       return true
     }
     let snapshot = try #require(
@@ -309,8 +322,8 @@ struct ScopedPropertyCaptureBindingTests {
       #expect(!prepared.focus)
       #expect(prepared.action())
     }
-    #expect(declared.calls == 1)
-    #expect(registered.calls == 1)
+    #expect(declaredCalls.withLock { $0 } == 1)
+    #expect(registeredCalls.withLock { $0 } == 1)
     #expect(prepared.model === declared)
   }
 }

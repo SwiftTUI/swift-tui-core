@@ -1,5 +1,6 @@
 import Foundation
 @_spi(Testing) import SwiftTUITestSupport
+import Synchronization
 import Testing
 
 @_spi(Testing) @testable import SwiftTUICore
@@ -44,6 +45,7 @@ final class AnimatorRuntimeHarness<Content: View> {
       focusTracker: focusTracker,
       runtimeConfiguration: RuntimeConfiguration(motion: motion),
       proposal: .init(width: size.width, height: size.height),
+      liveGraphs: .mainActor,
       viewBuilder: ScopedMapper { _ in content() }
     )
     focusTracker.invalidator = scheduler
@@ -253,11 +255,15 @@ final class AnimatorEmptySignalReader: SignalReading {
   }
 }
 
-@MainActor
 final class AnimatorFrameDiagnosticSink: FrameDiagnosticSink {
-  private(set) var records: [FrameDiagnosticRecord] = []
+  private let _records = Mutex<[FrameDiagnosticRecord]>([])
+
+  var records: [FrameDiagnosticRecord] {
+    _records.withLock { $0 }
+  }
 
   func record(_ sample: RuntimeFrameSample) {
-    records.append(FrameRecordDerivation.record(from: sample))
+    let record = FrameRecordDerivation.record(from: sample)
+    _records.withLock { $0.append(record) }
   }
 }

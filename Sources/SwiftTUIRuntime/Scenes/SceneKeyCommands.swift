@@ -1,6 +1,6 @@
 public import SwiftTUICore
 
-package typealias SceneKeyCommandBuilder = @MainActor (FocusedValues) -> KeyCommandSet
+package typealias SceneKeyCommandBuilder = (FocusedValues) -> KeyCommandSet
 
 extension Scene {
   /// Adds keyboard commands to every window in this scene.
@@ -19,7 +19,7 @@ extension Scene {
   ///   }
   /// ```
   public func keyCommands(
-    @KeyCommandsBuilder _ content: @escaping @MainActor (FocusedValues) -> KeyCommandSet
+    @KeyCommandsBuilder _ content: @escaping (FocusedValues) -> KeyCommandSet
   ) -> some Scene {
     KeyCommandsScene(base: self, commands: content)
   }
@@ -27,7 +27,7 @@ extension Scene {
   /// Adds keyboard commands without an explicit focused-values parameter.
   /// Reusable command sets can read `@FocusedValue` in their bodies.
   public func keyCommands(
-    @KeyCommandsBuilder _ content: @escaping @MainActor () -> KeyCommandSet
+    @KeyCommandsBuilder _ content: @escaping () -> KeyCommandSet
   ) -> some Scene {
     KeyCommandsScene(base: self, commands: { _ in content() })
   }

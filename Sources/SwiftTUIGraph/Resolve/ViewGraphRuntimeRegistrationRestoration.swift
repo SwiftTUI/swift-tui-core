@@ -1,4 +1,3 @@
-@MainActor
 package enum ViewGraphRuntimeRegistrationRestorer {
   package static func restoreLiveIdentities(
     _ viewNodeIDs: Set<ViewNodeID>,

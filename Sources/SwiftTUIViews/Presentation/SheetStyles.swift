@@ -252,7 +252,7 @@ public struct SheetStyleConfiguration: Sendable {
 /// ``AnySheetStyle/automatic`` is a fixed alias of `surface`. Apply one with
 /// `sheetStyle(_:)`; the nearest modifier wins for every `sheet(...)`
 /// declaration in the subtree. The command palette's sheet is styled by
-/// ``PaletteStyle`` instead. Conform with a `Sendable` struct or enum.
+/// ``PaletteStyle`` instead. Conform with a struct or enum.
 ///
 /// ```swift
 /// struct WideSheetStyle: SheetStyle, Equatable {
@@ -266,7 +266,7 @@ public struct SheetStyleConfiguration: Sendable {
 ///   }
 /// }
 /// ```
-public protocol SheetStyle: Sendable {
+public protocol SheetStyle {
   /// The label reported in snapshots and diagnostics. Defaults to the
   /// reflected type name; the built-ins pin `"SheetStyle.surface"` and
   /// `"SheetStyle.dropdown"`. It is diagnostic text, not identity.
@@ -282,7 +282,6 @@ public protocol SheetStyle: Sendable {
   /// - Parameter configuration: The declaration's baseline and render state.
   /// - Returns: The chrome for this resolve; an invalid value falls back to
   ///   the baseline after reporting.
-  @MainActor
   func resolveStyle(
     for configuration: SheetStyleConfiguration
   ) -> ResolvedSheetSurfaceStyle
@@ -298,7 +297,6 @@ extension SheetStyle {
 private protocol AnySheetStyleBox: AnyStyleBox {
   var snapshotLabel: String { get }
 
-  @MainActor
   func resolveStyle(
     for configuration: SheetStyleConfiguration
   ) -> ResolvedSheetSurfaceStyle
@@ -310,7 +308,6 @@ extension ConcreteStyleBox: AnySheetStyleBox where S: SheetStyle {
     style.snapshotLabel
   }
 
-  @MainActor
   func resolveStyle(
     for configuration: SheetStyleConfiguration
   ) -> ResolvedSheetSurfaceStyle {
@@ -326,7 +323,7 @@ extension ConcreteStyleBox: AnySheetStyleBox where S: SheetStyle {
 /// ``AnySheetStyle/init(_:)`` wraps a custom conformance. The built-ins
 /// compare equal for retained reuse by type; a custom style compares by value
 /// when it is `Equatable`.
-public struct AnySheetStyle: Sendable, CustomStringConvertible, CustomDebugStringConvertible {
+public struct AnySheetStyle: CustomStringConvertible, CustomDebugStringConvertible {
   private let box: any AnySheetStyleBox
 
   /// Wraps `style` for storage in the environment.
@@ -367,7 +364,6 @@ public struct AnySheetStyle: Sendable, CustomStringConvertible, CustomDebugStrin
     description
   }
 
-  @MainActor
   package func resolveStyle(
     for configuration: SheetStyleConfiguration
   ) -> ResolvedSheetSurfaceStyle {
@@ -400,7 +396,6 @@ public struct SurfaceSheetStyle: SheetStyle, Sendable {
   public var snapshotLabel: String { "SheetStyle.surface" }
 
   /// Returns ``SheetStyleConfiguration/defaultResolvedStyle`` unchanged.
-  @MainActor
   public func resolveStyle(
     for configuration: SheetStyleConfiguration
   ) -> ResolvedSheetSurfaceStyle {
@@ -425,7 +420,6 @@ public struct DropdownSheetStyle: SheetStyle, Sendable {
 
   /// Returns the baseline with the dropdown container and a zero minimum
   /// width; every other field is preserved.
-  @MainActor
   public func resolveStyle(
     for configuration: SheetStyleConfiguration
   ) -> ResolvedSheetSurfaceStyle {
@@ -453,7 +447,6 @@ extension DropdownSheetStyle: ReuseTransparentStyle {}
 
 extension ResolveContext {
   /// The eager form, for callers that need the value at resolve time.
-  @MainActor
   package func resolvedSheetStyle(
     baseline: ResolvedSheetSurfaceStyle
   ) -> ResolvedSheetSurfaceStyle {

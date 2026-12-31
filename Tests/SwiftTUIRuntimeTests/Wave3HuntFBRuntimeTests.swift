@@ -1285,7 +1285,8 @@ private final class W3FBCaptureLog<Value> {
   init(label: String = "") { self.label = label }
 }
 
-private struct W3FBCounterLeaf: View {
+@MainActor
+private struct W3FBCounterLeaf: @MainActor View {
   @State private var value = 0
   let log: W3FBCaptureLog<Int>
   var body: some View {

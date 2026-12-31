@@ -9,7 +9,6 @@ import Testing
 /// field is not enabled, `[keyboard]` while it owns focus, and `[focused]`
 /// only while the focus effect applies as well.
 private struct StateMarkerTextFieldStyle: TextFieldStyle {
-  @MainActor
   func makeBody(configuration: TextFieldStyleConfiguration) -> some View {
     HStack(alignment: .center, spacing: 1) {
       configuration.fieldContent
@@ -162,7 +161,8 @@ private struct AnimatedFocusMarker: TextFieldStyle, Equatable {
   }
 }
 
-private struct FocusPaintFields: View {
+@MainActor
+private struct FocusPaintFields: @MainActor View {
   let log: FieldFocusLog
   let animated: Bool
   let framed: Bool

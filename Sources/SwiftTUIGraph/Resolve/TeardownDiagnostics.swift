@@ -107,7 +107,6 @@ package struct TeardownBarrierResult: Equatable, Sendable {
 
 /// Opt-in recorder used by barrier characterization tests. Normal preview and
 /// finalize calls pass no recorder and retain their existing behavior.
-@MainActor
 package final class TeardownBarrierTraceRecorder {
   package private(set) var trace: TeardownBarrierTrace
 
@@ -195,3 +194,7 @@ package enum TeardownDebugWorkReason: Equatable, Sendable {
   case absorbedShadow
   case departedNavigationSurface
 }
+
+// Confined to the isolation domain that owns it, not to an actor.
+@available(*, unavailable)
+extension TeardownBarrierTraceRecorder: Sendable {}

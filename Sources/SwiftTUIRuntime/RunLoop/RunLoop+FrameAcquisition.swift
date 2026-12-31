@@ -177,7 +177,6 @@ extension RunLoop {
     )
   }
 
-  @MainActor
   private func shouldCancelQueuedTailForMode(
     at frameInstant: MonotonicInstant
   ) async -> Bool {

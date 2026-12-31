@@ -22,7 +22,6 @@ import SwiftTUICore
 /// so a lagging loop renders back to back until it catches up rather than
 /// sleeping; the frame drivers consume at this clock, so each of those
 /// frames still advances by at most one step.
-@MainActor
 @_spi(Testing) public final class BoundedStepFrameClock {
   private let maximumStep: Duration
   private var last: MonotonicInstant?

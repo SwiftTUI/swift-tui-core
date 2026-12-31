@@ -524,7 +524,7 @@ private func capturePoint(_ anchor: Anchor<Point>?, proxy: GeometryProxy, log: S
 }
 
 @MainActor
-private struct SetALastPreferenceWriter: View {
+private struct SetALastPreferenceWriter: @MainActor View {
   let log: SetAPreferenceLog
   @State private var present = true
   var body: some View {
@@ -539,7 +539,7 @@ private struct SetALastPreferenceWriter: View {
 }
 
 @MainActor
-private struct SetANestedPreferenceObservers: View {
+private struct SetANestedPreferenceObservers: @MainActor View {
   let log: SetAPreferenceLog
   @State private var value = 0
   var body: some View {
@@ -559,7 +559,7 @@ private struct SetANestedPreferenceObservers: View {
 }
 
 @MainActor
-private struct SetAPreferenceFeedback: View {
+private struct SetAPreferenceFeedback: @MainActor View {
   let log: SetAPreferenceLog
   @State private var value = 0
   @State private var mirror = "unreported"
@@ -578,7 +578,7 @@ private struct SetAPreferenceFeedback: View {
 }
 
 @MainActor
-private struct SetAPreferenceCallbackRefresh: View {
+private struct SetAPreferenceCallbackRefresh: @MainActor View {
   let log: SetAPreferenceLog
   @State private var version = "old"
   @State private var value = 0
@@ -597,7 +597,7 @@ private struct SetAPreferenceCallbackRefresh: View {
 }
 
 @MainActor
-private struct SetASelfEmittingPreferenceOverlay: View {
+private struct SetASelfEmittingPreferenceOverlay: @MainActor View {
   let log: SetAPreferenceLog
   @State private var value = 0
   var body: some View {
@@ -616,7 +616,7 @@ private struct SetASelfEmittingPreferenceOverlay: View {
 }
 
 @MainActor
-private struct SetAMaskedPreference: View {
+private struct SetAMaskedPreference: @MainActor View {
   let log: SetAPreferenceLog
   @State private var value = 0
   var body: some View {
@@ -634,7 +634,7 @@ private struct SetAMaskedPreference: View {
 }
 
 @MainActor
-private struct SetAOrderedPreferenceWriters: View {
+private struct SetAOrderedPreferenceWriters: @MainActor View {
   let log: SetAPreferenceLog
   @State private var order = ["A", "B", "C"]
   var body: some View {
@@ -649,7 +649,7 @@ private struct SetAOrderedPreferenceWriters: View {
 }
 
 @MainActor
-private struct SetARetiringPreferenceObserver: View {
+private struct SetARetiringPreferenceObserver: @MainActor View {
   let log: SetAPreferenceLog
   @State private var observing = true
   @State private var value = 0
@@ -672,7 +672,7 @@ private struct SetARetiringPreferenceObserver: View {
 }
 
 @MainActor
-private struct SetAResizingAnchor: View {
+private struct SetAResizingAnchor: @MainActor View {
   let log: SetAPreferenceLog
   @State private var expanded = false
   var body: some View {
@@ -689,7 +689,7 @@ private struct SetAResizingAnchor: View {
 }
 
 @MainActor
-private struct SetAOffsetAnchor: View {
+private struct SetAOffsetAnchor: @MainActor View {
   let log: SetAPreferenceLog
   @State private var moved = false
   var body: some View {
@@ -708,7 +708,7 @@ private struct SetAOffsetAnchor: View {
 }
 
 @MainActor
-private struct SetASwitchingPointAnchor: View {
+private struct SetASwitchingPointAnchor: @MainActor View {
   let log: SetAPreferenceLog
   @State private var trailing = false
   var body: some View {
@@ -728,7 +728,7 @@ private struct SetASwitchingPointAnchor: View {
 }
 
 @MainActor
-private struct SetAPreferenceTaskOwner: View {
+private struct SetAPreferenceTaskOwner: @MainActor View {
   let log: SetAPreferenceLog
   @State private var visible = true
   var body: some View {
@@ -756,7 +756,7 @@ private struct SetAPreferenceTaskOwner: View {
 }
 
 @MainActor
-private struct SetAFreshDisappear: View {
+private struct SetAFreshDisappear: @MainActor View {
   let log: SetAPreferenceLog
   @State private var value = 0
   @State private var visible = true
@@ -774,7 +774,7 @@ private struct SetAFreshDisappear: View {
 }
 
 @MainActor
-private struct SetACoalescedChange: View {
+private struct SetACoalescedChange: @MainActor View {
   let log: SetAPreferenceLog
   @State private var value = 0
   var body: some View {
@@ -787,7 +787,7 @@ private struct SetACoalescedChange: View {
 }
 
 @MainActor
-private struct SetARemountedChange: View {
+private struct SetARemountedChange: @MainActor View {
   let log: SetAPreferenceLog
   @State private var observing = true
   @State private var value = 0
@@ -804,7 +804,7 @@ private struct SetARemountedChange: View {
 }
 
 @MainActor
-private struct SetAAppearInsertion: View {
+private struct SetAAppearInsertion: @MainActor View {
   let log: SetAPreferenceLog
   @State private var inserted = false
   @State private var unrelated = 0
@@ -837,7 +837,7 @@ private final class SetAOtherPreferenceObservable {
 }
 
 @MainActor
-private struct SetAObservedPreferenceTransform: View {
+private struct SetAObservedPreferenceTransform: @MainActor View {
   let model: SetAPreferenceObservable
   let log: SetAPreferenceLog
   var body: some View {
@@ -849,7 +849,7 @@ private struct SetAObservedPreferenceTransform: View {
 }
 
 @MainActor
-private struct SetAObservedPreferenceOverlay: View {
+private struct SetAObservedPreferenceOverlay: @MainActor View {
   let model: SetAPreferenceObservable
   var body: some View {
     Text("base")
@@ -862,13 +862,13 @@ private struct SetAObservedPreferenceOverlay: View {
 }
 
 @MainActor
-private struct SetAEnvironmentModelReader: View {
+private struct SetAEnvironmentModelReader: @MainActor View {
   @Environment(SetAPreferenceObservable.self) private var model: SetAPreferenceObservable
   var body: some View { Text("model=\(model.value)") }
 }
 
 @MainActor
-private struct SetATwoEnvironmentModels: View {
+private struct SetATwoEnvironmentModels: @MainActor View {
   let first: SetAPreferenceObservable
   let replacement: SetAPreferenceObservable
   let other: SetAOtherPreferenceObservable
@@ -884,14 +884,14 @@ private struct SetATwoEnvironmentModels: View {
 }
 
 @MainActor
-private struct SetATwoEnvironmentModelReader: View {
+private struct SetATwoEnvironmentModelReader: @MainActor View {
   @Environment(SetAPreferenceObservable.self) private var first: SetAPreferenceObservable
   @Environment(SetAOtherPreferenceObservable.self) private var second: SetAOtherPreferenceObservable
   var body: some View { Text("objects=\(first.value)/\(second.value)") }
 }
 
 @MainActor
-private struct SetACompletingTask: View {
+private struct SetACompletingTask: @MainActor View {
   let log: SetAPreferenceLog
   @State private var value = 0
   @State private var unrelated = 0
@@ -911,7 +911,7 @@ private struct SetACompletingTask: View {
 }
 
 @MainActor
-private struct SetAObservedAnchorPreference: View {
+private struct SetAObservedAnchorPreference: @MainActor View {
   let model: SetAPreferenceObservable
   let log: SetAPreferenceLog
   let kind: Int

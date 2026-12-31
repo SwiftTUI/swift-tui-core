@@ -202,7 +202,7 @@ struct CollectionResolveReuseTests {
 }
 
 @MainActor
-private struct ReuseProbeList: View {
+private struct ReuseProbeList: @MainActor View {
   var body: some View {
     List(0..<200, id: \.self) { row in
       Text("«\(row)»")
@@ -212,7 +212,7 @@ private struct ReuseProbeList: View {
 }
 
 @MainActor
-private struct ShiftingRangeList: View {
+private struct ShiftingRangeList: @MainActor View {
   @State private var lowerBound = 0
   @State private var count = 50
 
@@ -229,7 +229,7 @@ private struct ShiftingRangeList: View {
 }
 
 @MainActor
-private struct SelectableReuseList: View {
+private struct SelectableReuseList: @MainActor View {
   @State private var selection: Int? = 0
 
   var body: some View {
@@ -268,7 +268,7 @@ private func scrollCurrencyRowMarkers(
 }
 
 @MainActor
-private struct ReuseProbeTable: View {
+private struct ReuseProbeTable: @MainActor View {
   let count: Int
   @State private var selection: Int? = 0
   var body: some View {

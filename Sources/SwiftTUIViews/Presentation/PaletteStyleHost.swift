@@ -7,7 +7,7 @@ enum PaletteSheetBoundary {}
 struct LatePaletteHost: Sendable, Equatable {
   let source: Identity
   let contributions: PaletteContributions
-  let refresh: @MainActor @Sendable ([ActivePaletteCommand]) -> ResolvedNode
+  let refresh: ConfinedValue<([ActivePaletteCommand]) -> ResolvedNode>
 
   static func == (lhs: Self, rhs: Self) -> Bool {
     lhs.source == rhs.source && lhs.contributions == rhs.contributions
@@ -24,15 +24,19 @@ struct PaletteStyleHost: PrimitiveView, IterativeResolvableView {
   let terminalSize: CellSize
   let prominence: ControlProminence
   let styleEnvironment: StyleEnvironmentSnapshot
-  let isPresented: @MainActor @Sendable () -> Bool
-  let dismiss: @MainActor @Sendable () -> Void
+  let isPresented: () -> Bool
+  let dismiss: () -> Void
 
   func makeResolveWork(in context: ResolveContext) -> ResolveWork<[ResolvedNode]> {
     let owner = ViewNodeContext.current?.stateOwnerHandle
+    // The palette's own session registry: an action that outlives the host's
+    // owner must not run.
+    let liveGraphs = context.viewGraph?.liveGraphs
+    let ownerIsLive = { owner == nil || owner.flatMap { liveGraphs?.node(for: $0) } != nil }
     let isPresented = self.isPresented
     let dismiss = self.dismiss
-    let dismissLive: @MainActor @Sendable () -> Void = {
-      guard owner == nil || owner.flatMap(LiveViewGraphRegistry.node(for:)) != nil,
+    let dismissLive: () -> Void = {
+      guard ownerIsLive(),
         isPresented()
       else { return }
       dismiss()
@@ -41,12 +45,10 @@ struct PaletteStyleHost: PrimitiveView, IterativeResolvableView {
     let commandRoot = context.identity.child(.named("PaletteCommand"))
     let values = commands.map { command in
       let routeIdentity = commandRoot.appending(command.identity)
-      let activate: @MainActor @Sendable () -> Void = {
-        guard command.isEnabled,
-          owner == nil || owner.flatMap(LiveViewGraphRegistry.node(for:)) != nil,
-          isPresented()
-        else { return }
-        command.action()
+      let commandAction = command.action.plainAction(preferring: context.confinedValueTable)
+      let activate: () -> Void = {
+        guard command.isEnabled, ownerIsLive(), isPresented() else { return }
+        commandAction?()
         dismiss()
       }
       if command.isEnabled {
@@ -61,12 +63,19 @@ struct PaletteStyleHost: PrimitiveView, IterativeResolvableView {
         }
       }
       return PaletteStyleConfiguration.Command(
-        contribution: command, routeIdentity: routeIdentity, activation: activate)
+        contribution: command,
+        routeIdentity: routeIdentity,
+        activation: { activate() }
+      )
     }
     var configuration = PaletteStyleConfiguration(
-      title: title, commands: values, terminalSize: terminalSize,
-      controlProminence: prominence, styleEnvironment: styleEnvironment)
-    configuration.bindDismissal(dismissLive)
+      title: title,
+      commands: values,
+      terminalSize: terminalSize,
+      controlProminence: prominence,
+      styleEnvironment: styleEnvironment
+    )
+    configuration.bindDismissal { dismissLive() }
     return style.resolveBody(
       configuration: configuration, in: context.child(component: .named("PaletteBody"))
     ).map { body in
@@ -76,18 +85,20 @@ struct PaletteStyleHost: PrimitiveView, IterativeResolvableView {
       if let sourceIdentity {
         let host = ViewNodeContext.current
         let descriptor = LatePaletteHost(
-          source: sourceIdentity, contributions: PaletteContributions(commands: commands)
-        ) { [weak host] updated in
-          let resolve = {
-            var refreshed = self
-            refreshed.commands = updated
-            var fresh = context.applyingCurrentFrameResolveInputs()
-            fresh.withinChurnedSubtree = true
-            return refreshed.resolveWork(in: fresh).run()
+          source: sourceIdentity,
+          contributions: PaletteContributions(commands: commands),
+          refresh: ConfinedValue { [weak host] updated in
+            let resolve = {
+              var refreshed = self
+              refreshed.commands = updated
+              var fresh = context.applyingCurrentFrameResolveInputs()
+              fresh.withinChurnedSubtree = true
+              return refreshed.resolveWork(in: fresh).run()
+            }
+            guard let graph = context.viewGraph else { return resolve() }
+            return graph.withCapturedResolveLifetimeScope(hostedBy: host, resolve)
           }
-          guard let graph = context.viewGraph else { return resolve() }
-          return graph.withCapturedResolveLifetimeScope(hostedBy: host, resolve)
-        }
+        )
         node.layoutMetadata = node.layoutMetadata.settingLayoutValue(
           descriptor, for: ObjectIdentifier(LatePaletteHost.self),
           debugName: "palette-host", debugValue: title)

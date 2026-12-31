@@ -55,7 +55,8 @@ private final class BodyCounts {
   }
 }
 
-private struct ThemeReader: View {
+@MainActor
+private struct ThemeReader: @MainActor View {
   @Environment(\.doorTheme) private var theme
   let name: String
   let counts: BodyCounts
@@ -66,7 +67,8 @@ private struct ThemeReader: View {
   }
 }
 
-private struct AccentReader: View {
+@MainActor
+private struct AccentReader: @MainActor View {
   @Environment(\.doorAccent) private var accent
   let name: String
   let counts: BodyCounts
@@ -77,7 +79,8 @@ private struct AccentReader: View {
   }
 }
 
-private struct Plain: View {
+@MainActor
+private struct Plain: @MainActor View {
   let name: String
   let counts: BodyCounts
 
@@ -153,7 +156,8 @@ struct EnvironmentChangeReuseDoorTests {
 
   @Test("only the reader of the changed key evaluates again")
   func onlyTheReaderOfTheChangedKeyEvaluates() {
-    struct Root: View {
+    @MainActor
+    struct Root: @MainActor View {
       let theme: String
       let counts: BodyCounts
       var body: some View {
@@ -180,7 +184,8 @@ struct EnvironmentChangeReuseDoorTests {
 
   @Test("two changed keys under two subtrees reach each reader and no reader outside them")
   func changesUnderDisjointSubtreesReachEachReader() {
-    struct Root: View {
+    @MainActor
+    struct Root: @MainActor View {
       let theme: String
       let accent: String
       let counts: BodyCounts
@@ -218,7 +223,8 @@ struct EnvironmentChangeReuseDoorTests {
 
   @Test("readers whose IDs print alike both get the changed value")
   func readersWithMatchingDescriptionsBothGetTheChange() {
-    struct Root: View {
+    @MainActor
+    struct Root: @MainActor View {
       let theme: String
       let counts: BodyCounts
       var body: some View {
@@ -256,7 +262,8 @@ struct EnvironmentChangeReuseDoorTests {
 
   @Test("a reader outside the subtree of the write is served")
   func readerOutsideTheWriteIsServed() {
-    struct Root: View {
+    @MainActor
+    struct Root: @MainActor View {
       let theme: String
       let counts: BodyCounts
       var body: some View {
@@ -283,7 +290,8 @@ struct EnvironmentChangeReuseDoorTests {
 
   @Test("a reader that left the tree is not evaluated by a later change")
   func departedReaderIsNotEvaluated() {
-    struct Root: View {
+    @MainActor
+    struct Root: @MainActor View {
       let theme: String
       let showsReader: Bool
       let counts: BodyCounts

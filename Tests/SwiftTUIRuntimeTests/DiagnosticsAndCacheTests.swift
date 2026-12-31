@@ -67,7 +67,6 @@ private final class ResolveProbeRecorder: Sendable {
   }
 }
 
-@MainActor
 private func resolvedProbeTextNode(
   _ content: String,
   in context: ResolveContext
@@ -813,7 +812,6 @@ struct DiagnosticsAndCacheTests {
 
     var environmentValues = EnvironmentValues()
     environmentValues.focusedIdentity = testIdentity("FocusedReuseButton")
-    environmentValues.focusedValues = .init()
 
     var initialContext = ResolveContext(
       identity: testIdentity("Root"),

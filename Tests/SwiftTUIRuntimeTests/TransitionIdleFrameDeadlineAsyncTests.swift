@@ -520,7 +520,8 @@ private struct AsyncIdleShift: ViewModifier, Animatable {
 /// With a pacer the scene is noisy: from each key press until the
 /// completion of its transition, a task writes the state of the last row,
 /// once for each step of the run loop.
-private struct AsyncIdleScene: View {
+@MainActor
+private struct AsyncIdleScene: @MainActor View {
   @State private var isShown = false
   @State private var inserted = 0
   @State private var removed = 0

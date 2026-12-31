@@ -3,7 +3,6 @@
 // without adding checkpointed mutable state to `ViewGraph`: every frame closes
 // before the synchronous driver returns.
 
-@MainActor
 package final class ResolveLifetimeScopeFrame {
   weak var graph: ViewGraph?
   let hostNodeID: ViewNodeID
@@ -15,9 +14,20 @@ package final class ResolveLifetimeScopeFrame {
   }
 }
 
-@MainActor
+/// The innermost open lifetime frame on this thread. Frames open and close
+/// inside one synchronous driver call, so the slot is thread-confined
+/// (``ThreadScopedReference``) rather than task-local.
 package enum ResolveLifetimeScopeContext {
-  @TaskLocal package static var current: ResolveLifetimeScopeFrame?
+  private static let slot = ThreadScopedReference<ResolveLifetimeScopeFrame>()
+
+  package static var current: ResolveLifetimeScopeFrame? { slot.current }
+
+  package static func withValue<Result>(
+    _ frame: ResolveLifetimeScopeFrame?,
+    _ body: () throws -> Result
+  ) rethrows -> Result {
+    try slot.withValue(frame, body)
+  }
 }
 
 extension ViewGraph {
@@ -33,7 +43,7 @@ extension ViewGraph {
       graph: self,
       hostNodeID: host.viewNodeID
     )
-    return ResolveLifetimeScopeContext.$current.withValue(frame) {
+    return ResolveLifetimeScopeContext.withValue(frame) {
       let result = body()
       closeResolveLifetimeScope(frame)
       return result
@@ -174,3 +184,7 @@ extension ViewGraph {
     assert(unclassified.isEmpty)
   }
 }
+
+// Confined to the isolation domain that owns it, not to an actor.
+@available(*, unavailable)
+extension ResolveLifetimeScopeFrame: Sendable {}

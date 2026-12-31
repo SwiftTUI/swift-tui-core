@@ -34,7 +34,6 @@ package struct CollectionProbeSample: Sendable, Equatable {
   /// re-reports from its retry, and so do the timings these counts exist to
   /// divide into. A counter and the milliseconds it explains have to cover the
   /// same work or the ratio is fiction.
-  @MainActor
   package static func resetForFrameHead() {
     IndexedChildRealizationProbe.reset()
     ListLayoutDerivationProbe.reset()
@@ -42,7 +41,6 @@ package struct CollectionProbeSample: Sendable, Equatable {
 
   /// Reads both counters at commit, after the frame tail has finished — list
   /// layout derivation happens on the worker, so an earlier read would miss it.
-  @MainActor
   package static func sampleAtCommit() -> CollectionProbeSample {
     CollectionProbeSample(
       realizedRows: IndexedChildRealizationProbe.realizedChildCountIfArmed,

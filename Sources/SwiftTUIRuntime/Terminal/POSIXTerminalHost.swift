@@ -687,7 +687,6 @@ public enum TerminalHostError: Error, Equatable, Sendable, CustomStringConvertib
     }
 
     @discardableResult
-    @MainActor
     public func writeClipboard(_ text: String) throws -> Bool {
       guard text.utf8.count <= TerminalClipboardTransfer.maximumBytes else {
         throw ClipboardFailure(.overWireBudget)

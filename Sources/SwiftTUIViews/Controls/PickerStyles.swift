@@ -29,7 +29,7 @@ public import SwiftTUICore
 /// Differentiate Without Color use the `segmentLeading` and `segmentTrailing`
 /// entries in `ChromeGlyphs`, which default to square brackets.
 ///
-/// A conforming type must be a value type (a struct or an enum) and `Sendable`;
+/// A conforming type must be a value type (a struct or an enum);
 /// a class conformance does not compile.
 ///
 /// Each control has its own copy of the `State` that a style declares, in the
@@ -59,7 +59,9 @@ public import SwiftTUICore
 ///   }
 /// }
 /// ```
-public protocol PickerStyle: Sendable {
+///
+/// See <doc:Style-System> and <doc:Authoring-Styles>.
+public protocol PickerStyle {
   /// The view type this style returns for a picker.
   associatedtype Body: View
 
@@ -87,7 +89,6 @@ public protocol PickerStyle: Sendable {
   /// - Parameter key: The key pressed while the picker is focused.
   /// - Returns: The offset to apply to the selected index, or `nil` when the
   ///   style does not handle the key.
-  @MainActor
   func selectionDelta(
     for key: Key
   ) -> Int?
@@ -97,7 +98,6 @@ public protocol PickerStyle: Sendable {
   ///
   /// The default implementation returns `false`, so no expansion actions are
   /// installed. ``MenuPickerStyle`` is the only built-in that opts in.
-  @MainActor
   var wantsTriggerPointerRoute: Bool { get }
 
   /// Builds the view that renders in the picker's place.
@@ -105,7 +105,7 @@ public protocol PickerStyle: Sendable {
   /// - Parameter configuration: The captured label, the resolved options, and
   ///   the render state of this picker.
   /// - Returns: The replacement body for the control.
-  @ViewBuilder @MainActor
+  @ViewBuilder
   func makeBody(
     configuration: PickerStyleConfiguration
   ) -> Body
@@ -149,7 +149,6 @@ extension PickerStyle {
   ///
   /// - Parameter key: The key, ignored.
   /// - Returns: `nil`.
-  @MainActor
   public func selectionDelta(
     for _: Key
   ) -> Int? {
@@ -158,7 +157,6 @@ extension PickerStyle {
 
   /// Declines the menu expansion actions, so the primitive installs no trigger
   /// route for this style.
-  @MainActor
   public var wantsTriggerPointerRoute: Bool {
     false
   }
@@ -176,7 +174,9 @@ extension PickerStyle {
 /// ``PickerStyleConfiguration/Option/route(content:)`` for an option row and
 /// ``PickerStyleConfiguration/trigger(content:)`` for a menu trigger. The
 /// framework supplies the identities; a style only chooses what goes inside.
-public struct PickerStyleConfiguration: Sendable {
+///
+/// See <doc:Style-System> and <doc:Authoring-Styles>.
+public struct PickerStyleConfiguration {
   /// The authored label of the picker, captured with its authoring scope.
   ///
   /// Place it in the body to render the picker's title. Because the content
@@ -188,7 +188,7 @@ public struct PickerStyleConfiguration: Sendable {
     package init<V: View>(
       stateOwnerScope: StateOwnerScope?,
       accessibilityContext: ResolveContext? = nil,
-      @ViewBuilder content: @escaping @MainActor () -> V
+      @ViewBuilder content: @escaping () -> V
     ) {
       payload = CapturedSubviewPayload(
         stateOwnerScope: stateOwnerScope,
@@ -200,7 +200,7 @@ public struct PickerStyleConfiguration: Sendable {
     /// configuration.
     @_spi(StyleFixtures)
     public init<V: View>(
-      @ViewBuilder content: @escaping @MainActor () -> V
+      @ViewBuilder content: @escaping () -> V
     ) {
       payload = CapturedSubviewPayload(content: content)
     }
@@ -267,7 +267,7 @@ public struct PickerStyleConfiguration: Sendable {
     ///
     /// - Parameter content: The row or segment that should accept the click.
     /// - Returns: `content` with the option's pointer target installed.
-    @ViewBuilder @MainActor
+    @ViewBuilder
     public func route<Content: View>(
       @ViewBuilder content: () -> Content
     ) -> some View {
@@ -380,7 +380,7 @@ public struct PickerStyleConfiguration: Sendable {
   ///
   /// - Parameter content: The collapsed trigger row.
   /// - Returns: `content` with the expansion pointer target installed.
-  @ViewBuilder @MainActor
+  @ViewBuilder
   public func trigger<Content: View>(
     @ViewBuilder content: () -> Content
   ) -> some View {
@@ -403,7 +403,7 @@ public struct PickerStyleConfiguration: Sendable {
 /// `pickerStyle(_:)` wraps a concrete style in this type before storing it for
 /// the subtree. The built-ins are exposed as statics here, which is what lets a
 /// call site write `.segmented` where an `AnyPickerStyle` is expected.
-public struct AnyPickerStyle: Sendable, CustomStringConvertible, CustomDebugStringConvertible {
+public struct AnyPickerStyle: CustomStringConvertible, CustomDebugStringConvertible {
   package let snapshotLabel: String
   package let accessibilitySelectionPattern: AccessibilitySelectionPattern
   private let box: any AnyPickerStyleBox
@@ -470,19 +470,16 @@ public struct AnyPickerStyle: Sendable, CustomStringConvertible, CustomDebugStri
     Self(MenuPickerStyle())
   }
 
-  @MainActor
   package func selectionDelta(
     for key: Key
   ) -> Int? {
     box.selectionDelta(for: key)
   }
 
-  @MainActor
   package var wantsTriggerPointerRoute: Bool {
     box.wantsTriggerPointerRoute
   }
 
-  @MainActor
   package func resolveBody(
     configuration: PickerStyleConfiguration,
     in context: ResolveContext
@@ -523,7 +520,6 @@ public struct AutomaticPickerStyle: Sendable, PickerStyle {
   ///
   /// - Parameter key: The key pressed while the picker is focused.
   /// - Returns: `-1`, `1`, or `nil`.
-  @MainActor
   public func selectionDelta(
     for key: Key
   ) -> Int? {
@@ -541,7 +537,6 @@ public struct AutomaticPickerStyle: Sendable, PickerStyle {
   ///
   /// - Parameter configuration: The captured label, options, and render state.
   /// - Returns: The inline picker body.
-  @MainActor
   public func makeBody(
     configuration: PickerStyleConfiguration
   ) -> some View {
@@ -573,7 +568,6 @@ public struct InlinePickerStyle: Sendable, PickerStyle {
   ///
   /// - Parameter key: The key pressed while the picker is focused.
   /// - Returns: `-1`, `1`, or `nil`.
-  @MainActor
   public func selectionDelta(
     for key: Key
   ) -> Int? {
@@ -592,7 +586,6 @@ public struct InlinePickerStyle: Sendable, PickerStyle {
   ///
   /// - Parameter configuration: The captured label, options, and render state.
   /// - Returns: The inline picker body.
-  @MainActor
   public func makeBody(
     configuration: PickerStyleConfiguration
   ) -> some View {
@@ -625,7 +618,6 @@ public struct SegmentedPickerStyle: Sendable, PickerStyle {
   ///
   /// - Parameter key: The key pressed while the picker is focused.
   /// - Returns: `-1`, `1`, or `nil`.
-  @MainActor
   public func selectionDelta(
     for key: Key
   ) -> Int? {
@@ -643,7 +635,6 @@ public struct SegmentedPickerStyle: Sendable, PickerStyle {
   ///
   /// - Parameter configuration: The captured label, options, and render state.
   /// - Returns: The segmented picker body.
-  @MainActor
   public func makeBody(
     configuration: PickerStyleConfiguration
   ) -> some View {
@@ -660,12 +651,10 @@ public struct CompactSegmentedPickerStyle: Sendable, PickerStyle, ReuseTranspare
   public init() {}
   public var snapshotLabel: String { "AnyPickerStyle.compactSegmented" }
 
-  @MainActor
   public func selectionDelta(for key: Key) -> Int? {
     SegmentedPickerStyle().selectionDelta(for: key)
   }
 
-  @MainActor
   public func makeBody(configuration: PickerStyleConfiguration) -> some View {
     CompactSegmentedPickerBody(configuration: configuration)
   }
@@ -696,7 +685,6 @@ public struct RadioGroupPickerStyle: Sendable, PickerStyle {
   ///
   /// - Parameter key: The key pressed while the picker is focused.
   /// - Returns: `-1`, `1`, or `nil`.
-  @MainActor
   public func selectionDelta(
     for key: Key
   ) -> Int? {
@@ -714,7 +702,6 @@ public struct RadioGroupPickerStyle: Sendable, PickerStyle {
   ///
   /// - Parameter configuration: The captured label, options, and render state.
   /// - Returns: The radio-group picker body.
-  @MainActor
   public func makeBody(
     configuration: PickerStyleConfiguration
   ) -> some View {
@@ -753,7 +740,6 @@ public struct MenuPickerStyle: Sendable, PickerStyle {
   ///
   /// - Parameter key: The key pressed while the picker is focused.
   /// - Returns: `-1`, `1`, or `nil`.
-  @MainActor
   public func selectionDelta(
     for key: Key
   ) -> Int? {
@@ -770,7 +756,6 @@ public struct MenuPickerStyle: Sendable, PickerStyle {
   /// Opts into the primitive's menu expansion actions, so the trigger row
   /// installed by ``PickerStyleConfiguration/trigger(content:)`` expands and
   /// collapses the option list.
-  @MainActor
   public var wantsTriggerPointerRoute: Bool {
     true
   }
@@ -780,7 +765,6 @@ public struct MenuPickerStyle: Sendable, PickerStyle {
   ///
   /// - Parameter configuration: The captured label, options, and render state.
   /// - Returns: The menu picker body.
-  @MainActor
   public func makeBody(
     configuration: PickerStyleConfiguration
   ) -> some View {
@@ -790,15 +774,12 @@ public struct MenuPickerStyle: Sendable, PickerStyle {
 
 private protocol AnyPickerStyleBox: AnyStyleBox {
 
-  @MainActor
   func selectionDelta(
     for key: Key
   ) -> Int?
 
-  @MainActor
   var wantsTriggerPointerRoute: Bool { get }
 
-  @MainActor
   func resolveBody(
     configuration: PickerStyleConfiguration,
     in context: ResolveContext
@@ -807,19 +788,16 @@ private protocol AnyPickerStyleBox: AnyStyleBox {
 
 extension ConcreteStyleBox: AnyPickerStyleBox where S: PickerStyle {
 
-  @MainActor
   func selectionDelta(
     for key: Key
   ) -> Int? {
     style.selectionDelta(for: key)
   }
 
-  @MainActor
   var wantsTriggerPointerRoute: Bool {
     style.wantsTriggerPointerRoute
   }
 
-  @MainActor
   func resolveBody(
     configuration: PickerStyleConfiguration,
     in context: ResolveContext

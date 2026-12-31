@@ -282,7 +282,7 @@ private final class SetBDropLog {
 }
 
 @MainActor
-private struct SetBEditPopFixture: View {
+private struct SetBEditPopFixture: @MainActor View {
   static let fieldIdentity = testIdentity("SetBCommand", "PopField")
   let log: SetBCommandLog
   @State private var pushed = false
@@ -308,7 +308,7 @@ private struct SetBEditPopFixture: View {
 }
 
 @MainActor
-private struct SetBSheetKeysFixture: View {
+private struct SetBSheetKeysFixture: @MainActor View {
   let log: SetBCommandLog
   @State private var show = false
 
@@ -330,7 +330,7 @@ private struct SetBSheetKeysFixture: View {
 }
 
 @MainActor
-private struct SetBDisabledToolbarFixture: View {
+private struct SetBDisabledToolbarFixture: @MainActor View {
   @State private var n = 0
 
   var body: some View {
@@ -344,7 +344,7 @@ private struct SetBDisabledToolbarFixture: View {
 }
 
 @MainActor
-private struct SetBToolbarEdges: View {
+private struct SetBToolbarEdges: @MainActor View {
   let log: SetBCommandLog
   let bottomStyle: Bool
   @State private var showsTop = true

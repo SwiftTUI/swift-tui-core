@@ -680,7 +680,7 @@ struct MatchedGeometryAdoptionTests {
 // MARK: - Fixtures
 
 @MainActor
-private struct AdoptionSemanticsFixture: View {
+private struct AdoptionSemanticsFixture: @MainActor View {
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
       Button("SOURCE") {}
@@ -699,7 +699,7 @@ private struct AdoptionSemanticsFixture: View {
 }
 
 @MainActor
-private struct AdoptionCounterFixture: View {
+private struct AdoptionCounterFixture: @MainActor View {
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
       Text("SOURCE")
@@ -718,7 +718,7 @@ private struct AdoptionCounterFixture: View {
 }
 
 @MainActor
-private struct AdoptionCounterPane: View {
+private struct AdoptionCounterPane: @MainActor View {
   @State private var count = 0
 
   var body: some View {

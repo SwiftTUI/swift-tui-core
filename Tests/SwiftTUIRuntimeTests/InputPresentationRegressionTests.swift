@@ -51,7 +51,8 @@ private final class ModalGateProbe {
   var setDisabled: ((Bool) -> Void)?
 }
 
-private struct ModalGateRoot: View {
+@MainActor
+private struct ModalGateRoot: @MainActor View {
   let probe: ModalGateProbe
   @State private var presented = false
   var body: some View {
@@ -66,7 +67,8 @@ private struct ModalGateRoot: View {
   }
 }
 
-private struct ModalGateBase: View {
+@MainActor
+private struct ModalGateBase: @MainActor View {
   let probe: ModalGateProbe
   @State private var disabled = false
   var body: some View {

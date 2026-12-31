@@ -117,7 +117,6 @@ struct RuntimeRenderPipeline: Sendable {
     RuntimeRenderStageName.orderedComposition
   }
 
-  @MainActor
   func renderOneShot(
     head draft: FrameHeadDraft,
     handlers: OneShotRenderStageHandlers
@@ -132,7 +131,6 @@ struct RuntimeRenderPipeline: Sendable {
     }
   }
 
-  @MainActor
   private func runOneShotStages(
     head draft: FrameHeadDraft,
     handlers: OneShotRenderStageHandlers
@@ -183,19 +181,28 @@ struct RuntimeRenderPipeline: Sendable {
   /// The two differ only in what their stages carry — see
   /// ``AsyncRenderStageHandlers`` — so the walk itself, its early-exit rule,
   /// and its precondition vocabulary exist once.
-  @MainActor
   func renderAsync<Layout, Outcome>(
     head draft: FrameHeadDraft,
     handlers: AsyncRenderStageHandlers<Layout, Outcome>
   ) async -> RenderExecutionOutcome<Outcome> {
     // See ``renderOneShot(head:handlers:)``: the frame's draft answers every
-    // main-actor resolve of the frame.
-    await AnimatableValueStorage.withSink(draft.animationDraft.controller) {
+    // main-actor resolve of the frame. The stages suspend, so the draft is
+    // bound as the session's value sink for the duration rather than on this
+    // thread: on the graph of the session the task already works for, else on
+    // the frame's own graph, to which the frame's task is then scoped.
+    let frameGraph = draft.transaction.viewGraph
+    let graph =
+      SessionGraphScope.current.flatMap { frameGraph.liveGraphs.graph(for: $0) }
+      ?? frameGraph
+    let sessionSinks = graph.sessionSinks
+    let previousValueSink = sessionSinks.animatableValue
+    sessionSinks.animatableValue = draft.animationDraft.controller
+    defer { sessionSinks.animatableValue = previousValueSink }
+    return await SessionGraphScope.$current.withValue(graph.stateGraphScopeID) {
       await runAsyncStages(head: draft, handlers: handlers)
     }
   }
 
-  @MainActor
   private func runAsyncStages<Layout, Outcome>(
     head draft: FrameHeadDraft,
     handlers: AsyncRenderStageHandlers<Layout, Outcome>

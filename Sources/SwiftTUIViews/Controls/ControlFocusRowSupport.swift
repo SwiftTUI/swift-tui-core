@@ -7,7 +7,6 @@ import SwiftTUICore
 // `makeControlFocusRow` composes the two into the standard interactive-row layout
 // used by lists, menus, pickers, and tab strips.
 
-@MainActor
 @ViewBuilder
 package func controlFocusRail(
   glyphs: ChromeGlyphs,
@@ -27,7 +26,6 @@ package func controlFocusRail(
   }
 }
 
-@MainActor
 @ViewBuilder
 package func highlightedControlRow<Row: View>(
   _ row: Row,
@@ -43,7 +41,6 @@ package func highlightedControlRow<Row: View>(
   }
 }
 
-@MainActor
 package func makeControlFocusRow<Content: View>(
   glyphs: ChromeGlyphs,
   showsRail: Bool,

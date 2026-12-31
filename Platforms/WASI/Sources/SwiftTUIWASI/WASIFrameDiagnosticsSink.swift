@@ -3,11 +3,10 @@
 /// Forwards per-frame diagnostics over the host wire to the browser.
 /// It derives the rich record from the runtime's neutral ``RuntimeFrameSample``
 /// so the runtime carries no diagnostics logger of its own.
-@MainActor
 final class WASIFrameDiagnosticsSink: FrameDiagnosticSink {
-  private let notify: @MainActor (FrameDiagnosticRecord) -> Void
+  private let notify: @Sendable (FrameDiagnosticRecord) -> Void
 
-  init(notify: @escaping @MainActor (FrameDiagnosticRecord) -> Void) {
+  init(notify: @escaping @Sendable (FrameDiagnosticRecord) -> Void) {
     self.notify = notify
   }
 

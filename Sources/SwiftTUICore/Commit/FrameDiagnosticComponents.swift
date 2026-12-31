@@ -66,6 +66,9 @@ public struct FrameDiagnosticWork: Equatable, Sendable {
   /// (set post-init, defaulting to zeroes) so the public work surface stays
   /// frozen.
   package var layoutBranching: LayoutBranchingMetrics = .init()
+  /// Nodes measured by layout passes that the frame discarded to realize
+  /// content on the head. ``measuredNodesComputed`` counts the last pass only.
+  package var realizationDiscardedMeasures = 0
   package var retainedValidation: RetainedValidationWork?
   /// Committed-value anchor-projection walk tallies (serve-path plan
   /// 2026-08-12-003). Same post-init pattern as `layoutBranching`.

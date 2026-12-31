@@ -25,20 +25,15 @@ public struct PopoverTipAction: Identifiable, Equatable, Sendable {
 /// has actions, it can detach and center when no edge fits. Moving or scrolling
 /// the source does not change eligibility or count as a dismissal.
 public protocol PopoverTip: Identifiable, Sendable where ID: Sendable {
-  @MainActor
   var title: Text { get }
-  @MainActor
   var message: Text? { get }
-  @MainActor
   var icon: Text? { get }
   var actions: [PopoverTipAction] { get }
   var isEligible: Bool { get }
 }
 
 extension PopoverTip {
-  @MainActor
   public var message: Text? { nil }
-  @MainActor
   public var icon: Text? { nil }
   public var actions: [PopoverTipAction] { [] }
   public var isEligible: Bool { true }

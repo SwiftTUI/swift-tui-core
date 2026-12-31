@@ -127,7 +127,7 @@ private final class PortalLifecycleProbe {
 /// content's recorded handlers. A fixture that presents immediately never
 /// reaches that state and passes with or without the fix.
 @MainActor
-private struct PortalOnChangeFixture: View {
+private struct PortalOnChangeFixture: @MainActor View {
   let probe: PortalLifecycleProbe
   @State private var isPresented = false
 
@@ -145,7 +145,7 @@ private struct PortalOnChangeFixture: View {
 }
 
 @MainActor
-private struct PortalOnChangeBody: View {
+private struct PortalOnChangeBody: @MainActor View {
   let probe: PortalLifecycleProbe
   @State private var token = 1
 

@@ -38,8 +38,7 @@ package protocol TerminalInputHandoffSuspending: TerminalInputSuspending {
   /// The suspension remains balanced when `body` throws or observes
   /// cancellation. The body stays on the main actor because terminal mode and
   /// run-loop ownership are main-actor-confined.
-  @MainActor
   func withInputSuspended<T: Sendable>(
-    _ body: @MainActor @Sendable () async throws -> T
+    _ body: () async throws -> T
   ) async rethrows -> T
 }

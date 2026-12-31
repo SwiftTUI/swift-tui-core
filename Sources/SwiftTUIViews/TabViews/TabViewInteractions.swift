@@ -10,7 +10,6 @@ import SwiftTUICore
 /// The strip cursor and the overflow menu's expanded flag live in the owner
 /// node's state slots, which the handlers read and write through
 /// `TabSelectionState`.
-@MainActor
 final class TabViewInteractions<SelectionValue: Hashable> {
   /// Preserve the lifetime of the resolve pass's registries for as long
   /// as its handlers are installed.
@@ -230,7 +229,7 @@ final class TabViewInteractions<SelectionValue: Hashable> {
   private func registerPressHandler(
     for target: Identity,
     with intake: HandlerDescriptorIntake,
-    press: @escaping @MainActor () -> Void
+    press: @escaping () -> Void
   ) {
     intake.registerPointerHandler(route: runtimePrimaryRoute(for: target)) { event in
       switch event.kind {

@@ -221,7 +221,6 @@ private func sceneHost005Scene(generation: Int, currentKeys: [KeyPress]) -> some
   }
 }
 
-@MainActor
 private struct SceneHostExitBindingsVisitor: WindowSceneConfigurationVisitor {
   mutating func visit<Content: View>(
     descriptor _: SceneDescriptor,
@@ -333,7 +332,7 @@ extension FrameworkStressSceneHostTests {
 }
 
 @MainActor
-private struct SceneHost008DynamicScene: Scene {
+private struct SceneHost008DynamicScene: @MainActor Scene {
   let generation: Int
 
   @SceneBuilder
@@ -558,7 +557,8 @@ extension FrameworkStressSceneHostTests {
   }
 }
 
-private struct SceneHostSessionApp: App {
+@MainActor
+private struct SceneHostSessionApp: @MainActor App {
   var body: some Scene {
     WindowGroup("Primary", id: "primary") {
       Text("session root")
@@ -691,7 +691,8 @@ extension FrameworkStressSceneHostTests {
   }
 }
 
-private struct SceneHostEnvironmentApp: App {
+@MainActor
+private struct SceneHostEnvironmentApp: @MainActor App {
   var body: some Scene {
     WindowGroup("Primary", id: "primary") {
       SceneHostEnvironmentView()
@@ -755,7 +756,8 @@ extension FrameworkStressSceneHostTests {
   }
 }
 
-private struct SceneHostCounterApp: App {
+@MainActor
+private struct SceneHostCounterApp: @MainActor App {
   var body: some Scene {
     WindowGroup("Primary", id: "primary") {
       SceneHostCounterView()
@@ -763,7 +765,8 @@ private struct SceneHostCounterApp: App {
   }
 }
 
-private struct SceneHostCounterView: View {
+@MainActor
+private struct SceneHostCounterView: @MainActor View {
   @State private var count = 0
 
   var body: some View {
@@ -1147,7 +1150,8 @@ extension FrameworkStressSceneHostTests {
   }
 }
 
-private struct SceneHostAnnouncementApp: App {
+@MainActor
+private struct SceneHostAnnouncementApp: @MainActor App {
   var body: some Scene {
     WindowGroup("Primary", id: "primary") {
       Button("Burst") {

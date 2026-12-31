@@ -468,7 +468,6 @@ private final class SetACurrencyTransactionProbe {
 }
 
 @propertyWrapper
-@MainActor
 private struct SetACurrencyInnerCounter: DynamicProperty {
   @State private var value = 0
   init() {}
@@ -480,7 +479,6 @@ private struct SetACurrencyInnerCounter: DynamicProperty {
 }
 
 @propertyWrapper
-@MainActor
 private struct SetACurrencyNestedCounter: DynamicProperty {
   private var inner = SetACurrencyInnerCounter()
   init() {}
@@ -491,7 +489,8 @@ private struct SetACurrencyNestedCounter: DynamicProperty {
   func update(in context: DynamicPropertyContext) -> DynamicPropertyUpdateResult { .unchanged }
 }
 
-private struct SetACurrencyComposedHost: View {
+@MainActor
+private struct SetACurrencyComposedHost: @MainActor View {
   @SetACurrencyNestedCounter private var first: Int
   @SetACurrencyNestedCounter private var second: Int
   var body: some View {
@@ -507,7 +506,6 @@ private struct SetACurrencyComposedHost: View {
 private final class SetACurrencyIntProbe { var values: [Int] = [] }
 
 @propertyWrapper
-@MainActor
 private struct SetACurrencyPreparedValue: DynamicProperty {
   private var value = 0
   init() {}
@@ -518,7 +516,8 @@ private struct SetACurrencyPreparedValue: DynamicProperty {
   }
 }
 
-private struct SetACurrencyPreparedHost: View {
+@MainActor
+private struct SetACurrencyPreparedHost: @MainActor View {
   @SetACurrencyPreparedValue private var value: Int
   let probe: SetACurrencyIntProbe
   var body: some View {
@@ -545,7 +544,8 @@ private final class SetACurrencyRetiredProbe {
   var current: Binding<Int>?
 }
 
-private struct SetACurrencyRetiredHost: View {
+@MainActor
+private struct SetACurrencyRetiredHost: @MainActor View {
   @State private var shown = true
   let probe: SetACurrencyRetiredProbe
   var body: some View {
@@ -556,7 +556,8 @@ private struct SetACurrencyRetiredHost: View {
   }
 }
 
-private struct SetACurrencyRetiredChild: View {
+@MainActor
+private struct SetACurrencyRetiredChild: @MainActor View {
   @State private var value = 0
   let probe: SetACurrencyRetiredProbe
   var body: some View {
@@ -582,7 +583,8 @@ private final class SetACurrencyRowsProbe<C: MutableCollection & RandomAccessCol
   var retained: Binding<C.Element>?
 }
 
-private struct SetACurrencySliceHost: View {
+@MainActor
+private struct SetACurrencySliceHost: @MainActor View {
   @State private var rows = [
     SetACurrencyRow(id: -1, name: "padding"),
     SetACurrencyRow(id: 1, name: "A"), SetACurrencyRow(id: 2, name: "B"),
@@ -620,7 +622,8 @@ private struct SetACurrencyComputedRow {
   var id: Int { source.value }
 }
 
-private struct SetACurrencyComputedHost: View {
+@MainActor
+private struct SetACurrencyComputedHost: @MainActor View {
   @State private var rows = [
     SetACurrencyComputedRow(source: .init(0), name: "Other"),
     SetACurrencyComputedRow(source: .init(1), name: "Ada"),
@@ -647,7 +650,8 @@ private struct SetACurrencyComputedHost: View {
   }
 }
 
-private struct SetACurrencyTransformingHost: View {
+@MainActor
+private struct SetACurrencyTransformingHost: @MainActor View {
   @State private var rows = [
     SetACurrencyRow(id: 1, name: "A"), SetACurrencyRow(id: 2, name: "B"),
     SetACurrencyRow(id: 3, name: "C"),
@@ -671,7 +675,8 @@ private struct SetACurrencyTransformingHost: View {
   }
 }
 
-private struct SetACurrencyMissingOccurrenceHost: View {
+@MainActor
+private struct SetACurrencyMissingOccurrenceHost: @MainActor View {
   @State private var rows = [
     SetACurrencyRow(id: 1, name: "A"), SetACurrencyRow(id: 1, name: "B"),
     SetACurrencyRow(id: 2, name: "C"),

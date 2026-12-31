@@ -48,7 +48,7 @@ extension FrameworkStressAccessibilityFocusTests {
 }
 
 @MainActor
-private struct StressAF001Fixture: View {
+private struct StressAF001Fixture: @MainActor View {
   @State private var generation = 0
 
   var body: some View {
@@ -94,7 +94,7 @@ extension FrameworkStressAccessibilityFocusTests {
 }
 
 @MainActor
-private struct StressAF002Fixture: View {
+private struct StressAF002Fixture: @MainActor View {
   @State private var generation = 0
   @State private var usesExplicitLabel = true
 
@@ -149,7 +149,7 @@ extension FrameworkStressAccessibilityFocusTests {
 }
 
 @MainActor
-private struct StressAF003Fixture: View {
+private struct StressAF003Fixture: @MainActor View {
   @State private var usesHeading = true
 
   var body: some View {
@@ -203,7 +203,7 @@ extension FrameworkStressAccessibilityFocusTests {
 }
 
 @MainActor
-private struct StressAF004Fixture: View {
+private struct StressAF004Fixture: @MainActor View {
   @State private var generation = 0
 
   var body: some View {
@@ -251,7 +251,7 @@ private struct StressAF005Row: Identifiable {
 }
 
 @MainActor
-private struct StressAF005Fixture: View {
+private struct StressAF005Fixture: @MainActor View {
   @State private var generation = 0
 
   private var rows: [StressAF005Row] {
@@ -313,7 +313,7 @@ extension FrameworkStressAccessibilityFocusTests {
 }
 
 @MainActor
-private struct StressAF006Fixture: View {
+private struct StressAF006Fixture: @MainActor View {
   @State private var generation = 0
 
   var body: some View {
@@ -361,7 +361,7 @@ extension FrameworkStressAccessibilityFocusTests {
 }
 
 @MainActor
-private struct StressAF007Fixture: View {
+private struct StressAF007Fixture: @MainActor View {
   @State private var generation = 0
 
   var body: some View {
@@ -421,7 +421,7 @@ private struct StressAF008Row: Identifiable {
 }
 
 @MainActor
-private struct StressAF008Fixture: View {
+private struct StressAF008Fixture: @MainActor View {
   @State private var generation = 0
 
   private var rows: [StressAF008Row] {
@@ -477,7 +477,7 @@ extension FrameworkStressAccessibilityFocusTests {
 }
 
 @MainActor
-private struct StressAF009Fixture: View {
+private struct StressAF009Fixture: @MainActor View {
   static let duplicateIdentity = testIdentity("StressAF009", "Duplicate")
 
   @State private var generation = 0
@@ -533,7 +533,7 @@ extension FrameworkStressAccessibilityFocusTests {
 }
 
 @MainActor
-private struct StressAF010Fixture: View {
+private struct StressAF010Fixture: @MainActor View {
   @State private var generation = 0
 
   var body: some View {
@@ -577,7 +577,7 @@ extension FrameworkStressAccessibilityFocusTests {
 }
 
 @MainActor
-private struct StressAF011Fixture: View {
+private struct StressAF011Fixture: @MainActor View {
   @State private var generation = 0
 
   private var politeness: AccessibilityPoliteness {
@@ -630,7 +630,7 @@ extension FrameworkStressAccessibilityFocusTests {
 }
 
 @MainActor
-private struct StressAF012Fixture: View {
+private struct StressAF012Fixture: @MainActor View {
   @State private var isLive = true
 
   var body: some View {
@@ -684,7 +684,7 @@ extension FrameworkStressAccessibilityFocusTests {
 }
 
 @MainActor
-private struct StressAF014Fixture: View {
+private struct StressAF014Fixture: @MainActor View {
   @State private var generation = 0
 
   var body: some View {
@@ -732,7 +732,7 @@ extension FrameworkStressAccessibilityFocusTests {
 }
 
 @MainActor
-private struct StressAF015Fixture: View {
+private struct StressAF015Fixture: @MainActor View {
   @State private var hasAnchor = true
 
   var body: some View {
@@ -789,7 +789,7 @@ extension FrameworkStressAccessibilityFocusTests {
 }
 
 @MainActor
-private struct StressAF016Fixture: View {
+private struct StressAF016Fixture: @MainActor View {
   static let targetIdentity = testIdentity("StressAF016", "Target")
 
   @State private var generation = 0
@@ -836,7 +836,7 @@ extension FrameworkStressAccessibilityFocusTests {
 }
 
 @MainActor
-private struct StressAF017Fixture: View {
+private struct StressAF017Fixture: @MainActor View {
   static let targetIdentity = testIdentity("StressAF017", "Target")
 
   @State private var isFocusable = true
@@ -884,7 +884,7 @@ extension FrameworkStressAccessibilityFocusTests {
 }
 
 @MainActor
-private struct StressAF018Fixture: View {
+private struct StressAF018Fixture: @MainActor View {
   static let targetIdentity = testIdentity("StressAF018", "Target")
   static let peerIdentity = testIdentity("StressAF018", "Peer")
 
@@ -951,7 +951,7 @@ extension FrameworkStressAccessibilityFocusTests {
 }
 
 @MainActor
-private struct StressAF019Fixture: View {
+private struct StressAF019Fixture: @MainActor View {
   static let firstIdentity = testIdentity("StressAF019", "First")
   static let middleIdentity = testIdentity("StressAF019", "Middle")
   static let lastIdentity = testIdentity("StressAF019", "Last")
@@ -1014,7 +1014,7 @@ private enum StressAF020Field: Hashable {
 }
 
 @MainActor
-private struct StressAF020Fixture: View {
+private struct StressAF020Fixture: @MainActor View {
   static let firstIdentity = testIdentity("StressAF020", "First")
   static let secondIdentity = testIdentity("StressAF020", "Second")
 
@@ -1091,7 +1091,7 @@ private enum StressAF021Field: Hashable {
 }
 
 @MainActor
-private struct StressAF021Fixture: View {
+private struct StressAF021Fixture: @MainActor View {
   static let preferredIdentity = testIdentity("StressAF021", "Preferred")
   static let peerIdentity = testIdentity("StressAF021", "Peer")
 
@@ -1161,7 +1161,7 @@ extension FrameworkStressAccessibilityFocusTests {
 }
 
 @MainActor
-private struct StressAF022Fixture: View {
+private struct StressAF022Fixture: @MainActor View {
   static let firstIdentity = testIdentity("StressAF022", "Section", "First")
   static let secondIdentity = testIdentity("StressAF022", "Section", "Second")
   static let outsideIdentity = testIdentity("StressAF022", "Outside")
@@ -1231,7 +1231,7 @@ extension FrameworkStressAccessibilityFocusTests {
 }
 
 @MainActor
-private struct StressAF023Fixture: View {
+private struct StressAF023Fixture: @MainActor View {
   static let outerIdentity = testIdentity("StressAF023", "Outer")
   static let scopeIdentity = testIdentity("StressAF023", "Scope")
 
@@ -1307,7 +1307,7 @@ extension FrameworkStressAccessibilityFocusTests {
 }
 
 @MainActor
-private struct StressAF024Fixture: View {
+private struct StressAF024Fixture: @MainActor View {
   static let targetIdentity = testIdentity("StressAF024", "Target")
 
   @State private var allowsTargetHitTesting = true
@@ -1348,37 +1348,37 @@ extension FrameworkStressAccessibilityFocusTests {
       viewBuilder: { _, _ in StressAF025Fixture() }
     )
     focusTracker.invalidator = scheduler
-    AccessibilityAnnouncementStorage.currentSink = runLoop
-    defer {
-      AccessibilityAnnouncementStorage.currentSink = nil
-      runLoop.lifecycleCoordinator.shutdown()
-    }
+    defer { runLoop.lifecycleCoordinator.shutdown() }
+    // Driven synchronously outside its run task: bind the run loop as the
+    // announcement sink for the scope.
+    try AccessibilityAnnouncementStorage.withSink(runLoop) {
 
-    scheduler.requestInvalidation(of: [rootIdentity])
-    var acquiredFrames = 0
-    try runLoop.renderPendingFramesSync(acquiredFrames: &acquiredFrames)
-
-    for generation in 1...12 {
-      surface.hostFrameOptions =
-        generation.isMultiple(of: 2) ? [.accessibilityAnnouncements] : []
-      let firstNewFrame = surface.frames.count
-      #expect(runLoop.handleKeyPress(KeyPress(.return)) == nil)
+      scheduler.requestInvalidation(of: [rootIdentity])
+      var acquiredFrames = 0
       try runLoop.renderPendingFramesSync(acquiredFrames: &acquiredFrames)
 
-      let messages = surface.frames[firstNewFrame...].flatMap {
-        $0.semantics.accessibilityAnnouncements.map(\.message)
-      }
-      if generation.isMultiple(of: 2) {
-        #expect(messages == ["Capability message \(generation)"])
-      } else {
-        #expect(messages.isEmpty)
+      for generation in 1...12 {
+        surface.hostFrameOptions =
+          generation.isMultiple(of: 2) ? [.accessibilityAnnouncements] : []
+        let firstNewFrame = surface.frames.count
+        #expect(runLoop.handleKeyPress(KeyPress(.return)) == nil)
+        try runLoop.renderPendingFramesSync(acquiredFrames: &acquiredFrames)
+
+        let messages = surface.frames[firstNewFrame...].flatMap {
+          $0.semantics.accessibilityAnnouncements.map(\.message)
+        }
+        if generation.isMultiple(of: 2) {
+          #expect(messages == ["Capability message \(generation)"])
+        } else {
+          #expect(messages.isEmpty)
+        }
       }
     }
   }
 }
 
 @MainActor
-private struct StressAF025Fixture: View {
+private struct StressAF025Fixture: @MainActor View {
   @State private var generation = 0
 
   var body: some View {
