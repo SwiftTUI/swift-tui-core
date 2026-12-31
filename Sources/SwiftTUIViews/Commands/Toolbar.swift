@@ -294,8 +294,9 @@ private struct RealizedContributions {
     if let host = node.layoutMetadata.paletteHost {
       let current = commands[host.source] ?? []
       if !host.contributions.commands.elementsEqual(
-        current, by: { $0.action.isSameAction(as: $1.action) })
-      {
+        current,
+        by: { $0.action.isSameAction(as: $1.action) }
+      ) {
         return host.refresh.value()?(current)
       }
     }
@@ -307,7 +308,9 @@ extension ResolvedNode {
   fileprivate var needsPaletteAbsorption: Bool {
     layoutMetadata.paletteBoundary != nil
       && !preferenceValues[PaletteCommandsPreferenceKey.self].elementsEqual(
-        layoutMetadata.directPaletteCommands, by: { $0.action.isSameAction(as: $1.action) })
+        layoutMetadata.directPaletteCommands,
+        by: { $0.action.isSameAction(as: $1.action) }
+      )
   }
 
   fileprivate func withToolbarLatePreferenceHost(

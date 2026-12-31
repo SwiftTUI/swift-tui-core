@@ -120,15 +120,24 @@
       _ body: () async throws -> Result
     ) async throws -> Result {
       let snapshot = try controller.enterRawMode(
-        input: inputFileDescriptor, output: outputFileDescriptor)
+        input: inputFileDescriptor,
+        output: outputFileDescriptor
+      )
       do {
         let result = try await body()
         try controller.restore(
-          snapshot, input: inputFileDescriptor, output: outputFileDescriptor)
+          snapshot,
+          input: inputFileDescriptor,
+          output: outputFileDescriptor
+        )
         return result
       } catch {
+        // recovery-ok: the error of `body` is thrown, and it came first.
         try? controller.restore(
-          snapshot, input: inputFileDescriptor, output: outputFileDescriptor)
+          snapshot,
+          input: inputFileDescriptor,
+          output: outputFileDescriptor
+        )
         throw error
       }
     }

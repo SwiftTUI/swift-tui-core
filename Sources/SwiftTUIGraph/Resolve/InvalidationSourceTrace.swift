@@ -1,5 +1,5 @@
-import Synchronization
 import SwiftTUIPrimitives
+import Synchronization
 
 /// Diagnostic-only trace of **how each frame's invalidation set was assembled**,
 /// armed by `SWIFTTUI_TRACE=inval` (default off). Inert/zero-cost when disabled.
@@ -21,7 +21,8 @@ import SwiftTUIPrimitives
 /// to the `ViewGraph` instance.
 package enum InvalidationSourceTrace {
   private static let _isEnabled = Atomic<Bool>(
-    DebugTraceSelection.current.isArmed(.inval, switch: .invalTrace, file: .invalTraceFile))
+    DebugTraceSelection.current.isArmed(.inval, switch: .invalTrace, file: .invalTraceFile)
+  )
   package static var isEnabled: Bool {
     get { _isEnabled.load(ordering: .relaxed) }
     set { _isEnabled.store(newValue, ordering: .relaxed) }
@@ -30,7 +31,8 @@ package enum InvalidationSourceTrace {
   /// File sink path; `nil` ⇒ debug bundle or run directory. Resolved once on first
   /// use; settable for tests. See ``ReuseDenialTrace/outputFilePath``.
   private static let _outputFilePath = Mutex<String?>(
-    FeatureFlags.environmentValue(.invalTraceFile))
+    FeatureFlags.environmentValue(.invalTraceFile)
+  )
   package static var outputFilePath: String? {
     get { _outputFilePath.withLock { $0 } }
     set { _outputFilePath.withLock { $0 = newValue } }

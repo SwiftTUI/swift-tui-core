@@ -207,7 +207,8 @@ extension ViewNode {
         let animationAware = invalidator as? any AnimationAwareInvalidating
       {
         AnimationContextStorage.noteSubmittedWrite(
-          to: ownerGraph?.sessionSinks.animationCompletion)
+          to: ownerGraph?.sessionSinks.animationCompletion
+        )
         animationAware.requestInvalidation(
           of: invalidationIdentities,
           animation: transaction.request,

@@ -1,5 +1,5 @@
-import Synchronization
 import SwiftTUIPrimitives
+import Synchronization
 
 package enum ReuseDenialReason: String, CaseIterable, Sendable {
   case cacheCanReuseDenied = "cache-can-reuse-denied"
@@ -71,7 +71,8 @@ package enum ReuseDenialTrace {
     .rawValue
 
   private static let _isEnabled = Atomic<Bool>(
-    DebugTraceSelection.current.isArmed(.reuse, switch: .reuseTrace, file: .reuseTraceFile))
+    DebugTraceSelection.current.isArmed(.reuse, switch: .reuseTrace, file: .reuseTraceFile)
+  )
   package static var isEnabled: Bool {
     get { _isEnabled.load(ordering: .relaxed) }
     set { _isEnabled.store(newValue, ordering: .relaxed) }
@@ -82,7 +83,8 @@ package enum ReuseDenialTrace {
   /// `nil`, the lines go to `reuse.log` in the debug bundle or in the run's
   /// directory. Resolved once on first emit; settable for tests.
   private static let _outputFilePath = Mutex<String?>(
-    FeatureFlags.environmentValue(.reuseTraceFile))
+    FeatureFlags.environmentValue(.reuseTraceFile)
+  )
   package static var outputFilePath: String? {
     get { _outputFilePath.withLock { $0 } }
     set { _outputFilePath.withLock { $0 = newValue } }

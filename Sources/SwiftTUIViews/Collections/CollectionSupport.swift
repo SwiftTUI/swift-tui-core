@@ -1,5 +1,5 @@
-import Synchronization
 @_spi(Testing) import SwiftTUICore
+import Synchronization
 
 private enum HostedCollectionContentKey: EnvironmentKey, UnattributedEnvironmentKey {
   static let defaultValue = false

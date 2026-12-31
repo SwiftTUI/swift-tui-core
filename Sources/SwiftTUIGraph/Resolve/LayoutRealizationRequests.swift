@@ -184,7 +184,9 @@ package struct LayoutRealizationRequests: Sendable {
         _ = request.realizer.realizeChild(at: request.index, preferring: confinedValues)
       case .elements:
         _ = request.realizer.realizeChildElements(
-          at: request.index, preferring: confinedValues)
+          at: request.index,
+          preferring: confinedValues
+        )
       }
     }
     return layoutDependentContent.map { request in

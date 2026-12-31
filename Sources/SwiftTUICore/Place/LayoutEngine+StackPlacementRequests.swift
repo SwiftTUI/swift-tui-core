@@ -170,7 +170,9 @@ extension LayoutEngine {
           }
           guard
             let children = source.layoutChildElements(
-              at: fragment.elementIndex, passContext: passContext),
+              at: fragment.elementIndex,
+              passContext: passContext
+            ),
             children.indices.contains(fragment.fragmentIndex)
           else { return nil }
           let child = children[fragment.fragmentIndex]

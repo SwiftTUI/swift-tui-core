@@ -22,8 +22,7 @@ final class CommittedPresentationDismissStack {
     stack.topmostEscapeDismissAction()
   }
 
-  func outsidePressDismissAction(for target: OverlayEntryKey) -> (() -> Void)?
-  {
+  func outsidePressDismissAction(for target: OverlayEntryKey) -> (() -> Void)? {
     stack.entries.first(where: { $0.id == target.description })?.dismiss
   }
 

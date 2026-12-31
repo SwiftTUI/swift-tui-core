@@ -60,7 +60,8 @@ private struct PortalSurfaceContents: PrimitiveView, IterativeResolvableView {
 }
 
 func installPresentationAccessibility(
-  on node: inout ResolvedNode, in context: ResolveContext,
+  on node: inout ResolvedNode,
+  in context: ResolveContext,
   dismiss: ConfinedAction<Void>?
 ) {
   installAccessibilityFocusActions(on: &node)

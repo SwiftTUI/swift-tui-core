@@ -158,7 +158,7 @@ struct HostedCollectionRows<SelectionValue: Hashable & Sendable> {
     case .resolved(let rows):
       return rows[index].isEnabled
     case .indexed(_, let joined):
-      let row = joined.child(at: index)
+      let row = joined.realizingChild(at: index, preferring: nil)
       return row.environmentSnapshot.style.isEnabled
         && row.semanticMetadata.interactionAvailability.isEnabled
     }

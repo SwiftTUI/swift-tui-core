@@ -440,7 +440,9 @@ package final class AnimationController {
     }
     previousFrame.transitionLayoutRoot =
       reconciled.customLayoutFallbackSummary.layoutRealizedContentCount > 0
-        && transitionsByNodeID.values.contains { $0.bodyRegistration(preferring: nil) != nil }
+        && transitionsByNodeID.values.contains {
+          $0.bodyRegistration(preferring: confinedValues) != nil
+        }
       ? reconciled : nil
   }
 
@@ -611,7 +613,7 @@ package final class AnimationController {
       guard let drawing = slots[.transitionBodyDrawing]?.unwrap(as: TransitionBodyDrawing.self),
         let root = AnimationTreeQueries.findPlacedSubtree(in: tree, identity: identity)
       else { continue }
-      if !drawing.decorate(root, in: &result.snapshot) {
+      if !drawing.decorate(root, in: &result.snapshot, confinedValues: confinedValues) {
         // Only placement can tell whether the inserted reader changes
         // content opacity. A pass-through reader owns no work or completion.
         result.completedAnimationKeys.append(
@@ -863,7 +865,9 @@ package final class AnimationController {
   ) -> TransitionBodyRegistration? {
     for (nodeID, registeredIdentity) in transitionIdentitiesByNodeID
     where registeredIdentity == identity {
-      if let registration = transitionsByNodeID[nodeID]?.bodyRegistration(preferring: confinedValues) {
+      if let registration = transitionsByNodeID[nodeID]?.bodyRegistration(
+        preferring: confinedValues)
+      {
         return registration
       }
     }
@@ -876,7 +880,8 @@ package final class AnimationController {
   package func removalBodyRegistration(
     forIdentity identity: Identity
   ) -> TransitionBodyRegistration? {
-    removingNodes.values.first { $0.identity == identity }?.transition.bodyRegistration(preferring: confinedValues)
+    removingNodes.values.first { $0.identity == identity }?.transition.bodyRegistration(
+      preferring: confinedValues)
   }
 
   /// The state of the body channel of the removal in flight at `identity`,
@@ -998,7 +1003,9 @@ package final class AnimationController {
     var removalsByBody: [Identity: [ViewNodeID]] = [:]
     var drivingSitesByBody: [Identity: Set<AnimationKey>] = [:]
     for (viewNodeID, entry) in removingNodes where entry.startTime == timestamp {
-      guard let body = entry.body, let registration = entry.transition.bodyRegistration(preferring: confinedValues) else {
+      guard let body = entry.body,
+        let registration = entry.transition.bodyRegistration(preferring: confinedValues)
+      else {
         continue
       }
       removalsByBody[registration.identity, default: []].append(viewNodeID)
@@ -2174,8 +2181,11 @@ package final class AnimationController {
       // The head evaluated this phase already when the body has an
       // `Animatable` view or modifier whose data starts there.
       origin = AnimationTransitionBodyInsertion.origin(
-        of: registration, in: frame,
-        willAppearRoots: bodyInsertions.willAppearRoots[registration.identity])
+        of: registration,
+        in: frame,
+        willAppearRoots: bodyInsertions.willAppearRoots[registration.identity]?
+          .value(preferring: confinedValues)
+      )
       if let issue = origin.phaseOnlyIssue {
         // The tail of this frame drains the mailbox into its issue channel.
         RuntimeIssueMailbox.record(issue)
@@ -2859,7 +2869,8 @@ package final class AnimationController {
           among: insertedIdentities,
           in: census,
           registry: registry,
-          transactionPlan: transactionPlan),
+          transactionPlan: transactionPlan
+        ),
         let registration = insertion.transition.bodyRegistration(preferring: confinedValues)
       else { continue }
       let decision = bodyInsertionDecision(
@@ -2949,9 +2960,15 @@ package final class AnimationController {
     // roots get the stamps of the modifiers outside the transition here,
     // where the registration and the tree are of one evaluation: the owners
     // of the sites run again before the injection stage sees the tree.
-    bodyInsertions.willAppearRoots[registration.identity] =
+    bodyInsertions.willAppearRoots[registration.identity] = ConfinedValue(
       AnimationTransitionBodyInsertion.willAppearRoots(
-        of: registration, evaluated: willAppear, root: census.root, parents: census.parents)
+        of: registration,
+        evaluated: willAppear,
+        root: census.root,
+        parents: census.parents
+      ),
+      in: confinedValues ?? .current
+    )
     // The insertion each root of the body arrives through: the one whose
     // inserted subtree the root is in. A root that was already there has
     // none. A body with one insertion whose root has another identity in
@@ -5434,7 +5451,10 @@ package final class AnimationController {
       currentSampledTreeProjection.removalInjectionsByParent[parent] = removals.map {
         guard $0.snapshot.customLayoutFallbackSummary.mainActorOnlyIndexedChildSourceCount > 0
         else { return $0 }
-        return ($0.childIndex, indexedChildSourceWorkerSnapshot(of: $0.snapshot))
+        return (
+          $0.childIndex,
+          indexedChildSourceWorkerSnapshot(of: $0.snapshot, confinedValues: confinedValues)
+        )
       }
     }
   }
@@ -5817,7 +5837,9 @@ extension AnimationController: IndexedRowTransitionSink {
       !previousFrame.rowTransitions.placed.contains(context.identity),
       !context.environmentValues.renderingReduceMotion,
       Self.transitionPlays(
-        override: transition.bodyInsertionAnimation, request: context.transaction.animationRequest),
+        override: transition.bodyInsertionAnimation,
+        request: context.transaction.animationRequest
+      ),
       let registration = transition.registeringBody(in: context, emitting: [])
         .bodyRegistration(preferring: context.confinedValueTable)
     else { return }

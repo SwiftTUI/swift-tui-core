@@ -104,7 +104,9 @@ extension ResolvedNode {
   }
 
   fileprivate mutating func transformPreference<Key: PreferenceKey>(
-    _ key: Key.Type, scope: StateOwnerScope?, context: ResolveContext,
+    _ key: Key.Type,
+    scope: StateOwnerScope?,
+    context: ResolveContext,
     transform: @escaping (inout Key.Value) -> Void
   ) {
     // The author owns state reads. The evaluating node owns the observation
@@ -133,7 +135,7 @@ public struct AnchorPreferenceWritingModifier<Key: PreferenceKey, Value: Sendabl
     content: ModifierResolveInputs<Base>,
     in context: ResolveContext
   ) -> ResolveWork<[ResolvedNode]> {
-    return content.resolveWork(in: context).map { completed in
+    content.resolveWork(in: context).map { completed in
       var node = completed
       let anchor = Anchor<Value>(
         viewNodeID: node.viewNodeID,
@@ -162,7 +164,7 @@ public struct AnchorPreferenceTransformModifier<Key: PreferenceKey, Value: Senda
     content: ModifierResolveInputs<Base>,
     in context: ResolveContext
   ) -> ResolveWork<[ResolvedNode]> {
-    return content.resolveWork(in: context).map { completed in
+    content.resolveWork(in: context).map { completed in
       var node = completed
       let anchor = Anchor<Value>(
         viewNodeID: node.viewNodeID,

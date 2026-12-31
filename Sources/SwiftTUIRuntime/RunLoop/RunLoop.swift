@@ -49,15 +49,26 @@ private final class RunLoopMemoryMetricSnapshotBox: Sendable {
   struct Snapshots: Sendable {
     var viewGraph = MemoryMetricSnapshot(name: "ViewGraph.nodesByIdentity", count: 0)
     var animationController = MemoryMetricSnapshot(
-      name: "AnimationController.activeAnimations", count: 0)
+      name: "AnimationController.activeAnimations",
+      count: 0
+    )
     var measurementCache = MemoryMetricSnapshot(
-      name: "MeasurementCache.entriesByNodeID", count: 0)
+      name: "MeasurementCache.entriesByNodeID",
+      count: 0
+    )
     var customLayoutCacheStore = MemoryMetricSnapshot(
-      name: "CustomLayoutCacheStore.entriesByIdentity", count: 0)
+      name: "CustomLayoutCacheStore.entriesByIdentity",
+      count: 0
+    )
     var frameTailRenderer = MemoryMetricSnapshot(
-      name: "RetainedFrameIndex.placedByNodeID", count: 0)
+      name: "RetainedFrameIndex.placedByNodeID",
+      count: 0
+    )
     var rasterSurface = MemoryMetricSnapshot(
-      name: "RasterSurface.cells", count: 0, approxBytes: 0)
+      name: "RasterSurface.cells",
+      count: 0,
+      approxBytes: 0
+    )
   }
 
   let storage = Mutex(Snapshots())
@@ -76,7 +87,7 @@ public final class RunLoop<State: Equatable & Sendable, Content: View>:
   #endif
   /// The host I/O. Fixed for the duration of one ``run()``; a session that
   /// keeps this run loop across runs swaps them between runs with
-  /// ``reattachHost(presentationSurface:terminalInputReader:signalReader:)``.
+  /// ``reattachHost(host:terminalInputReader:signalReader:)``.
   package private(set) var host: any HostMetricsProvider
   package private(set) var terminalInputReader: any TerminalInputReading
   package private(set) var signalReader: (any SignalReading)?
@@ -257,10 +268,6 @@ public final class RunLoop<State: Equatable & Sendable, Content: View>:
   /// Puts a wake into the event pump of the session that is running, so the
   /// run loop looks at the scheduler again. `nil` outside `run()`.
   package var eventPumpWake: (@Sendable () -> Void)?
-  /// The host's synchronous entry into this session's event pump. `run()`
-  /// installs its pump here when `renderMode == .sync`; see
-  /// ``SynchronousEventPumpDriver``.
-  package var synchronousEventPumpDriver: SynchronousEventPumpDriver?
   package var pendingCoalescedEventBatches = 0
   package var pendingCoalescedWakeCauses: Set<WakeCause> = []
   package var cancelledRenderCount = 0
@@ -556,6 +563,12 @@ public final class RunLoop<State: Equatable & Sendable, Content: View>:
     }
   }
 
+  /// Names the actor that owns this session, for a harness that drives the
+  /// run loop by hand. ``run()`` names its caller's.
+  package func adoptSession(owner: any Actor) {
+    renderer.viewGraph.liveGraphs.adopt(owner: owner)
+  }
+
   /// Binds the session sinks on the renderer's graph: the animation
   /// controller for animation, transition and completion registrations, and
   /// this run loop for accessibility announcements. The graph holds them
@@ -670,14 +683,10 @@ public final class RunLoop<State: Equatable & Sendable, Content: View>:
     }
 
     // Input and signal callbacks only enqueue and yield a wake into the pump's
-    // bounded wake stream, from whatever thread they fire on. A `.sync`
-    // session whose host drives a `SynchronousEventPumpDriver` also serves
-    // those wakes on the host's own call (see `pumpDirectly`).
-    let synchronousDriver = renderMode == .sync ? synchronousEventPumpDriver : nil
-    let directPumpState = synchronousDriver.map { _ in DirectRunLoopPumpState<EventPump>() }
-    // The pump's copy loops, its deadline sleeper and the presentation
-    // surface's write loop are child tasks of this run: cancelled and
-    // awaited when the event loop returns, before raw mode is left.
+    // bounded wake stream, from whatever thread they fire on.
+    // The pump's copy loops and its deadline sleeper are child tasks of this
+    // run: cancelled and awaited when the event loop returns, before the host
+    // leaves its session.
     // `.task` bodies are children of this run too: the scope cancels and
     // awaits them when the run ends.
     return try await LiveViewGraphRegistry.withSession(
@@ -685,38 +694,13 @@ public final class RunLoop<State: Equatable & Sendable, Content: View>:
       owner: #isolation
     ) {
       try await lifecycleCoordinator.withTaskScope {
-        try await withEventPump(
-          directDelivery: directPumpState != nil ? true : nil,
-          presentationDrain: (host as? any AsynchronousPresentationWriting)?
-            .attachPresentationDrain()
-        ) { eventPump in
-          try await runEventLoop(
-            eventPump: eventPump,
-            synchronousDriver: synchronousDriver,
-            directPumpState: directPumpState
-          )
-        }
+        try await withEventPump { try await runEventLoop(eventPump: $0) }
       }
     }
   }
 
-  private func runEventLoop(
-    eventPump: EventPump,
-    synchronousDriver: SynchronousEventPumpDriver?,
-    directPumpState: DirectRunLoopPumpState<EventPump>?
-  ) async throws -> RunLoopResult<State> {
+  private func runEventLoop(eventPump: EventPump) async throws -> RunLoopResult<State> {
     var session = EventLoopSession(eventPump: eventPump)
-    directPumpState?.eventPump = eventPump
-    let synchronousPumpToken = directPumpState.flatMap { directPumpState in
-      synchronousDriver?.install { [weak self] in
-        self?.pumpDirectly(directPumpState)
-      }
-    }
-    defer {
-      if let synchronousPumpToken {
-        synchronousDriver?.uninstall(synchronousPumpToken)
-      }
-    }
     renderIntentGenerationAtLastImmediateWake = nil
     eventPumpWake = eventPump.wakeNow
     sessionDismissal?.arm(wake: eventPump.wakeNow)
@@ -744,34 +728,15 @@ public final class RunLoop<State: Equatable & Sendable, Content: View>:
       return result
     }
 
-    // The host's synchronous pump renders while this task is suspended and
-    // counts its frames in the pump state. Sync the loop's own count with it
-    // on both sides of each point where the pump can run (`iterator.next()`
-    // and the yields in `drainPendingEvents`), so neither side's frames are
-    // lost.
-    directPumpState?.sync(loopFrames: &session.acquiredFrames)
     while await iterator.next() != nil {
-      directPumpState?.sync(loopFrames: &session.acquiredFrames)
       if sessionDismissal?.consumeRequest() == true {
-        return endRunForDismissal(renderedFrames: session.acquiredFrames)
-      }
-      if let error = directPumpState?.error {
-        throw error
-      }
-      if let directPumpState, let exitReason = directPumpState.exitReason {
-        return RunLoopResult(
-          finalState: sceneStateStore.state,
-          acquiredFrames: directPumpState.renderedFrames,
-          exitReason: exitReason
-        )
+        return endRunForDismissal(acquiredFrames: session.acquiredFrames)
       }
       if let result = try await serviceWake(in: &session) {
         return result
       }
-      directPumpState?.sync(loopFrames: &session.acquiredFrames)
     }
 
-    directPumpState?.sync(loopFrames: &session.acquiredFrames)
     _ = terminationDisposition(for: .inputEnded)
     return sessionResult(of: session, exitReason: .inputEnded)
   }
@@ -780,12 +745,12 @@ public final class RunLoop<State: Equatable & Sendable, Content: View>:
   /// belongs to the departing terminal is cancelled (its release will never
   /// arrive); everything else (graph, state, focus, scroll positions, tasks)
   /// stays for the next run.
-  private func endRunForDismissal(renderedFrames: Int) -> RunLoopResult<State> {
+  private func endRunForDismissal(acquiredFrames: Int) -> RunLoopResult<State> {
     lastRunEndedByDismissal = true
     cancelPointerInteraction()
     return RunLoopResult(
       finalState: sceneStateStore.state,
-      acquiredFrames: renderedFrames,
+      acquiredFrames: acquiredFrames,
       exitReason: .programmatic
     )
   }
@@ -800,12 +765,12 @@ public final class RunLoop<State: Equatable & Sendable, Content: View>:
   /// through root evaluation: the next ``run()`` lays the scene out at the
   /// new surface's size and presents it in full.
   package func reattachHost(
-    presentationSurface: any HostMetricsProvider,
+    host: any HostMetricsProvider,
     terminalInputReader: any TerminalInputReading,
     signalReader: (any SignalReading)?
   ) {
     precondition(!isSessionActive, "a run loop's host is replaced only between runs")
-    self.host = presentationSurface
+    self.host = host
     self.terminalInputReader = terminalInputReader
     self.signalReader = signalReader
     previousPresentedRasterSurface = nil
@@ -828,62 +793,6 @@ public final class RunLoop<State: Equatable & Sendable, Content: View>:
   }
 
 }
-
-extension RunLoop {
-  /// Serves the host's synchronous pump call: drains and renders whatever
-  /// the event pump holds, on the caller's turn.
-  fileprivate func pumpDirectly(_ directPumpState: DirectRunLoopPumpState<EventPump>) {
-    guard let eventPump = directPumpState.eventPump,
-      directPumpState.exitReason == nil,
-      directPumpState.error == nil,
-      !directPumpState.isProcessing
-    else {
-      return
-    }
-
-    directPumpState.isProcessing = true
-    defer {
-      directPumpState.isProcessing = false
-    }
-
-    do {
-      directPumpState.exitReason = try processPendingEventsSynchronously(
-        from: eventPump,
-        acquiredFrames: &directPumpState.renderedFrames
-      )
-    } catch {
-      directPumpState.error = error
-    }
-  }
-}
-
-/// The run loop's share of a `.sync` session's synchronous pump. Confined to
-/// the run loop's isolation: the run loop and the pump closure it installs in
-/// its `SynchronousEventPumpDriver` are its only users.
-private final class DirectRunLoopPumpState<Pump> {
-  var eventPump: Pump?
-  /// Frames committed this session, by the synchronous pump and by the run
-  /// loop.
-  var renderedFrames = 0
-  var isProcessing = false
-  var exitReason: RunLoopExitReason?
-  var error: (any Error)?
-  /// The run loop's own count as of its last ``sync(loopFrames:)``.
-  private var syncedLoopFrames = 0
-
-  /// Adds the frames the run loop committed since its last sync to
-  /// `renderedFrames`, then sets the loop's count to that total, which
-  /// includes the frames the synchronous pump committed in the meantime.
-  /// Overwriting the total with the loop's count instead would drop them.
-  func sync(loopFrames: inout Int) {
-    renderedFrames += loopFrames - syncedLoopFrames
-    loopFrames = renderedFrames
-    syncedLoopFrames = loopFrames
-  }
-}
-
-@available(*, unavailable)
-extension DirectRunLoopPumpState: Sendable {}
 
 final class KeyboardInputAdapter: TerminalInputReading {
   private let inputReader: any InputReading

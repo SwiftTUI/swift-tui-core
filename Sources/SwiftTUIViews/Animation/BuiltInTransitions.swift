@@ -81,10 +81,9 @@ extension AnyTransition {
   /// between the two results; the others take the destination's value at
   /// once.
   ///
-  /// The modifier type must be `Sendable`. A modifier that declares its
-  /// conformance in its primary declaration already is. `animatableData` is
-  /// declared `nonisolated`, because `Animatable` is not isolated to the main
-  /// actor and a modifier is.
+  /// The modifier type must be `Sendable`, so it cannot have a `@MainActor`
+  /// conformance. In a module whose default isolation is the main actor,
+  /// declare the modifier type `nonisolated`.
   public static func modifier<E: ViewModifier & Sendable>(
     active: E,
     identity: E

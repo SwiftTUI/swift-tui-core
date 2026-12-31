@@ -38,9 +38,6 @@ import SwiftTUIViews
   @_spi(Launch) public var runtimeIssueSink: RuntimeIssueSink = .runLog
   @_spi(Launch) public let runtimeConfiguration: RuntimeConfiguration
   @_spi(Launch) public let renderMode: RuntimeRenderMode?
-  /// The host's synchronous entry into the session's event pump, used when
-  /// `renderMode` is `.sync`. See ``SynchronousEventPumpDriver``.
-  package var synchronousEventPumpDriver: SynchronousEventPumpDriver?
   /// Where the session's renderer runs asynchronous frame tails; `nil` keeps
   /// the renderer's current policy (``FrameTailPolicy/default`` for a new one).
   package var frameTailPolicy: FrameTailPolicy?
@@ -270,8 +267,11 @@ import SwiftTUIViews
     resources: SceneSessionResources
   ) async throws -> RunLoopResult<SceneSessionState> {
     try await makeRunLoop(
-      configuration: configuration, sessionName: sessionName,
-      sceneStateStore: sceneStateStore, focusTracker: focusTracker, resources: resources
+      configuration: configuration,
+      sessionName: sessionName,
+      sceneStateStore: sceneStateStore,
+      focusTracker: focusTracker,
+      resources: resources
     ).run()
   }
 }
@@ -298,10 +298,14 @@ extension SceneSession {
         let session = HotReloadSession(
           content: HotReloadGeneration {
             configuration.makeScopedRootView()
-          })
+          }
+        )
         let host = makeRunLoop(
-          configuration: configuration, sessionName: sessionName,
-          sceneStateStore: sceneStateStore, focusTracker: focusTracker, resources: resources,
+          configuration: configuration,
+          sessionName: sessionName,
+          sceneStateStore: sceneStateStore,
+          focusTracker: focusTracker,
+          resources: resources,
           liveGraphs: liveGraphs
         ) { HotReloadHost(session: session) }
         host.runLoop.installHotReloadSession(session)
@@ -310,8 +314,11 @@ extension SceneSession {
       }
     #endif
     return makeRunLoop(
-      configuration: configuration, sessionName: sessionName,
-      sceneStateStore: sceneStateStore, focusTracker: focusTracker, resources: resources,
+      configuration: configuration,
+      sessionName: sessionName,
+      sceneStateStore: sceneStateStore,
+      focusTracker: focusTracker,
+      resources: resources,
       liveGraphs: liveGraphs
     ) { configuration.makeScopedRootView() }
   }
@@ -384,7 +391,7 @@ package protocol SceneRunLoopHandle: AnyObject {
   /// not, the scene's lifecycle has shut down and the loop cannot run again.
   var lastRunEndedByDismissal: Bool { get }
   /// Replaces the host before the next run (see
-  /// `RunLoop.reattachHost(presentationSurface:terminalInputReader:signalReader:)`).
+  /// `RunLoop.reattachHost(host:terminalInputReader:signalReader:)`).
   /// The scheduler, environment snapshot and runtime configuration of the
   /// first run's resources stay.
   func reattach(_ resources: SceneSessionResources)
@@ -436,12 +443,11 @@ private final class SceneRunLoopHost<Root: View>: SceneRunLoopHandle {
     if let frameTailPolicy = resources.frameTailPolicy {
       runLoop.renderer.frameTailPolicy = frameTailPolicy
     }
-    runLoop.synchronousEventPumpDriver = resources.synchronousEventPumpDriver
   }
 
   func reattach(_ resources: SceneSessionResources) {
     runLoop.reattachHost(
-      presentationSurface: resources.host,
+      host: resources.host,
       terminalInputReader: resources.terminalInputReader,
       signalReader: resources.signalReader
     )

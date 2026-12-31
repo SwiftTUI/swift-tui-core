@@ -356,7 +356,7 @@ package struct ExactIdentityModifier: IterativePrimitiveViewModifier, Sendable, 
           in: routedContext
         )
       }.map { hosted in
-        return [
+        [
           ResolvedNode(
             identity: context.identity,
             kind: .view(.explicitIdentityHost),

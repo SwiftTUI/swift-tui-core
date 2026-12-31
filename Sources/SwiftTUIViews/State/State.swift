@@ -207,7 +207,7 @@ private final class StateBox<Value> {
     routes.route(for: scope)
   }
 
-  func liveNode(for owner: StateStorageOwner) -> SwiftTUICore.ViewNode? {
+  func liveNode(for owner: StateOwnerHandle) -> SwiftTUICore.ViewNode? {
     routes.node(for: owner)
   }
 

@@ -23,7 +23,6 @@ final class HostedViewTasks {
   }
 }
 
-
 final class TaskRunner {
   private struct ActiveTaskKey: Hashable {
     var identity: Identity?
@@ -131,22 +130,34 @@ final class TaskRunner {
     }
   }
 
-  /// Runs `body` with a task scope: every `.task` started while `body` runs is
-  /// a child task of the caller's task, so the scope cancels and awaits them
-  /// when `body` returns or throws. A task cancelled individually (disappear,
-  /// identity churn, shutdown) is cancelled through its own signal. Starts made
-  /// outside any scope (manually driven sessions) fall back to unstructured
-  /// tasks that `beginShutdown`/`deinit` cancel.
   func setScopeIsolation(_ isolation: (any Actor)?) -> (any Actor)? {
     let previous = scopeIsolation
     scopeIsolation = isolation
     return previous
   }
 
+  /// Runs `body` with a task scope: every `.task` started while `body` runs is
+  /// a child task of the caller's task, so the scope cancels and awaits them
+  /// when `body` returns or throws. A task cancelled individually (disappear,
+  /// identity churn, shutdown) is cancelled through its own signal. Starts made
+  /// outside any scope (manually driven sessions) and those of a hosted
+  /// session, whose host awaits them separately, are unstructured
+  /// tasks that `cancelTasksForShutdown`/`deinit` cancel.
   func withTaskScope<Result>(
     _ body: () async throws -> Result
   ) async rethrows -> Result {
     let isolation = #isolation
+    // A hosted session reports that it stopped before its view tasks have
+    // cleaned up, and its host awaits them through `hostedViewTasks`. As
+    // children they would hold the run open until then.
+    guard hostedViewTasks == nil else {
+      scopeIsolation = isolation
+      defer {
+        scopeIsolation = nil
+        cancelAll()
+      }
+      return try await body()
+    }
     let (jobs, spawner) = AsyncStream<ChildJob>.makeStream()
     childSpawner = spawner
     scopeIsolation = isolation
@@ -233,11 +244,15 @@ final class TaskRunner {
       let (cancellation, signal) = AsyncStream<Void>.makeStream()
       childSpawner.yield(
         ChildJob(
-          priority: priority, registration: registration, isolation: scopeIsolation,
+          priority: priority,
+          registration: registration,
+          isolation: scopeIsolation,
           cancellation: cancellation,
           finish: {
             finished.append(generation)
-          }))
+          }
+        )
+      )
       handle = .child(signal)
     } else {
       let targetIsolation = isolation ?? scopeIsolation

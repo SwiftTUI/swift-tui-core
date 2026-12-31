@@ -405,9 +405,12 @@ enum AnimationTransitionBodyRemoval {
         .init(identity: wrapper.identity, viewNodeID: nil, previous: displayed, current: target))
     }
     if let drawing = TransitionBodyDrawing.change(
-      from: frozenRoot, to: working.root, frozen: frozenRootPlaced,
-      boundaries: Set(registration.boundaryIdentities))
-    {
+      from: frozenRoot,
+      to: working.root,
+      frozen: frozenRootPlaced,
+      boundaries: Set(registration.boundaryIdentities),
+      contentTable: working.layoutContentTable
+    ) {
       changes.append(drawing)
       owned.insert(rootIdentity)
     }
@@ -713,7 +716,9 @@ enum AnimationTransitionBodyRemoval {
       engine.measureAndPlaceRealizing(
         presented,
         proposal: ProposedSize(
-          width: body.rootRect.size.width, height: body.rootRect.size.height),
+          width: body.rootRect.size.width,
+          height: body.rootRect.size.height
+        ),
         origin: body.rootRect.origin,
         contentTable: body.layoutContentTable
       ).placed
@@ -724,7 +729,8 @@ enum AnimationTransitionBodyRemoval {
       .unwrap(as: TransitionBodyDrawing.self)
     {
       var overlay = PlacedAnimationOverlaySnapshot()
-      drawing.decorate(placed, in: &overlay)
+      // A removal keeps what it showed, so it lays out no scratch body here.
+      drawing.decorate(placed, in: &overlay, confinedValues: nil)
       applyPlacedAnimationOverlaySnapshot(overlay, to: &placed)
     }
     var result = frozenTarget

@@ -146,7 +146,6 @@ public struct GestureAttachmentModifier<G: Gesture>: IterativePrimitiveViewModif
       // Forward deadline requests to the frame scheduler when one is present
       // in the resolve context. This closure is populated at runtime by the
       // RunLoop so that gestures like LongPressGesture can schedule timed wakes.
-
       // Key registration and routing on the nearest entity-rerooted
       // descendant: a `.id(_:)` below the chain re-roots the interactive
       // content's identity space, and keying on it keeps an active gesture

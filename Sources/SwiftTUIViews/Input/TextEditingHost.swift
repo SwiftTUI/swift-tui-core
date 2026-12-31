@@ -259,9 +259,9 @@ extension TextInputController {
 
   private static func deliverOnOwner(
     _ finish: ConfinedAction<Void>,
-    on owner: isolated any Actor
+    on owner: isolated (any Actor)?
   ) {
-    finish()
+    finish.perform((), on: owner)
   }
 
   func finalizeCompositionAfterFocusLoss() {
@@ -280,15 +280,6 @@ extension TextInputController {
         controller.commitComposition(marked.value)
       }
     })
-    let owner = LiveViewGraphRegistry.currentSessionOwner
-    Task {
-      if let owner {
-        await Self.deliverOnOwner(finish, on: owner)
-      } else {
-        await MainActor.run {
-          finish(preferring: LiveViewGraphRegistry.mainActor.confinedValues)
-        }
-      }
-    }
+    Task { await Self.deliverOnOwner(finish, on: finish.owner ?? MainActor.shared) }
   }
 }

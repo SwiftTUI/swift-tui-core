@@ -1,5 +1,5 @@
-import Synchronization
 import SwiftTUIPrimitives
+import Synchronization
 
 package struct RuntimeRegistrationPublicationDiagnostics: Equatable, Sendable {
   package var publicationMode: String

@@ -1,5 +1,5 @@
-import Synchronization
 import SwiftTUICore
+import Synchronization
 
 // Custom `Animatable` views, view modifiers and shapes.
 //

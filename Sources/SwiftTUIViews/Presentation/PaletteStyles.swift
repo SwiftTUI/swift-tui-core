@@ -134,7 +134,8 @@ public struct PaletteStyleConfiguration {
     }
 
     package init(
-      contribution: ActivePaletteCommand, routeIdentity: Identity,
+      contribution: ActivePaletteCommand,
+      routeIdentity: Identity,
       activation: @escaping () -> Void
     ) {
       id = AnyID(contribution.identity)

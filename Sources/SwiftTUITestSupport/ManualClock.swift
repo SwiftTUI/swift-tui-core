@@ -41,6 +41,7 @@ import Synchronization
   }
 
   private let state = Mutex(State())
+  private let sleepersChanged = ConditionSignal()
 
   @_spi(Testing) public init() {}
 
@@ -53,6 +54,12 @@ import Synchronization
   /// Tasks suspended in ``sleep(until:tolerance:)`` right now.
   @_spi(Testing) public var sleeperCount: Int {
     state.withLock { $0.sleepers.count }
+  }
+
+  /// Waits until exactly `count` tasks are suspended in
+  /// ``sleep(until:tolerance:)``. Also returns when the task is cancelled.
+  @_spi(Testing) public func waitForSleepers(_ count: Int) async {
+    await sleepersChanged.wait { self.sleeperCount == count }
   }
 
   @_spi(Testing) public func sleep(until deadline: Instant, tolerance: Duration? = nil) async throws
@@ -73,7 +80,7 @@ import Synchronization
         switch outcome {
         case true?: continuation.resume()
         case false?: continuation.resume(throwing: CancellationError())
-        case nil: break
+        case nil: sleepersChanged.notify()
         }
       }
     } onCancel: {
@@ -84,6 +91,7 @@ import Synchronization
         }
         return state.sleepers.remove(at: index)
       }
+      sleepersChanged.notify()
       sleeper?.continuation.resume(throwing: CancellationError())
     }
   }
@@ -98,6 +106,7 @@ import Synchronization
       state.sleepers.removeAll { $0.deadline <= now }
       return due
     }
+    sleepersChanged.notify()
     for sleeper in due {
       sleeper.continuation.resume()
     }

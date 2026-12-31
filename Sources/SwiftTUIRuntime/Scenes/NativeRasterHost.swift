@@ -51,12 +51,12 @@ public final class NativeRasterHost:
     appearance: TerminalAppearance,
     theme: Theme? = nil,
     frameHistoryLimit: Int = 32,
-    onFrame: @escaping @Sendable (SemanticFrame) -> Void,
+    onFrame: @escaping @MainActor @Sendable (SemanticFrame) -> Void,
     onClipboardWrite: (@Sendable (String) -> Bool)? = nil
   ) {
     self.frameHistoryLimit = max(1, frameHistoryLimit)
     frameHandler = { frame in
-      Task {
+      Task { @MainActor in
         onFrame(frame)
       }
     }

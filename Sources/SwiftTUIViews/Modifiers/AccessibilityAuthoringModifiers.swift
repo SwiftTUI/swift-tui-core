@@ -47,7 +47,8 @@ extension View {
   /// Adds a named operation. Browsers expose named operations as associated buttons.
   /// Names identify operations within a control; an outer duplicate replaces the inner one.
   public func accessibilityAction(
-    named name: String, _ action: @escaping () -> Void
+    named name: String,
+    _ action: @escaping () -> Void
   ) -> some View {
     modifier(
       AccessibilityAuthoredActionModifier(
@@ -76,7 +77,8 @@ extension View {
 
   /// Presentation operations stay outside ordinary keyboard traversal.
   package func accessibilityPresentationAction(
-    named name: String, _ action: @escaping () -> Void
+    named name: String,
+    _ action: @escaping () -> Void
   ) -> some View {
     modifier(
       AccessibilityAuthoredActionModifier(

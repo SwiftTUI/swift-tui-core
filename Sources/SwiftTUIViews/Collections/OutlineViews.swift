@@ -181,7 +181,7 @@ extension OutlineIndexedSource: CollectionRowSource {
   func rowTags(at index: Int) -> [SelectionTag] {
     guard rowTagDeclaration.canCarryTags else { return [] }
     return rowTagDeclaration.isReadableFromValue
-      ? readTags(index) : tagsOfRealizedRow(child(at: index))
+      ? readTags(index) : tagsOfRealizedRow(realizingChild(at: index, preferring: nil))
   }
   func rowValueIndex<Value: Hashable & Sendable>(
     of valueType: Value.Type

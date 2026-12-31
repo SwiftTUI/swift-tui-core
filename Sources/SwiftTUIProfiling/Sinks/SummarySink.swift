@@ -43,7 +43,9 @@ package final class SummarySink: ProfileSink {
         if frame.kind == .committed && !frame.elided { state.committedFrameCount += 1 }
         if frame.elided { state.elidedFrameCount += 1 }
         state.maxFrameDurationSeconds = max(
-          state.maxFrameDurationSeconds, seconds(frame.totalFrameDuration))
+          state.maxFrameDurationSeconds,
+          seconds(frame.totalFrameDuration)
+        )
       case .memory(let snapshots):
         for snapshot in snapshots {
           var entry =
@@ -86,7 +88,9 @@ package final class SummarySink: ProfileSink {
     }
     if snapshot.cpuPeakPercent > 0 || snapshot.cpuPeakResidentBytes > 0 {
       let peak = SaturatingConversion.int(
-        snapshot.cpuPeakPercent, rounding: .toNearestOrAwayFromZero)
+        snapshot.cpuPeakPercent,
+        rounding: .toNearestOrAwayFromZero
+      )
       lines.append("cpu: peak \(peak)%, rss peak \(humanBytes(snapshot.cpuPeakResidentBytes))")
     }
     return lines.joined(separator: "\n") + "\n"

@@ -26,7 +26,9 @@ import Testing
   /// A sink that reports to this collector.
   @_spi(Testing) public var sink: RuntimeIssueSink {
     RuntimeIssueSink { [self] issue in
-      guard tally.withLock({ $0.record(issue) }), !expectedIssues.contains(issue.typedCode) else { return }
+      guard tally.withLock({ $0.record(issue) }), !expectedIssues.contains(issue.typedCode) else {
+        return
+      }
       Issue.record("The scene raised a runtime issue that the test did not declare: \(issue)")
     }
   }

@@ -155,14 +155,18 @@ extension RunLoop {
   /// supplies only the asynchronous operation to run while the shell owns the
   /// terminal.
   package func runtimeTerminalHandoffAction() -> TerminalHandoffAction {
-    TerminalHandoffAction(
-      snapshotLabel: "TerminalHandoffAction.runtime",
-      isPlaceholder: false
-    ) { [weak self] operation in
-      guard let self else {
-        throw TerminalHandoffError.unavailable
+    // `run()` makes the action before it binds the session, and a thread's own
+    // table would not follow the run to another thread.
+    LiveViewGraphRegistry.withBound(renderer.viewGraph.liveGraphs) {
+      TerminalHandoffAction(
+        snapshotLabel: "TerminalHandoffAction.runtime",
+        isPlaceholder: false
+      ) { [weak self] operation in
+        guard let self else {
+          throw TerminalHandoffError.unavailable
+        }
+        try await self.performTerminalHandoff(operation)
       }
-      try await self.performTerminalHandoff(operation)
     }
   }
 

@@ -905,7 +905,8 @@ public struct TabViewStyleBodyConfiguration {
         payloadContext.withinChurnedSubtree = true
       }
       let dormantArchiveLocatorSink = dormantArchiveLocatorSink?.action(
-        preferring: context.confinedValueTable)
+        preferring: context.confinedValueTable
+      )
       let payloadRoute = payloadEntityIdentity.map {
         ResolveEntityRoute(
           identity: $0,

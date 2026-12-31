@@ -128,7 +128,9 @@ extension LayoutEngine {
         }
       }
       let realizations = passContext.realizationRequests.fulfill(
-        using: contentTable, confinedValues: confinedValues)
+        using: contentTable,
+        confinedValues: confinedValues
+      )
       passContext.prepareForRealizationRerun(
         fulfilled: realizations,
         restoring: baseline
@@ -157,7 +159,9 @@ extension LayoutEngine {
         return measured
       }
       let realizations = passContext.realizationRequests.fulfill(
-        using: contentTable, confinedValues: confinedValues)
+        using: contentTable,
+        confinedValues: confinedValues
+      )
       passContext.prepareForRealizationRerun(
         fulfilled: realizations,
         restoring: baseline

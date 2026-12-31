@@ -272,7 +272,9 @@ extension ControlGroupStyleConfiguration.Content: ResolvableView, DeclaredChildr
   }
 
   package func enumerateDeclaredChildren(
-    in context: ResolveContext, kindName: ViewKind, nextIndex: inout Int,
+    in context: ResolveContext,
+    kindName: ViewKind,
+    nextIndex: inout Int,
     visitor: (Any, ResolveContext, @escaping () -> ResolvedNode) -> Void
   ) {
     sequence.enumerateDeclaredChildren(

@@ -171,7 +171,7 @@ public struct BooleanNavigationDestinationModifier<Destination: View>:
     content: ModifierResolveInputs<Base>,
     in context: ResolveContext
   ) -> ResolveWork<[ResolvedNode]> {
-    return content.resolveWork(in: context).map { completed in
+    content.resolveWork(in: context).map { completed in
       var node = completed
       let sourceIdentity = node.identity
       let modifierOrdinal = navigationDestinationModifierOrdinal(on: node)
@@ -245,7 +245,7 @@ where Item.ID: Sendable {
     content: ModifierResolveInputs<Base>,
     in context: ResolveContext
   ) -> ResolveWork<[ResolvedNode]> {
-    return content.resolveWork(in: context).map { completed in
+    content.resolveWork(in: context).map { completed in
       var node = completed
       let sourceIdentity = node.identity
       let modifierOrdinal = navigationDestinationModifierOrdinal(on: node)
@@ -329,7 +329,7 @@ public struct ValueNavigationDestinationModifier<Data: Hashable & Sendable, Dest
     content: ModifierResolveInputs<Base>,
     in context: ResolveContext
   ) -> ResolveWork<[ResolvedNode]> {
-    return content.resolveWork(in: context).map { completed in
+    content.resolveWork(in: context).map { completed in
       var node = completed
       let sourceIdentity = node.identity
       let modifierOrdinal = navigationDestinationModifierOrdinal(on: node)
@@ -611,7 +611,9 @@ private struct NavigationChain {
           let current = NavigationMount.read(from: live).actions[identity], current.lease === lease
         else { return }
         current.dismiss()
-      }, in: table ?? .current)
+      },
+      in: table ?? .current
+    )
   }
 }
 
@@ -671,8 +673,8 @@ private struct NavigationResolution {
       context.viewGraph?.recordFrameRuntimeIssue(issue)
     }
     if let dismiss = chain.output.pops.last?.dismiss.plainAction(
-      preferring: context.confinedValueTable)
-    {
+      preferring: context.confinedValueTable
+    ) {
       installAccessibilityFocusActions(on: &node)
       node.semanticMetadata.accessibilityControl = .init(
         actions: [.accessibilityFocus, .accessibilityBlur, .custom], customActions: ["Back"])

@@ -155,8 +155,7 @@ public final class DefaultRenderer {
     committedPresentationDismissStack.topmostEscapeDismissAction()
   }
 
-  func outsidePressDismissAction(for target: OverlayEntryKey) -> (() -> Void)?
-  {
+  func outsidePressDismissAction(for target: OverlayEntryKey) -> (() -> Void)? {
     committedPresentationDismissStack.outsidePressDismissAction(for: target)
   }
 
@@ -178,9 +177,9 @@ public final class DefaultRenderer {
     // an opaque binding can be replaced on the next commit without changing
     // the scope path. A discarded draft leaves the current route valid.
     let accepted = frameCommitSequence.value
-    return { [weak frameCommitSequence] in
-      guard frameCommitSequence?.value == accepted else { return }
-      pop()
+    return { [weak frameCommitSequence, weak liveGraphs = viewGraph.liveGraphs] in
+      guard frameCommitSequence?.value == accepted, let liveGraphs else { return }
+      LiveViewGraphRegistry.withBound(liveGraphs) { pop() }
     }
   }
 
@@ -504,10 +503,9 @@ public final class DefaultRenderer {
         CancellableFrameTailLayoutStageOutput, CancellableRenderOutcome
       >(
         animationInjection: { draft in
-          renderer.injectAnimations(
-            into: draft,
-            mode: .checkpointed
-          )
+          renderer.withOwnRegistry {
+            renderer.injectAnimations(into: draft, mode: .checkpointed)
+          }
         },
         commitElidedFrameIfOffscreen: renderer.makeCommitElidedFrameIfOffscreen(
           elisionCauses: elisionCauses,
@@ -563,15 +561,18 @@ public final class DefaultRenderer {
           let newestGeneration = RenderGeneration(
             draft.renderGeneration.rawValue + (hasNewerRenderIntent() ? 1 : 0)
           )
-          switch renderer.resolveCompletedFrameCandidate(
-            draft: draft,
-            tailOutput: tailOutput,
-            newestDesiredGeneration: newestGeneration,
-            completedFramePolicy: completedFramePolicy,
-            additionalBlockers: completedFrameAdditionalBlockers,
-            redundantHandlerInstallationsAreVisualOnly:
-              redundantHandlerInstallationsAreVisualOnly
-          ) {
+          let candidate = renderer.withOwnRegistry {
+            renderer.resolveCompletedFrameCandidate(
+              draft: draft,
+              tailOutput: tailOutput,
+              newestDesiredGeneration: newestGeneration,
+              completedFramePolicy: completedFramePolicy,
+              additionalBlockers: completedFrameAdditionalBlockers,
+              redundantHandlerInstallationsAreVisualOnly:
+                redundantHandlerInstallationsAreVisualOnly
+            )
+          }
+          switch candidate {
           case .dropped(let runtimeIssues, let dropDecision):
             return .droppedCompleted(
               CancellableRenderOutcome.UncommittedFrame(
@@ -657,7 +658,7 @@ public final class DefaultRenderer {
       else {
         return false
       }
-      commitElidedFrame(draft: draft)
+      withOwnRegistry { commitElidedFrame(draft: draft) }
       return true
     }
   }
@@ -726,6 +727,33 @@ public final class DefaultRenderer {
         }
       }
     #endif
+    return withOwnRegistry {
+      renderBoundView(
+        root,
+        context: context,
+        proposal: proposal,
+        frameInstant: frameInstant,
+        elisionCauses: elisionCauses,
+        elisionHasExplicitAnimationTransactions: elisionHasExplicitAnimationTransactions
+      )
+    }
+  }
+
+  /// Runs `body` with this renderer's registry as the one that session values
+  /// are found in. A running session already provides it; a render of its own,
+  /// or a run loop that a test drives by hand, has no session.
+  package func withOwnRegistry<Result>(_ body: () throws -> Result) rethrows -> Result {
+    try LiveViewGraphRegistry.withBound(viewGraph.liveGraphs, body)
+  }
+
+  private func renderBoundView<V: View>(
+    _ root: V,
+    context: ResolveContext,
+    proposal: ProposedSize,
+    frameInstant: MonotonicInstant,
+    elisionCauses: Set<WakeCause>,
+    elisionHasExplicitAnimationTransactions: Bool
+  ) -> RenderExecutionResult {
     let renderer = self
     // Sampled before computeFrameHead latches the proposal (see
     // makeCommitElidedFrameIfOffscreen).
@@ -857,10 +885,9 @@ public final class DefaultRenderer {
       head: draft,
       handlers: AsyncRenderStageHandlers(
         animationInjection: { draft in
-          renderer.injectAnimations(
-            into: draft,
-            mode: .checkpointed
-          )
+          renderer.withOwnRegistry {
+            renderer.injectAnimations(into: draft, mode: .checkpointed)
+          }
         },
         commitElidedFrameIfOffscreen: renderer.makeCommitElidedFrameIfOffscreen(
           elisionCauses: elisionCauses,
@@ -887,12 +914,15 @@ public final class DefaultRenderer {
           // This path has no newer render intent to compare with: the newest
           // desired generation is the frame's own, so a completed frame
           // always commits in order.
-          switch renderer.resolveCompletedFrameCandidate(
-            draft: draft,
-            tailOutput: tailOutput,
-            newestDesiredGeneration: draft.renderGeneration,
-            completedFramePolicy: .orderedCommitOnly
-          ) {
+          let candidate = renderer.withOwnRegistry {
+            renderer.resolveCompletedFrameCandidate(
+              draft: draft,
+              tailOutput: tailOutput,
+              newestDesiredGeneration: draft.renderGeneration,
+              completedFramePolicy: .orderedCommitOnly
+            )
+          }
+          switch candidate {
           case .committed(let artifacts, _):
             return artifacts
           case .dropped:
@@ -981,7 +1011,9 @@ public final class DefaultRenderer {
     committedPresentationDismissStack.store(
       presentationPortalState.dismissStack(
         excluding: snapshot.hiddenPointingTips,
-        confinedValues: viewGraph.liveGraphs.confinedValues))
+        confinedValues: viewGraph.liveGraphs.confinedValues
+      )
+    )
   }
 
   /// Bounds every later frame's raster surface by the proposal's finite

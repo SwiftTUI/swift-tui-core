@@ -179,7 +179,6 @@ package final class PresentationPortalState {
         }
       }
     )
-
     environmentValues.toastPresentationCoordinator = PresentationCoordinatorHandle(
       snapshotLabel: "ToastPresentation",
       present: { [state, queue] item in

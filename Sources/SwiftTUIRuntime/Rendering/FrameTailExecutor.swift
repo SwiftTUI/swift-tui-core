@@ -159,7 +159,8 @@ private struct FrameTailLaneJob<Value>: Sendable {
     let enqueueToStart =
       if let enqueuedAt, let startedAt { enqueuedAt.duration(to: startedAt) } else { Duration.zero }
     guard cancellationToken?.markStarted() ?? true else {
-      return .init(value: nil, enqueueToStart: enqueueToStart, compute: .zero, completedAt: startedAt)
+      return .init(
+        value: nil, enqueueToStart: enqueueToStart, compute: .zero, completedAt: startedAt)
     }
     let value = operation()
     guard let clock, let startedAt else {

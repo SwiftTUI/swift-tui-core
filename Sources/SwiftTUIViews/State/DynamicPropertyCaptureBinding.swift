@@ -1,5 +1,5 @@
-import Synchronization
 import SwiftTUIGraph
+import Synchronization
 
 // The capture-bind pass (plan 2026-08-20-001 Stages 2–3).
 //
@@ -67,7 +67,8 @@ import SwiftTUIGraph
 /// Independent of `DynamicPropertyDescriptorCache` so the update pass's plan
 /// shapes and cache lifecycle stay untouched.
 package enum DynamicPropertyCaptureBindPlanCache {
-  private static let plansByType = unsafe Mutex<[ObjectIdentifier: DynamicPropertyCaptureBindPlan]>([:])
+  private static let plansByType = unsafe Mutex<[ObjectIdentifier: DynamicPropertyCaptureBindPlan]>(
+    [:])
 
   package static func plan(for type: Any.Type) -> DynamicPropertyCaptureBindPlan {
     let key = ObjectIdentifier(type)
@@ -243,7 +244,8 @@ private func rootCaptureBinding(
     ownedSlot: slot,
     environment: environment,
     focusedValues: CapturedFocusedValuesRoute(
-      graphScope: scope.flatMap { graphScopeID(for: $0) }))
+      graphScope: scope.flatMap { graphScopeID(for: $0) },
+      snapshot: scope?.focusedValues ?? environment.capturedFocusedValues))
 }
 
 /// Plan-dispatched core: a struct container binds a private copy — the only

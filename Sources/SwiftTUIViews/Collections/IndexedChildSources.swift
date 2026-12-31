@@ -1,5 +1,5 @@
-import Synchronization
 package import SwiftTUIGraph
+import Synchronization
 
 package protocol IndexedChildSourceView {
   func indexedChildSource(
@@ -492,7 +492,8 @@ where Data: RandomAccessCollection, ID: Hashable & Sendable, Content: View {
         authoringScope: authoringScope,
         mintHost: host,
         elements: elements
-      ))
+      )
+    )
   }
 
   private static func noteDeclared(
@@ -512,6 +513,7 @@ where Data: RandomAccessCollection, ID: Hashable & Sendable, Content: View {
   nonisolated package var duplicateEntityIssues: [RuntimeIssue] {
     duplicateEntityIssuesStorage
   }
+
   nonisolated package var count: Int {
     countStorage
   }
@@ -660,7 +662,9 @@ where Data: RandomAccessCollection, ID: Hashable & Sendable, Content: View {
     let realize = { [self] () -> ResolvedNode in
       IndexedChildRealizationProbe.recordRealization()
       let row = HostedRow(
-        identityRoot: identityArtifacts.identityRoot, element: entityIdentities[index])
+        identityRoot: identityArtifacts.identityRoot,
+        element: entityIdentities[index]
+      )
       if let mintHost {
         childContext.viewGraph?.restoreRowState(of: row, hostedBy: mintHost)
       }
@@ -672,7 +676,9 @@ where Data: RandomAccessCollection, ID: Hashable & Sendable, Content: View {
         rowTagsCache[index] = SwiftTUIViews.rowTags(of: view, rowCount: rowsPerElement)
       }
       let rowContext = IndexedRowContext(
-        identity: iteration.context.identity, tag: identityArtifacts.selectionTags[index])
+        identity: iteration.context.identity,
+        tag: identityArtifacts.selectionTags[index]
+      )
       let normalized = IndexedRowContext.$current.withValue(rowContext) {
         iteration.resolve(view, rebuilding: content)
       }
@@ -801,7 +807,8 @@ package final class HostedCollectionIndexedChildSource: IndexedChildSource {
     let rows = IndexedElementStore()
     self.rows = rows
     realizer = ConfinedIndexedChildRealizer(
-      HostedCollectionRowRealizer(base: base, transform: transform, rows: rows))
+      HostedCollectionRowRealizer(base: base, transform: transform, rows: rows)
+    )
   }
 
   nonisolated package var duplicateEntityIssues: [RuntimeIssue] { base.duplicateEntityIssues }
@@ -881,7 +888,9 @@ private final class HostedCollectionRowRealizer: SessionIndexedChildRealizer {
   func realizeChild(at index: Int, preferring table: ConfinedValueTable?) -> ResolvedNode {
     if rows.rawChild(at: index) == nil {
       rows.publishChild(
-        transform(base.realizingChild(at: index, preferring: table), index), at: index)
+        transform(base.realizingChild(at: index, preferring: table), index),
+        at: index
+      )
     }
     guard let row = rows.child(at: index) else {
       preconditionFailure(unrealizedElementMessage(index))

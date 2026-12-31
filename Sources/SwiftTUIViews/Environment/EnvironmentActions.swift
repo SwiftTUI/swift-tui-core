@@ -86,13 +86,14 @@ public struct OpenLinkAction: CustomStringConvertible, CustomDebugStringConverti
     })
   }
 
-  /// Opens `destination`. Call it on the session that resolved the view;
-  /// off that session the action reports `false`.
+  /// Opens `destination`. Call it on the actor that runs the session; off
+  /// that actor the action reports `false`.
   @discardableResult
   public func callAsFunction(
-    _ destination: LinkDestination
+    _ destination: LinkDestination,
+    isolation: isolated (any Actor)? = #isolation
   ) -> Bool {
-    handler?.value()?(destination) ?? false
+    handler?.withValue(on: isolation) { $0(destination) } ?? false
   }
 
   public var description: String {
@@ -257,13 +258,14 @@ public struct ClipboardWriteAction: Sendable, CustomStringConvertible, CustomDeb
     self.handler = ConfinedValue({ handler($0) ? .confirmed : .failed })
   }
 
-  /// Writes `text`. Call it on the session that resolved the view; off that
-  /// session the action reports `false`.
+  /// Writes `text`. Call it on the actor that runs the session; off that
+  /// actor the action reports `false`.
   @discardableResult
   public func callAsFunction(
-    _ text: String
+    _ text: String,
+    isolation: isolated (any Actor)? = #isolation
   ) -> Bool {
-    switch editorOutcome(text) {
+    switch handler?.withValue(on: isolation, { $0(text) }) {
     case .confirmed, .sent: true
     default: false
     }
@@ -443,7 +445,16 @@ public struct TerminalHandoffAction: Sendable, CustomStringConvertible,
   public func callAsFunction(
     _ operation: @escaping @Sendable () async throws -> Void
   ) async throws {
-    guard let handler = handler.value() else {
+    try await run(operation, on: handler.owner ?? #isolation)
+  }
+
+  /// The session owns the terminal, so the handoff runs on its actor, whichever
+  /// executor asks for it.
+  private func run(
+    _ operation: @escaping @Sendable () async throws -> Void,
+    on session: isolated (any Actor)?
+  ) async throws {
+    guard let handler = handler.withValue(on: session, { $0 }) else {
       throw TerminalHandoffError.unavailable
     }
     try await handler(operation)

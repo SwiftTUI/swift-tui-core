@@ -205,7 +205,8 @@
 
     /// Runs `body` with `scope` (or no scope) as the current one.
     package static func withCurrent<Result>(
-      _ scope: BodyChangeScope?, _ body: () throws -> Result
+      _ scope: BodyChangeScope?,
+      _ body: () throws -> Result
     ) rethrows -> Result {
       try slot.withValue(scope, body)
     }

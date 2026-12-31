@@ -42,7 +42,10 @@ package final class EventPumpBuffer: Sendable {
     return state.withLock { state in
       var event = event
       let arrival = InputArrival(
-        id: state.nextArrivalID, arrival: arrivalInstant, crossedExecutor: crossedExecutor)
+        id: state.nextArrivalID,
+        arrival: arrivalInstant,
+        crossedExecutor: crossedExecutor
+      )
       event.arrival = arrival
       state.nextArrivalID &+= 1
 

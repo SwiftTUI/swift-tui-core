@@ -374,7 +374,9 @@ package enum MemoComparisonPlanCache {
 /// comparator.
 private protocol MemoEquatableFieldComparing: SendableMetatype {
   static func isEqual(
-    _ lhs: UnsafeRawPointer, _ rhs: UnsafeRawPointer, atOffset offset: Int
+    _ lhs: UnsafeRawPointer,
+    _ rhs: UnsafeRawPointer,
+    atOffset offset: Int
   ) -> Bool
 }
 
@@ -382,7 +384,9 @@ private enum MemoEquatableFieldShim<T> {}
 
 extension MemoEquatableFieldShim: MemoEquatableFieldComparing where T: Equatable {
   static func isEqual(
-    _ lhs: UnsafeRawPointer, _ rhs: UnsafeRawPointer, atOffset offset: Int
+    _ lhs: UnsafeRawPointer,
+    _ rhs: UnsafeRawPointer,
+    atOffset offset: Int
   ) -> Bool {
     let lhsValue = unsafe (lhs + offset).assumingMemoryBound(to: T.self).pointee
     let rhsValue = unsafe (rhs + offset).assumingMemoryBound(to: T.self).pointee

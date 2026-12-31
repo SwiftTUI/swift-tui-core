@@ -310,10 +310,15 @@ package final class LayoutPassContext: Sendable {
         MeasureViewportHintEntry(hint: $0.hint)
       }
       next.availableLayoutRealizations = state.availableLayoutRealizations
+      // Late consumers already reconciled these. Realizing them again would
+      // undo that, and a navigation path would never get past its first level.
+      next.reconciledBoundaries = state.reconciledBoundaries
       next.fulfilledLayoutRealizations = state.fulfilledLayoutRealizations + fulfilled
       next.placedFrameTable = .init(
         diagnosticsRecorder: GeometryResolutionDiagnosticsRecorder(
-          carryingContentResolutionFrom: state.placedFrameTable.diagnosticsRecorder))
+          carryingContentResolutionFrom: state.placedFrameTable.diagnosticsRecorder
+        )
+      )
       next.runtimeIssues = Array(state.runtimeIssues.prefix(baseline.runtimeIssueCount))
       let discarded = state.workMetrics
       next.workMetrics = baseline.workMetrics
@@ -806,7 +811,8 @@ package final class LayoutPassContext: Sendable {
         return nil
       }
       state.realizationRequests.append(
-        LayoutDependentContentRealizationRequest(handle: boundary.handle, context: context))
+        LayoutDependentContentRealizationRequest(handle: boundary.handle, context: context)
+      )
       recordedRealizationRequest.store(true, ordering: .relaxed)
       return nil
     }

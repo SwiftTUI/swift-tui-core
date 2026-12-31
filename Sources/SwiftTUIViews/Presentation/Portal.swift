@@ -36,7 +36,8 @@ package struct PortalAttachmentPayload: Sendable {
   ) {
     self.hasDeclaredContent = hasDeclaredContent
     source = ConfinedValue(
-      CapturingPortalAttachmentContentSource(captured: captured, resolve: resolveElementsWork))
+      CapturingPortalAttachmentContentSource(captured: captured, resolve: resolveElementsWork)
+    )
   }
 
   private func elements(_ context: ResolveContext, _ placementRoot: ResolveContext)
@@ -50,16 +51,15 @@ package struct PortalAttachmentPayload: Sendable {
   }
 
   package func resolveElements(
-    in context: ResolveContext, placementRoot: ResolveContext? = nil
+    in context: ResolveContext,
+    placementRoot: ResolveContext? = nil
   )
     -> [ResolvedNode]
   {
     resolveElementsWork(in: context, placementRoot: placementRoot).run()
   }
 
-  package func resolveElementsWork(
-    in context: ResolveContext, placementRoot: ResolveContext? = nil
-  )
+  package func resolveElementsWork(in context: ResolveContext, placementRoot: ResolveContext? = nil)
     -> ResolveWork<[ResolvedNode]>
   {
     elements(context, placementRoot ?? context)
@@ -71,9 +71,7 @@ package struct PortalAttachmentPayload: Sendable {
     resolveWork(in: context, placementRoot: placementRoot).run()
   }
 
-  package func resolveWork(
-    in context: ResolveContext, placementRoot: ResolveContext? = nil
-  )
+  package func resolveWork(in context: ResolveContext, placementRoot: ResolveContext? = nil)
     -> ResolveWork<ResolvedNode>
   {
     resolveElementsWork(in: context, placementRoot: placementRoot).map {
@@ -107,7 +105,6 @@ private struct CapturingPortalAttachmentContentSource<Captured>: PortalAttachmen
     resolve(captured, context, placementRoot)
   }
 }
-
 
 package struct PortalAttachmentView: PrimitiveView, IterativeResolvableView {
   package var payload: PortalAttachmentPayload
@@ -306,7 +303,6 @@ package func portalDeclaredBuilderChildren<V: View>(
   )
   return children
 }
-
 
 package struct PortalAttachmentGroupView: PrimitiveView, IterativeResolvableView {
   package var kindName: ViewKind

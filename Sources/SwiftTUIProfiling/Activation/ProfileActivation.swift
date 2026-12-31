@@ -54,7 +54,9 @@ public final class ProfileActivation: Sendable {
     readCPU: @escaping @Sendable () throws -> ProcessCPUReading = {
       try CPUSampler.readCurrentUsage()
     },
-    environmentValue: @escaping @Sendable (String) -> String? = { ProfileActivation.processValue($0) }
+    environmentValue: @escaping @Sendable (String) -> String? = {
+      ProfileActivation.processValue($0)
+    }
   ) {
     self.readCPU = readCPU
     self.environmentValue = environmentValue
@@ -191,7 +193,8 @@ public final class ProfileActivation: Sendable {
   /// outcome. A synchronous host's "write latency" would be a fabricated zero.
   private func installOutputWriteSinkIfNeeded(_ signals: Set<ProfileConfig.Signal>) {
     guard signals.contains(.frames) else { return }
-    let destinations = state.withLock(\.presentsPaths).compactMap { path -> TerminalOutputWriteTSVSink? in
+    let destinations = state.withLock(\.presentsPaths).compactMap {
+      path -> TerminalOutputWriteTSVSink? in
       if let sink = TerminalOutputWriteTSVSink(path: path) { return sink }
       report(
         .sinkFile, message: "The terminal write profile could not be opened.", detail: path)

@@ -292,6 +292,7 @@ private func runPhaseAnimatorFallbackTimer(
   await LiveViewGraphRegistry.withoutSession {
     await withTaskGroup(of: Void.self) { group in
       group.addTask {
+        // recovery-ok: cancellation resumes the gate at once.
         try? await Task.sleep(for: delay)
         gate.resume()
       }

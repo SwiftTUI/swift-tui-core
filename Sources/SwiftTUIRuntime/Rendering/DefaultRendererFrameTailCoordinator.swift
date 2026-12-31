@@ -6,8 +6,7 @@ struct FrameTailCancellationStrategy {
   /// return when the passed release trips (the queued job left the queue),
   /// not only when their own signal fires: the coordinator awaits this
   /// inline and never cancels a task to abandon it (entry 14).
-  var awaitQueuedCancellationSignal:
-    (any PendingFrameWaitReleasing) async -> Void
+  var awaitQueuedCancellationSignal: (any PendingFrameWaitReleasing) async -> Void
   var shouldCancelQueued: () async -> Bool
 }
 
@@ -204,7 +203,7 @@ struct DefaultRendererFrameTailCoordinator: Sendable {
       frameTailRenderer.renderLayout(
         input,
         clock: draft.clock,
-        confinedValues: draft.resolveContext.confinedValueTable
+        liveGraphs: draft.resolveContext.viewGraph?.liveGraphs
       )
     }
   }
@@ -281,7 +280,7 @@ struct DefaultRendererFrameTailCoordinator: Sendable {
           let inlineLayout = tailRenderer.renderLayout(
             initialInput,
             clock: clock,
-            confinedValues: draft.resolveContext.confinedValueTable
+            liveGraphs: draft.resolveContext.viewGraph?.liveGraphs
           )
           precomputedFirstPass = AsyncFrameTailLayoutPass(
             layout: inlineLayout,
@@ -295,7 +294,7 @@ struct DefaultRendererFrameTailCoordinator: Sendable {
           cancellationToken: cancellationToken,
           animationController: draft.animationDraft.controller,
           suspendedHead: draft.transaction,
-          confinedValues: draft.resolveContext.confinedValueTable
+          liveGraphs: draft.resolveContext.viewGraph?.liveGraphs
         )
       } else {
         // Inline layout stays on the session's isolation without a child task.
@@ -410,7 +409,7 @@ struct DefaultRendererFrameTailCoordinator: Sendable {
         cancellationToken: cancellationToken,
         animationController: draft.animationDraft.controller,
         suspendedHead: draft.transaction,
-        confinedValues: draft.resolveContext.confinedValueTable
+        liveGraphs: draft.resolveContext.viewGraph?.liveGraphs
       )
     }
 
@@ -441,7 +440,7 @@ struct DefaultRendererFrameTailCoordinator: Sendable {
       cancellationToken: cancellationToken,
       animationController: draft.animationDraft.controller,
       preparedGraph: draft.transaction,
-      confinedValues: draft.resolveContext.confinedValueTable
+      liveGraphs: draft.resolveContext.viewGraph?.liveGraphs
     )
     if layoutResult.layout != nil {
       draft.transaction.recordPreparedGraphState()
@@ -462,10 +461,11 @@ struct DefaultRendererFrameTailCoordinator: Sendable {
     animationController: AnimationController,
     preparedGraph: FrameHeadTransaction? = nil,
     suspendedHead: FrameHeadTransaction? = nil,
-    confinedValues: ConfinedValueTable?
+    liveGraphs: LiveViewGraphRegistry?
   ) async -> AsyncLatePreferenceReconciliationOutput {
     await LatePreferenceReconciliationStage(
       policy: latePreferenceReconciliationPolicy,
+      liveGraphs: liveGraphs,
       projectSampledTree: { canonical in
         var sampled = canonical
         animationController.reapplyCurrentSampledTree(to: &sampled)
@@ -489,7 +489,7 @@ struct DefaultRendererFrameTailCoordinator: Sendable {
         clock: clock,
         cancellationToken: cancellationToken,
         preparedGraph: preparedGraph,
-        confinedValues: confinedValues
+        liveGraphs: liveGraphs
       )
     }
   }
@@ -499,7 +499,7 @@ struct DefaultRendererFrameTailCoordinator: Sendable {
     clock: ContinuousClock?,
     cancellationToken: FrameTailJobCancellationToken?,
     preparedGraph: FrameHeadTransaction? = nil,
-    confinedValues: ConfinedValueTable?
+    liveGraphs: LiveViewGraphRegistry?
   ) async -> AsyncFrameTailLayoutPass {
     let suspensionHooks = frameTailRenderer.renderSuspensionHooksSnapshot()
     let layoutSuspends = frameTailRenderer.offloadsLayout(input)
@@ -526,7 +526,7 @@ struct DefaultRendererFrameTailCoordinator: Sendable {
       input,
       clock: clock,
       cancellationToken: cancellationToken,
-      confinedValues: confinedValues
+      liveGraphs: liveGraphs
     )
     if layoutSuspends {
       suspensionHooks?.onEnd?()

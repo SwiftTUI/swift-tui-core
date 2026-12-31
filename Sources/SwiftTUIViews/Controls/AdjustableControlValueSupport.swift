@@ -3,7 +3,9 @@ import SwiftTUICore
 /// Slider and Stepper share keyboard and wheel vocabulary while each supplies
 /// its own live bound-value adjustment policy.
 func registerValueAdjustmentInput(
-  intake: HandlerDescriptorIntake, identity: Identity, verticalKeys: Bool = false,
+  intake: HandlerDescriptorIntake,
+  identity: Identity,
+  verticalKeys: Bool = false,
   adjust: @escaping (Int) -> Bool
 ) {
   intake.registerKeyPressHandler(identity: identity) { press in
@@ -22,7 +24,8 @@ func registerValueAdjustmentInput(
 }
 
 func valueAdjustmentWheelOutcome(
-  _ event: LocalPointerEvent, adjust: (Int) -> Bool
+  _ event: LocalPointerEvent,
+  adjust: (Int) -> Bool
 ) -> PointerDispatchOutcome {
   guard case .scrolled(let deltaX, let deltaY) = event.kind,
     let delta = pointerValueDelta(deltaX: deltaX, deltaY: deltaY)
@@ -54,7 +57,9 @@ func updateBoundControlValue<Value: AdjustableControlValue>(
 /// Assistive steps go through the same live adjustment policy as the
 /// keyboard and wheel, so each control keeps one rule for every input vector.
 func accessibilityNumericAction<Value: AdjustableControlValue>(
-  _ action: AccessibilityAction, binding: Binding<Value>, bounds: ClosedRange<Value>?,
+  _ action: AccessibilityAction,
+  binding: Binding<Value>,
+  bounds: ClosedRange<Value>?,
   adjust: (Int) -> Bool
 ) -> AccessibilityActionOutcome {
   switch action {

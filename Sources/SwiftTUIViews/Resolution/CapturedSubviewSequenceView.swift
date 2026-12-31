@@ -56,7 +56,8 @@ package struct CapturedSubviewSequenceView: PrimitiveView, IterativeResolvableVi
     children.append(
       ScopedContentPayload(capturing: self) { view, _, placementRoot in
         view.makeResolveWork(in: sequenceContext.applying(to: placementRoot))
-      })
+      }
+    )
   }
 
   package func appendPortalDeclaredChildren(
@@ -69,11 +70,14 @@ package struct CapturedSubviewSequenceView: PrimitiveView, IterativeResolvableVi
     children.append(
       PortalAttachmentPayload(capturing: self) { view, _, placementRoot in
         view.makeResolveWork(in: sequenceContext.applying(to: placementRoot))
-      })
+      }
+    )
   }
 
   package func enumerateDeclaredChildren(
-    in context: ResolveContext, kindName: ViewKind, nextIndex: inout Int,
+    in context: ResolveContext,
+    kindName: ViewKind,
+    nextIndex: inout Int,
     visitor: (Any, ResolveContext, @escaping () -> ResolvedNode) -> Void
   ) {
     let sequenceContext = context.indexedChild(

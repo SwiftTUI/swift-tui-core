@@ -91,9 +91,9 @@ extension TextInputController {
   private static func deliverWritingResult(
     _ result: WritingResult,
     to finish: ConfinedAction<WritingResult>,
-    on owner: isolated any Actor
+    on owner: isolated (any Actor)?
   ) {
-    finish(result)
+    finish.perform(result, on: owner)
   }
 
   func requestLanguageService(_ command: TextEditingCommand) -> TextEditingResult {
@@ -156,19 +156,12 @@ extension TextInputController {
         editor.presentWritingResult(result, command: command)
       }
     }
-    let owner = LiveViewGraphRegistry.currentSessionOwner
     session.languageTask = Task {
       let result = await LiveViewGraphRegistry.withoutSession {
         await request.resolve()
       }
       guard !Task.isCancelled else { return }
-      if let owner {
-        await Self.deliverWritingResult(result, to: finish, on: owner)
-      } else {
-        await MainActor.run {
-          finish(result, preferring: LiveViewGraphRegistry.mainActor.confinedValues)
-        }
-      }
+      await Self.deliverWritingResult(result, to: finish, on: finish.owner ?? MainActor.shared)
     }
     return .pending
   }

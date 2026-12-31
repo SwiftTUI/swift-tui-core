@@ -119,9 +119,13 @@ extension LayoutEngine {
   }
 
   func scheduleWindowedLazyStackMeasurement(
-    for node: ResolvedNode, originalProposal: ProposedSize, effectiveProposal: ProposedSize,
-    grade: MeasurementGrade, passContext: LayoutPassContext?,
-    localMetrics: inout LayoutWorkMetrics, work: inout [MeasurementWorkItem],
+    for node: ResolvedNode,
+    originalProposal: ProposedSize,
+    effectiveProposal: ProposedSize,
+    grade: MeasurementGrade,
+    passContext: LayoutPassContext?,
+    localMetrics: inout LayoutWorkMetrics,
+    work: inout [MeasurementWorkItem],
     results: inout [MeasuredNode]
   ) -> Bool {
     guard
@@ -166,29 +170,39 @@ extension LayoutEngine {
         source.count,
         SaturatingConversion.adding(start, max(2, SaturatingConversion.adding(length / seed, 2))))
     scheduleLazyElements(
-      context, indices: Array(lower..<upper), passContext: passContext,
-      localMetrics: &localMetrics, work: &work, results: &results)
+      context,
+      indices: Array(lower..<upper),
+      passContext: passContext,
+      localMetrics: &localMetrics,
+      work: &work,
+      results: &results
+    )
     return true
   }
 
-  /// From a frame's second rerun on, also requests elements beyond a missed
+  /// From a frame's third rerun on, also requests elements beyond a missed
   /// band, a span that doubles with every rerun. A band whose realized
   /// elements turn out empty (or much smaller than estimated) leaves the
   /// window short, and discovery would otherwise reach one band further per
   /// pass; the read-ahead bounds that to a logarithmic number of passes.
-  /// Ordinary scrolling — the new band, then at most a small correction once
-  /// real sizes replace estimates — requests only what it places.
+  /// A first frame (the probed row, then the band) and ordinary scrolling (the
+  /// new band, then at most a small correction once real sizes replace
+  /// estimates) request only what they place.
   private func requestLazyReadAhead(
-    around indices: [Int], of source: any IndexedChildSource, passContext: LayoutPassContext?
+    around indices: [Int],
+    of source: any IndexedChildSource,
+    passContext: LayoutPassContext?
   ) {
     guard
       let passContext, let first = indices.min(), let last = indices.max(),
-      case let reruns = passContext.realizationRerunCount, reruns > 1
+      case let reruns = passContext.realizationRerunCount, reruns > 2
     else {
       return
     }
     let span = SaturatingConversion.multiplying(
-      max(indices.count, 1), 1 << min(reruns - 1, 16))
+      max(indices.count, 1),
+      1 << min(reruns - 2, 16)
+    )
     let after = min(source.count, SaturatingConversion.adding(last + 1, span))
     for index in (last + 1)..<max(last + 1, after) {
       _ = source.layoutChildElements(at: index, passContext: passContext)
@@ -199,9 +213,11 @@ extension LayoutEngine {
   }
 
   private func scheduleLazyElements(
-    _ context: WindowedLazyStackMeasurementContext, indices: [Int],
+    _ context: WindowedLazyStackMeasurementContext,
+    indices: [Int],
     passContext: LayoutPassContext?,
-    localMetrics: inout LayoutWorkMetrics, work: inout [MeasurementWorkItem],
+    localMetrics: inout LayoutWorkMetrics,
+    work: inout [MeasurementWorkItem],
     results: inout [MeasuredNode]
   ) {
     let source = context.node.indexedChildSource!
@@ -220,7 +236,8 @@ extension LayoutEngine {
     guard isComplete else {
       requestLazyReadAhead(around: indices, of: source, passContext: passContext)
       results.append(
-        realizationPlaceholderMeasurement(for: context.node, proposal: context.originalProposal))
+        realizationPlaceholderMeasurement(for: context.node, proposal: context.originalProposal)
+      )
       return
     }
     let children = elements.flatMap { $0 }
@@ -250,9 +267,16 @@ extension LayoutEngine {
     // measurement retains overlap semantics, including negative custom preferences.
     if snapshot == nil {
       scheduleExhaustiveStackMeasurement(
-        for: context.node, originalProposal: context.originalProposal,
-        effectiveProposal: context.effectiveProposal, axis: context.axis, spacing: context.spacing,
-        grade: context.grade, passContext: passContext, localMetrics: &localMetrics, work: &work)
+        for: context.node,
+        originalProposal: context.originalProposal,
+        effectiveProposal: context.effectiveProposal,
+        axis: context.axis,
+        spacing: context.spacing,
+        grade: context.grade,
+        passContext: passContext,
+        localMetrics: &localMetrics,
+        work: &work
+      )
       return
     }
     let allocation = snapshot!
@@ -275,8 +299,13 @@ extension LayoutEngine {
     // viewport is filled or the source ends. No phantom cell is assigned to empties.
     if !needed.isEmpty {
       scheduleLazyElements(
-        context, indices: needed, passContext: passContext,
-        localMetrics: &localMetrics, work: &work, results: &results)
+        context,
+        indices: needed,
+        passContext: passContext,
+        localMetrics: &localMetrics,
+        work: &work,
+        results: &results
+      )
       return
     }
     let cross = max(
@@ -560,7 +589,8 @@ extension LayoutEngine {
     passContext?.recordEstimatedMeasurement()
     guard let probeElements = source.layoutChildElements(at: 0, passContext: passContext) else {
       results.append(
-        realizationPlaceholderMeasurement(for: node, proposal: originalProposal))
+        realizationPlaceholderMeasurement(for: node, proposal: originalProposal)
+      )
       return true
     }
     scheduleChildren(

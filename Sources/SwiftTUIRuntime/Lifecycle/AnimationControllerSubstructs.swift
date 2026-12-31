@@ -271,8 +271,9 @@ extension AnimationController {
     /// of the modifiers outside the transition. The head carries those
     /// stamps: they are the difference between the live root and what the
     /// body alone left on it, and the registration the head reads and the
-    /// tree it has come from one evaluation.
-    var willAppearRoots: [Identity: [ResolvedNode]] = [:]
+    /// tree it has come from one evaluation. The realizers of the tree stay
+    /// with the session, so the records can leave with a checkpoint.
+    var willAppearRoots: [Identity: ConfinedValue<TransitionPhaseTree>] = [:]
 
     var isEmpty: Bool {
       decisions.isEmpty && willAppearRoots.isEmpty

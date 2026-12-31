@@ -138,7 +138,8 @@ public struct SliderStyleConfiguration {
   public struct ValueLabel: View, Sendable {
     package let payload: CapturedSubviewPayload
     package init<V: View>(
-      stateOwnerScope: StateOwnerScope?, @ViewBuilder content: @escaping () -> V
+      stateOwnerScope: StateOwnerScope?,
+      @ViewBuilder content: @escaping () -> V
     ) {
       payload = CapturedSubviewPayload(stateOwnerScope: stateOwnerScope, content: content)
     }

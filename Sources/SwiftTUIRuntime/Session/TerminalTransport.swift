@@ -40,8 +40,7 @@ public protocol TerminalTransport: Sendable {
 /// clipboard, appearance queries) instead of the byte-level
 /// ``TerminalTransport`` requirements.
 ///
-/// P3 contract between the transports (P3a) and the session (P3b): when the
-/// transport passed to ``TerminalSession/run(on:)`` conforms, the session runs
+/// When the transport passed to ``TerminalSession/run(on:)`` conforms, the session runs
 /// on the returned resources, so the standard-I/O path keeps every
 /// `TerminalHost` feature. Other transports go through the byte-level bridge.
 package protocol NativeTerminalTransport: TerminalTransport {

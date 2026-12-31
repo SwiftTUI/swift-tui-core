@@ -244,7 +244,8 @@ extension RunLoop {
   }
 
   package func handleKeyPress(
-    _ keyPress: KeyPress, virtual: FocusRegion? = nil
+    _ keyPress: KeyPress,
+    virtual: FocusRegion? = nil
   ) -> RunLoopExitReason? {
     LiveViewGraphRegistry.withBound(renderer.viewGraph.liveGraphs) {
       handleKeyPressBound(keyPress, virtual: virtual)
@@ -252,7 +253,8 @@ extension RunLoop {
   }
 
   private func handleKeyPressBound(
-    _ keyPress: KeyPress, virtual: FocusRegion? = nil
+    _ keyPress: KeyPress,
+    virtual: FocusRegion? = nil
   ) -> RunLoopExitReason? {
     // Every key press invalidates the pending traversal record; the focus
     // traversal branches below re-record it. The record must only ever
@@ -599,11 +601,14 @@ extension RunLoop {
       if let point = context.pointer?.location ?? context.location {
         // A located miss must never deliver a file to a different, focused view.
         return liveDropDestinationRegistry.dispatch(
-          paths: paths, context: context,
+          paths: paths,
+          context: context,
           along: routingSemanticSnapshot.dropDestinations.path(
             at: point,
             startingAt: routingSemanticSnapshot.presentationBoundary(at: point)?.firstDropIndex
-              ?? 0))
+              ?? 0
+          )
+        )
       }
       return dispatchNonSpatialDrop(paths: paths, context: context)
     }

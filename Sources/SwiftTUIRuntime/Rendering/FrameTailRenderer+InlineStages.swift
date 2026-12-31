@@ -121,7 +121,8 @@ struct FrameTailInlineStageRenderer: Sendable {
         workerCompute: .zero,
         ranOffMain: false,
         layoutShadow: layoutShadow
-      ))
+      )
+    )
   }
 
   func renderInlineRasterTail(

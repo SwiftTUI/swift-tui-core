@@ -17,7 +17,8 @@ package struct ScopedContentPayload: Sendable {
       BuilderScopedContentSource(
         builder: ScopedBuilder(stateOwnerScope: stateOwnerScope, content: content),
         stateOwnerScope: stateOwnerScope
-      ))
+      )
+    )
   }
 
   package init(
@@ -35,7 +36,8 @@ package struct ScopedContentPayload: Sendable {
       @escaping (Captured, ResolveContext, ResolveContext) -> ResolveWork<[ResolvedNode]>
   ) {
     source = ConfinedValue(
-      CapturingScopedContentSource(captured: captured, resolve: resolveElementsWork))
+      CapturingScopedContentSource(captured: captured, resolve: resolveElementsWork)
+    )
   }
 
   private var elements: ScopedContentElements {
@@ -54,17 +56,13 @@ package struct ScopedContentPayload: Sendable {
     declaredElements(context, placementRoot)
   }
 
-  package func resolveElements(
-    in context: ResolveContext, placementRoot: ResolveContext? = nil
-  )
+  package func resolveElements(in context: ResolveContext, placementRoot: ResolveContext? = nil)
     -> [ResolvedNode]
   {
     resolveElementsWork(in: context, placementRoot: placementRoot).run()
   }
 
-  package func resolveElementsWork(
-    in context: ResolveContext, placementRoot: ResolveContext? = nil
-  )
+  package func resolveElementsWork(in context: ResolveContext, placementRoot: ResolveContext? = nil)
     -> ResolveWork<[ResolvedNode]>
   {
     elements(context.asEntityHost(), (placementRoot ?? context).asEntityHost())
@@ -82,9 +80,7 @@ package struct ScopedContentPayload: Sendable {
     resolveWork(in: context, placementRoot: placementRoot).run()
   }
 
-  package func resolveWork(
-    in context: ResolveContext, placementRoot: ResolveContext? = nil
-  )
+  package func resolveWork(in context: ResolveContext, placementRoot: ResolveContext? = nil)
     -> ResolveWork<ResolvedNode>
   {
     resolveElementsWork(in: context, placementRoot: placementRoot).map {
@@ -119,7 +115,8 @@ private struct ScopedContentElements {
   let kind: ScopedContentElementsKind
 
   func callAsFunction(
-    _ context: ResolveContext, _ placementRoot: ResolveContext
+    _ context: ResolveContext,
+    _ placementRoot: ResolveContext
   ) -> ResolveWork<[ResolvedNode]> {
     guard let source = source.value(preferring: context.confinedValueTable) else {
       assertionFailure("ScopedContentPayload resolved outside the session that made it")
@@ -489,17 +486,13 @@ private func resolveScopedContentGroupElementsWork(
 }
 
 extension CapturedSubviewPayload {
-  package func resolveElementsWork(in context: ResolveContext) -> ResolveWork<
-    [ResolvedNode]
-  > {
+  package func resolveElementsWork(in context: ResolveContext) -> ResolveWork<[ResolvedNode]> {
     payload.resolveElementsWork(in: context)
   }
 }
 
 extension LazySubviewPayload {
-  package func resolveWork(
-    in context: ResolveContext, placementRoot: ResolveContext? = nil
-  )
+  package func resolveWork(in context: ResolveContext, placementRoot: ResolveContext? = nil)
     -> ResolveWork<ResolvedNode>
   {
     switch storage {

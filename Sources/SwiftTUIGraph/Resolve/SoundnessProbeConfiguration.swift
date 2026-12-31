@@ -1,5 +1,5 @@
-import Synchronization
 import SwiftTUIPrimitives
+import Synchronization
 
 /// A complete point-in-time mirror of the soundness probe's process-global
 /// counters.
@@ -341,7 +341,8 @@ package enum SoundnessProbeConfiguration {
         environmentVariableName: sampleEnvironmentVariableName,
         trace: .soundness
       )
-    ))
+    )
+  )
   package static var sampler: OracleFrameSampler {
     get { _sampler.withLock { $0 } }
     set { _sampler.withLock { $0 = newValue } }
@@ -889,7 +890,11 @@ package enum SoundnessProbeConfiguration {
     .soundnessProbeTraceFile.rawValue
   private static let _isTraceEnabled = Atomic<Bool>(
     DebugTraceSelection.current.isArmed(
-      .soundness, switch: .soundnessProbeTrace, file: .soundnessProbeTraceFile))
+      .soundness,
+      switch: .soundnessProbeTrace,
+      file: .soundnessProbeTraceFile
+    )
+  )
   package static var isTraceEnabled: Bool {
     get { _isTraceEnabled.load(ordering: .relaxed) }
     set { _isTraceEnabled.store(newValue, ordering: .relaxed) }

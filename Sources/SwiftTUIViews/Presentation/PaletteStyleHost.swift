@@ -63,11 +63,18 @@ struct PaletteStyleHost: PrimitiveView, IterativeResolvableView {
         }
       }
       return PaletteStyleConfiguration.Command(
-        contribution: command, routeIdentity: routeIdentity, activation: { activate() })
+        contribution: command,
+        routeIdentity: routeIdentity,
+        activation: { activate() }
+      )
     }
     var configuration = PaletteStyleConfiguration(
-      title: title, commands: values, terminalSize: terminalSize,
-      controlProminence: prominence, styleEnvironment: styleEnvironment)
+      title: title,
+      commands: values,
+      terminalSize: terminalSize,
+      controlProminence: prominence,
+      styleEnvironment: styleEnvironment
+    )
     configuration.bindDismissal { dismissLive() }
     return style.resolveBody(
       configuration: configuration, in: context.child(component: .named("PaletteBody"))
@@ -78,7 +85,8 @@ struct PaletteStyleHost: PrimitiveView, IterativeResolvableView {
       if let sourceIdentity {
         let host = ViewNodeContext.current
         let descriptor = LatePaletteHost(
-          source: sourceIdentity, contributions: PaletteContributions(commands: commands),
+          source: sourceIdentity,
+          contributions: PaletteContributions(commands: commands),
           refresh: ConfinedValue { [weak host] updated in
             let resolve = {
               var refreshed = self

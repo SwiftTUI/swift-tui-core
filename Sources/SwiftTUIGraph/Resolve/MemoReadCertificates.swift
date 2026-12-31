@@ -27,7 +27,8 @@ package final class MemoObservationCertificate: Equatable {
   #endif
 
   package static func == (
-    lhs: MemoObservationCertificate, rhs: MemoObservationCertificate
+    lhs: MemoObservationCertificate,
+    rhs: MemoObservationCertificate
   )
     -> Bool
   { lhs === rhs }

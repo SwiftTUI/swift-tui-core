@@ -111,7 +111,7 @@ public struct AppearLifecycleModifier: IterativePrimitiveViewModifier {
     content: ModifierResolveInputs<Base>,
     in context: ResolveContext
   ) -> ResolveWork<[ResolvedNode]> {
-    return content.resolveWork(in: context).map { completed in
+    content.resolveWork(in: context).map { completed in
       var node = completed
       recordLifecycleEvaluationOwner(for: node, in: context)
       let intake = HandlerDescriptorIntake(
@@ -144,7 +144,7 @@ public struct DisappearLifecycleModifier: IterativePrimitiveViewModifier {
     content: ModifierResolveInputs<Base>,
     in context: ResolveContext
   ) -> ResolveWork<[ResolvedNode]> {
-    return content.resolveWork(in: context).map { completed in
+    content.resolveWork(in: context).map { completed in
       var node = completed
       recordLifecycleEvaluationOwner(for: node, in: context)
       let intake = HandlerDescriptorIntake(

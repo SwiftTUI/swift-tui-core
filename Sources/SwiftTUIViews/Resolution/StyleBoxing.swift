@@ -124,6 +124,12 @@ func styleValuesAreEqualForReuse<S>(
   if S.self is AnyObject.Type {
     return (lhs as AnyObject) === (rhs as AnyObject)
   }
+  reportStyleReuseDenial(S.self)
+  return false
+}
+
+/// Tells the author, once in a session, that `S` cannot be compared.
+private func reportStyleReuseDenial<S>(_: S.Type) {
   RuntimeIssueMailbox.record(onceFor: S.self) {
     let name = BodyChangeRecord.name(of: S.self)
     return RuntimeIssue(
@@ -133,7 +139,6 @@ func styleValuesAreEqualForReuse<S>(
         + "resolved again each time the style is applied. Make the type Equatable.",
       reason: .init(StyleReuseDenial.notEquatable), viewType: name)
   }
-  return false
 }
 
 /// Why a style denies reuse.
@@ -202,6 +207,9 @@ struct StyleHolder<S>: Sendable {
       return styleValuesAreEqualForReuse(lhs, rhs)
     case (.confined(_, let lhs?), .confined(_, let rhs?)):
       return lhs == rhs
+    case (.confined(_, nil), .confined(_, nil)):
+      reportStyleReuseDenial(S.self)
+      return false
     default:
       return false
     }
@@ -223,7 +231,12 @@ struct StyleHolder<S>: Sendable {
       return style
     case .confined(let confined, _):
       guard let style = confined.value() else {
-        preconditionFailure("A style was read off the session that stored it.")
+        fatalError(
+          """
+          \(S.self) was read off the session that stored it. Build the views that use this \
+          style inside the scene of the session.
+          """
+        )
       }
       return style
     }

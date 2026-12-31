@@ -10,8 +10,7 @@ package enum BodyChangeFormat: Sendable {
 package struct BodyChangeSink: Sendable {
   package var emit: @Sendable (BodyChangeRecord, BodyChangeFormat) -> Void
 
-  package init(_ emit: @escaping @Sendable (BodyChangeRecord, BodyChangeFormat) -> Void)
-  {
+  package init(_ emit: @escaping @Sendable (BodyChangeRecord, BodyChangeFormat) -> Void) {
     self.emit = emit
   }
 }

@@ -1,6 +1,6 @@
-import Synchronization
 public import Observation
 public import SwiftTUICore
+import Synchronization
 
 /// A proposed size passed into layout and rendering operations.
 public typealias ProposedViewSize = ProposedSize
@@ -318,7 +318,9 @@ private final class BindingProjectionPath: Hashable, CustomDebugStringConvertibl
 
   private init() {
     precondition(
-      Self.nextOrdinal.load(ordering: .relaxed) < .max, "Binding projection identity exhausted")
+      Self.nextOrdinal.load(ordering: .relaxed) < .max,
+      "Binding projection identity exhausted"
+    )
     ordinal = Self.nextOrdinal.add(1, ordering: .relaxed).newValue
   }
 

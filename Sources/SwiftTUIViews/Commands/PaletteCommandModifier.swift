@@ -131,7 +131,9 @@ public struct PaletteCommandRegistrationModifier: IterativePrimitiveViewModifier
         description: description,
         isEnabled: isEnabled && context.environmentValues.isEnabled,
         action: ConfinedAction(
-          perform: intake.wrapping { action() }, in: context.confinedValueTable ?? .current)
+          perform: intake.wrapping { action() },
+          in: context.confinedValueTable ?? .current
+        )
       )
       node.layoutMetadata.appendPaletteCommand(contribution)
       node.preferenceValues.merge(

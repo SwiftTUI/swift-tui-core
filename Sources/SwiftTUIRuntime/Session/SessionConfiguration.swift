@@ -30,7 +30,6 @@ public struct SessionConfiguration: Sendable, Equatable {
     clock: any Clock<Duration> & Sendable = ContinuousClock(),
     frameInterval: Duration = .milliseconds(33)
   ) {
-    precondition(frameInterval > .zero, "SessionConfiguration.frameInterval must be > 0")
     self.frameTail = frameTail
     self.runtime = runtime
     self.environment = environment
@@ -54,8 +53,15 @@ public struct SessionConfiguration: Sendable, Equatable {
 
   /// The cadence of frame-driven work: one animation or scroll-momentum
   /// step per interval while it is active. Default 33 ms (about 30 frames
-  /// per second).
+  /// per second). A session replaces an interval of 0 or less with the default
+  /// and reports a ``RuntimeIssue``.
   public var frameInterval: Duration
+
+  /// The interval a session uses: ``frameInterval``, or the default when it is
+  /// not above 0.
+  var usableFrameInterval: Duration {
+    frameInterval > .zero ? frameInterval : .milliseconds(33)
+  }
 
   public static func == (lhs: Self, rhs: Self) -> Bool {
     lhs.frameTail == rhs.frameTail && lhs.runtime == rhs.runtime

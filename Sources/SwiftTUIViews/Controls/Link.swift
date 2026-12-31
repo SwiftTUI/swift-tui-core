@@ -349,7 +349,6 @@ private func sampleLinkPaint(_ style: inout ResolvedLinkStyle, in context: Resol
   if sampledOpacity != opacity { style.opacity = min(1, max(0, sampledOpacity)) }
 }
 
-
 private func registerOpenLinkAction(
   destination: LinkDestination,
   identity: Identity,

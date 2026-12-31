@@ -20,7 +20,7 @@ public struct PaddingModifier: IterativePrimitiveViewModifier, Sendable, Equatab
     content: ModifierResolveInputs<Base>,
     in context: ResolveContext
   ) -> ResolveWork<[ResolvedNode]> {
-    return resolveModifierContent(
+    resolveModifierContent(
       content,
       in: context.child(component: .named("content"))
     ).map { contentNode in
@@ -147,7 +147,7 @@ public struct SafeAreaInsetModifier<Inset: View>: IterativePrimitiveViewModifier
     content: ModifierResolveInputs<Base>,
     in context: ResolveContext
   ) -> ResolveWork<[ResolvedNode]> {
-    return resolveModifierContent(
+    resolveModifierContent(
       content,
       in: context.child(component: .named("base"))
     ).flatMap { baseNode in
@@ -250,7 +250,7 @@ public struct FrameModifier: IterativePrimitiveViewModifier, Sendable, Equatable
     content: ModifierResolveInputs<Base>,
     in context: ResolveContext
   ) -> ResolveWork<[ResolvedNode]> {
-    return resolveModifierContent(
+    resolveModifierContent(
       content,
       in: context.child(component: .named("content"))
     ).map { contentNode in
@@ -293,7 +293,7 @@ public struct OffsetModifier: IterativePrimitiveViewModifier, Sendable, Equatabl
     content: ModifierResolveInputs<Base>,
     in context: ResolveContext
   ) -> ResolveWork<[ResolvedNode]> {
-    return resolveModifierContent(
+    resolveModifierContent(
       content,
       in: context.child(component: .named("content"))
     ).map { contentNode in
@@ -321,7 +321,7 @@ public struct PositionModifier: IterativePrimitiveViewModifier, Sendable, Equata
     content: ModifierResolveInputs<Base>,
     in context: ResolveContext
   ) -> ResolveWork<[ResolvedNode]> {
-    return resolveModifierContent(
+    resolveModifierContent(
       content,
       in: context.child(component: .named("content"))
     ).map { contentNode in
@@ -372,7 +372,7 @@ public struct FlexibleFrameModifier: IterativePrimitiveViewModifier, Sendable, E
     content: ModifierResolveInputs<Base>,
     in context: ResolveContext
   ) -> ResolveWork<[ResolvedNode]> {
-    return resolveModifierContent(
+    resolveModifierContent(
       content,
       in: context.child(component: .named("content"))
     ).map { contentNode in
@@ -449,7 +449,7 @@ public struct OverlayModifier<OverlayContent: View>: IterativePrimitiveViewModif
     content: ModifierResolveInputs<Base>,
     in context: ResolveContext
   ) -> ResolveWork<[ResolvedNode]> {
-    return resolveModifierContent(
+    resolveModifierContent(
       content,
       in: context.child(component: .named("base"))
     ).flatMap { baseNode in

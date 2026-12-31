@@ -186,7 +186,10 @@
     issueCollector = RuntimeIssueCollector(expecting: expectedIssues)
     (runLoop, scheduler, surface, clock, rootIdentity) =
       try Self.makeRuntime(
-        size: size, configuration: RuntimeConfiguration(motion: motion), content: content)
+        size: size,
+        configuration: RuntimeConfiguration(motion: motion),
+        content: content
+      )
     indicatorDriver = ExecutorConfined(clock, owner: MainActor.shared)
     try renderFirstFrame()
   }
@@ -222,6 +225,7 @@
     runLoop.frameClock = { clock.now }
     // The focus wiring `run()` installs before its first frame.
     runLoop.installFocusTrackerInvalidator()
+    runLoop.adoptSession(owner: MainActor.shared)
     return (runLoop, scheduler, surface, clock, rootIdentity)
   }
 

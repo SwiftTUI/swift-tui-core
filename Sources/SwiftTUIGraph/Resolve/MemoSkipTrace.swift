@@ -1,5 +1,5 @@
-import Synchronization
 import SwiftTUIPrimitives
+import Synchronization
 
 /// Memoization soundness diagnostics. Answers the design's kill-gate question —
 /// *how many recomputed nodes per interaction frame would have been memoizable,
@@ -63,7 +63,8 @@ package enum MemoSkipTrace {
         environmentVariableName: sampleEnvironmentVariableName,
         trace: .memo
       )
-    ))
+    )
+  )
   package static var sampler: OracleFrameSampler {
     get { _sampler.withLock { $0 } }
     set { _sampler.withLock { $0 = newValue } }
@@ -77,13 +78,15 @@ package enum MemoSkipTrace {
     set { _sampler.withLock { $0.sampleEveryNFrames = newValue } }
   }
   private static let _outputFilePath = Mutex<String?>(
-    FeatureFlags.environmentValue(.memoTraceFile))
+    FeatureFlags.environmentValue(.memoTraceFile)
+  )
   package static var outputFilePath: String? {
     get { _outputFilePath.withLock { $0 } }
     set { _outputFilePath.withLock { $0 = newValue } }
   }
   private static let _emitsTraceLines = Atomic<Bool>(
-    DebugTraceSelection.current.isArmed(.memo, switch: .memoTrace, file: .memoTraceFile))
+    DebugTraceSelection.current.isArmed(.memo, switch: .memoTrace, file: .memoTraceFile)
+  )
   package static var emitsTraceLines: Bool {
     get { _emitsTraceLines.load(ordering: .relaxed) }
     set { _emitsTraceLines.store(newValue, ordering: .relaxed) }

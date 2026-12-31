@@ -154,9 +154,12 @@ extension Menu {
       get: { menuIsExpanded(in: owner.flatMap(route.node(for:))) },
       set: { value in
         owner.flatMap(route.node(for:))?.setStateSlot(
-          ordinal: StateSlotOrdinals.menuExpansion, value: value,
-          invalidationIdentity: controlIdentity)
-      })
+          ordinal: StateSlotOrdinals.menuExpansion,
+          value: value,
+          invalidationIdentity: controlIdentity
+        )
+      }
+    )
 
     let binding = expansionBinding
     let intake = HandlerDescriptorIntake(

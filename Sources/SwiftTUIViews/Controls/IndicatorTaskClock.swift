@@ -25,14 +25,17 @@ package enum IndicatorTaskClock {
   static func phase(every interval: Duration, session: IndicatorSession?, fallback: UInt64)
     -> UInt64
   {
-    if let driver = driver?.get() { return sample(elapsed: driver.now.offset, interval: interval).phase }
+    if let driver = driver?.get() {
+      return sample(elapsed: driver.now.offset, interval: interval).phase
+    }
     return session?.currentPhase[interval] ?? fallback
   }
 
   /// Harnesses supply a virtual frame clock or individual controlled sleeps.
   /// In a live scene, aligned deadlines publish one phase to every subscriber.
   static func run(
-    every interval: Duration, session: IndicatorSession?,
+    every interval: Duration,
+    session: IndicatorSession?,
     tick: @escaping (UInt64) -> Void
   ) async {
     let dispatch = HandlerDescriptorIntake.DeferredDispatch.authored()

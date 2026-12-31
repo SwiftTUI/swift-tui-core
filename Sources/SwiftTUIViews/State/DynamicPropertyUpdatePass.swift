@@ -1,5 +1,5 @@
-import Synchronization
 package import SwiftTUIGraph
+import Synchronization
 
 // The dynamic-property update pass — discovery and execution.
 //
@@ -484,8 +484,12 @@ package enum ForwardedDynamicPropertyPreparationScope {
     state.access { state in
       guard
         let index = matchingFrameIndex(
-          value, context: fallback, graphNode: graphNode,
-          includesCurrentFrame: true, in: state)
+          value,
+          context: fallback,
+          graphNode: graphNode,
+          includesCurrentFrame: true,
+          in: state
+        )
       else { return nil }
       return state.frames[index].entries.last?.context
     }
@@ -503,7 +507,11 @@ package enum ForwardedDynamicPropertyPreparationScope {
     let taken: Entry? = state.access { state in
       guard
         let index = matchingFrameIndex(
-          value, context: context, graphNode: graphNode, in: state)
+          value,
+          context: context,
+          graphNode: graphNode,
+          in: state
+        )
       else { return nil }
       // Strict LIFO is the occurrence proof for nested same-identity/same-type
       // transparent layers. Never search past a mismatching latest entry.
@@ -872,7 +880,9 @@ private func withMutableConcreteValue<V>(
   package enum DynamicPropertyUpdatePassProbe {
     // A test seam that holds non-`Sendable` closures: one box per thread, so a
     // hook a test installs observes only passes on the installing thread.
-    private final class Box { var hook: ((_ containerType: Any.Type, _ propertyType: Any.Type) -> Void)? }
+    private final class Box {
+      var hook: ((_ containerType: Any.Type, _ propertyType: Any.Type) -> Void)?
+    }
     private static let perThreadBox = PerThreadInstance { Box() }
     private static var box: Box { perThreadBox.instance }
     package static var onUpdate: ((_ containerType: Any.Type, _ propertyType: Any.Type) -> Void)? {

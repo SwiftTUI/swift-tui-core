@@ -46,7 +46,8 @@ package func resolveDeclaredChildrenWork<V: View>(
 }
 
 package func resolveSequentially<Element>(
-  _ elements: [Element], _ operation: @escaping (Element) -> ResolveWork<Void>
+  _ elements: [Element],
+  _ operation: @escaping (Element) -> ResolveWork<Void>
 ) -> ResolveWork<Void> {
   func next(_ index: Int) -> ResolveWork<Void> {
     .deferred {

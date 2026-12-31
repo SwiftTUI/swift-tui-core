@@ -234,8 +234,7 @@ public struct ProgressViewStyleConfiguration {
 
 /// Type-erased storage for a concrete ``ProgressViewStyle``, the value the
 /// environment carries.
-public struct AnyProgressViewStyle: CustomStringConvertible, CustomDebugStringConvertible
-{
+public struct AnyProgressViewStyle: CustomStringConvertible, CustomDebugStringConvertible {
   package let snapshotLabel: String
   private let box: any AnyProgressViewStyleBox
 
@@ -274,7 +273,6 @@ public struct AnyProgressViewStyle: CustomStringConvertible, CustomDebugStringCo
   public static var thin: Self { Self(ThinProgressViewStyle()) }
   /// A bar painted twice per cell.
   public static var gradient: Self { Self(GradientProgressViewStyle()) }
-
 
   package func resolveBody(
     configuration: ProgressViewStyleConfiguration, in context: ResolveContext

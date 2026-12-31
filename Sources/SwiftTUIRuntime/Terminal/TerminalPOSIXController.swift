@@ -217,12 +217,16 @@ import Synchronization
 
     func write(bytes: [UInt8], to fileDescriptor: Int32) throws {
       try write(
-        bytes: bytes, to: fileDescriptor,
-        budget: TerminalWriteBudget(deadline: .now + .seconds(1)))
+        bytes: bytes,
+        to: fileDescriptor,
+        budget: TerminalWriteBudget(deadline: .now + .seconds(1))
+      )
     }
 
     private func write(
-      bytes: [UInt8], to fileDescriptor: Int32, budget: TerminalWriteBudget
+      bytes: [UInt8],
+      to fileDescriptor: Int32,
+      budget: TerminalWriteBudget
     ) throws {
       #if !canImport(Darwin)
         var savedFlags: Int32?

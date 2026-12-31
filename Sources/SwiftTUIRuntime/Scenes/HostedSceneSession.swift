@@ -30,16 +30,6 @@ public final class HostedSceneSession {
   private var runTask: Task<RunLoopExitReason, any Error>?
   private var activeRunGeneration: UInt64?
   private var viewTasks: HostedViewTasks?
-  /// Serves input on the host's own call. Only the Android host needs it:
-  /// its main executor runs only when the Kotlin render poll drains it, so a
-  /// wake left to the run loop would wait for that poll.
-  private let synchronousEventPumpDriver: SynchronousEventPumpDriver? = {
-    #if os(Android)
-      SynchronousEventPumpDriver()
-    #else
-      nil
-    #endif
-  }()
 
   public init<A: App>(
     for app: A,
@@ -92,12 +82,11 @@ public final class HostedSceneSession {
       sceneHostKind: .custom("test-\(selection.identifier.rawValue)")
     )
     resources.runtimeIssueSink = runtimeIssueSink
-    resources.synchronousEventPumpDriver = synchronousEventPumpDriver
     viewTasks = HostedViewTasks()
     resources.hostedViewTasks = viewTasks
 
-    let task = Task { @MainActor
-      [selection, sessionName, sceneStateStore, focusTracker, resources] in
+    let task = Task {
+      @MainActor [selection, sessionName, sceneStateStore, focusTracker, resources] in
       let result = try await selection.run(
         sessionName: sessionName,
         resources: resources,
@@ -118,33 +107,28 @@ public final class HostedSceneSession {
     _ bytes: [UInt8]
   ) {
     inputReader.send(bytes)
-    synchronousEventPumpDriver?.pumpPendingEvents()
   }
 
   public func send(
     _ event: InputEvent
   ) {
     inputReader.send(event)
-    synchronousEventPumpDriver?.pumpPendingEvents()
   }
 
   public func send(
     _ events: [InputEvent]
   ) {
     inputReader.send(events)
-    synchronousEventPumpDriver?.pumpPendingEvents()
   }
 
   @_spi(Launch) @discardableResult public func flushPendingInputEventsForTesting()
     -> [InputEvent]
   {
-    let events = inputReader.flushPendingCoalescedMouseEvents()
-    synchronousEventPumpDriver?.pumpPendingEvents()
-    return events
+    inputReader.flushPendingCoalescedMouseEvents()
   }
+
   public func requestSurfaceRefresh() {
     signalReader.send(.windowChange)
-    synchronousEventPumpDriver?.pumpPendingEvents()
   }
 
   /// Closes input to request shutdown. Returns immediately, before the run

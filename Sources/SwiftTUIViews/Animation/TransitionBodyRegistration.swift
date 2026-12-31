@@ -113,7 +113,10 @@ package struct TransitionBodyRegistration {
       }
     }
     return TransitionPhaseTree(
-      roots: roots, contentIdentities: recorder.identities, layoutContentTable: scratchTable)
+      roots: roots,
+      contentIdentities: recorder.identities,
+      layoutContentTable: scratchTable
+    )
   }
 }
 

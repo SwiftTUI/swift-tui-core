@@ -1,5 +1,5 @@
-import Synchronization
 package import SwiftTUIGraph
+import Synchronization
 
 /// Staging gate for bound-at-capture state ownership (plan 2026-08-20-001).
 /// Test-settable latch over `SWIFTTUI_STATE_CAPTURE_BINDING`; the bind pass
@@ -77,33 +77,39 @@ package struct DynamicPropertyCaptureContext {
     var copy = self
     if let ownedSlot {
       copy.ownedSlot = StateCaptureBinding(
-        owner: ownedSlot.owner, identity: ownedSlot.identity,
-        graphScope: ownedSlot.graphScope, path: ownedSlot.path.appending(index),
-        isSnapshotOwner: ownedSlot.isSnapshotOwner, liveGraphs: ownedSlot.route.registry)
+        owner: ownedSlot.owner,
+        identity: ownedSlot.identity,
+        graphScope: ownedSlot.graphScope,
+        path: ownedSlot.path.appending(index),
+        isSnapshotOwner: ownedSlot.isSnapshotOwner,
+        liveGraphs: ownedSlot.route.registry
+      )
     }
     return copy
   }
 }
 
-/// The graph route is live. A capture without a published set (snapshot
-/// rendering, a retired graph) reads an empty set.
+/// The graph route is live; `snapshot` remains only as the graphless fallback.
 package struct CapturedFocusedValuesRoute {
   package var graphScope: StateGraphScopeID?
+  package var snapshot: FocusedValues
   /// The registry of the capturing graph; see ``StateCaptureBinding/route``.
   package var route: LiveGraphRoute
 
   package init(
     graphScope: StateGraphScopeID?,
+    snapshot: FocusedValues,
     liveGraphs: LiveViewGraphRegistry? = LiveViewGraphRegistry.current
   ) {
     self.graphScope = graphScope
+    self.snapshot = snapshot
     self.route = LiveGraphRoute(liveGraphs)
   }
 
   package var current: FocusedValues {
     graphScope.flatMap {
       LiveFocusedValuesRegistry.currentFocusedValues(for: $0, in: route.resolved)
-    } ?? FocusedValues()
+    } ?? snapshot
   }
 }
 

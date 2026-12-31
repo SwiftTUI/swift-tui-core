@@ -11,7 +11,7 @@ extension EnvironmentValues {
 
 @propertyWrapper
 /// Reads the nearest focused publisher, falling back to the active scene’s value.
-public struct FocusedValue<Value: Sendable> {
+public struct FocusedValue<Value> {
   private let keyPath: KeyPath<FocusedValues, Value?>
   private var capture: CapturedFocusedValuesRoute?
 
@@ -29,7 +29,7 @@ public struct FocusedValue<Value: Sendable> {
 
 @propertyWrapper
 /// Reads and writes a binding from the focused subtree or the active scene.
-public struct FocusedBinding<Value: Sendable> {
+public struct FocusedBinding<Value> {
   private let keyPath: KeyPath<FocusedValues, Binding<Value>?>
   private var capture: CapturedFocusedValuesRoute?
 
@@ -66,7 +66,7 @@ private func focusedValueForAccess<Value>(
   keyPath: KeyPath<FocusedValues, Value?>
 ) -> Value? {
   if let reader = ViewNodeContext.current, HandlerInvocationScope.current == nil {
-    let values = currentStateOwnerScope()?.focusedValues ?? capture?.current ?? FocusedValues()
+    let values = currentStateOwnerScope()?.focusedValues ?? capture?.snapshot ?? FocusedValues()
     return values.read(keyPath, for: reader)
   }
   let values =
@@ -124,7 +124,7 @@ extension View {
   /// Publishes a default for the active scene, even without keyboard focus.
   /// The first scene publisher in tree order wins. A local focused value for
   /// the same key takes precedence while focus remains in its subtree.
-  public func focusedSceneValue<Value: Sendable>(
+  public func focusedSceneValue<Value>(
     _ keyPath: WritableKeyPath<FocusedValues, Value?>,
     _ value: Value
   ) -> some View {

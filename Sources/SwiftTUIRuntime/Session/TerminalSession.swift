@@ -52,7 +52,7 @@ public final class TerminalSession {
   /// Per-session engine state, created by the first run and kept across runs.
   private struct Retained {
     var selection: SelectedWindowScene
-    var stateContainer: SceneStateStore<SceneSessionState>
+    var sceneStateStore: SceneStateStore<SceneSessionState>
     var focusTracker: FocusTracker
   }
 
@@ -66,8 +66,12 @@ public final class TerminalSession {
   private let configuration: SessionConfiguration
   private let source: Source
   /// `#isolation` of the creator. ``run(on:)`` compares it with its own
-  /// isolation (P0 item 4 runtime fallback).
+  /// isolation.
   private let creationIsolation: (any Actor)?
+  /// Holds the confined values of the session's views (custom styles, stored
+  /// actions). The scene closure runs with it bound, before the first run: an
+  /// actor can resume on another thread, so a thread's table would lose them.
+  private let liveGraphs = LiveViewGraphRegistry()
   private var retained: Retained?
   private var isRunning = false
 
@@ -85,14 +89,15 @@ public final class TerminalSession {
   ///   - configuration: Session settings.
   ///   - isolation: The creator's isolation. Leave the default: it binds the
   ///     session to the calling actor's region (see the type discussion).
-  ///   - scene: The scene to run.
+  ///   - scene: The scene to run. Build views that have a custom style inside
+  ///     this closure: the style belongs to the session that it is built in.
   public init<S: Scene>(
     configuration: SessionConfiguration = .default,
     isolation: isolated (any Actor)? = #isolation,
     @SceneBuilder _ scene: () -> S
   ) {
     self.configuration = configuration
-    self.source = .scene(scene())
+    self.source = .scene(LiveViewGraphRegistry.withBound(liveGraphs) { scene() })
     self.creationIsolation = isolation
   }
 
@@ -100,12 +105,12 @@ public final class TerminalSession {
   /// `App.run(on:)` so the executor host does not carry a generic `App`
   /// conformance across an actor boundary).
   package init(
-    configuration: SessionConfiguration = .default,
+    appConfiguration configuration: SessionConfiguration,
     isolation: isolated (any Actor)? = #isolation,
-    anyScene scene: any Scene
+    anyScene scene: () -> any Scene
   ) {
     self.configuration = configuration
-    self.source = .scene(scene)
+    self.source = .scene(LiveViewGraphRegistry.withBound(liveGraphs) { scene() })
     self.creationIsolation = isolation
   }
 
@@ -167,8 +172,8 @@ public final class TerminalSession {
 
   /// The scene state container that persists across runs, once a run has
   /// started.
-  package var stateContainer: SceneStateStore<SceneSessionState>? {
-    retained?.stateContainer
+  package var sceneStateStore: SceneStateStore<SceneSessionState>? {
+    retained?.sceneStateStore
   }
 
   /// The focus tracker that persists across runs, once a run has started.
@@ -221,7 +226,9 @@ extension TerminalSession {
     case .selection(let preselected):
       selection = preselected
     case .scene(let scene):
-      let selections = collectWindowSceneSelections(from: scene)
+      let selections = LiveViewGraphRegistry.withBound(liveGraphs) {
+        collectWindowSceneSelections(from: scene)
+      }
       guard let first = selections.first else {
         throw .launch(.noScenes)
       }
@@ -235,10 +242,10 @@ extension TerminalSession {
       selection = first
     }
     // Created once per session, exactly as `HostedSceneSession` does, so a
-    // later run (P3c reattach) continues with the same scene state and focus.
+    // later run continues with the same scene state and focus.
     let retained = Retained(
       selection: selection,
-      stateContainer: SceneStateStore(
+      sceneStateStore: SceneStateStore(
         initialState: SceneSessionState(),
         invalidationIdentities: [selection.rootIdentity]
       ),
@@ -264,14 +271,20 @@ extension TerminalSession {
         sessionName: sessionName ?? configuration.name
           ?? "TerminalSession.\(retained.selection.identifier.rawValue)",
         resources: resources,
-        sceneStateStore: retained.stateContainer,
-        focusTracker: retained.focusTracker
+        sceneStateStore: retained.sceneStateStore,
+        focusTracker: retained.focusTracker,
+        liveGraphs: liveGraphs
       )
       loop.sessionDismissal = dismissal
       loop.configureTiming(
         clock: SessionClock(configuration.clock),
-        frameInterval: configuration.frameInterval
+        frameInterval: configuration.usableFrameInterval
       )
+      if configuration.usableFrameInterval != configuration.frameInterval {
+        resources.runtimeIssueSink.report(
+          .invalidArgument(.frameInterval, detail: "\(configuration.frameInterval)")
+        )
+      }
       runLoop = loop
     }
     let result: RunLoopResult<SceneSessionState>
@@ -339,6 +352,7 @@ extension TerminalSession {
             }
           )
         } catch {
+          // recovery-ok: the run throws the error after its output has drained.
           return .failure(error)
         }
       }
@@ -373,11 +387,16 @@ extension SceneSessionResources {
     let resources = SceneSessionResources(
       host: host,
       terminalInputReader: terminalInputReader,
-      signalReader: signalReader, scheduler: scheduler, sceneHostKind: sceneHostKind,
-      environmentValues: environmentValues, frameSink: combined, progressProbe: progressProbe,
-      runtimeConfiguration: runtimeConfiguration, renderMode: renderMode)
+      signalReader: signalReader,
+      scheduler: scheduler,
+      sceneHostKind: sceneHostKind,
+      environmentValues: environmentValues,
+      frameSink: combined,
+      progressProbe: progressProbe,
+      runtimeConfiguration: runtimeConfiguration,
+      renderMode: renderMode
+    )
     resources.runtimeIssueSink = runtimeIssueSink
-    resources.synchronousEventPumpDriver = synchronousEventPumpDriver
     resources.frameTailPolicy = frameTailPolicy
     return resources
   }

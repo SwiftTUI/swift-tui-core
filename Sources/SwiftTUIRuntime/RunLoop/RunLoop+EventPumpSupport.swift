@@ -132,6 +132,7 @@ package final class DeadlineWakeState: Sendable {
           try await clock.sleep(until: deadline)
           return true
         } catch {
+          // recovery-ok: a cancelled wait did not reach the deadline.
           return false
         }
       }

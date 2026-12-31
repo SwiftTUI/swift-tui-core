@@ -34,14 +34,21 @@ extension RunLoop {
   ) throws {
     let taskIsolation: (any Actor)? = isolation
     try TextWidthPolicy.$current.withValue(textWidthPolicy) {
-      try renderMeasuredFramesSync(
-        acquiredFrames: &acquiredFrames, eventPump: eventPump, drainPolicy: drainPolicy,
-        taskIsolation: taskIsolation)
+      try LiveViewGraphRegistry.withBound(renderer.viewGraph.liveGraphs) {
+        try renderMeasuredFramesSync(
+          acquiredFrames: &acquiredFrames,
+          eventPump: eventPump,
+          drainPolicy: drainPolicy,
+          taskIsolation: taskIsolation
+        )
+      }
     }
   }
 
   private func renderMeasuredFramesSync(
-    acquiredFrames: inout Int, eventPump: EventPump?, drainPolicy: FrameDrainPolicy,
+    acquiredFrames: inout Int,
+    eventPump: EventPump?,
+    drainPolicy: FrameDrainPolicy,
     taskIsolation: (any Actor)?
   ) throws {
     guard beginTerminalRenderPassIfAvailable() else {
@@ -608,8 +615,24 @@ extension RunLoop {
     drainPolicy: FrameDrainPolicy = .normal
   ) async throws -> RunLoopExitReason? {
     try await TextWidthPolicy.$current.withValue(textWidthPolicy) {
-      try await renderMeasuredFramesAsync(
-        acquiredFrames: &acquiredFrames, eventPump: eventPump, drainPolicy: drainPolicy)
+      // `run()` binds the session. A run loop that is driven by hand has none.
+      guard LiveViewGraphRegistry.current == nil else {
+        return try await renderMeasuredFramesAsync(
+          acquiredFrames: &acquiredFrames,
+          eventPump: eventPump,
+          drainPolicy: drainPolicy
+        )
+      }
+      return try await LiveViewGraphRegistry.withSession(
+        renderer.viewGraph.liveGraphs,
+        owner: #isolation
+      ) {
+        try await renderMeasuredFramesAsync(
+          acquiredFrames: &acquiredFrames,
+          eventPump: eventPump,
+          drainPolicy: drainPolicy
+        )
+      }
     }
   }
 

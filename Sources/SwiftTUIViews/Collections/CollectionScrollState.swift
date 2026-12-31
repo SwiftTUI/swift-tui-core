@@ -23,8 +23,7 @@ package struct CollectionScrollCurrency {
   /// measures "already visible" against. It receives the viewport height and
   /// the row geometry in use, so a fallback offset maps to display lines the
   /// way the layout does.
-  private let windowMetrics:
-    (Int, CollectionScrollGeometry) -> (offset: Int, visibleLineCount: Int)
+  private let windowMetrics: (Int, CollectionScrollGeometry) -> (offset: Int, visibleLineCount: Int)
   /// The fewest display lines one row can take. A table row whose following
   /// separator is hidden takes a single line, although the estimated stride
   /// of an unmeasured table row is two.

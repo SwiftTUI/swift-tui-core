@@ -654,7 +654,9 @@ extension FocusState: DynamicProperty {
     // location lives; the registration is node-confined, not `Sendable`.
     ViewNodeContext.current?.recordFocusBindingSource(
       .init(
-        identity: identity, bindingKey: location.bindingKey, domain: focusDomain,
+        identity: identity,
+        bindingKey: location.bindingKey,
+        domain: focusDomain,
         requestGeneration: requestGeneration,
         hasPendingRequest: snapshot.hasPendingRequest,
         requestsClear: snapshot.value == clearValue,
@@ -665,7 +667,9 @@ extension FocusState: DynamicProperty {
         },
         clearRuntimeValue: {
           location.applyRuntimeValue(clearValue, requestGeneration, nil)
-        }))
+        }
+      )
+    )
     return .unchanged
   }
 }
@@ -697,7 +701,7 @@ public struct BoolFocusBindingModifier: IterativePrimitiveViewModifier {
     content: ModifierResolveInputs<Base>,
     in context: ResolveContext
   ) -> ResolveWork<[ResolvedNode]> {
-    return content.resolveWork(in: context).map { completed in
+    content.resolveWork(in: context).map { completed in
       let node = completed
       let observedRequestGeneration = binding.requestGeneration
       let registrationIdentity = node.identity
@@ -733,7 +737,7 @@ public struct OptionalFocusBindingModifier<Value: Hashable>: IterativePrimitiveV
     content: ModifierResolveInputs<Base>,
     in context: ResolveContext
   ) -> ResolveWork<[ResolvedNode]> {
-    return content.resolveWork(in: context).map { completed in
+    content.resolveWork(in: context).map { completed in
       let node = completed
       let observedRequestGeneration = binding.requestGeneration
       let registrationIdentity = node.identity

@@ -1,5 +1,5 @@
-import Synchronization
 import SwiftTUIPrimitives
+import Synchronization
 
 // The reader-scoped environment toleration: what the reuse door consults in
 // place of whole-snapshot environment equality.
@@ -317,7 +317,8 @@ package enum EnvironmentTolerationCensus {
   #if DEBUG
     // `FeatureFlags.environmentValue` is the Foundation-free `getenv` funnel;
     // this layer must not import Foundation.
-    private static let _isEnabled = Atomic<Bool>(FeatureFlags.isEnabled(.envTolerationCensus, default: false))
+    private static let _isEnabled = Atomic<Bool>(
+      FeatureFlags.isEnabled(.envTolerationCensus, default: false))
     package static var isEnabled: Bool {
       get { _isEnabled.load(ordering: .relaxed) }
       set { _isEnabled.store(newValue, ordering: .relaxed) }

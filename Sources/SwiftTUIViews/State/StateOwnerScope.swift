@@ -155,7 +155,6 @@ func graphScopeID(for context: StateOwnerScope?) -> StateGraphScopeID? {
     ?? context?.viewNode?.ownerGraph.map(StateGraphScopeID.init)
 }
 
-package typealias StateStorageOwner = StateOwnerHandle
 package func stateStorageOwner(
   for context: StateOwnerScope
 ) -> StateOwnerHandle? {
@@ -547,7 +546,8 @@ package func withImperativeStateOwnerScope<Result>(
   }
   let environment = snapshot.dispatchEnvironment
   let invocation = HandlerInvocationScope.Context(
-    environment: environment ?? HandlerInvocationScope.current?.environment)
+    environment: environment ?? HandlerInvocationScope.current?.environment
+  )
   // The invocation carries the registration environment across suspension
   // points; `@Environment` reads it first. The ambient environment slot is
   // synchronous-only, so it is not bound here.

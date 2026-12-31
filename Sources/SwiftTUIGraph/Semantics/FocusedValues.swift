@@ -86,7 +86,9 @@ private struct TypedFocusedValueBox<Value>: FocusedValueBox {
     // A freshly captured command action has no meaningful equality. Its
     // presence and publisher determine reader invalidation. Focus sync still
     // replaces the live value every frame so dispatch uses the latest action.
-    if Value.self == (@MainActor @Sendable () -> Void).self
+    if Value.self == (() -> Void).self
+      || Value.self == (@MainActor () -> Void).self
+      || Value.self == (@MainActor @Sendable () -> Void).self
       || Value.self == (@Sendable () -> Void).self
     {
       return true

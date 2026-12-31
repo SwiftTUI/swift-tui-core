@@ -5,7 +5,7 @@ import Synchronization
 /// presentation and the single writer child task that awaits
 /// ``TerminalTransport/write(_:)``.
 ///
-/// Bounded the same way as `TerminalPresentationWriter`: at most one content
+/// Bounded the same way as `TerminalOutputWriter`: at most one content
 /// frame waits. A frame submitted while another is still queued replaces it,
 /// and ``reconcileBeforePlanning()`` drops a queued frame before the next one
 /// is planned. A frame's sequence counts as committed when the writer
@@ -123,6 +123,7 @@ final class TransportOutputQueue: Sendable {
       do {
         try await transport.write(batch.bytes)
       } catch {
+        // recovery-ok: `TerminalSession.run(on:)` throws the recorded failure.
         recordFailure(error, isBestEffort: batch.isBestEffort)
       }
     }
@@ -227,7 +228,7 @@ final class TransportPresentationSurface: TerminalHost, LayoutConfigurationHost 
   private var isActive = false
 
   #if !canImport(WASILibc)
-    private var presentationSession = TerminalOutputSession()
+    private var outputSession = TerminalOutputSession()
     private let imageRenderer = TerminalImageRenderer(repository: sharedImageAssetRepository)
     private let scrollRegionEmissionEnabled =
       FeatureGate.scrollRegionEmission.initialIsEnabled()
@@ -324,11 +325,15 @@ final class TransportPresentationSurface: TerminalHost, LayoutConfigurationHost 
       let sequence =
         if enabled {
           TerminalEscapeSequences.enableMouseReporting(
-            mouseCoordinateMode: .cells, hoverEnabled: true)
+            mouseCoordinateMode: .cells,
+            hoverEnabled: true
+          )
         } else {
           TerminalEscapeSequences.disableAllMouseMotion
             + TerminalEscapeSequences.enableMouseReporting(
-              mouseCoordinateMode: .cells, hoverEnabled: false)
+              mouseCoordinateMode: .cells,
+              hoverEnabled: false
+            )
         }
       output.enqueueControl(sequence)
     }
@@ -344,7 +349,7 @@ final class TransportPresentationSurface: TerminalHost, LayoutConfigurationHost 
 
   private func invalidateRetainedState() {
     #if !canImport(WASILibc)
-      presentationSession.invalidateRetainedState()
+      outputSession.invalidateRetainedState()
     #endif
   }
 }
@@ -364,7 +369,7 @@ final class TransportPresentationSurface: TerminalHost, LayoutConfigurationHost 
       _ surface: RasterSurface,
       damage: HostDamage?
     ) throws -> HostOutputMetrics {
-      presentationSession.reconcile(lastCommittedSequence: output.reconcileBeforePlanning())
+      outputSession.reconcile(lastCommittedSequence: output.reconcileBeforePlanning())
       try throwPendingFailure()
 
       let graphicsCapabilities = TerminalGraphicsCapabilities.none
@@ -374,7 +379,7 @@ final class TransportPresentationSurface: TerminalHost, LayoutConfigurationHost 
         graphicsCapabilities: graphicsCapabilities,
         fallbackBackground: appearance.backgroundColor
       )
-      let translationCandidate = presentationSession.outputTranslationCandidate(
+      let translationCandidate = outputSession.outputTranslationCandidate(
         requested: PresentingScrollTranslation.current
       )
       let plan = TerminalOutputPlanner(
@@ -382,12 +387,12 @@ final class TransportPresentationSurface: TerminalHost, LayoutConfigurationHost 
         graphicsCapabilities: graphicsCapabilities,
         terminalBackgroundColor: appearance.backgroundColor
       ).plan(
-        previousSurface: presentationSession.previousSurface,
+        previousSurface: outputSession.previousSurface,
         currentSurface: preparedSurface,
-        damage: presentationSession.hostDamage(requested: damage),
+        damage: outputSession.hostDamage(requested: damage),
         translationCandidate: scrollRegionEmissionEnabled ? translationCandidate : nil
       )
-      presentationSession.requestedDamageTrustsBaseline = true
+      outputSession.requestedDamageTrustsBaseline = true
 
       let emissionBuilder = TerminalOutputEmissionBuilder(
         capabilityProfile: capabilityProfile,
@@ -396,8 +401,8 @@ final class TransportPresentationSurface: TerminalHost, LayoutConfigurationHost 
         fallbackBackground: appearance.backgroundColor,
         terminalBackgroundColor: appearance.backgroundColor
       )
-      let transmittedKittyImagesBeforeSubmission = presentationSession.transmittedKittyImages
-      let residentKittyImageDataBeforeSubmission = presentationSession.residentKittyImageData
+      let transmittedKittyImagesBeforeSubmission = outputSession.transmittedKittyImages
+      let residentKittyImageDataBeforeSubmission = outputSession.residentKittyImageData
       var transmittedKittyImages = transmittedKittyImagesBeforeSubmission
       var residentKittyImageData = residentKittyImageDataBeforeSubmission
       let emission = emissionBuilder.build(
@@ -407,8 +412,8 @@ final class TransportPresentationSurface: TerminalHost, LayoutConfigurationHost 
         transmittedKittyImages: &transmittedKittyImages,
         residentKittyImageData: &residentKittyImageData
       )
-      presentationSession.transmittedKittyImages = transmittedKittyImages
-      presentationSession.residentKittyImageData = residentKittyImageData
+      outputSession.transmittedKittyImages = transmittedKittyImages
+      outputSession.residentKittyImageData = residentKittyImageData
       let (bufferedOutput, usedSynchronizedOutput) = TerminalEscapeSequences.frameOutput(
         emission.output,
         cursorOutput: "",
@@ -417,9 +422,9 @@ final class TransportPresentationSurface: TerminalHost, LayoutConfigurationHost 
       )
 
       if !bufferedOutput.isEmpty {
-        let sequence = presentationSession.nextFrameSequence
-        presentationSession.nextFrameSequence += 1
-        presentationSession.inFlightFrame = .init(
+        let sequence = outputSession.nextFrameSequence
+        outputSession.nextFrameSequence += 1
+        outputSession.inFlightFrame = .init(
           sequence: sequence,
           surface: preparedSurface,
           transmittedKittyImagesBeforeSubmission: transmittedKittyImagesBeforeSubmission,
@@ -427,7 +432,7 @@ final class TransportPresentationSurface: TerminalHost, LayoutConfigurationHost 
         )
         output.submitFrame(sequence: sequence, output: bufferedOutput)
       } else {
-        presentationSession.lastWrittenSurface = preparedSurface
+        outputSession.lastWrittenSurface = preparedSurface
       }
 
       return emission.metrics(

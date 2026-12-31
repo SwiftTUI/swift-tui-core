@@ -102,7 +102,11 @@ extension LiveViewGraphRegistry {
   @TaskLocal private static var sessionRegistry: ExecutorConfined<LiveViewGraphRegistry>?
 
   /// The registry for graphs created on the main actor.
-  @MainActor package static let mainActor = LiveViewGraphRegistry()
+  @MainActor package static let mainActor: LiveViewGraphRegistry = {
+    let registry = LiveViewGraphRegistry()
+    registry.adopt(owner: MainActor.shared)
+    return registry
+  }()
 
   /// The owning actor of the current task tree's session, if bound.
   package static var currentSessionOwner: (any Actor)? {
@@ -130,6 +134,7 @@ extension LiveViewGraphRegistry {
     guard let owner else {
       return try await body()
     }
+    registry.adopt(owner: owner)
     return try await $sessionRegistry.withValue(
       ExecutorConfined(registry, owner: owner),
       operation: body

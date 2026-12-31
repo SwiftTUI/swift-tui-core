@@ -190,8 +190,7 @@ extension ConcreteStyleBox: AnyToolbarStyleBox where S: ToolbarStyle {
 /// The concrete style stays boxed rather than being flattened at
 /// construction: the box keeps the concrete item layout available for the
 /// strip's reuse signature, and it keeps this initializer free of actor
-/// isolation (`AnyLayout`'s is `@MainActor`) so the environment key can
-/// hold a `static let` default.
+/// isolation so the environment key can hold a `static let` default.
 ///
 /// Both `toolbarStyle(_:)` overloads store this type in the environment.
 public struct AnyToolbarStyle: CustomStringConvertible, CustomDebugStringConvertible {

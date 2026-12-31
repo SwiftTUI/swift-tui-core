@@ -70,8 +70,11 @@ public struct DismissAction: Sendable {
   fileprivate var hasPresentation: Bool { presentation != nil }
 
   /// Dismisses the presentation, or does nothing when there is none.
-  public func callAsFunction() {
-    handler?()
+  ///
+  /// Call it on the actor that runs the session. A view can keep the action
+  /// and call it later from other work on that actor.
+  public func callAsFunction(isolation: isolated (any Actor)? = #isolation) {
+    handler?.perform((), on: isolation)
   }
 }
 

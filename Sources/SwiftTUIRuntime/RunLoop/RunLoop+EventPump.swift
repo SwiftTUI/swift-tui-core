@@ -23,36 +23,23 @@ extension RunLoop {
     /// event returns at once. See ``RunLoop/requestNextWake(using:acquiredFrames:)``.
     var wakeNow: @Sendable () -> Void = {}
     /// The pump's own loops: the input and signal copy loops and the deadline
-    /// sleeper. ``RunLoop/withEventPump(directDelivery:presentationDrain:_:)``
+    /// sleeper. ``RunLoop/withEventPump(_:)``
     /// runs each in a child task of its caller and cancels them when its body
     /// returns; nothing is delivered through a copy loop before that.
     var workers: [@Sendable () async -> Void] = []
   }
 
   /// Runs `body` with the session's event pump, its loops running as child
-  /// tasks of the caller: the input and signal copy loops, the deadline
-  /// sleeper, and the presentation surface's drain loop when one is given.
+  /// tasks of the caller: the input and signal copy loops and the deadline
+  /// sleeper.
   /// When `body` returns or throws, the pump is cancelled and every loop is
   /// cancelled and awaited before this returns.
-  ///
-  /// - Parameters:
-  ///   - directDelivery: See ``makeEventPump(directDelivery:)``.
-  ///   - presentationDrain: The presentation surface's write loop, run for
-  ///     the same extent.
   package func withEventPump<Result>(
-    directDelivery: Bool? = nil,
-    presentationDrain: PresentationDrain? = nil,
     _ body: (EventPump) async throws -> Result
   ) async throws -> Result {
-    let eventPump = makeEventPump(directDelivery: directDelivery)
-    var workers = eventPump.workers
-    if let presentationDrain {
-      workers.append {
-        await presentationDrain.run()
-      }
-    }
+    let eventPump = makeEventPump()
     return try await withBackgroundWorkers(
-      workers,
+      eventPump.workers,
       onFinish: { eventPump.cancel() }
     ) {
       try await body(eventPump)
@@ -61,28 +48,13 @@ extension RunLoop {
 
   /// Builds the session's event pump. Its copy loops and deadline sleeper are
   /// ``EventPump/workers``, not started here; use
-  /// ``withEventPump(directDelivery:presentationDrain:_:)``.
+  /// ``withEventPump(_:)``.
   ///
   /// Every source feeding the pump (input, signals, scheduler wakes, deadline
   /// wakes) only enqueues into the locked pump buffer and yields into one
   /// wake stream that buffers a single wake. The run loop consumes that
   /// stream on its own isolation; no callback needs to run on it.
-  ///
-  /// - Parameter directDelivery: Whether injected readers
-  ///   (``InjectedTerminalInputReader``, ``InProcessSignalReader``) deliver
-  ///   straight into the pump buffer from the sender's call, instead of
-  ///   through a copy task. `nil` uses the platform default: direct on
-  ///   Android, whose main executor only runs when the host drains it.
-  package func makeEventPump(
-    directDelivery: Bool? = nil
-  ) -> EventPump {
-    makeEventPumpWithoutRegistrationSinks(directDelivery: directDelivery)
-  }
-
-  private func makeEventPumpWithoutRegistrationSinks(
-    directDelivery: Bool? = nil
-  ) -> EventPump {
-    _ = directDelivery
+  package func makeEventPump() -> EventPump {
     let wakeNotifyingScheduler = scheduler as? any WakeNotifyingFrameScheduling
 
     let completion = EventPumpCompletion(remainingStreams: 2)
@@ -268,91 +240,4 @@ extension RunLoop {
       coalescedEventBatches: coalescedEventBatches
     )
   }
-  /// Drains and renders whatever the pump holds, synchronously.
-  ///
-  /// This is the run loop's only re-entry point from outside its own task (a
-  /// host's ``SynchronousEventPumpDriver/pumpPendingEvents()`` call), so it
-  /// re-establishes the ambient
-  /// registration scope itself rather than inheriting one — see
-  /// ``RunLoop/withRuntimeRegistrationScope(_:)`` for what silently breaks
-  /// without it.
-  package func processPendingEventsSynchronously(
-    from eventPump: EventPump,
-    acquiredFrames: inout Int
-  ) throws -> RunLoopExitReason? {
-    var frames = acquiredFrames
-    defer { acquiredFrames = frames }
-    return try withRuntimeRegistrationScope {
-      try processPendingEventsSynchronouslyInScope(
-        from: eventPump,
-        acquiredFrames: &frames
-      )
-    }
-  }
-
-  private func processPendingEventsSynchronouslyInScope(
-    from eventPump: EventPump,
-    acquiredFrames: inout Int
-  ) throws -> RunLoopExitReason? {
-    if let exitReason = consumeProgrammaticTerminationRequest() {
-      lifecycleCoordinator.cancelTasksForShutdown()
-      try renderPendingFramesSync(
-        acquiredFrames: &acquiredFrames, eventPump: eventPump,
-        drainPolicy: FrameDrainPolicy(exitReason: exitReason))
-      return consumeProgrammaticTerminationRequest() ?? exitReason
-    }
-
-    _ = eventPump.pullInput()
-    let pendingEvents = eventPump.drainEvents()
-    guard !pendingEvents.isEmpty else {
-      try renderPendingFramesSync(acquiredFrames: &acquiredFrames, eventPump: eventPump)
-      return consumeProgrammaticTerminationRequest()
-    }
-
-    let renderEventDrain = drainPendingRenderEvents(
-      from: eventPump,
-      initialEvents: pendingEvents
-    )
-    progressProbe?.record(
-      .eventDrain,
-      frameNumber: acquiredFrames + 1,
-      eventCount: renderEventDrain.events.count,
-      coalescedEventBatches: renderEventDrain.coalescedEventBatches
-    )
-    pendingCoalescedEventBatches += renderEventDrain.coalescedEventBatches
-
-    var handledNonExitEvent = false
-    for event in renderEventDrain.events {
-      let owedPresent = handledNonExitEvent || hasUnpresentedInput
-      let hadReadyFrameBeforeEvent = scheduler.hasPendingFrame(at: sessionClock.now())
-      if let exitReason = handle(event) {
-        let effectiveExit: RunLoopExitReason
-        switch resolveExit(for: exitReason) {
-        case .cancelled:
-          handledNonExitEvent = true
-          continue
-        case .proceed(let reason):
-          effectiveExit = reason
-        }
-        if shouldFlushOnExit(
-          effectiveExit, owedPresent: owedPresent,
-          hadReadyFrame: hadReadyFrameBeforeEvent)
-        {
-          try renderPendingFramesSync(
-            acquiredFrames: &acquiredFrames,
-            eventPump: eventPump,
-            drainPolicy: FrameDrainPolicy(exitReason: effectiveExit))
-        }
-        // Flush callbacks can request termination after the original exit
-        // disposition. Dispatch that request too; its veto leaves the already
-        // accepted event exit in force.
-        return consumeProgrammaticTerminationRequest() ?? effectiveExit
-      }
-      handledNonExitEvent = true
-    }
-
-    try renderPendingFramesSync(acquiredFrames: &acquiredFrames, eventPump: eventPump)
-    return consumeProgrammaticTerminationRequest()
-  }
-
 }

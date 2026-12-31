@@ -213,7 +213,7 @@ struct DefaultRendererFrameHeadCoordinator {
     draft.frameTailInput.animationRedrawIdentities = redrawIdentities
     // Worker-safe snapshotting of lazy indexed child sources is only needed
     // when the frame tail runs off-main. One-shot renders run the tail
-    // synchronously on the main actor, so they skip it.
+    // synchronously on the session, so they skip it.
     if mode == .checkpointed,
       frameTailRenderer.needsIndexedChildSourceWorkerSnapshot(draft.frameTailInput)
     {
@@ -221,10 +221,14 @@ struct DefaultRendererFrameHeadCoordinator {
       // Late preferences rebuild the sampled tree from the canonical tree.
       // Freeze its sources once so reconciliation and any subsequent layout
       // pass retain the same rows that made this frame eligible for the worker.
-      let canonical = indexedChildSourceWorkerSnapshot(
-        of: draft.frameTailInput.canonicalResolved,
-        confinedValues: draft.resolveContext.confinedValueTable
-      )
+      let canonical = LiveViewGraphRegistry.withBound(
+        draft.resolveContext.viewGraph?.liveGraphs ?? LiveViewGraphRegistry.current
+      ) {
+        indexedChildSourceWorkerSnapshot(
+          of: draft.frameTailInput.canonicalResolved,
+          confinedValues: draft.resolveContext.confinedValueTable
+        )
+      }
       draft.frameTailInput.canonicalResolved = canonical
       let controller = draft.animationDraft.controller
       controller.snapshotIndexedRemovalSourcesForWorker()
@@ -901,7 +905,9 @@ struct DefaultRendererFrameHeadCoordinator {
       retained: frameTailRetainedInput,
       layoutPassContext: layoutPassContext,
       layoutContentTable: ConfinedValue(
-        viewGraph.layoutDependentContentTable, in: viewGraph.liveGraphs.confinedValues),
+        viewGraph.layoutDependentContentTable,
+        in: viewGraph.liveGraphs.confinedValues
+      ),
       graphAnimationInputToken: viewGraph.animationInputMutationToken,
       evaluatedNodeIDs: viewGraph.evaluatedNodeIDsThisFrame,
       animationSegmentTargetIdentities: AnimationInvalidationSegments.identityUnion(
@@ -993,7 +999,8 @@ package func indexedChildSourceWorkerSnapshot(
     children: (0..<source.count).map {
       indexedChildSourceWorkerSnapshot(
         of: source.realizingChild(at: $0, preferring: confinedValues),
-        confinedValues: confinedValues)
+        confinedValues: confinedValues
+      )
     },
     elements: elements,
     identities: (0..<source.count).map { source.elementIdentity(at: $0) },

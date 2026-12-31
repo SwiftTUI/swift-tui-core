@@ -4,8 +4,7 @@ import SwiftTUICore
 /// trigger is evaluated. Even a closed declaration therefore records its
 /// style read and cannot retain a stale style across an environment change.
 package struct PreparedPortalSurface: Sendable {
-  package var make:
-    @Sendable (_ hasMessage: Bool, _ hasActions: Bool) -> PortalSurfacePresentation
+  package var make: @Sendable (_ hasMessage: Bool, _ hasActions: Bool) -> PortalSurfacePresentation
 }
 
 /// Placement and a typed surface resolver selected by the declaration.
@@ -179,9 +178,12 @@ package struct PromptActionDismissal: Sendable, Equatable {
         source: {
           Source(
             activation: isPresented.wrappedValue ? AnyID(true) : nil,
-            writeIdentity: presentationWriteIdentity(of: isPresented))
+            writeIdentity: presentationWriteIdentity(of: isPresented)
+          )
         },
-        dismiss: dismiss))
+        dismiss: dismiss
+      )
+    )
   }
 
   package init<Item: Identifiable & Sendable>(
@@ -196,9 +198,12 @@ package struct PromptActionDismissal: Sendable, Equatable {
         source: {
           Source(
             activation: item.wrappedValue.map { AnyID($0.id) },
-            writeIdentity: presentationWriteIdentity(of: item))
+            writeIdentity: presentationWriteIdentity(of: item)
+          )
         },
-        dismiss: dismiss))
+        dismiss: dismiss
+      )
+    )
   }
 
   /// The dismissal's closures on the session that made it, for a control to
@@ -206,8 +211,11 @@ package struct PromptActionDismissal: Sendable, Equatable {
   package func resolved(preferring table: ConfinedValueTable?) -> ResolvedPromptActionDismissal? {
     guard let actions = actions.value(preferring: table) else { return nil }
     return ResolvedPromptActionDismissal(
-      bindingSourceID: bindingSourceID, source: { actions.source().activation },
-      writeIdentity: { actions.source().writeIdentity }, dismiss: actions.dismiss)
+      bindingSourceID: bindingSourceID,
+      source: { actions.source().activation },
+      writeIdentity: { actions.source().writeIdentity },
+      dismiss: actions.dismiss
+    )
   }
 
   package static func == (lhs: Self, rhs: Self) -> Bool {
@@ -374,7 +382,8 @@ package func presentationDismissObserver(
         onDismiss()
       }
     },
-    in: context.confinedValueTable ?? .current)
+    in: context.confinedValueTable ?? .current
+  )
 }
 
 package func presentationAttachment(

@@ -85,17 +85,17 @@ final class FrameTailRenderer: Sendable {
 
   /// Runs layout passes until one needs nothing the frame head has not
   /// realized: the request/fulfill loop. Each incomplete pass's requests are
-  /// realized here on the main actor, against the frame's graph (the caller
+  /// realized here on the session, against the frame's graph (the caller
   /// keeps the prepared graph live), and the pass context is reset for the
   /// rerun. Realized elements stay published on their sources, so a rerun
   /// only realizes what the previous pass newly reached.
-  /// - Parameter confinedValues: The session's table, which holds the
-  ///   realizers the requests name. The head passes it explicitly: the main
-  ///   actor can run on any thread, so no thread-local lookup finds it.
+  /// - Parameter liveGraphs: The session's registry, whose table holds the
+  ///   realizers the requests name. The head passes it explicitly: a one-shot
+  ///   render has no session to find it through.
   func renderLayout(
     _ input: FrameTailInput,
     clock: ContinuousClock?,
-    confinedValues: ConfinedValueTable? = nil
+    liveGraphs: LiveViewGraphRegistry? = nil
   ) -> FrameTailLayoutOutput {
     let baseline = input.layoutPassContext.realizationBaseline
     var lastRequests = LayoutRealizationRequests()
@@ -112,7 +112,7 @@ final class FrameTailRenderer: Sendable {
         return output
       case .needsRealization(let requests):
         lastRequests = requests
-        fulfill(requests, for: input, restoring: baseline, confinedValues: confinedValues)
+        fulfill(requests, for: input, restoring: baseline, liveGraphs: liveGraphs)
       }
     }
     return renderLayoutAfterRealizationLimit(input, lastRequests: lastRequests, clock: clock)
@@ -122,11 +122,18 @@ final class FrameTailRenderer: Sendable {
     _ requests: LayoutRealizationRequests,
     for input: FrameTailInput,
     restoring baseline: LayoutPassContext.RealizationBaseline,
-    confinedValues: ConfinedValueTable?
+    liveGraphs: LiveViewGraphRegistry?
   ) {
-    let realizations = requests.fulfill(
-      using: input.layoutContentTable.value(preferring: confinedValues),
-      confinedValues: confinedValues)
+    // Row content resolves here, and reads its session's values. A one-shot
+    // render has no running session to find them through.
+    let realizations = LiveViewGraphRegistry.withBound(
+      liveGraphs ?? LiveViewGraphRegistry.current
+    ) {
+      requests.fulfill(
+        using: input.layoutContentTable.value(preferring: liveGraphs?.confinedValues),
+        confinedValues: liveGraphs?.confinedValues
+      )
+    }
     input.layoutPassContext.prepareForRealizationRerun(
       fulfilled: realizations,
       restoring: baseline
@@ -142,7 +149,8 @@ final class FrameTailRenderer: Sendable {
       if SoundnessProbeConfiguration.isEnabled {
         assertionFailure(
           "layout still requested realizations after "
-            + "\(LayoutPassContext.realizationPassLimit) passes; last: \(lastRequests.summary)")
+            + "\(LayoutPassContext.realizationPassLimit) passes; last: \(lastRequests.summary)"
+        )
       }
     #endif
     input.layoutPassContext.measurePastRealizationRequests()
@@ -203,7 +211,7 @@ final class FrameTailRenderer: Sendable {
     _ input: FrameTailInput,
     clock: ContinuousClock?,
     cancellationToken: FrameTailJobCancellationToken? = nil,
-    confinedValues: ConfinedValueTable? = nil
+    liveGraphs: LiveViewGraphRegistry? = nil
   ) async -> FrameTailLayoutOutput? {
     if input.sampledResolved.customLayoutFallbackSummary.layoutRealizedContentCount > 0 {
       input.layoutPassContext.updateWorkMetrics {
@@ -214,7 +222,7 @@ final class FrameTailRenderer: Sendable {
       guard cancellationToken?.markStarted() ?? true else {
         return nil
       }
-      return renderLayout(input, clock: clock, confinedValues: confinedValues)
+      return renderLayout(input, clock: clock, liveGraphs: liveGraphs)
     }
 
     let placement = executor.placement(for: input)
@@ -241,7 +249,7 @@ final class FrameTailRenderer: Sendable {
         fulfilled: [],
         restoring: input.layoutPassContext.realizationBaseline
       )
-      return renderLayout(input, clock: clock, confinedValues: confinedValues)
+      return renderLayout(input, clock: clock, liveGraphs: liveGraphs)
     }
     output.workerEnqueueToStart = result.enqueueToStart
     output.workerCompute = result.compute

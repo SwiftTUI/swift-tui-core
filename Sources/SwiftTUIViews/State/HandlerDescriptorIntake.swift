@@ -185,7 +185,8 @@ package struct HandlerDescriptorIntake {
   // MARK: Key-event family
 
   package func composeAccessibilityAction(
-    identity: Identity, preservingExisting: Bool,
+    identity: Identity,
+    preservingExisting: Bool,
     contribution: @escaping (AccessibilityAction) -> AccessibilityActionOutcome?
   ) {
     let scope = dispatchScope

@@ -177,7 +177,6 @@ struct ForEachPathNames<ID: Hashable> {
   }
 }
 
-
 package func makeForEachIterations<Data, ID>(
   data: Data,
   id: KeyPath<Data.Element, ID>,
@@ -254,7 +253,6 @@ package func forEachIdentifiedElement<Data, ID>(
         "The iterator of \(Data.self) does not give the \(ids.count) elements that its indices "
         + "give. ForEach shows only the elements that have both."))
 }
-
 
 package func makeForEachIteration<Element, ID>(
   element: Element,

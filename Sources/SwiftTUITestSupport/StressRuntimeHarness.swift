@@ -67,6 +67,8 @@ package final class StressRuntimeHarness<Content: View> {
       proposal: .init(width: size.width, height: size.height),
       viewBuilder: { _, _ in content() }
     )
+    // Nothing here calls `run()`, which would name the owner of the session.
+    runLoop.adoptSession(owner: MainActor.shared)
     focusTracker.invalidator = scheduler
     runLoop.sceneKeyCommandBuilders = [keyCommands]
     self.terminal = terminal

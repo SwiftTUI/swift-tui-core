@@ -13,8 +13,12 @@ package struct FocusBindingSourceRegistration {
   package var clearRuntimeValue: () -> Bool
 
   package init(
-    identity: Identity, bindingKey: FocusBindingKey, domain: FocusBindingDomain,
-    requestGeneration: UInt64, hasPendingRequest: Bool, requestsClear: Bool,
+    identity: Identity,
+    bindingKey: FocusBindingKey,
+    domain: FocusBindingDomain,
+    requestGeneration: UInt64,
+    hasPendingRequest: Bool,
+    requestsClear: Bool,
     isCurrentRequest: @escaping () -> Bool,
     clearRuntimeValue: @escaping () -> Bool
   ) {

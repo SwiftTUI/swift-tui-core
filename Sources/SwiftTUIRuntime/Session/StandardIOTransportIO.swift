@@ -56,8 +56,12 @@ import Synchronization
       }
     #else
       guard
+        // recovery-ok: an input that cannot be read has ended.
         let bytes = try? controller.read(
-          from: fileDescriptor, maxBytes: maxBytes, timeoutMilliseconds: 0)
+          from: fileDescriptor,
+          maxBytes: maxBytes,
+          timeoutMilliseconds: 0
+        )
       else { return .endOfInput }
       return bytes.isEmpty ? .wouldBlock : .bytes(bytes)
     #endif
@@ -117,6 +121,7 @@ import Synchronization
             do {
               try await Task.sleep(nanoseconds: delay)
             } catch {
+              // recovery-ok: a cancelled reader has no more events.
               return nil
             }
           }
@@ -146,6 +151,7 @@ import Synchronization
   func currentWindowSize(_ controller: any TerminalControlling, _ fileDescriptor: Int32)
     -> CellSize?
   {
+    // recovery-ok: the caller handles a descriptor that has no window size.
     guard let size = try? controller.windowSize(of: fileDescriptor),
       size.width > 0, size.height > 0
     else { return nil }
@@ -200,6 +206,7 @@ import Synchronization
           do {
             try await Task.sleep(for: interval)
           } catch {
+            // recovery-ok: cancellation ends the size poll.
             return nil
           }
           let size = currentWindowSize(controller, fileDescriptor)

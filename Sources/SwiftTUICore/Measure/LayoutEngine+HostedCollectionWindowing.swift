@@ -176,7 +176,10 @@ extension LayoutEngine {
     }
     guard
       let windowRows = hostedCollectionWindowRows(
-        source: source, sourceIndices: sourceIndices, passContext: passContext)
+        source: source,
+        sourceIndices: sourceIndices,
+        passContext: passContext
+      )
     else {
       return realizationPlaceholderMeasurement(for: node, proposal: originalProposal)
     }
@@ -189,9 +192,16 @@ extension LayoutEngine {
     if plan.rowStride > 1 {
       guard
         widenWindowForHiddenSeparators(
-          node: node, source: source, plan: plan, passContext: passContext,
-          sourceIndices: &sourceIndices, measuredWindow: &measuredWindow,
-          children: &children, measurements: &measurements, hiddenEdges: &hiddenEdges)
+          node: node,
+          source: source,
+          plan: plan,
+          passContext: passContext,
+          sourceIndices: &sourceIndices,
+          measuredWindow: &measuredWindow,
+          children: &children,
+          measurements: &measurements,
+          hiddenEdges: &hiddenEdges
+        )
       else {
         return realizationPlaceholderMeasurement(for: node, proposal: originalProposal)
       }
@@ -204,9 +214,16 @@ extension LayoutEngine {
         effectiveProposal: effectiveProposal, passContext: passContext)
     }
     return hostedListMeasurement(
-      for: node, plan: plan, sourceIndices: sourceIndices, measuredWindow: measuredWindow,
-      children: children, measurements: measurements, hiddenEdges: hiddenEdges,
-      originalProposal: originalProposal, effectiveProposal: effectiveProposal)
+      for: node,
+      plan: plan,
+      sourceIndices: sourceIndices,
+      measuredWindow: measuredWindow,
+      children: children,
+      measurements: measurements,
+      hiddenEdges: hiddenEdges,
+      originalProposal: originalProposal,
+      effectiveProposal: effectiveProposal
+    )
   }
 
   /// The realized rows of the planned window, or `nil` after requesting
@@ -650,7 +667,8 @@ extension LayoutEngine {
     {
       let widened = min(lower, covered.lowerBound)..<max(upper + 1, covered.upperBound)
       var realized = Dictionary(
-        uniqueKeysWithValues: zip(sourceIndices, zip(children, measurements)).map { ($0, $1) })
+        uniqueKeysWithValues: zip(sourceIndices, zip(children, measurements)).map { ($0, $1) }
+      )
       // Request every row the widened band lacks before measuring any.
       let missing = widened.filter { index in
         realized[index] == nil

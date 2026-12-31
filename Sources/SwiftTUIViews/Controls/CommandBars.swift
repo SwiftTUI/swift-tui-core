@@ -41,7 +41,9 @@ public struct MenuBar: View {
     let perform: ConfinedAction<Void>
 
     public init(
-      _ title: String, isChecked: Bool = false, chord: KeyPress? = nil,
+      _ title: String,
+      isChecked: Bool = false,
+      chord: KeyPress? = nil,
       action: @escaping () -> Void
     ) {
       self.title = title

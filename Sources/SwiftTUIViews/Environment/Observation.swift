@@ -32,7 +32,8 @@ private struct PendingObservationChange: Sendable {
   /// Only a published write submitted in the completion scope claims its batch.
   /// A draft fire has no published reader until its frame commits.
   func submitTransaction(
-    to invalidator: (any Invalidating)?, completion: PendingAnimationCompletionBatch? = nil
+    to invalidator: (any Invalidating)?,
+    completion: PendingAnimationCompletionBatch? = nil
   ) -> Bool {
     guard let transaction, let invalidator = invalidator as? any AnimationAwareInvalidating
     else { return false }
@@ -102,8 +103,9 @@ private final class ObservationChangeSink: Sendable {
     guard mailbox.withLock({ $0.enqueue(change) }) else { return }
     let invalidator = wakeInvalidator.withLock { $0.value }
     if !change.submitTransaction(
-      to: invalidator, completion: AnimationContextStorage.currentCompletionBatch)
-    {
+      to: invalidator,
+      completion: AnimationContextStorage.currentCompletionBatch
+    ) {
       invalidator?.requestInvalidation(of: [registration.identity])
     }
   }

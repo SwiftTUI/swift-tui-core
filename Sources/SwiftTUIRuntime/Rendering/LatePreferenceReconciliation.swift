@@ -68,15 +68,36 @@ struct LatePreferenceReconciliationStage {
   /// graph live. An asynchronous stage suspended back to the committed
   /// baseline supplies ``FrameHeadTransaction/withPreparedStateLive(_:)``.
   var onFrameGraph: FrameGraphScope
+  /// The registry of the graph this frame resolves. The preference operations
+  /// and animation values of a resolved tree are found in its table; a render
+  /// of its own has no session to find them through.
+  var liveGraphs: LiveViewGraphRegistry?
 
   init(
     policy: LatePreferenceReconciliationPolicy,
+    liveGraphs: LiveViewGraphRegistry? = nil,
     projectSampledTree: @escaping (ResolvedNode) -> ResolvedNode = { $0 },
     onFrameGraph: @escaping FrameGraphScope = { $0() }
   ) {
     self.policy = policy
     self.projectSampledTree = projectSampledTree
     self.onFrameGraph = onFrameGraph
+    self.liveGraphs = liveGraphs
+  }
+
+  /// Applies what `layout` realized to the canonical tree, reconciles its
+  /// late consumers, and projects the sampled tree of the result.
+  private func reconcile(
+    _ input: FrameTailInput,
+    _ layout: FrameTailLayoutOutput
+  ) -> (reconciliation: LatePreferenceReconciliationOutput, sampled: ResolvedNode) {
+    LiveViewGraphRegistry.withBound(liveGraphs ?? LiveViewGraphRegistry.current) {
+      let realized = input.canonicalResolved.applyingLayoutDependentRealizations(
+        input.layoutPassContext.layoutDependentRealizationsByIdentity
+      )
+      let reconciliation = reconcileConsumers(in: realized, placed: layout.baselinePlaced)
+      return (reconciliation, projectSampledTree(reconciliation.resolved))
+    }
   }
 
   private func reconcileConsumers(
@@ -233,11 +254,7 @@ struct LatePreferenceReconciliationStage {
     input: FrameTailInput,
     layout: FrameTailLayoutOutput
   ) -> LatePreferenceReconciliationStep {
-    let realizations = input.layoutPassContext.layoutDependentRealizationsByIdentity
-    let canonicalRealized = input.canonicalResolved.applyingLayoutDependentRealizations(
-      realizations)
-    let reconciliation = reconcileConsumers(in: canonicalRealized, placed: layout.baselinePlaced)
-    let sampled = projectSampledTree(reconciliation.resolved)
+    let (reconciliation, sampled) = reconcile(input, layout)
     let runtimeIssues = layoutRuntimeIssues(input: input, resolved: sampled)
 
     if reconciliation.requiresRelayout {
@@ -268,11 +285,7 @@ struct LatePreferenceReconciliationStage {
     budget: Int,
     renderLayout: (FrameTailInput) -> FrameTailLayoutOutput
   ) -> ReconciledFrameTailLayout {
-    let realized = input.canonicalResolved.applyingLayoutDependentRealizations(
-      input.layoutPassContext.layoutDependentRealizationsByIdentity
-    )
-    let reconciliation = reconcileConsumers(in: realized, placed: layout.baselinePlaced)
-    let sampled = projectSampledTree(reconciliation.resolved)
+    let (reconciliation, sampled) = reconcile(input, layout)
     if !reconciliation.requiresRelayout {
       var finalInput = input
       finalInput.canonicalResolved = reconciliation.resolved
@@ -307,11 +320,7 @@ struct LatePreferenceReconciliationStage {
     budget: Int,
     renderLayout: (FrameTailInput) async -> AsyncFrameTailLayoutPass
   ) async -> AsyncLatePreferenceReconciliationOutput {
-    let realized = input.canonicalResolved.applyingLayoutDependentRealizations(
-      input.layoutPassContext.layoutDependentRealizationsByIdentity
-    )
-    let reconciliation = reconcileConsumers(in: realized, placed: layout.baselinePlaced)
-    let sampled = projectSampledTree(reconciliation.resolved)
+    let (reconciliation, sampled) = reconcile(input, layout)
     if !reconciliation.requiresRelayout {
       var finalInput = input
       finalInput.canonicalResolved = reconciliation.resolved
@@ -351,11 +360,7 @@ struct LatePreferenceReconciliationStage {
     layout: FrameTailLayoutOutput,
     budget: Int
   ) -> ReconciledFrameTailLayout {
-    let realized = input.canonicalResolved.applyingLayoutDependentRealizations(
-      input.layoutPassContext.layoutDependentRealizationsByIdentity
-    )
-    let reconciliation = reconcileConsumers(in: realized, placed: layout.baselinePlaced)
-    let sampled = projectSampledTree(reconciliation.resolved)
+    let (reconciliation, sampled) = reconcile(input, layout)
     var finalInput = input
     finalInput.canonicalResolved = reconciliation.resolved
     finalInput.sampledResolved = sampled

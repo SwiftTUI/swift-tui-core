@@ -8,8 +8,30 @@ import Synchronization
 package final class ConfinedValueRetirements: Sendable {
   private let hasPending = Atomic<Bool>(false)
   private let tokens = Mutex<[UInt64]>([])
+  /// The registry whose table issued the handles, once a session owns it.
+  private let home = Mutex<ExecutorConfined<HomeRegistry>?>(nil)
 
   package init() {}
+
+  fileprivate func setHome(_ registry: LiveViewGraphRegistry, owner: any Actor) {
+    home.withLock { home in
+      guard home?.ownerActor !== owner else { return }
+      home = ExecutorConfined(HomeRegistry(registry), owner: owner)
+    }
+  }
+
+  /// The actor of the session that owns the issuing table, once it has one.
+  fileprivate var owner: (any Actor)? { home.withLock { $0?.ownerActor } }
+
+  /// The issuing registry, when `isolation` is the actor that owns it.
+  fileprivate func homeRegistry(
+    on isolation: isolated (any Actor)?
+  ) -> LiveViewGraphRegistry? {
+    guard let isolation, let home = home.withLock({ $0 }), home.ownerActor === isolation else {
+      return nil
+    }
+    return home.get().registry
+  }
 
   fileprivate func retire(_ token: UInt64) {
     tokens.withLock { pending in
@@ -28,6 +50,12 @@ package final class ConfinedValueRetirements: Sendable {
       return pending
     }
   }
+}
+
+/// Weak, so that a handle which outlives its session does not keep it alive.
+private final class HomeRegistry {
+  weak var registry: LiveViewGraphRegistry?
+  init(_ registry: LiveViewGraphRegistry) { self.registry = registry }
 }
 
 /// The `Sendable` name of a value held by one ``ConfinedValueTable``.
@@ -108,6 +136,10 @@ package final class ConfinedValueTable {
     return values[handle.token]
   }
 
+  fileprivate func setHome(_ registry: LiveViewGraphRegistry, owner: any Actor) {
+    retirements.setHome(registry, owner: owner)
+  }
+
   private func drainRetirements() {
     for token in retirements.drain() {
       values[token] = nil
@@ -117,6 +149,15 @@ package final class ConfinedValueTable {
 
 @available(*, unavailable)
 extension ConfinedValueTable: Sendable {}
+
+extension LiveViewGraphRegistry {
+  /// Names the actor that owns this registry's session. Code on that actor
+  /// can then use an action that the session handed out also when it runs
+  /// outside the session's task tree: a kept `dismiss`, a host callback.
+  package func adopt(owner: any Actor) {
+    confinedValues.setHome(self, owner: owner)
+  }
+}
 
 extension ConfinedValueTable {
   private static let threadTables = PerThreadInstance { ConfinedValueTable() }
@@ -170,6 +211,25 @@ package struct ConfinedValue<Value>: Sendable {
     ConfinedValueTable.value(for: handle, preferring: table) as? Value
   }
 
+  /// Calls `body` with the confined value, with the session's registry bound
+  /// if the caller is on the session's actor but outside its task tree.
+  /// Returns `nil` where neither reaches the value.
+  package func withValue<Result>(
+    on isolation: isolated (any Actor)?,
+    _ body: (Value) -> Result
+  ) -> Result? {
+    // Another actor's work can carry the session's task-local registry, whose
+    // confinement check would trap here.
+    if let isolation, let owner = handle.retirements.owner, owner !== isolation { return nil }
+    if let value = value() { return body(value) }
+    guard let registry = handle.retirements.homeRegistry(on: isolation) else { return nil }
+    return LiveViewGraphRegistry.withBound(registry) { value().map(body) }
+  }
+
+  /// The actor of the session that holds the value, once it runs. Work that is
+  /// not on it hops there before it reads the value.
+  package var owner: (any Actor)? { handle.retirements.owner }
+
   /// Whether two carriers name the same stored value.
   package func isSameValue(as other: Self) -> Bool {
     handle === other.handle
@@ -200,6 +260,15 @@ package struct ConfinedAction<Input>: Sendable {
   package func callAsFunction(_ input: Input, preferring table: ConfinedValueTable? = nil) {
     action(preferring: table)?(input)
   }
+
+  /// Runs the action if the caller, on `isolation`, can reach it, also from
+  /// outside the session's task tree; see ``ConfinedValue/withValue(on:_:)``.
+  package func perform(_ input: Input, on isolation: isolated (any Actor)?) {
+    _ = stored.withValue(on: isolation) { $0(input) }
+  }
+
+  /// The actor of the session that holds the action, once it runs.
+  package var owner: (any Actor)? { stored.owner }
 
   /// Whether two carriers name the same stored action.
   package func isSameAction(as other: Self) -> Bool {

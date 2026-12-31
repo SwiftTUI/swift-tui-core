@@ -91,7 +91,9 @@ package final class ActionRegistry: Equatable {
   /// another primitive at the same identity, this preserves its default action
   /// and delegates unhandled assistive operations to the preceding contribution.
   package func composeAccessibility(
-    identity: Identity, preservingExisting: Bool, followUpInvalidationIdentity: Identity?,
+    identity: Identity,
+    preservingExisting: Bool,
+    followUpInvalidationIdentity: Identity?,
     contribution: @escaping (AccessibilityAction) -> AccessibilityActionOutcome?
   ) {
     // The first authored operation starts a fresh chain on every resolve.

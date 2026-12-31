@@ -227,7 +227,9 @@ public struct ToolbarItemContributionModifier: IterativePrimitiveViewModifier, S
       let inner = config.actionHandle.plainAction(preferring: context.confinedValueTable)
       let wrapped = intake.wrapping { () -> Void in inner?() }
       wrappedConfig.actionHandle = ConfinedAction(
-        perform: wrapped, in: context.confinedValueTable ?? .current)
+        perform: wrapped,
+        in: context.confinedValueTable ?? .current
+      )
       node.appendDirectToolbarItemContribution(wrappedConfig)
       node.preferenceValues.merge(
         ToolbarItemsPreferenceKey.self,

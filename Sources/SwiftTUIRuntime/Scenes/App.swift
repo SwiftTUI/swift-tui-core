@@ -245,8 +245,13 @@ extension App where Self: SendableMetatype {
           do throws(TerminalSessionError) {
             return .success(
               try await host.run(
-                configuration: configuration, on: transport, makeScene: makeScene))
+                configuration: configuration,
+                on: transport,
+                makeScene: makeScene
+              )
+            )
           } catch {
+            // recovery-ok: `result.get()` below throws the error to the caller.
             return .failure(error)
           }
         }
@@ -287,7 +292,7 @@ private actor AppExecutorHost {
     on transport: some TerminalTransport,
     makeScene: @Sendable () -> any Scene
   ) async throws(TerminalSessionError) -> SessionExit {
-    let session = TerminalSession(configuration: configuration, anyScene: makeScene())
+    let session = TerminalSession(appConfiguration: configuration, anyScene: makeScene)
     return try await session.run(on: transport)
   }
 }

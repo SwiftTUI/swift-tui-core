@@ -231,7 +231,8 @@ private struct PopoverTipContent: View {
               action: { [action, dismiss] in
                 action(tipAction)
                 dismiss()
-              })
+              }
+            )
           }
         }
         .padding(.top, 1)
