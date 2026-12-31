@@ -405,7 +405,6 @@
         return .init()
       }
       needsFreshLine = true
-      resize.willWrite()
       do {
         try controller.write(
           bytes, to: output, budget: TerminalWriteBudget(deadline: .now + .milliseconds(250)))

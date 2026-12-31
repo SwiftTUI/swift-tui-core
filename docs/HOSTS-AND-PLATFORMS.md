@@ -144,9 +144,11 @@ margins. To return a value through a pipe, keep the visual session on a
 TTY, for example by saving stdout and redirecting the app's stdout to
 interactive stderr. Write the result to the saved stream after exit.
 
-Editing, focus and browser updates continue while the terminal waits for a
-resize to settle. Pointer input resumes with the new physical frame. A
-missing measurement suspends drawing and hits. The host skips width samples,
+During a resize the host waits for 200 ms without another size change or
+terminal resize signal before reserving fresh rows. A continuous drag can
+pause terminal repainting for its entire duration. Editing, focus and browser
+updates continue. Terminal pointer input resumes with the new physical frame.
+A missing measurement suspends drawing and hits. The host skips width samples,
 uses cell fallbacks for images and never clears the display or history.
 
 Reflow can put shell text at the old coordinates. The host leaves those

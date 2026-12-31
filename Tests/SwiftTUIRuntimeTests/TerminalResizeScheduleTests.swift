@@ -29,16 +29,16 @@
     }
 
     @Test(
-      "Each short burst reserves once, a long drag has a ceiling and a final frame",
+      "Each drag reserves once after 200 ms of quiet, even across a long series of resizes",
       arguments: [false, true])
-    func burstBudget(inline: Bool) throws {
+    func settledReservation(inline: Bool) throws {
       let tty = ProtocolMockTerminalController()
       let terminal = device(tty, inline: inline, rows: 8)
       let host = SharedSceneHost(terminal: terminal, terminalIsAttached: true)
       try host.enterSession()
       let region = try #require(terminal.bottomRegion)
       let clock = VirtualFrameClock()
-      let id = testIdentity("ResizeBudget")
+      let id = testIdentity("SettledReservation")
       let loop = RunLoop(
         rootIdentity: id, host: host, terminalInputReader: InjectedTerminalInputReader(),
         sceneStateStore: SceneStateStore(initialState: 0, invalidationIdentities: [id]),
@@ -75,7 +75,7 @@
         loop.scheduler.requestSignal(.windowChange)
         try render()
       }
-      clock.advance(by: .milliseconds(74))
+      clock.advance(by: .milliseconds(199))
       try render()
       #expect(reservations() == 1)
       #expect(
@@ -86,45 +86,54 @@
       #expect(region.presented != original)
       #expect(region.committed?.reservation == .roundTrip)
       #expect(reservations() == 2)
-      for step in 0..<25 {
-        clock.advance(by: .milliseconds(25))
-        try change(80 - step)
-        #expect(reservations() == 2 + (step + 1) / 12)
+      // A two-second drag and ten slower steps used to reserve 7 and 10 times.
+      for (steps, interval) in [(40, 50), (10, 125)] {
+        let before = reservations()
+        for step in 1...steps {
+          clock.advance(by: .milliseconds(interval))
+          try change(80 - step)
+          #expect(region.presented == nil)
+          #expect(reservations() == before)
+        }
+        clock.advance(by: .milliseconds(199))
+        loop.scheduler.requestInput()
+        try render()
+        #expect(reservations() == before)
+        clock.advance(by: .milliseconds(1))
+        try render()
+        #expect(region.committed?.geometry.physical.width == 80 - steps)
+        #expect(reservations() == before + 1)
+        clock.advance(by: .milliseconds(75))
+        try render()
+        #expect(region.resize.nextWake == nil)
+        #expect(reservations() == before + 1)
       }
-      clock.advance(by: .milliseconds(75))
-      try render()
-      #expect(region.committed?.geometry.physical.width == 56)
-      #expect(reservations() == 5)
-      clock.advance(by: .milliseconds(75))
-      try render()
-      #expect(region.resize.nextWake == nil)
-      #expect(reservations() == 5)
 
       // The signal can precede the final ioctl value. The verification wake
       // notices the new size with no additional signal, key or animation.
-      try change(56)
-      clock.advance(by: .milliseconds(75))
+      try change(70)
+      clock.advance(by: .milliseconds(200))
       try render()
-      tty.size.value = .init(width: 70, height: 30)
+      tty.size.value = .init(width: 60, height: 30)
       clock.advance(by: .milliseconds(75))
       try render()
       #expect(region.presented == nil)
-      clock.advance(by: .milliseconds(75))
+      clock.advance(by: .milliseconds(200))
       try render()
-      #expect(region.committed?.geometry.physical == .init(width: 70, height: 30))
-      #expect(reservations() == 7)
+      #expect(region.committed?.geometry.physical == .init(width: 60, height: 30))
+      #expect(reservations() == 6)
       try change(0, 0)
       clock.advance(by: .milliseconds(75))
       try render()
       #expect(region.presented == nil)
-      #expect(reservations() == 7)
+      #expect(reservations() == 6)
       tty.size.value = .init(width: 80, height: 1)
       clock.advance(by: .milliseconds(75))
       try render()
-      clock.advance(by: .milliseconds(75))
+      clock.advance(by: .milliseconds(200))
       try render()
       #expect(region.committed?.geometry.offer == .init(width: 80, height: 1))
-      #expect(reservations() == 8)
+      #expect(reservations() == 7)
       clock.advance(by: .milliseconds(75))
       try render()
       #expect(loop.scheduler.nextWakeInstant(after: clock.now) == nil)
@@ -137,10 +146,10 @@
       #expect(region.presented == nil)
       #expect(
         loop.scheduler.nextWakeInstant(after: clock.now)
-          == clock.now.advanced(by: .milliseconds(75)))
-      clock.advance(by: .milliseconds(75))
+          == clock.now.advanced(by: .milliseconds(200)))
+      clock.advance(by: .milliseconds(200))
       try render()
-      #expect(reservations() == 9)
+      #expect(reservations() == 8)
       try change(80)
       try host.exitSession()
       #expect(region.resize.nextWake == nil)
@@ -189,7 +198,7 @@
       try await render()
       let before = tty.writes.count
       for (width, height) in [(40, 24), (40, 1), (80, 30)] {
-        clock.advance(by: .milliseconds(25))
+        clock.advance(by: .milliseconds(150))
         tty.size.value = .init(width: width, height: height)
         region.resizes.advance()
         loop.handle(.signal(.windowChange))
@@ -209,7 +218,7 @@
         edited.semantics.accessibilityNodes.contains {
           $0.identity == field && $0.role == .textField
         })
-      clock.advance(by: .milliseconds(75))
+      clock.advance(by: .milliseconds(200))
       try await render()
       #expect(region.committed?.cursor?.visible == true)
       #expect(region.presented == region.generation)
@@ -235,14 +244,14 @@
       revision.value = region.resizes
       region.resizes.advance()
       _ = terminal.surfaceSize
-      clock.advance(by: .milliseconds(275))
+      clock.advance(by: .milliseconds(200))
       try terminal.present(surface)
       #expect(region.admitted(first) == nil)
       #expect(region.presented == nil)
       #expect(!region.resize.canPresent)
-      #expect(region.resize.nextWake == clock.now.advanced(by: .milliseconds(75)))
+      #expect(region.resize.nextWake == clock.now.advanced(by: .milliseconds(200)))
       revision.value = nil
-      clock.advance(by: .milliseconds(75))
+      clock.advance(by: .milliseconds(200))
       try terminal.present(surface)
       #expect(region.presented == region.generation)
       // The captured rendering token cannot authorize a newer physical map.
@@ -250,7 +259,7 @@
       region.resizes.advance()
       let before = tty.writes.count
       try terminal.present(surface)
-      clock.advance(by: .milliseconds(75))
+      clock.advance(by: .milliseconds(200))
       try terminal.present(surface)
       #expect(tty.writes.count == before)
       #expect(region.presented == nil)
