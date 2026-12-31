@@ -4794,6 +4794,10 @@
       "category": "runtime-integration",
       "reason": "Runs sessions over fake transports."
     },
+    "Tests/SwiftTUIRuntimeTests/ConfinedActionOwnerTests.swift": {
+      "category": "runtime-integration",
+      "reason": "Calls a kept environment action from the session's actor and from another actor."
+    },
     "Tests/SwiftTUIRuntimeTests/TwoSessionIsolationTests.swift": {
       "category": "runtime-integration",
       "reason": "Runs two sessions on different actors and executors at the same time."

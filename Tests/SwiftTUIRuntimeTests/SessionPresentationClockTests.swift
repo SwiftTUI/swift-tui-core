@@ -126,7 +126,7 @@
     }
   }
 
-    private func markerColumn(_ transport: FakeTransport) -> Int? {
+  private func markerColumn(_ transport: FakeTransport) -> Int? {
     for line in transport.recorder.screenLines {
       if let index = line.firstIndex(of: "X") {
         return line.distance(from: line.startIndex, to: index)
