@@ -19,8 +19,10 @@ if rg -n \
 fi
 
 if rg -n "pthread_attr_setstacksize|pthread_create|pthread_join|stackSize = 8 \\* 1024 \\* 1024" \
-  Sources/SwiftTUIRuntime/Rendering/FrameTailLayoutWorker.swift; then
-  fail "FrameTailLayoutWorker reintroduced Darwin pthread or manual stack sizing"
+  Sources/SwiftTUIRuntime/Rendering/FrameTailExecutor.swift \
+  Sources/SwiftTUIRuntime/Rendering/FrameTailLane.swift \
+  Sources/SwiftTUIRuntime/Rendering/FrameTailPolicy.swift; then
+  fail "the frame-tail executor reintroduced pthreads or manual stack sizing"
 fi
 
 if [ ! -f Sources/SwiftTUICore/Measure/LayoutEngine+MeasurementWorkStack.swift ]; then

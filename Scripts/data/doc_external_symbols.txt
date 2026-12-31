@@ -15,6 +15,10 @@ Mirror|docs/SOUNDNESS-ORACLES.md|Swift standard library
 Mutex|docs/GLOSSARY.md|Synchronization
 NSHostingView|docs/PUBLIC-SEMANTIC-FIXTURES.md|SwiftUI
 Sendable|*|Swift standard library
+InferIsolatedConformances|docs/MIGRATION-SESSION-ISOLATION.md|an upcoming feature of the Swift compiler
+SendableMetatype|docs/MIGRATION-SESSION-ISOLATION.md|Swift standard library
+SerialExecutor|docs/MIGRATION-SESSION-ISOLATION.md|Swift standard library
+TaskExecutor|docs/MIGRATION-SESSION-ISOLATION.md|Swift standard library
 UInt32|docs/HOST-WIRE-CONTRACT.md|Swift standard library
 UInt64|docs/HOST-WIRE-CONTRACT.md|Swift standard library
 nonisolated(unsafe)|*|the Swift language

@@ -72,13 +72,11 @@ final class RejectedGroupBoxStyle: GroupBoxStyle {
   }
 }
 
-@MainActor
 final class RejectedView: View {
   var body: some View { Text("no") }
 }
 
 // A retroactive conformance is rejected on the same terms.
-@MainActor
 final class RejectedRetroactively {}
 
 extension RejectedRetroactively: View {
@@ -86,17 +84,14 @@ extension RejectedRetroactively: View {
 }
 
 // So is a generic class.
-@MainActor
 final class RejectedGenericView<Payload>: View {
   var body: some View { Text("no") }
 }
 
-@MainActor
 final class RejectedModifier: ViewModifier {
   func body(content: Content) -> some View { content }
 }
 
-@MainActor
 final class RejectedProperty: DynamicProperty {
   var stored = 0
 }
@@ -135,19 +130,16 @@ final class RejectedTabViewStyle: TabViewStyle, @unchecked Sendable {
   }
 }
 
-@MainActor
 final class RejectedTransition: Transition {
   func body(content: Content, phase: TransitionPhase) -> some View { content }
 }
 
-@MainActor
 final class RejectedScene: Scene {
   var body: some Scene {
     WindowGroup { Text("no") }
   }
 }
 
-@MainActor
 final class RejectedApp: App {
   nonisolated init() {}
 

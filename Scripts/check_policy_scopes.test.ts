@@ -57,7 +57,8 @@ const crashHandler = "Vendor/UnixSignals/Sources/UnixSignals/CrashSignalHandler.
 describe("concurrency escape hatches", () => {
   const exceptions = "Scripts/data/concurrency_escape_hatches.tsv";
   const tree = () => scratch("check_concurrency_safety_policies.sh",
-    [exceptions, "Vendor/UnixSignals/Sources", "Package.swift"], swiftRoots);
+    [exceptions, "Vendor/UnixSignals/Sources", "Package.swift",
+      "Sources/SwiftTUIGraph/Resolve/ExecutorConfined.swift"], swiftRoots);
 
   test("are refused in every source root, and the commit hook watches the same roots", () => {
     const { run, runWith } = tree();

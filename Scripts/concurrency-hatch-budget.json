@@ -23,8 +23,8 @@
       "mutable_statics": 0
     },
     "SwiftTUIGraph": {
-      "main_actor": 4,
-      "main_actor_closure_types": 2,
+      "main_actor": 5,
+      "main_actor_closure_types": 3,
       "with_checked_main_actor_access": 0,
       "main_actor_confined_content": 0,
       "assume_isolated": 0,
@@ -73,8 +73,8 @@
       "mutable_statics": 0
     },
     "SwiftTUIRuntime": {
-      "main_actor": 25,
-      "main_actor_closure_types": 8,
+      "main_actor": 27,
+      "main_actor_closure_types": 9,
       "with_checked_main_actor_access": 0,
       "main_actor_confined_content": 0,
       "assume_isolated": 0,

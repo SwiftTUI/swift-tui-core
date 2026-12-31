@@ -19,7 +19,7 @@
 # forms (usleep/nanosleep/Thread.sleep) were added 2026-05-30 after a flake
 # audit found they slipped past the original regex set.
 #
-# Baseline composition (16): 5 DispatchSemaphore barriers
+# Baseline composition (27): 5 DispatchSemaphore barriers
 # (TerminalOutputTests x4, TerminalHostOutputBatchingTests x1) + 1 fixed sleep
 # (ForeignSurfaceRenderDiffTests x1 Thread.sleep) + 3 polls or settle times
 # (WindowsInputRecordPumpTests x2 Task.sleep, which wait for the input of a real
@@ -36,7 +36,14 @@
 # the frame pump is deliberately HALTED, so there is no concurrent work to
 # await and no signal to convert to; virtual time cannot substitute because
 # deadline-triggered frames pin their instant to the stored deadline — see
-# that test's doc comment).
+# that test's doc comment) + 11 in the session tests: 3 ticks of a `.task`
+# workload under test (TerminalSessionReattachTests x2, TwoSessionIsolationTests
+# x1 Task.sleep), 3 idle windows that prove no frame runs
+# (TerminalSessionReattachTests x1, SessionPresentationClockTests x2), 2 pauses
+# that let an actor change threads or a frame queue up (TerminalSessionTests x2
+# Task.sleep) and 3 polls of session state that has no signal: the focus of a
+# session and its release (TerminalSessionTests x2, TerminalSessionReattachTests
+# x1 waitUntil). Waits for output use the signals of the fake transport.
 #
 # NOTE: the EntryPointLaunchTests occurrence is a *process watchdog backstop*,
 # not timeout-driven synchronisation. `runFixture` reads a launched fixture's

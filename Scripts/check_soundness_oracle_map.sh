@@ -36,7 +36,7 @@ sed -n \
   LC_ALL=C sort -u >"$expected_recorders"
 
 sed -n \
-  's/^[[:space:]]*package static var \([A-Za-z0-9_]*Count\) = 0$/\1/p' \
+  's/^[[:space:]]*package static var \([A-Za-z0-9_]*Count\): Int {$/\1/p' \
   "$configuration" |
   LC_ALL=C sort -u >"$expected_counters"
 

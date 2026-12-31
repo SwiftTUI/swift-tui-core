@@ -48,6 +48,14 @@ hooks = [
     pass_filenames = false
   },
   {
+    id = "concurrency-hatch-budget",
+    name = "refuse a rise in the number of concurrency escape hatches",
+    entry = "./Scripts/check_concurrency_hatch_budget.sh",
+    language = "system",
+    files = '^((Platforms|Sources)/.*\.swift|Scripts/(check_concurrency_hatch_budget|count_concurrency_escape_hatches)\.sh|Scripts/concurrency-hatch-budget\.json)$',
+    pass_filenames = false
+  },
+  {
     id = "recovery-markers",
     name = "require a marker at each error that the code goes on after",
     entry = "python3 Scripts/check_recovery_markers.py",
