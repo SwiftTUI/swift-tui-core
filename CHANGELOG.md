@@ -19,8 +19,8 @@
   that uses `@MainActor` state writes `@MainActor struct V: @MainActor View`, or
   its target sets `.defaultIsolation(MainActor.self)`. See
   [Migrating to caller-chosen session isolation](docs/MIGRATION-SESSION-ISOLATION.md).
-- With that target setting, use separate types for an app and its
-  `SwiftTUICommand`.
+- An app that conforms to `SwiftTUICommand` and shows main-actor views writes
+  `@MainActor App` and marks its `body` `@MainActor`.
 - Remove `@MainActor in` from the `task` closures of nonisolated views. View and
   control closures inherit the isolation of the `body` around them.
 - The dismiss, open-link, clipboard-write and `TextEditorActions` methods take
