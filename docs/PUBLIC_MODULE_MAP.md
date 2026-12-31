@@ -37,9 +37,9 @@ implementation/vendor targets are named below; they have no symbol count here.
 
 | Owning module | Direct product roots | Top-level | All public |
 |---|---|---:|---:|
-| [`SwiftTUIRuntime`](PUBLIC_API_BASELINE.md#swifttuiruntime) | `SwiftTUIRuntime` | 57 | 541 |
+| [`SwiftTUIRuntime`](PUBLIC_API_BASELINE.md#swifttuiruntime) | `SwiftTUIRuntime` | 66 | 598 |
 | [`SwiftTUIProfiling`](PUBLIC_API_BASELINE.md#swifttuiprofiling) | `SwiftTUIProfiling` | 9 | 52 |
-| [`SwiftTUIViews`](PUBLIC_API_BASELINE.md#swifttuiviews) | `SwiftTUIViews` | 486 | 3120 |
+| [`SwiftTUIViews`](PUBLIC_API_BASELINE.md#swifttuiviews) | `SwiftTUIViews` | 487 | 3125 |
 | [`SwiftTUIAnimatedImage`](PUBLIC_API_BASELINE.md#swifttuianimatedimage) | `SwiftTUIAnimatedImage` | 6 | 46 |
 | [`SwiftTUIPTYPrimitives`](PUBLIC_API_BASELINE.md#swifttuiptyprimitives) | `SwiftTUIPTYPrimitives` | 7 | 41 |
 | [`SwiftTUICLIAttach`](PUBLIC_API_BASELINE.md#swifttuicliattach) | None (non-product support target) | 1 | 6 |
@@ -49,7 +49,7 @@ implementation/vendor targets are named below; they have no symbol count here.
 | [`SwiftTUIPrimitives`](PUBLIC_API_BASELINE.md#swifttuiprimitives) | None (non-product support target) | 202 | 1834 |
 | [`SwiftTUIGraph`](PUBLIC_API_BASELINE.md#swifttuigraph) | None (non-product support target) | 77 | 661 |
 | [`SwiftTUIPTYCPrimitives`](PUBLIC_API_BASELINE.md#swifttuiptycprimitives) | None (non-product support target) | 0 | 0 |
-| [`SwiftTUIPlatformIO`](PUBLIC_API_BASELINE.md#swifttuiplatformio) | None (non-product support target) | 1 | 19 |
+| [`SwiftTUIPlatformIO`](PUBLIC_API_BASELINE.md#swifttuiplatformio) | None (non-product support target) | 2 | 27 |
 | [`SwiftTUITestSupport`](PUBLIC_API_BASELINE.md#swifttuitestsupport) | `SwiftTUITestSupport` | 0 | 0 |
 | [`SwiftTUITerminalHost`](PUBLIC_API_BASELINE.md#swifttuiterminalhost) | `SwiftTUITerminalHost` | 3 | 10 |
 
@@ -70,6 +70,7 @@ ordinary public API (tracked separately in [.spi-api-baseline.txt](.spi-api-base
 | `SwiftTUICore` | `SwiftTUIPrimitives` | `always` | Testing | [source](../Sources/SwiftTUICore/SwiftTUICoreExports.swift) |
 | `SwiftTUIGraph` | `SwiftTUIPrimitives` | `always` | Testing | [source](../Sources/SwiftTUIGraph/SwiftTUIGraphExports.swift) |
 | `SwiftTUIRuntime` | `SwiftTUICore` | `always` | none | [source](../Sources/SwiftTUIRuntime/DefaultRenderer.swift) |
+| `SwiftTUIRuntime` | `SwiftTUIPlatformIO` | `always` | none | [source](../Sources/SwiftTUIRuntime/Session/PlatformIOReexport.swift) |
 | `SwiftTUIRuntime` | `SwiftTUIViews` | `always` | none | [source](../Sources/SwiftTUIRuntime/DefaultRenderer.swift) |
 | `SwiftTUITerminalHost` | `SwiftTUICLIAttach` | `(os(macOS) \|\| os(iOS) \|\| os(Linux))` | none | [source](../Platforms/CLI/Sources/SwiftTUITerminalHost/TerminalLaunch.swift) |
 | `SwiftTUITerminalHost` | `SwiftTUIPlatformIO` | `(os(macOS) \|\| os(iOS) \|\| os(Linux))` | none | [source](../Platforms/CLI/Sources/SwiftTUITerminalHost/SignalReader.swift) |
@@ -91,12 +92,12 @@ a second symbol census. Use the owner table and baseline for inventoried declara
 | `SwiftTUIAnimatedImage` | `SwiftTUICore`, `SwiftTUIGraph`, `SwiftTUIPrimitives`, `SwiftTUIViews` |
 | `SwiftTUIPTYPrimitives` | — |
 | `SwiftTUIProfiling` | — |
-| `SwiftTUIRuntime` | `SwiftTUICore`, `SwiftTUIGraph`, `SwiftTUIPrimitives`, `SwiftTUIViews` |
+| `SwiftTUIRuntime` | `SwiftTUICore`, `SwiftTUIGraph`, `SwiftTUIPlatformIO`, `SwiftTUIPrimitives`, `SwiftTUIViews` |
 | `SwiftTUITerminalHost` | `SwiftTUICLIAttach`, `SwiftTUICore`, `SwiftTUIGraph`, `SwiftTUIPlatformIO`, `SwiftTUIPrimitives`, `SwiftTUIRuntime`, `SwiftTUIViews` |
 | `SwiftTUITestSupport` | — |
 | `SwiftTUIViews` | `SwiftTUICore`, `SwiftTUIGraph`, `SwiftTUIPrimitives` |
-| `SwiftTUIWASI` | `SwiftTUICore`, `SwiftTUIGraph`, `SwiftTUIPrimitives`, `SwiftTUIRuntime`, `SwiftTUIViews` |
-| `SwiftTUIWebHost` | `SwiftTUICore`, `SwiftTUIGraph`, `SwiftTUIPrimitives`, `SwiftTUIRuntime`, `SwiftTUIViews` |
+| `SwiftTUIWASI` | `SwiftTUICore`, `SwiftTUIGraph`, `SwiftTUIPlatformIO`, `SwiftTUIPrimitives`, `SwiftTUIRuntime`, `SwiftTUIViews` |
+| `SwiftTUIWebHost` | `SwiftTUICore`, `SwiftTUIGraph`, `SwiftTUIPlatformIO`, `SwiftTUIPrimitives`, `SwiftTUIRuntime`, `SwiftTUIViews` |
 
 ## Consumer evidence
 

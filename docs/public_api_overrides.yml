@@ -97,6 +97,7 @@ classifications:
     - SwiftTUIViews.ConditionalContent
     - SwiftTUIViews.ControlGroup
     - SwiftTUIViews.DisclosureGroup
+    - SwiftTUIViews.DismissSessionAction
     - SwiftTUIViews.DismissAction
     - SwiftTUIViews.Divider
     - SwiftTUIViews.DragGesture
@@ -244,13 +245,22 @@ classifications:
     - SwiftTUIRuntime.RuntimeRenderMode
     - SwiftTUIRuntime.Scene
     - SwiftTUIRuntime.SceneBuilder
+    - SwiftTUIRuntime.FrameTailPolicy
+    - SwiftTUIRuntime.TerminalEvent
+    - SwiftTUIRuntime.TerminalSession
+    - SwiftTUIRuntime.TerminalSessionError
+    - SwiftTUIRuntime.TerminalTransport
     - SwiftTUIRuntime.SceneDescriptor
     - SwiftTUIRuntime.SceneManifest
     - SwiftTUIRuntime.SemanticFrame
     - SwiftTUIRuntime.SemanticFrameSequence
+    - SwiftTUIRuntime.SessionConfiguration
+    - SwiftTUIRuntime.SessionExit
     - SwiftTUIRuntime.SignalReading
+    - SwiftTUIRuntime.StandardIOTransport
     - SwiftTUIPrimitives.RuntimeSignal
     - SwiftTUIRuntime.StateKeyHandler
+    - SwiftTUIRuntime.StreamTransport
     - SwiftTUIRuntime.TerminalCapabilityProfile
     - SwiftTUIRuntime.TerminalCommandHost
     - SwiftTUIRuntime.TerminalGraphicsCapabilities
@@ -284,6 +294,7 @@ classifications:
     - SwiftTUICLIAttach.ScenePty
     - SwiftTUITerminalHost.SignalReader
     - SwiftTUIPlatformIO.TerminalSignal
+    - SwiftTUIPlatformIO.DedicatedThreadExecutor
     # Stage 5.2 of the Windows plan: the platform-neutral launch router.
     - SwiftTUITerminalHost.TerminalRunnerError
     - SwiftTUIWASI.WASIRunner
