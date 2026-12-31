@@ -152,7 +152,8 @@ private final class EvaluationCounter {
   }
 }
 
-private struct BackgroundEvaluationProbe: View {
+@MainActor
+private struct BackgroundEvaluationProbe: @MainActor View {
   let counter: EvaluationCounter
 
   var body: some View {
@@ -172,7 +173,8 @@ private struct FlagLeaf: View {
   }
 }
 
-private struct KeyCommandNarrowingRoot: View {
+@MainActor
+private struct KeyCommandNarrowingRoot: @MainActor View {
   let backgroundCounter: EvaluationCounter
   @State private var flag = false
 
@@ -202,7 +204,8 @@ private final class UntrackedCounterBox {
   var value = 0
 }
 
-private struct UntrackedKeyCommandRoot: View {
+@MainActor
+private struct UntrackedKeyCommandRoot: @MainActor View {
   let box: UntrackedCounterBox
 
   var body: some View {
@@ -220,7 +223,8 @@ private struct UntrackedKeyCommandRoot: View {
   }
 }
 
-private struct SheetBackgroundRoot: View {
+@MainActor
+private struct SheetBackgroundRoot: @MainActor View {
   let backgroundCounter: EvaluationCounter
   @State private var showSheet = false
 
@@ -251,7 +255,8 @@ private final class UntrackedPresentationBox {
   var isPresented = true
 }
 
-private struct UntrackedBindingSheetRoot: View {
+@MainActor
+private struct UntrackedBindingSheetRoot: @MainActor View {
   let box: UntrackedPresentationBox
 
   var body: some View {

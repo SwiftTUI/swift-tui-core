@@ -54,13 +54,13 @@ private final class FocusLifetimeLedger {
 }
 
 private struct FocusLifetimeButtonStyle: ButtonStyle {
-  @MainActor
   func makeBody(configuration: ButtonStyleConfiguration) -> some View {
     configuration.label
   }
 }
 
-private struct FocusLifetimeFixture: View {
+@MainActor
+private struct FocusLifetimeFixture: @MainActor View {
   let change: FocusedChildChange
   let ledger: FocusLifetimeLedger
   @State private var changed = false

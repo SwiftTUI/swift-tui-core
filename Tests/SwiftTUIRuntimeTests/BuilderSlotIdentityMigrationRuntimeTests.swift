@@ -109,7 +109,7 @@ struct BuilderSlotIdentityMigrationRuntimeTests {
 }
 
 @MainActor
-private struct BuilderSlotConditionalStateProbe: View {
+private struct BuilderSlotConditionalStateProbe: @MainActor View {
   @State private var expanded = false
 
   var body: some View {
@@ -127,7 +127,7 @@ private struct BuilderSlotConditionalStateProbe: View {
 }
 
 @MainActor
-private struct BuilderSlotArrayStateProbe: View {
+private struct BuilderSlotArrayStateProbe: @MainActor View {
   @State private var count = 0
 
   var body: some View {
@@ -144,7 +144,7 @@ private struct BuilderSlotArrayStateProbe: View {
 }
 
 @MainActor
-private struct BuilderSlotTailCounter: View {
+private struct BuilderSlotTailCounter: @MainActor View {
   let label: String
   @State private var count = 0
 
@@ -157,7 +157,7 @@ private struct BuilderSlotTailCounter: View {
 }
 
 @MainActor
-private struct BuilderSlotFocusProbe: View {
+private struct BuilderSlotFocusProbe: @MainActor View {
   @State private var expanded = false
   @State private var text = "Focus tail"
 
@@ -183,7 +183,7 @@ private final class BuilderSlotOwnershipRecorder {
 }
 
 @MainActor
-private struct BuilderSlotOwnershipProbe: View {
+private struct BuilderSlotOwnershipProbe: @MainActor View {
   let recorder: BuilderSlotOwnershipRecorder
   @State private var expanded = false
 
@@ -205,7 +205,7 @@ private struct BuilderSlotOwnershipProbe: View {
 }
 
 @MainActor
-private struct BuilderSlotTransitionProbe: View {
+private struct BuilderSlotTransitionProbe: @MainActor View {
   @State private var expanded = false
 
   var body: some View {

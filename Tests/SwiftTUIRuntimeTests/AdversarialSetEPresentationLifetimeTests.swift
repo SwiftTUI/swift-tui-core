@@ -52,7 +52,8 @@ private final class SetEPresentationProbe {
 
 private struct SetEPresentationItem: Identifiable, Sendable { let id: Int }
 
-private struct SetEPresentationLifetimeRoot: View {
+@MainActor
+private struct SetEPresentationLifetimeRoot: @MainActor View {
   let kind: Int
   let probe: SetEPresentationProbe
   @State private var shown = false

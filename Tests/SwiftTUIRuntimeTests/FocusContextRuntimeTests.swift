@@ -210,7 +210,8 @@ extension FocusedValues {
   }
 }
 
-private struct FocusContextRuntimeRoot: View {
+@MainActor
+private struct FocusContextRuntimeRoot: @MainActor View {
   @State private var selection = "focus"
 
   var body: some View {
@@ -227,7 +228,8 @@ private struct FocusContextRuntimeRoot: View {
   }
 }
 
-private struct FocusContextRuntimeTab: View {
+@MainActor
+private struct FocusContextRuntimeTab: @MainActor View {
   @State private var firstTitle = "Coverage matrix"
   @State private var secondTitle = "Focused test lane"
   @FocusedBinding(\.focusContextRuntimeTitle) private var focusedTitle

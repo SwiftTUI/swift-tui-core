@@ -57,12 +57,21 @@ struct PipelineContractTests {
       var passes = 0
       var expected = LayoutWorkMetrics()
       func render(_ input: FrameTailInput) -> FrameTailLayoutOutput {
-        let output = renderer.frameTailRenderer.renderLayout(input, clock: nil)
+        let output = renderer.frameTailRenderer.renderLayout(
+          input,
+          clock: nil,
+          liveGraphs: draft.resolveContext.viewGraph?.liveGraphs
+        )
         passes += 1
         expected.merge(output.layoutWork)
         return output
       }
-      let stage = LatePreferenceReconciliationStage(policy: .toolbarHostRuntimeBound)
+      let stage = LatePreferenceReconciliationStage(
+        policy: .toolbarHostRuntimeBound,
+        onFrameGraph: { reconcile in
+          LiveViewGraphRegistry.withBound(draft.resolveContext.viewGraph?.liveGraphs, reconcile)
+        }
+      )
       let result: ReconciledFrameTailLayout?
       if useAsync {
         result = await stage.runAsync(initialInput: draft.frameTailInput) { input in
@@ -764,7 +773,8 @@ private final class ToolbarTitleUpdates {
   var rename: (() -> Void)?
 }
 
-private struct StatefulToolbarItem: View {
+@MainActor
+private struct StatefulToolbarItem: @MainActor View {
   let updates: ToolbarTitleUpdates
   @State private var renamed = false
 

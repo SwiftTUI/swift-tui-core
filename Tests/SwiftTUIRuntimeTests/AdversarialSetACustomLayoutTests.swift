@@ -560,7 +560,7 @@ private enum SetADescribedLayoutKey: LayoutValueKey {
 }
 
 @MainActor
-private struct SetADescribedLayoutValueFixture: View {
+private struct SetADescribedLayoutValueFixture: @MainActor View {
   @State private var shifted = false
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
@@ -594,7 +594,7 @@ private struct SetAValuePositionLayout: Layout {
 }
 
 @MainActor
-private struct SetASignatureLayoutFixture: View {
+private struct SetASignatureLayoutFixture: @MainActor View {
   var changesMeasurement: Bool
   @State private var expanded = false
   var body: some View {
@@ -632,7 +632,7 @@ private struct SetASignatureLayout: Layout {
 }
 
 @MainActor
-private struct SetAErasedLayoutSwitch: View {
+private struct SetAErasedLayoutSwitch: @MainActor View {
   @State private var vertical = false
   var body: some View {
     let layout = vertical ? AnyLayout(SetAStringCacheColumn()) : AnyLayout(SetAIntCacheRow())
@@ -647,7 +647,7 @@ private struct SetAErasedLayoutSwitch: View {
 }
 
 @MainActor
-private struct SetALayoutCounter: View {
+private struct SetALayoutCounter: @MainActor View {
   @State private var count = 0
   var body: some View { Button("Local \(count)") { count += 1 } }
 }

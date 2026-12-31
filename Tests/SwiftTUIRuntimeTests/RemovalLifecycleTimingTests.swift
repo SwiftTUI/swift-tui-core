@@ -615,7 +615,8 @@ private final class RemovalJourney {
   }
 }
 
-private struct RemovalRoot: View {
+@MainActor
+private struct RemovalRoot: @MainActor View {
   let shape: RemovalLifecycleTimingTests.Shape
   let recorder: RemovalRecorder
   let controls: RemovalControls
@@ -649,7 +650,8 @@ private struct RemovalRoot: View {
 /// mount's serial only, never the probe value: a captured probe would keep
 /// its `@State` wrapper's initial value alive, and for the first mount that
 /// is the very object the state slot owns.
-private struct RemovalProbe: View {
+@MainActor
+private struct RemovalProbe: @MainActor View {
   let recorder: RemovalRecorder
   let controls: RemovalControls
   @State private var token: RemovalStateToken

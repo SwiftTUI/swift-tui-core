@@ -142,7 +142,7 @@ private final class PhaseProbe {
 // MARK: - Fixtures
 
 @MainActor
-private struct PhaseTriggerFixture: View {
+private struct PhaseTriggerFixture: @MainActor View {
   let probe: PhaseProbe
   @State private var bumps = 0
 
@@ -155,7 +155,7 @@ private struct PhaseTriggerFixture: View {
 }
 
 @MainActor
-private struct PhaseAnimatorSubject: View {
+private struct PhaseAnimatorSubject: @MainActor View {
   let probe: PhaseProbe
   let trigger: Int
 
@@ -178,7 +178,7 @@ private struct PhaseAnimatorSubject: View {
 }
 
 @MainActor
-private struct PhaseTabFixture: View {
+private struct PhaseTabFixture: @MainActor View {
   let probe: PhaseProbe
   @State private var selection = 0
   @State private var bumps = 0

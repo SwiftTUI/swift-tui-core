@@ -359,7 +359,8 @@ struct AnimationTransactionSegmentationTests {
   }
 }
 
-private struct SameTurnAnimationProbe: View {
+@MainActor
+private struct SameTurnAnimationProbe: @MainActor View {
   var firstAnimation: Animation
   var secondAnimation: Animation
 
@@ -371,7 +372,8 @@ private struct SameTurnAnimationProbe: View {
   }
 }
 
-private struct SameTurnAnimationLeaf: View {
+@MainActor
+private struct SameTurnAnimationLeaf: @MainActor View {
   var label: String
   var animation: Animation
   @State private var opacity = 1.0

@@ -76,7 +76,8 @@ private enum SetDMaskMode: Sendable {
   case opacityInScopedAnimatingBody
 }
 
-private struct SetDMaskRoot: View {
+@MainActor
+private struct SetDMaskRoot: @MainActor View {
   @State private var fraction: Double
   let mode: SetDMaskMode
   let log: SetDMaskLog
@@ -324,7 +325,7 @@ private enum SetDMask {
     loop.frameClock = { clock.now }
     loop.renderMode = .asyncNoCancel
     defer { loop.lifecycleCoordinator.shutdown() }
-    return try await withAnimationSinks(loop.renderer.internalAnimationController) {
+    return try await withAnimationSinks(loop.renderer) {
       var rendered = 0
       scheduler.requestInvalidation(of: [root])
       try loop.renderPendingFramesSync(acquiredFrames: &rendered)

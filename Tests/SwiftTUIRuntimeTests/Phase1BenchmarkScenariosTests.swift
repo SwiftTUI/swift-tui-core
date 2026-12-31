@@ -516,7 +516,8 @@ private struct IdleBenchmarkView: View {
   }
 }
 
-private struct ToolbarStripBenchmarkView: View {
+@MainActor
+private struct ToolbarStripBenchmarkView: @MainActor View {
   var body: some View {
     ToolbarView {
       Text("Toolbar benchmark body")
@@ -532,7 +533,8 @@ private struct ToolbarStripBenchmarkView: View {
   }
 }
 
-private struct LateBubbledToolbarBenchmarkView: View {
+@MainActor
+private struct LateBubbledToolbarBenchmarkView: @MainActor View {
   var body: some View {
     ToolbarView {
       GeometryReader { proxy in

@@ -466,7 +466,7 @@ private final class SetAInteractionLog {
 }
 
 @MainActor
-private struct SetAPressLifetime: View {
+private struct SetAPressLifetime: @MainActor View {
   let log: SetAInteractionLog
   @State private var disabled = false
   @State private var replaced = false
@@ -491,7 +491,7 @@ private struct SetAPressLifetime: View {
 }
 
 @MainActor
-private struct SetAHoverLifetime: View {
+private struct SetAHoverLifetime: @MainActor View {
   let log: SetAInteractionLog
   @State private var removed = false
   var body: some View {
@@ -517,7 +517,7 @@ private struct SetAHoverLifetime: View {
 }
 
 @MainActor
-private struct SetAEditorLifetime: View {
+private struct SetAEditorLifetime: @MainActor View {
   let log: SetAInteractionLog
   @State private var removed = false
   var body: some View {
@@ -533,7 +533,7 @@ private struct SetAEditorLifetime: View {
 }
 
 @MainActor
-private struct SetAFocusControls: View {
+private struct SetAFocusControls: @MainActor View {
   let log: SetAInteractionLog
   @State private var disabled = false
   var body: some View {
@@ -550,7 +550,7 @@ private struct SetAFocusControls: View {
 }
 
 @MainActor
-private struct SetAClearFocus: View {
+private struct SetAClearFocus: @MainActor View {
   let log: SetAInteractionLog
   @FocusState private var focused: Bool
   var body: some View {
@@ -566,7 +566,7 @@ private struct SetAClearFocus: View {
 }
 
 @MainActor
-private struct SetAModalFocus: View {
+private struct SetAModalFocus: @MainActor View {
   let log: SetAInteractionLog
   @State private var presented = false
   @State private var generation = 0
@@ -593,7 +593,7 @@ private struct SetAModalFocus: View {
 }
 
 @MainActor
-private struct SetAKeyInterceptor: View {
+private struct SetAKeyInterceptor: @MainActor View {
   let log: SetAInteractionLog
   @State private var replaced = false
   var body: some View {
@@ -618,7 +618,7 @@ private struct SetAKeyInterceptor: View {
 }
 
 @MainActor
-private struct SetACommandLifetime: View {
+private struct SetACommandLifetime: @MainActor View {
   let log: SetAInteractionLog
   @State private var enabled = true
   @State private var generation = 0
@@ -657,7 +657,7 @@ private struct SetACommandLifetime: View {
 }
 
 @MainActor
-private struct SetASubmitLifetime: View {
+private struct SetASubmitLifetime: @MainActor View {
   let log: SetAInteractionLog
   @State private var generation = 0
   @State private var draft = ""
@@ -697,7 +697,7 @@ extension EnvironmentValues {
 }
 
 @MainActor
-private struct SetASubmitField: View {
+private struct SetASubmitField: @MainActor View {
   let log: SetAInteractionLog
   @Binding var text: String
   @Environment(\.submitGeneration) private var generation
@@ -710,7 +710,7 @@ private struct SetASubmitField: View {
 }
 
 @MainActor
-private struct SetADragLifetime: View {
+private struct SetADragLifetime: @MainActor View {
   let log: SetAInteractionLog
   @GestureState private var offset = Vector(dx: 0, dy: 0)
   var body: some View {

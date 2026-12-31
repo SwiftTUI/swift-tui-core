@@ -66,7 +66,8 @@ private final class ObservableRowModel {
 /// A row whose content depends on an observable the list itself never reads,
 /// so a label change re-resolves only that row — the list's committed
 /// snapshot goes stale without the list re-resolving.
-private struct ObservableRowLabel: View {
+@MainActor
+private struct ObservableRowLabel: @MainActor View {
   let model: ObservableRowModel
   let index: Int
 
@@ -75,7 +76,8 @@ private struct ObservableRowLabel: View {
   }
 }
 
-private struct ObservableRowsListView: View {
+@MainActor
+private struct ObservableRowsListView: @MainActor View {
   let model: ObservableRowModel
   @State private var selection: Int?
   @State private var activated = "(none)"

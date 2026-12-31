@@ -263,7 +263,7 @@ private func setHCPUSample(percent: Double) -> CPUSample {
 }
 
 @MainActor
-private struct SetHAnchoredList: View {
+private struct SetHAnchoredList: @MainActor View {
   let anchor: UnitPoint
 
   var body: some View {
@@ -279,7 +279,7 @@ private struct SetHAnchoredList: View {
 }
 
 @MainActor
-private struct SetHAnchoredScrollView: View {
+private struct SetHAnchoredScrollView: @MainActor View {
   let anchor: UnitPoint
 
   var body: some View {

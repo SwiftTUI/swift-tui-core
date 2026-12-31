@@ -1,5 +1,6 @@
 import Foundation
 import SwiftTUITestSupport
+import Synchronization
 import Testing
 
 @_spi(Testing) @testable import SwiftTUICore
@@ -231,6 +232,11 @@ final class SetDOffsetBox {
 
 @MainActor
 final class SetDIssueLog {
-  var issues: [RuntimeIssue] = []
+  private let storage = Mutex<[RuntimeIssue]>([])
+  nonisolated var issues: [RuntimeIssue] {
+    get { storage.withLock { $0 } }
+    set { storage.withLock { $0 = newValue } }
+  }
+  nonisolated func append(_ issue: RuntimeIssue) { storage.withLock { $0.append(issue) } }
   func count(_ code: String) -> Int { issues.filter { $0.code == code }.count }
 }

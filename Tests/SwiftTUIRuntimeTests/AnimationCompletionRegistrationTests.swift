@@ -225,7 +225,7 @@ struct AnimationCompletionRegistrationTests {
 // MARK: - Support
 
 @MainActor
-private final class RecordingCompletionSink: AnimationCompletionSink {
+private final class RecordingCompletionSink: @MainActor AnimationCompletionSink {
   struct Registration {
     var batchID: AnimationBatchID
     var barrier: AnimationCompletionBarrier
@@ -236,7 +236,7 @@ private final class RecordingCompletionSink: AnimationCompletionSink {
   func registerCompletion(
     batchID: AnimationBatchID,
     barrier: AnimationCompletionBarrier,
-    closure: @escaping @MainActor @Sendable () -> Void
+    closure: @escaping () -> Void
   ) {
     registrations.append(Registration(batchID: batchID, barrier: barrier))
   }

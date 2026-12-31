@@ -15,7 +15,8 @@ struct GestureIntegrationTests {
     }
     let model = Model()
 
-    struct Pin: View {
+    @MainActor
+    struct Pin: @MainActor View {
       @GestureState var dragOffset = Vector(dx: 0, dy: 0)
       let model: Model
 
@@ -88,7 +89,7 @@ struct GestureIntegrationTests {
 
   @Test("Tap + double-tap exclusively composed — only double-tap fires on two taps")
   func exclusiveTapDisambiguation() throws {
-    @MainActor class Counts {
+    class Counts {
       var single = 0
       var double = 0
     }

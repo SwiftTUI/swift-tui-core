@@ -105,7 +105,7 @@ private enum WorkbenchPage: String, CaseIterable, Hashable, Sendable {
 }
 
 @MainActor
-private struct PagedWorkbenchFixture: View {
+private struct PagedWorkbenchFixture: @MainActor View {
   @State private var page: WorkbenchPage
   @State private var showOpacityFigure = true
   @State private var showSlideFigure = true

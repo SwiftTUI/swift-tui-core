@@ -45,7 +45,7 @@ struct ScrollRevealAfterResizeTests {
 }
 
 @MainActor
-private struct ScrollRevealAfterResizeFixture: View {
+private struct ScrollRevealAfterResizeFixture: @MainActor View {
   @State private var grown = false
 
   var body: some View {

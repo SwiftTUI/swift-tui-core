@@ -150,11 +150,19 @@ struct KeyboardFocusParityTests {
 
   @Test(
     "native strip cursor wraps and survives a Tab round trip without selecting",
-    arguments: [
-      AnyTabViewStyle.automatic, .underline, .literalTabs, .powerline,
-      AnyTabViewStyle(KeyboardParityTabStyle()),
-    ])
-  func nativeStripCursor(style: AnyTabViewStyle) throws {
+    arguments: ["automatic", "underline", "literalTabs", "powerline", "custom"]
+  )
+  func nativeStripCursor(styleName: String) throws {
+    // A custom style is wrapped on the session that reads it, so the
+    // arguments name the styles and the test body builds them.
+    let style: AnyTabViewStyle =
+      switch styleName {
+      case "underline": .underline
+      case "literalTabs": .literalTabs
+      case "powerline": .powerline
+      case "custom": AnyTabViewStyle(KeyboardParityTabStyle())
+      default: .automatic
+      }
     let state = KeyboardParityState()
     let h = try harness(state, style: style)
     defer { h.shutdown() }
@@ -310,7 +318,8 @@ private final class KeyboardParityState {
   var secondRow: Int? = 2
 }
 
-private struct KeyboardParityTabStyle: TabViewStyle {
+@MainActor
+private struct KeyboardParityTabStyle: @MainActor TabViewStyle {
   var snapshotLabel: String { "KeyboardParityTabStyle" }
 
   @MainActor
@@ -319,7 +328,6 @@ private struct KeyboardParityTabStyle: TabViewStyle {
       stripHeight: 1, visibleOptionIndices: Array(configuration.options.indices), overflowMenu: nil)
   }
 
-  @MainActor
   func makeBody(configuration: TabViewStyleBodyConfiguration) -> some View {
     VStack {
       HStack {

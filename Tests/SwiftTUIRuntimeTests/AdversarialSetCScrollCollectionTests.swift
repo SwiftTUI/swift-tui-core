@@ -868,7 +868,8 @@ private final class W4ScrollModel {
   }
 }
 
-private struct W4ModelRows: View {
+@MainActor
+private struct W4ModelRows: @MainActor View {
   let model: W4ScrollModel
   var identified = false
   var body: some View {
@@ -889,7 +890,8 @@ private struct W4ModelRows: View {
   }
 }
 
-private struct W4AppendRoot: View {
+@MainActor
+private struct W4AppendRoot: @MainActor View {
   let model: W4ScrollModel
   let edgeFirst: Bool
   var lazyTarget = false
@@ -927,7 +929,8 @@ private struct W4AppendRoot: View {
   }
 }
 
-private struct W4TwoAxisLazy: View {
+@MainActor
+private struct W4TwoAxisLazy: @MainActor View {
   let model: W4ScrollModel
   var body: some View {
     ScrollViewReader { proxy in
@@ -943,7 +946,8 @@ private struct W4TwoAxisLazy: View {
   }
 }
 
-private struct W4VariableLazy: View {
+@MainActor
+private struct W4VariableLazy: @MainActor View {
   let model: W4ScrollModel
   var body: some View {
     ScrollViewReader { proxy in
@@ -964,7 +968,8 @@ private struct W4TableRow: Identifiable, Hashable, Sendable {
   var label: String { id < 10 ? "t0\(id)" : "t\(id)" }
 }
 
-private struct W4TableAppendRoot: View {
+@MainActor
+private struct W4TableAppendRoot: @MainActor View {
   let model: W4ScrollModel
   let appends: Bool
   @State private var rows = (0..<20).map { W4TableRow(id: $0) }
@@ -989,7 +994,8 @@ private struct W4TableAppendRoot: View {
   }
 }
 
-private struct W4BodyEdgeRoot: View {
+@MainActor
+private struct W4BodyEdgeRoot: @MainActor View {
   let model: W4ScrollModel
   var body: some View {
     ScrollViewReader { proxy in
@@ -1098,7 +1104,8 @@ extension Wave4ScrollCommandRepairTests {
   }
 }
 
-private struct W4DisabledFirstRoot: View {
+@MainActor
+private struct W4DisabledFirstRoot: @MainActor View {
   let first: W4ScrollModel
   let second: W4ScrollModel
   let withSecond: Bool
@@ -1277,7 +1284,8 @@ extension Wave4CollectionPagingRepairTests {
   }
 }
 
-private struct W4HostedCollection: View {
+@MainActor
+private struct W4HostedCollection: @MainActor View {
   let model: W4ScrollModel
   let table: Bool
   var hosted = true

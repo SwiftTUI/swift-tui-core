@@ -151,7 +151,7 @@ private final class SetCPaletteProbe {
 }
 
 @MainActor
-private struct SetCPaletteFixture: View {
+private struct SetCPaletteFixture: @MainActor View {
   let probe: SetCPaletteProbe
   var disabled: Set<Int> = []
   var commandCount = 20

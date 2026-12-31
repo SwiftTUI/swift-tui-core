@@ -23,7 +23,8 @@ import Testing
 @Suite("TabStripReuseStampCoherence", .serialized)
 @MainActor
 struct TabStripReuseStampCoherenceTests {
-  private struct StripTabsProbe: View {
+  @MainActor
+  private struct StripTabsProbe: @MainActor View {
     @State private var selection = 0
     @State private var count = 0
     @State private var step = 1

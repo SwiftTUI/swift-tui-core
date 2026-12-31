@@ -19,7 +19,8 @@ final class SetDControlModel {
   var textBinding: Binding<String> { .init(get: { self.text }, set: { self.text = $0 }) }
 }
 
-struct SetDControlForm: View {
+@MainActor
+struct SetDControlForm: @MainActor View {
   let kind: Int
   let number: Binding<Int>
   let flag: Binding<Bool>

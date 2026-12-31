@@ -747,7 +747,7 @@ struct RunLoopDrainFairnessTests {
     }
     let state = harness.runLoop.sceneStateStore
     var reportedIssues: [RuntimeIssue] = []
-    harness.runLoop.runtimeIssueSink = RuntimeIssueSink { issue in
+    harness.runLoop.runtimeIssueSink = RuntimeIssueSink.onMainActor { issue in
       reportedIssues.append(issue)
       guard issue.typedCode == .Lifecycle.appearHandlerSkipped, issue.identity == faultIdentity
       else {
@@ -819,7 +819,8 @@ private final class HoverExitRecorder {
   var exitCount = 0
 }
 
-private struct HoverExitFixture: View {
+@MainActor
+private struct HoverExitFixture: @MainActor View {
   let state: HoverExitState
   let sceneStateStore: SceneStateStore<HoverExitState>
   let hover: HoverExitRecorder
@@ -854,7 +855,7 @@ private struct HoverExitFixture: View {
 }
 
 @MainActor
-private final class HoverExitDiagnosticWriter: FrameDiagnosticSink {
+private final class HoverExitDiagnosticWriter: MainActorFrameSink {
   private let state: SceneStateStore<HoverExitState>
   var isActive = false
   private(set) var focusSyncRerenders: [Int] = []
@@ -865,7 +866,7 @@ private final class HoverExitDiagnosticWriter: FrameDiagnosticSink {
     self.state = state
   }
 
-  func record(_ sample: RuntimeFrameSample) {
+  func recordOnMainActor(_ sample: RuntimeFrameSample) {
     guard case .committed(let committed) = sample, isActive else { return }
     focusSyncRerenders.append(committed.focusSyncRerenders)
     if committedFrames < PeriodicInvalidationSink.safetyLimit {
@@ -891,7 +892,7 @@ private struct CooperativeExitState: Equatable, Sendable {
 /// The test queues the whole batch, then wakes the real run loop's scheduler.
 /// This avoids a later stream-copy hop injecting EOF between acquisitions.
 @MainActor
-final class CooperativeExitInputReader: SynchronousInputPulling {
+final class CooperativeExitInputReader: @MainActor SynchronousInputPulling {
   private var queue: [InputEvent] = []
   private var sink: InputPullDeliverySink?
   private var hasFinished = false
@@ -1013,7 +1014,7 @@ private final class CooperativeExitHarness {
 }
 
 @MainActor
-private final class ExitDiagnosticWriter: FrameDiagnosticSink {
+private final class ExitDiagnosticWriter: MainActorFrameSink {
   private let state: SceneStateStore<CooperativeExitState>
   var isActive = false
   var acquiredFrames = 0
@@ -1024,7 +1025,7 @@ private final class ExitDiagnosticWriter: FrameDiagnosticSink {
     self.state = state
   }
 
-  func record(_ sample: RuntimeFrameSample) {
+  func recordOnMainActor(_ sample: RuntimeFrameSample) {
     guard case .committed(let committed) = sample, isActive else { return }
     committedFrames += 1
     if committed.answeredInputs != nil { answeredInputFrames += 1 }
@@ -1054,7 +1055,8 @@ private final class CooperativeExitLifetime {
   }
 }
 
-private struct CooperativeExitFixture: View {
+@MainActor
+private struct CooperativeExitFixture: @MainActor View {
   let state: CooperativeExitState
   let lifetime: CooperativeExitLifetime
 
@@ -1068,7 +1070,8 @@ private struct CooperativeExitFixture: View {
   }
 }
 
-private struct DerivedInputFixture: View {
+@MainActor
+private struct DerivedInputFixture: @MainActor View {
   let value: Int
   let afterAppear: @MainActor () -> Void
   @State private var derived = 0
@@ -1139,7 +1142,8 @@ private final class OwnedExitProducer {
   }
 }
 
-private struct OwnedExitFixture: View {
+@MainActor
+private struct OwnedExitFixture: @MainActor View {
   let value: CooperativeExitState
   let state: SceneStateStore<CooperativeExitState>
   let producer: OwnedExitProducer
@@ -1249,7 +1253,7 @@ private final class DrainFairnessHarness {
 /// Each frame therefore encounters a fresh state invalidation. The safety
 /// limit makes the unfixed test fail assertions instead of hanging its runner.
 @MainActor
-private final class PeriodicInvalidationSink: FrameDiagnosticSink {
+private final class PeriodicInvalidationSink: MainActorFrameSink {
   static let safetyLimit = 32
   var isActive = false
   private(set) var tickCount = 0
@@ -1273,7 +1277,7 @@ private final class PeriodicInvalidationSink: FrameDiagnosticSink {
     nextTick = clock.now.advanced(by: tickInterval)
   }
 
-  func record(_ sample: RuntimeFrameSample) {
+  func recordOnMainActor(_ sample: RuntimeFrameSample) {
     guard case .committed = sample, isActive else { return }
     clock.advance(by: renderCost)
     guard clock.now >= nextTick else { return }
@@ -1372,7 +1376,7 @@ private final class ScopedStartupInputReader: ScopedInputReading, Sendable {
 
 /// Every commit encounters more producer work; source input must interrupt it.
 @MainActor
-private final class StartupInputProducer: FrameDiagnosticSink {
+private final class StartupInputProducer: MainActorFrameSink {
   private let scheduler: FrameScheduler
   private let root: Identity
   private let input: StartupInputSource
@@ -1392,7 +1396,7 @@ private final class StartupInputProducer: FrameDiagnosticSink {
     self.injectedAtCommit = injectedAtCommit
   }
 
-  func record(_ sample: RuntimeFrameSample) {
+  func recordOnMainActor(_ sample: RuntimeFrameSample) {
     guard case .committed = sample else { return }
     committedFrames += 1
     guard handledAtCommits.isEmpty else { return }
@@ -1415,7 +1419,8 @@ private final class StartupInputProducer: FrameDiagnosticSink {
   }
 }
 
-private struct StartupFocusedFixture: View {
+@MainActor
+private struct StartupFocusedFixture: @MainActor View {
   let value: Int
   let producer: StartupInputProducer
   @State private var hasAppeared = false

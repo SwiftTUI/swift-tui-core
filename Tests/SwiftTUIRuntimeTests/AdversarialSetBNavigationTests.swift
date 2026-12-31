@@ -224,7 +224,7 @@ private struct SetBCounter: View {
 }
 
 @MainActor
-private struct SetBMixedFormsStack: View {
+private struct SetBMixedFormsStack: @MainActor View {
   @State private var path: [Int] = []
   @State private var flag = false
 
@@ -252,7 +252,7 @@ private struct SetBMixedFormsStack: View {
 }
 
 @MainActor
-private struct SetBDeepPathStack: View {
+private struct SetBDeepPathStack: @MainActor View {
   @State private var path = Array(1...34)
 
   var body: some View {
@@ -265,7 +265,8 @@ private struct SetBDeepPathStack: View {
   }
 }
 
-private struct SetBOptionalTitle: View {
+@MainActor
+private struct SetBOptionalTitle: @MainActor View {
   let text: String
   let title: String?
 
@@ -300,7 +301,7 @@ private func setBToolbarItemStack() -> some View {
 }
 
 @MainActor
-private struct SetBWrappedTab: View {
+private struct SetBWrappedTab: @MainActor View {
   var body: some View {
     Tab("Alpha", value: "alpha") { Text("alpha body") }
   }
@@ -312,7 +313,7 @@ private struct SetBTabSpec: Sendable {
 }
 
 @MainActor
-private struct SetBForEachTabs: View {
+private struct SetBForEachTabs: @MainActor View {
   @State private var selection = "one"
   private let specs = [
     SetBTabSpec(value: "one", label: "One"),
@@ -334,7 +335,7 @@ private struct SetBForEachTabs: View {
 }
 
 @MainActor
-private struct SetBDormantScroll: View {
+private struct SetBDormantScroll: @MainActor View {
   @State private var selection = "alpha"
 
   var body: some View {
@@ -401,7 +402,7 @@ private struct SetBTwelveChildren: View {
 }
 
 @MainActor
-private struct SetBAvailabilityRoot: View {
+private struct SetBAvailabilityRoot: @MainActor View {
   @State private var other = 0
 
   var body: some View {

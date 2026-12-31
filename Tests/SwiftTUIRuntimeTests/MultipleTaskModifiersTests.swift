@@ -289,7 +289,8 @@ private final class MultiTaskModel {
   }
 }
 
-private struct MultiTaskRoot: View {
+@MainActor
+private struct MultiTaskRoot: @MainActor View {
   let model: MultiTaskModel
 
   var body: some View {

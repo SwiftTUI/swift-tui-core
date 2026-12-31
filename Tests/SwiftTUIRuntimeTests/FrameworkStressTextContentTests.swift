@@ -976,7 +976,7 @@ extension FrameworkStressTextContentTests {
 }
 
 @MainActor
-private struct TextContent026Fixture: View {
+private struct TextContent026Fixture: @MainActor View {
   static let fieldIdentity = testIdentity("TextContent026", "Field")
 
   let text: TextContentBox<String>
@@ -1021,7 +1021,7 @@ extension FrameworkStressTextContentTests {
 }
 
 @MainActor
-private struct TextContent027Fixture: View {
+private struct TextContent027Fixture: @MainActor View {
   static let fieldIdentity = testIdentity("TextContent027", "Field")
 
   let text: TextContentBox<String>
@@ -1067,7 +1067,7 @@ extension FrameworkStressTextContentTests {
 }
 
 @MainActor
-private struct TextContent028Fixture: View {
+private struct TextContent028Fixture: @MainActor View {
   static let fieldIdentity = testIdentity("TextContent028", "Field")
 
   let text: TextContentBox<String>
@@ -1112,7 +1112,7 @@ extension FrameworkStressTextContentTests {
 }
 
 @MainActor
-private struct TextContent029Fixture: View {
+private struct TextContent029Fixture: @MainActor View {
   static let fieldIdentity = testIdentity("TextContent029", "Field")
 
   let text: TextContentBox<String>
@@ -1157,7 +1157,7 @@ extension FrameworkStressTextContentTests {
 }
 
 @MainActor
-private struct TextContent030Fixture: View {
+private struct TextContent030Fixture: @MainActor View {
   static let fieldIdentity = testIdentity("TextContent030", "Field")
 
   let text: TextContentBox<String>
@@ -1200,7 +1200,7 @@ extension FrameworkStressTextContentTests {
 }
 
 @MainActor
-private struct TextContent031Fixture: View {
+private struct TextContent031Fixture: @MainActor View {
   static let editorIdentity = testIdentity("TextContent031", "Editor")
 
   let text: TextContentBox<String>
@@ -1244,7 +1244,7 @@ extension FrameworkStressTextContentTests {
 }
 
 @MainActor
-private struct TextContent032Fixture: View {
+private struct TextContent032Fixture: @MainActor View {
   static let editorIdentity = testIdentity("TextContent032", "Editor")
 
   let text: TextContentBox<String>
@@ -1290,7 +1290,7 @@ extension FrameworkStressTextContentTests {
 }
 
 @MainActor
-private struct TextContent033Fixture: View {
+private struct TextContent033Fixture: @MainActor View {
   static let editorIdentity = testIdentity("TextContent033", "Editor")
 
   let text: TextContentBox<String>
@@ -1352,7 +1352,7 @@ private enum TextContent034Mode {
 }
 
 @MainActor
-private struct TextContent034Fixture: View {
+private struct TextContent034Fixture: @MainActor View {
   static let controlIdentity = testIdentity("TextContent034", "Control")
 
   let text: TextContentBox<String>

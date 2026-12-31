@@ -114,7 +114,8 @@ struct PresentationPromptTests {
   var events: [String] = []
 }
 
-private struct QueuedPrompts: View {
+@MainActor
+private struct QueuedPrompts: @MainActor View {
   let log: PromptLog
   @State private var a = false
   @State private var b = false
@@ -138,7 +139,8 @@ private struct QueuedPrompts: View {
   }
 }
 
-private struct DefaultPrompt: View {
+@MainActor
+private struct DefaultPrompt: @MainActor View {
   let log: PromptLog
   let dialog: Bool
   @State private var shown = false
@@ -154,7 +156,8 @@ private struct DefaultPrompt: View {
   }
 }
 
-private struct EditorPrompt: View {
+@MainActor
+private struct EditorPrompt: @MainActor View {
   let log: PromptLog
   let dialog: Bool
   @State private var shown = false

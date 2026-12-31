@@ -61,7 +61,7 @@ struct TimelineTaskStartSkipRuntimeTests {
 }
 
 @MainActor
-private struct ShimmerSkipProbeView: View {
+private struct ShimmerSkipProbeView: @MainActor View {
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
       TimelineView(.animation) { context in
@@ -104,7 +104,7 @@ private final class ShimmerSkipHarness {
     self.terminal = terminal
     self.runLoop = runLoop
     self.scheduler = scheduler
-    runLoop.runtimeIssueSink = RuntimeIssueSink { [weak self] issue in
+    runLoop.runtimeIssueSink = RuntimeIssueSink.onMainActor { [weak self] issue in
       self?.reportedIssues.append(issue.description)
     }
 

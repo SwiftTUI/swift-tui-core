@@ -199,7 +199,7 @@ private struct SetBCounter: View {
 }
 
 @MainActor
-private struct SetBFlipRows: View {
+private struct SetBFlipRows: @MainActor View {
   @State private var flips = [false, false]
 
   var body: some View {
@@ -217,7 +217,7 @@ private struct SetBFlipRows: View {
 }
 
 @MainActor
-private struct SetBDormantReorder: View {
+private struct SetBDormantReorder: @MainActor View {
   @State private var selection = "a"
   @State private var order = [1, 2]
 
@@ -256,7 +256,7 @@ private enum SetBRoute: Hashable, Sendable {
 }
 
 @MainActor
-private struct SetBBranchFlipStack: View {
+private struct SetBBranchFlipStack: @MainActor View {
   @State private var path: [SetBRoute] = []
 
   var body: some View {
@@ -270,7 +270,7 @@ private struct SetBBranchFlipStack: View {
 }
 
 @MainActor
-private struct SetBBranchFlipDestination: View {
+private struct SetBBranchFlipDestination: @MainActor View {
   @State private var outer = 0
   @State private var flag = false
 
@@ -289,7 +289,7 @@ private struct SetBBranchFlipDestination: View {
 }
 
 @MainActor
-private struct SetBSiblingDestinations: View {
+private struct SetBSiblingDestinations: @MainActor View {
   @State private var a = false
   @State private var b = false
 
@@ -307,7 +307,7 @@ private struct SetBSiblingDestinations: View {
 }
 
 @MainActor
-private struct SetBTypedPath: View {
+private struct SetBTypedPath: @MainActor View {
   @State private var path: [SetBRoute] = []
 
   var body: some View {
@@ -330,7 +330,7 @@ private struct SetBTypedPath: View {
 }
 
 @MainActor
-private struct SetBTwoStacks: View {
+private struct SetBTwoStacks: @MainActor View {
   @State private var left: [Int] = []
   @State private var right: [Int] = []
 
@@ -354,7 +354,7 @@ private struct SetBTwoStacks: View {
 }
 
 @MainActor
-private struct SetBAbsentTab: View {
+private struct SetBAbsentTab: @MainActor View {
   @State private var selection = "a"
 
   var body: some View {
@@ -375,7 +375,7 @@ private struct SetBAbsentTab: View {
 }
 
 @MainActor
-private struct SetBSheet: View {
+private struct SetBSheet: @MainActor View {
   @State private var presented = false
 
   var body: some View {
@@ -393,7 +393,7 @@ private struct SetBSheet: View {
 }
 
 @MainActor
-private struct SetBDestinationTask: View {
+private struct SetBDestinationTask: @MainActor View {
   @State private var path: [SetBRoute] = []
 
   var body: some View {
@@ -407,7 +407,7 @@ private struct SetBDestinationTask: View {
 }
 
 @MainActor
-private struct SetBTaskDestination: View {
+private struct SetBTaskDestination: @MainActor View {
   let pop: @MainActor () -> Void
   @State private var generation = 0
 
@@ -424,7 +424,7 @@ private struct SetBTaskDestination: View {
 }
 
 @MainActor
-private struct SetBDoubleToggle: View {
+private struct SetBDoubleToggle: @MainActor View {
   @State private var show = true
 
   var body: some View {

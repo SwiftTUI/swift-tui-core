@@ -197,7 +197,8 @@ private final class SetCTDModel {
   }
 }
 
-private struct SetCTDTable: View {
+@MainActor
+private struct SetCTDTable: @MainActor View {
   let model: SetCTDModel
 
   var body: some View {
@@ -212,7 +213,8 @@ private struct SetCTDTable: View {
   }
 }
 
-private struct SetCTDHostedTable: View {
+@MainActor
+private struct SetCTDHostedTable: @MainActor View {
   let model: SetCTDModel
 
   var body: some View {

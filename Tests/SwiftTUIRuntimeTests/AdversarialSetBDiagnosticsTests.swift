@@ -494,10 +494,10 @@ private enum SetBPaths {
 // MARK: - Sinks
 
 @MainActor
-private final class SetBCountingFrameSink: FrameDiagnosticSink {
+private final class SetBCountingFrameSink: MainActorFrameSink {
   private(set) var committedFrames = 0
 
-  func record(_ sample: RuntimeFrameSample) {
+  func recordOnMainActor(_ sample: RuntimeFrameSample) {
     if case .committed = sample {
       committedFrames += 1
     }
@@ -586,7 +586,7 @@ private struct SetBSceneSelection {
 }
 
 @MainActor
-private struct SetBSceneSelectionVisitor: WindowSceneConfigurationVisitor {
+private struct SetBSceneSelectionVisitor: @MainActor WindowSceneConfigurationVisitor {
   let sessionName: String
 
   mutating func visit<Content: View>(

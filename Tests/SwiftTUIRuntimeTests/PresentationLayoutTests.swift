@@ -235,7 +235,8 @@ private struct TinyPanel: View {
   var dismissals = 0
 }
 
-private struct ScrollingAnchor: View {
+@MainActor
+private struct ScrollingAnchor: @MainActor View {
   let probe: AnchorProbe
   @State private var removed = false
 

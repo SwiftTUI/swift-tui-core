@@ -237,7 +237,8 @@ private final class InputLog {
   var panelText = ""
 }
 
-private struct InspectorProbe: View {
+@MainActor
+private struct InspectorProbe: @MainActor View {
   let log: InputLog
   var triggers: PresentationDismissalTriggers? = nil
   @State private var shown = false
@@ -265,7 +266,8 @@ private struct InspectorProbe: View {
   }
 }
 
-private struct NestedInputProbe: View {
+@MainActor
+private struct NestedInputProbe: @MainActor View {
   let log: InputLog
   @State private var parent = false
   @State private var locked = false
@@ -319,7 +321,8 @@ extension FocusedValues {
   }
 }
 
-private struct InputEditorProbe: View {
+@MainActor
+private struct InputEditorProbe: @MainActor View {
   let log: InputLog
   @State private var shown = false
   var body: some View {

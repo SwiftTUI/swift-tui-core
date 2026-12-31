@@ -28,7 +28,8 @@ struct SubmitClosureLiveStateTests {
     static let field = testIdentity("SubmitLiveStateField")
   }
 
-  private struct SubmitLiveStateRoot: View {
+  @MainActor
+  private struct SubmitLiveStateRoot: @MainActor View {
     @State private var text = ""
     let log: SubmitObservationLog
 

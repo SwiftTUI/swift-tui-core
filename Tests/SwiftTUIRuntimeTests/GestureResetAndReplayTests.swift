@@ -125,7 +125,7 @@ struct GestureResetAndReplayTests {
 }
 
 @MainActor
-private final class TearDownTracker: GestureRecognizer {
+private final class TearDownTracker: @MainActor GestureRecognizer {
   typealias Value = Int
   var phase: GestureRecognizerPhase = .possible
   var tornDown = false
@@ -140,7 +140,7 @@ private final class TearDownTracker: GestureRecognizer {
 /// Reports `isActive == true` to simulate a recognizer that has
 /// captured interaction state while still in `.possible`.
 @MainActor
-private final class ActiveTracker: GestureRecognizer {
+private final class ActiveTracker: @MainActor GestureRecognizer {
   typealias Value = Int
   var phase: GestureRecognizerPhase = .possible
   var isActive: Bool { true }

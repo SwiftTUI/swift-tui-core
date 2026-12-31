@@ -346,14 +346,14 @@ struct WebHostRunnerTests {
 }
 
 @MainActor
-private struct NoSceneApp: App {
+private struct NoSceneApp: @MainActor App {
   var body: some Scene {
     EmptyScene()
   }
 }
 
 @MainActor
-private struct DuplicateSceneApp: App {
+private struct DuplicateSceneApp: @MainActor App {
   var body: some Scene {
     WindowGroup("build/log") { Text("First") }
     WindowGroup("build log") { Text("Second") }
@@ -361,7 +361,7 @@ private struct DuplicateSceneApp: App {
 }
 
 @MainActor
-private struct MultipleSceneApp: App {
+private struct MultipleSceneApp: @MainActor App {
   var body: some Scene {
     WindowGroup("Primary", id: WindowIdentifier("primary")) {
       Text("Primary")
@@ -373,7 +373,7 @@ private struct MultipleSceneApp: App {
 }
 
 @MainActor
-private struct MultipleCounterApp: App {
+private struct MultipleCounterApp: @MainActor App {
   var body: some Scene {
     WindowGroup("Primary", id: WindowIdentifier("primary")) { RetainedCounter(name: "Primary") }
     WindowGroup("Secondary", id: WindowIdentifier("secondary")) {
@@ -394,7 +394,7 @@ private struct RetainedCounter: View {
 }
 
 @MainActor
-private struct SingleSceneApp: App {
+private struct SingleSceneApp: @MainActor App {
   var body: some Scene {
     WindowGroup("Primary", id: WindowIdentifier("primary")) {
       Text("Hello WebHost")
@@ -403,7 +403,7 @@ private struct SingleSceneApp: App {
 }
 
 @MainActor
-private struct ResizableSceneApp: App {
+private struct ResizableSceneApp: @MainActor App {
   var body: some Scene {
     WindowGroup("Resizable", id: WindowIdentifier("resizable")) {
       VStack {

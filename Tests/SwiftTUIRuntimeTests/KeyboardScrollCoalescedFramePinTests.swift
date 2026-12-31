@@ -1,5 +1,6 @@
 import SwiftTUIGraph
 @_spi(Testing) import SwiftTUITestSupport
+import Synchronization
 import Testing
 
 @testable import SwiftTUICore
@@ -208,21 +209,23 @@ private final class KeyboardScrollPinHarness {
 }
 
 /// Captures each committed frame's `resolvedNodesComputed`.
-@MainActor
 private final class KeyboardScrollResolveWorkRecorder: FrameDiagnosticSink {
-  private(set) var resolvedNodesComputedPerFrame: [Int] = []
+  private let _resolvedNodesComputedPerFrame = Mutex<[Int]>([])
+
+  var resolvedNodesComputedPerFrame: [Int] {
+    _resolvedNodesComputedPerFrame.withLock { $0 }
+  }
 
   func record(_ sample: RuntimeFrameSample) {
     guard case .committed(let committed) = sample else {
       return
     }
-    resolvedNodesComputedPerFrame.append(
-      committed.diagnostics.work.resolvedNodesComputed
-    )
+    let count = committed.diagnostics.work.resolvedNodesComputed
+    _resolvedNodesComputedPerFrame.withLock { $0.append(count) }
   }
 
   func reset() {
-    resolvedNodesComputedPerFrame.removeAll()
+    _resolvedNodesComputedPerFrame.withLock { $0.removeAll() }
   }
 }
 

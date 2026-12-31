@@ -291,8 +291,11 @@ private struct StagesReviewWedge: Shape, Animatable {
   }
 
   func path(in rect: Rect) -> Path {
-    log.values.append(fraction)
-    log.fields.append(fromTrailing ? "trailing" : "leading")
+    // This harness draws paths on the main actor.
+    MainActor.assumeIsolated { [log, fraction, fromTrailing] in
+      log.values.append(fraction)
+      log.fields.append(fromTrailing ? "trailing" : "leading")
+    }
     let width = rect.size.width * fraction
     let left = fromTrailing ? rect.origin.x + rect.size.width - width : rect.origin.x
     let bottom = rect.origin.y + rect.size.height

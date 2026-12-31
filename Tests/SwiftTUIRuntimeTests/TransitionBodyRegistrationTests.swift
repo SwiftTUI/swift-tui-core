@@ -1,4 +1,5 @@
 @_spi(Testing) import SwiftTUITestSupport
+import Synchronization
 import Testing
 
 @_spi(Testing) @testable import SwiftTUICore
@@ -192,7 +193,7 @@ struct TransitionBodyRegistrationTests {
       }
     }
     defer { harness.shutdown() }
-    harness.runLoop.runtimeIssueSink = RuntimeIssueSink { log.issues.append($0) }
+    harness.runLoop.runtimeIssueSink = RuntimeIssueSink { log.appendIssue($0) }
     // A fixed clock: no frame deadline comes due on its own, so the only
     // frame after the mount is the one this test asks for.
     let instant = MonotonicInstant.now()
@@ -299,7 +300,7 @@ struct TransitionBodyRegistrationTests {
         size: .init(width: 40, height: 6)
       ) { RegistrationProbeRoot(log: log) }
       defer { harness.shutdown() }
-      harness.runLoop.runtimeIssueSink = RuntimeIssueSink { log.issues.append($0) }
+      harness.runLoop.runtimeIssueSink = RuntimeIssueSink { log.appendIssue($0) }
       let instant = MonotonicInstant.now()
       harness.runLoop.frameClock = { instant }
       let controller = harness.runLoop.renderer.internalAnimationController
@@ -408,8 +409,10 @@ struct TransitionBodyRegistrationTests {
     controller.processResolvedTree(tree(present: false), transaction: .init(), timestamp: start)
     controller.beginTransitionCollection()
     let registered = AnyTransition(Dim()).registeringBody(
-      in: ResolveContext(identity: item), emitting: tree(present: true).children)
-    #expect(registered.bodyRegistration?.boundaryIdentities == [item])
+      in: ResolveContext(identity: item),
+      emitting: tree(present: true).children
+    )
+    #expect(registered.bodyRegistration(preferring: nil)?.boundaryIdentities == [item])
     controller.registerTransition(
       for: item, viewNodeID: ViewNodeID(rawValue: 2), transition: registered)
     controller.finishTransitionCollection()
@@ -455,7 +458,7 @@ struct TransitionBodyRegistrationTests {
     controller.beginTransitionCollection()
     // The call shape a direct test uses: a transition no host registered.
     let bare = AnyTransition(Dim())
-    #expect(bare.bodyBox != nil && bare.bodyRegistration == nil)
+    #expect(bare.bodyBox != nil && bare.bodyRegistration(preferring: nil) == nil)
     controller.registerTransition(for: item, viewNodeID: ViewNodeID(rawValue: 2), transition: bare)
     controller.finishTransitionCollection()
     controller.processResolvedTree(tree(present: true), transaction: animated, timestamp: start)
@@ -550,14 +553,14 @@ private struct Busy: Transition {
   let log: RegistrationProbeLog
 
   func body(content: Content, phase: TransitionPhase) -> some View {
-    let _ = log.noteBodyEvaluation()
+    let _ = MainActor.assumeIsolated { [log] in log.noteBodyEvaluation() }
     HStack(spacing: 1) {
       content.opacity(phase.isIdentity ? 1 : 0.25)
       Text("added")
         .transition(.opacity)
         .animation(.linear(duration: .milliseconds(100)), value: phase)
-        .onAppear { log.appears += 1 }
-        .onDisappear { log.disappears += 1 }
+        .onAppear { [log] in MainActor.assumeIsolated { log.appears += 1 } }
+        .onDisappear { [log] in MainActor.assumeIsolated { log.disappears += 1 } }
         .task { await suspendUntilCancelled() }
       BusyButton()
     }
@@ -577,7 +580,11 @@ private struct BusyButton: View {
 @MainActor
 private final class RegistrationProbeLog {
   var shown: Binding<Bool>?
-  var issues: [RuntimeIssue] = []
+  private let issuesStorage = Mutex<[RuntimeIssue]>([])
+  nonisolated var issues: [RuntimeIssue] { issuesStorage.withLock { $0 } }
+  nonisolated func appendIssue(_ issue: RuntimeIssue) {
+    issuesStorage.withLock { $0.append(issue) }
+  }
   var appears = 0
   var disappears = 0
   var bodyEvaluations = 0
@@ -587,7 +594,8 @@ private final class RegistrationProbeLog {
   }
 }
 
-private struct RegistrationProbeRoot: View {
+@MainActor
+private struct RegistrationProbeRoot: @MainActor View {
   @State private var shown = false
   let log: RegistrationProbeLog
   var transition: AnyTransition?

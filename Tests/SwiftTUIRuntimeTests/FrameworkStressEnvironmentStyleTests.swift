@@ -77,7 +77,6 @@ private enum EnvironmentStyleStringListPreferenceKey: PreferenceKey {
   }
 }
 
-@MainActor
 private final class EnvironmentStyleEventProbe {
   var events: [String] = []
 }
@@ -157,7 +156,8 @@ extension FrameworkStressEnvironmentStyleTests {
   }
 }
 
-private struct EnvironmentStyle004Invoker: View {
+@MainActor
+private struct EnvironmentStyle004Invoker: @MainActor View {
   @Environment(\.environmentStyleAction) private var action
 
   var body: some View {
@@ -165,7 +165,8 @@ private struct EnvironmentStyle004Invoker: View {
   }
 }
 
-private struct EnvironmentStyle004Root: View {
+@MainActor
+private struct EnvironmentStyle004Root: @MainActor View {
   @State private var generation = 0
   @State private var total = 0
 
@@ -213,7 +214,8 @@ extension FrameworkStressEnvironmentStyleTests {
   }
 }
 
-private struct EnvironmentStyle005Invoker: View {
+@MainActor
+private struct EnvironmentStyle005Invoker: @MainActor View {
   @Environment(\.environmentStyleAction) private var action
 
   var body: some View {
@@ -221,7 +223,8 @@ private struct EnvironmentStyle005Invoker: View {
   }
 }
 
-private struct EnvironmentStyle005Root: View {
+@MainActor
+private struct EnvironmentStyle005Root: @MainActor View {
   @State private var generation = 0
   @State private var total = 0
   @State private var usesInner = true
@@ -279,7 +282,8 @@ extension FrameworkStressEnvironmentStyleTests {
   }
 }
 
-private struct EnvironmentStyle006Invoker: View {
+@MainActor
+private struct EnvironmentStyle006Invoker: @MainActor View {
   let label: String
   @Environment(\.environmentStyleAction) private var action
 
@@ -292,7 +296,8 @@ private struct EnvironmentStyle006Item: Identifiable {
   let id: String
 }
 
-private struct EnvironmentStyle006Root: View {
+@MainActor
+private struct EnvironmentStyle006Root: @MainActor View {
   @State private var generation = 0
   @State private var reversed = false
   @State private var totalA = 0

@@ -373,7 +373,8 @@ extension CollectionStyleCharacterizationTests {
     var indices: Set<Int> = []
   }
 
-  private struct HighlightScene: View {
+  @MainActor
+  private struct HighlightScene: @MainActor View {
     let table: Bool
     let animatedArrows: Bool
     let hideFocus: Bool
@@ -606,7 +607,8 @@ extension CollectionStyleCharacterizationTests {
     case enabled, suppressed, foreground, keyHandler
   }
 
-  private struct GroupFocusScene: View {
+  @MainActor
+  private struct GroupFocusScene: @MainActor View {
     let table: Bool
     let count: Int
     let treatment: GroupTreatment

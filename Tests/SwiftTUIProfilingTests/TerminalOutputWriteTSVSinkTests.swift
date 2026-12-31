@@ -43,13 +43,13 @@ struct TerminalOutputWriteTSVSinkTests {
 
     let written = lines[1].split(separator: "\t", omittingEmptySubsequences: false)
       .map(String.init)
-    #expect(written == ["7", "1000.00", "1002.50", "2.50", "4096", "written"])
+    #expect(written == ["7", "1000.00", "1002.50", "2.50", "4096", "written", "-"])
 
     let superseded = lines[2].split(separator: "\t", omittingEmptySubsequences: false)
       .map(String.init)
     // A superseded submission has no completion instant and no write duration,
     // but it still occupies a row so the join by `frame` stays total.
-    #expect(superseded == ["8", "1003.00", "-", "-", "128", "superseded"])
+    #expect(superseded == ["8", "1003.00", "-", "-", "128", "superseded", "-"])
   }
 
   @Test("The presents file is a fixed-name sibling of the frames file")

@@ -122,7 +122,7 @@ private final class FeedbackLog {
 }
 
 @MainActor
-private struct FeedbackScene: View {
+private struct FeedbackScene: @MainActor View {
   let log: FeedbackLog
   @State private var modal = false
   @State private var first = false

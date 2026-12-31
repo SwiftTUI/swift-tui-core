@@ -1,4 +1,5 @@
 import SwiftTUITestSupport
+import Synchronization
 import Testing
 
 @_spi(Testing) @testable import SwiftTUICore
@@ -1861,7 +1862,7 @@ private struct RemovalWithButton: Transition {
   func body(content: Content, phase: TransitionPhase) -> some View {
     HStack(spacing: 1) {
       content.opacity(phase.isIdentity ? 1 : 0.5)
-      Button("extra") { log.taps += 1 }
+      Button("extra") { [log] in MainActor.assumeIsolated { log.taps += 1 } }
     }
   }
 }
@@ -1892,13 +1893,13 @@ private struct RemovalGhost: Transition {
         if phase == .didDisappear {
           switch kind {
           case .button:
-            Button("GHOST") { log.taps += 1 }
+            Button("GHOST") { [log] in MainActor.assumeIsolated { log.taps += 1 } }
           case .tapGesture:
-            Text("GHOST").onTapGesture { log.taps += 1 }
+            Text("GHOST").onTapGesture { [log] in MainActor.assumeIsolated { log.taps += 1 } }
           case .onAppear:
-            Text("GHOST").onAppear { log.appears += 1 }
+            Text("GHOST").onAppear { [log] in MainActor.assumeIsolated { log.appears += 1 } }
           case .task:
-            Text("GHOST").task { log.appears += 1 }
+            Text("GHOST").task { [log] in await MainActor.run { log.appears += 1 } }
           case .text:
             Text("GHOST")
           }
@@ -2183,7 +2184,7 @@ private enum RemovalBodyFrames {
   static func asyncRemoval<V: View>(of view: V, at offsets: [Int]) async -> [RemovalBodyFrame] {
     let renderer = DefaultRenderer()
     let controller = renderer.internalAnimationController
-    return await withAnimationSinks(controller) {
+    return await withAnimationSinks(renderer) {
       controller.register(transactionAnimation)
       _ = await renderer.renderArtifactsAsync(
         RemovalBodyPresenceHost(visible: true) { view },
@@ -2224,9 +2225,13 @@ private final class RemovalProbeLog {
   var step: Binding<Int>?
   var reduceMotion: Binding<Bool>?
   var label: Binding<String>?
+  private let issuesStorage = Mutex<[RuntimeIssue]>([])
+  nonisolated var issues: [RuntimeIssue] { issuesStorage.withLock { $0 } }
+  nonisolated func appendIssue(_ issue: RuntimeIssue) {
+    issuesStorage.withLock { $0.append(issue) }
+  }
   /// The names of the completions that fired, in order.
   var completions: [String] = []
-  var issues: [RuntimeIssue] = []
   var appears = 0
   var disappears = 0
   var taps = 0
@@ -2262,7 +2267,7 @@ private final class RemovalProbe<Content: View> {
       RemovalProbeRoot(policy: policy, log: log, content: content)
     }
     harness.runLoop.runtimeIssueSink = RuntimeIssueSink { issue in
-      log.issues.append(issue)
+      log.appendIssue(issue)
     }
     // The clock starts after the mount frame: a frame never runs earlier
     // than the frame before it.
@@ -2389,7 +2394,8 @@ private final class RemovalProbe<Content: View> {
   }
 }
 
-private struct RemovalProbeRoot<Content: View>: View {
+@MainActor
+private struct RemovalProbeRoot<Content: View>: @MainActor View {
   @State private var step = 0
   @State private var reduceMotion = false
   @State private var label = "one"

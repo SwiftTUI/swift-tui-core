@@ -225,7 +225,8 @@ private final class SetEDepartureModel {
   }
 }
 
-private struct SetEDepartureRoot: View {
+@MainActor
+private struct SetEDepartureRoot: @MainActor View {
   let kind: Int
   let model: SetEDepartureModel
   let probe: SetETickProbe
@@ -308,12 +309,13 @@ private struct SetEDepartingContent: View {
   }
 
   private func loop(_ name: String) async {
-    let ticks = probe.start(name)
+    let ticks = await probe.start(name)
     for await _ in ticks {
       count += 1
-      probe.iterate(name)
+      await probe.iterate(name)
     }
-    probe.end(name, cancelled: Task.isCancelled)
+    let wasCancelled = Task.isCancelled
+    await probe.end(name, cancelled: wasCancelled)
   }
 
   var body: some View {
@@ -323,7 +325,9 @@ private struct SetEDepartingContent: View {
     case 103:
       label.task(id: 7) { await loop(key) }
     case 105:
-      label.onDisappear { probe.disappears += 1 }.task { await loop(key) }
+      label.onDisappear { [probe] in MainActor.assumeIsolated { probe.disappears += 1 } }.task {
+        await loop(key)
+      }
     case 108:
       TimelineView(.periodic(by: .seconds(3600))) { _ in label }
     default:

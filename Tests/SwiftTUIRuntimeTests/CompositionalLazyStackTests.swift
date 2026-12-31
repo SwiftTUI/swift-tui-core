@@ -157,8 +157,13 @@ struct CompositionalLazyStackTests {
     }
     for header in [false, true] {
       let source = makeCompositionalIndexedChildSource(
-        from: content(header), in: context, kindName: .init("ProofStack"))
-      let actual = (0..<source.count).flatMap { source.childElements(at: $0) }
+        from: content(header),
+        in: context,
+        kindName: .init("ProofStack")
+      )
+      let actual = (0..<source.count).flatMap {
+        source.realizingChildElements(at: $0, preferring: nil)
+      }
       let eager = resolveDeclaredChildren(
         content(header), in: context, kindName: .init("ProofStack"))
       #expect(actual.map(\.identity) == eager.map(\.identity))
@@ -319,7 +324,8 @@ private final class CompositionTaskProbe {
   var cancellations = 0
 }
 
-private struct CompositionLiveFixture: View {
+@MainActor
+private struct CompositionLiveFixture: @MainActor View {
   @State private var expanded = false
   @State private var shown = true
   let probe: CompositionTaskProbe
@@ -342,7 +348,8 @@ private struct CompositionLiveFixture: View {
   }
 }
 
-private struct CompositionStatefulRow: View {
+@MainActor
+private struct CompositionStatefulRow: @MainActor View {
   @State private var count = 0
   let probe: CompositionTaskProbe
 
@@ -371,7 +378,8 @@ private final class CompositionLifetimeProbe {
   var source: (any IndexedChildSource)?
 }
 
-private struct CompositionLifetimeRow: View {
+@MainActor
+private struct CompositionLifetimeRow: @MainActor View {
   var index: Int
   let probe: CompositionLifetimeProbe
   var body: some View {

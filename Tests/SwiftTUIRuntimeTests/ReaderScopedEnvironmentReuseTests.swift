@@ -52,7 +52,8 @@ private struct ThemeReader: View {
 /// only way a body can read a key it did not read before is for the reading
 /// *view* to appear. That is what makes the read invisible to the reader index
 /// that authorized the serve.
-private struct ConditionalReader: View {
+@MainActor
+private struct ConditionalReader: @MainActor View {
   let toggle: ConditionalReadToggle
 
   var body: some View {
@@ -108,16 +109,19 @@ struct ReaderScopedEnvironmentReuseTests {
       var observed: String?
       @TaskLocal static var current: Probe?
     }
-    struct ActionBoundary: View, Equatable {
+    @MainActor
+    struct ActionBoundary: @MainActor View, @MainActor Equatable {
       var body: some View { ThemeButton() }
     }
-    struct ThemeButton: View {
+    @MainActor
+    struct ThemeButton: @MainActor View {
       @Environment(\.readerScopedTheme) var theme
       var body: some View {
         Button("Read theme") { Probe.current?.observed = theme }
       }
     }
-    struct Root: View {
+    @MainActor
+    struct Root: @MainActor View {
       let theme: String
       var body: some View {
         VStack {
@@ -140,7 +144,11 @@ struct ReaderScopedEnvironmentReuseTests {
     #expect(toleratedBoundary(in: renderer))
     let target = try #require(actions.snapshot().keys.first)
     let probe = Probe()
-    #expect(Probe.$current.withValue(probe) { actions.dispatch(identity: target) })
+    #expect(
+      Probe.$current.withValue(probe) {
+        renderer.withOwnRegistry { actions.dispatch(identity: target) }
+      }
+    )
     #expect(probe.observed == "second")
   }
 
@@ -436,7 +444,8 @@ struct ReaderScopedEnvironmentReuseTests {
   @Test("palette declaration reads its style while open or closed", arguments: [false, true])
   func paletteStyleReaderRestyles(presented: Bool) {
     let renderer = makeRenderer()
-    struct Root: View {
+    @MainActor
+    struct Root: @MainActor View {
       let tag: String
       let presented: Bool
       var body: some View {
@@ -1040,7 +1049,8 @@ struct ReaderScopedEnvironmentReuseTests {
     let renderer = makeRenderer()
     let toggle = ConditionalReadToggle()
 
-    struct Root: View {
+    @MainActor
+    struct Root: @MainActor View {
       let theme: String
       let toggle: ConditionalReadToggle
       let dynamic: String
@@ -1225,7 +1235,8 @@ struct ReaderScopedEnvironmentReuseTests {
     let toggle = ConditionalReadToggle()
     var rootBodyEvaluations = 0
 
-    struct Root: View {
+    @MainActor
+    struct Root: @MainActor View {
       let theme: String
       let toggle: ConditionalReadToggle
       let onBodyEvaluation: () -> Void
@@ -1613,7 +1624,8 @@ struct ReaderScopedEnvironmentReuseTests {
   func toolbarStyleChangeWithHostInSubtreeIsDenied() {
     let renderer = makeRenderer()
 
-    struct Root: View {
+    @MainActor
+    struct Root: @MainActor View {
       let style: AnyToolbarStyle
 
       var body: some View {

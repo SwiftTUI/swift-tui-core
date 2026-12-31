@@ -253,7 +253,8 @@ private final class ToolbarStripItemSetActionLog {
   }
 }
 
-private struct ToolbarStripItemSetShell: View {
+@MainActor
+private struct ToolbarStripItemSetShell: @MainActor View {
   let log: ToolbarStripItemSetActionLog
   @State private var selection = 0
   @State private var showsPalette = false
@@ -275,7 +276,8 @@ private struct ToolbarStripItemSetShell: View {
   }
 }
 
-private struct ToolbarStripItemSetShellContent: View {
+@MainActor
+private struct ToolbarStripItemSetShellContent: @MainActor View {
   @Binding var selection: Int
   let log: ToolbarStripItemSetActionLog
 
@@ -292,7 +294,8 @@ private struct ToolbarStripItemSetShellContent: View {
   }
 }
 
-private struct ToolbarStripItemSetCounter: View {
+@MainActor
+private struct ToolbarStripItemSetCounter: @MainActor View {
   let log: ToolbarStripItemSetActionLog
   @State private var count = 0
 

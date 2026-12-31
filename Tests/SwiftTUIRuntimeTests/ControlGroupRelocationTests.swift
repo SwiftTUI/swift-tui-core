@@ -176,7 +176,8 @@ struct ControlGroupRelocationTests {
   }
 }
 
-private struct ControlGroupRelocationFixture: View {
+@MainActor
+private struct ControlGroupRelocationFixture: @MainActor View {
   @State private var compact = false
   let vertical: Bool
   let probe: ControlGroupRelocationProbe
@@ -201,7 +202,8 @@ private struct ControlGroupRelocationFixture: View {
   }
 }
 
-private struct RelocatedCounter: View {
+@MainActor
+private struct RelocatedCounter: @MainActor View {
   @State private var count = 0
   let probe: ControlGroupRelocationProbe
 
@@ -232,7 +234,8 @@ private final class CapturedValueProbe {
   var binding: Binding<Int>?
 }
 
-private struct CapturedValueFixture: View {
+@MainActor
+private struct CapturedValueFixture: @MainActor View {
   let hidden: Bool
   let probe: CapturedValueProbe
   var body: some View {
@@ -241,7 +244,8 @@ private struct CapturedValueFixture: View {
   }
 }
 
-private struct CapturedValue: View {
+@MainActor
+private struct CapturedValue: @MainActor View {
   @State private var value = 0
   let probe: CapturedValueProbe
   var body: some View {
@@ -250,7 +254,8 @@ private struct CapturedValue: View {
   }
 }
 
-private struct CapturedReplacementFixture: View {
+@MainActor
+private struct CapturedReplacementFixture: @MainActor View {
   let hidden: Bool
   let id: Int
   let probe: CapturedValueProbe

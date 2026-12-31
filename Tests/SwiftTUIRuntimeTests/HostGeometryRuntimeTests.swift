@@ -372,7 +372,7 @@ private final class GeometryTestSurface: LayoutConfigurationHost,
   SemanticFrameHost, ClipboardWritingHost
 {
   var clipboardWrites: [String] = []
-  @MainActor func writeClipboard(_ text: String) throws -> Bool {
+  func writeClipboard(_ text: String) throws -> Bool {
     clipboardWrites.append(text)
     return true
   }
@@ -774,11 +774,11 @@ private final class SharedTerminalTestSurface: TerminalHost,
 {
   var clipboardWrites: [String] = []
   var clipboardReads = 0
-  @MainActor func writeClipboard(_ text: String) throws -> Bool {
+  func writeClipboard(_ text: String) throws -> Bool {
     clipboardWrites.append(text)
     return true
   }
-  @MainActor func readClipboard() throws -> String? {
+  func readClipboard() throws -> String? {
     clipboardReads += 1
     return "server clipboard"
   }

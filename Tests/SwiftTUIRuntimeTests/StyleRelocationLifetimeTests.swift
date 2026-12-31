@@ -57,7 +57,8 @@ struct StyleRelocationLifetimeTests {
   var cancellations = 0
 }
 
-private struct StyleLifetimeFixture: View {
+@MainActor
+private struct StyleLifetimeFixture: @MainActor View {
   @State private var compact = false
   let menu: Bool
   let probe: StyleLifetimeProbe
@@ -79,7 +80,8 @@ private struct StyleLifetimeFixture: View {
   }
 }
 
-private struct StyleLifetimeChild: View {
+@MainActor
+private struct StyleLifetimeChild: @MainActor View {
   @State private var count = 0
   let probe: StyleLifetimeProbe
   var body: some View {

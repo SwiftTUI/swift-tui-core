@@ -1,5 +1,6 @@
 @_spi(Testing) import SwiftTUITestSupport
 import SwiftTUIViews
+import Synchronization
 import Testing
 
 @_spi(Testing) @testable import SwiftTUICore
@@ -152,7 +153,8 @@ struct HostedSceneSessionTests {
     }
   }
 
-  private struct CounterSurfaceApp: App {
+  @MainActor
+  private struct CounterSurfaceApp: @MainActor App {
     var body: some Scene {
       WindowGroup("Primary", id: WindowIdentifier("primary")) {
         CounterSurfaceView()
@@ -161,7 +163,7 @@ struct HostedSceneSessionTests {
   }
 
   @MainActor
-  private struct CounterSurfaceView: View {
+  private struct CounterSurfaceView: @MainActor View {
     @State private var count = 0
 
     var body: some View {
@@ -258,12 +260,12 @@ struct HostedSceneSessionTests {
   )
   func hostedExitKeysKeepSessionAlive(exitKey: KeyPress, editsText: Bool) async throws {
     let recorder = SurfaceRecorder()
-    var issues: [RuntimeIssue] = []
+    let issues = Mutex<[RuntimeIssue]>([])
     let session = try HostedSceneSession(
       for: ExitBindingApp(exitKey: exitKey, editsText: editsText),
       sceneID: WindowIdentifier("primary"),
       host: hostedSurface(surfaceRecorder: recorder),
-      runtimeIssueSink: RuntimeIssueSink { issues.append($0) }
+      runtimeIssueSink: RuntimeIssueSink { issue in issues.withLock { $0.append(issue) } }
     )
     let task = Task { try await session.start() }
     defer { session.stop() }
@@ -276,9 +278,9 @@ struct HostedSceneSessionTests {
       recorder.latestSurface?.lines.contains(where: { $0.contains("Count 1") }) == true
     }
 
-    #expect(issues.count == 1)
-    #expect(issues.first?.severity == .error)
-    #expect(issues.first?.typedCode == .Lifecycle.userExitUnsupported)
+    #expect(issues.withLock(\.self).count == 1)
+    #expect(issues.withLock(\.self).first?.severity == .error)
+    #expect(issues.withLock(\.self).first?.typedCode == .Lifecycle.userExitUnsupported)
     if editsText {
       #expect(recorder.latestSurface?.lines.contains(where: { $0.contains("hello") }) == true)
       #expect(recorder.latestSurface?.lines.contains(where: { $0.contains("qhello") }) == false)
@@ -385,7 +387,7 @@ struct HostedSceneSessionTests {
   func hostedRasterSurfaceForwardsFocusedTextClipboardWrites() async throws {
     let surfaceRecorder = SurfaceRecorder()
     let clipboardRecorder = ClipboardRecorder()
-    var issues: [RuntimeIssue] = []
+    let issues = Mutex<[RuntimeIssue]>([])
     let session = try HostedSceneSession(
       for: ClipboardSurfaceApp(),
       sceneID: WindowIdentifier("primary"),
@@ -393,7 +395,7 @@ struct HostedSceneSessionTests {
         surfaceRecorder: surfaceRecorder,
         clipboardRecorder: clipboardRecorder
       ),
-      runtimeIssueSink: RuntimeIssueSink { issues.append($0) }
+      runtimeIssueSink: RuntimeIssueSink { issue in issues.withLock { $0.append(issue) } }
     )
 
     let task = Task {
@@ -407,7 +409,7 @@ struct HostedSceneSessionTests {
 
     await clipboardRecorder.updates.wait { clipboardRecorder.writes == ["hello"] }
 
-    #expect(issues.isEmpty)
+    #expect(issues.withLock(\.self).isEmpty)
     session.stop()
     let exitReason = try await task.value
     #expect(exitReason == .inputEnded)
@@ -639,7 +641,8 @@ struct HostedSceneSessionTests {
     var waiterReturns = 0
   }
 
-  private struct CleanupApp: App {
+  @MainActor
+  private struct CleanupApp: @MainActor App {
     var probe: CleanupProbe?
 
     var body: some Scene {
@@ -647,7 +650,8 @@ struct HostedSceneSessionTests {
     }
   }
 
-  private struct CleanupView: View {
+  @MainActor
+  private struct CleanupView: @MainActor View {
     let probe: CleanupProbe
     @State private var removed = false
 
@@ -774,7 +778,8 @@ struct HostedSceneSessionTests {
         )
       },
       onClipboardWrite: { text in
-        clipboardRecorder?.record(text)
+        // The hosted session presents on the main actor.
+        MainActor.assumeIsolated { clipboardRecorder?.record(text) }
         return clipboardRecorder != nil
       }
     )

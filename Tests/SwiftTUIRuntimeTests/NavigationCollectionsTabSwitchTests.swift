@@ -217,7 +217,7 @@ struct NavigationCollectionsTabSwitchTests {
 /// NavigationStack-wrapped ScrollView hosting list selection, an outline,
 /// lazy stacks, and table selection.
 @MainActor
-private struct NavCollectionsFixture: View {
+private struct NavCollectionsFixture: @MainActor View {
   @State private var selection = 0
 
   var body: some View {
@@ -245,7 +245,7 @@ private struct NavCollectionsFixture: View {
 }
 
 @MainActor
-private struct NavCollectionsPane: View {
+private struct NavCollectionsPane: @MainActor View {
   @State private var selectedDoc = "overview"
   @State private var selectedTableRow = "queued"
   @State private var showingDetail = false

@@ -1,4 +1,5 @@
 @_spi(Testing) import SwiftTUITestSupport
+import Synchronization
 import Testing
 
 @testable import SwiftTUICore
@@ -13,7 +14,8 @@ private final class ReloadFidelityProbe {
   var jump: (() -> Void)?
 }
 
-private struct ReloadFocusScrollRoot: View {
+@MainActor
+private struct ReloadFocusScrollRoot: @MainActor View {
   let version: String
   let probe: ReloadFidelityProbe
   @State private var offset = ScrollCellOffset.zero
@@ -31,7 +33,8 @@ private struct ReloadFocusScrollRoot: View {
   }
 }
 
-private struct ReloadTabRoot: View {
+@MainActor
+private struct ReloadTabRoot: @MainActor View {
   let probe: ReloadFidelityProbe
   @State private var selection = 0
   var body: some View {
@@ -45,7 +48,8 @@ private struct ReloadTabRoot: View {
 
 // STUI-506: a transparent wrapper forwards this DynamicProperty payload at
 // its canonical root path, including when replaying a dormant tab.
-private struct ReloadTabCounter: View, DynamicProperty {
+@MainActor
+private struct ReloadTabCounter: @MainActor View, DynamicProperty {
   let label: String
   let probe: ReloadFidelityProbe
   @State private var count = 0
@@ -56,7 +60,8 @@ private struct ReloadTabCounter: View, DynamicProperty {
   }
 }
 
-private struct ReloadCounterModifier: ViewModifier, DynamicProperty {
+@MainActor
+private struct ReloadCounterModifier: @MainActor ViewModifier, DynamicProperty {
   let probe: ReloadFidelityProbe
   @State private var count = 0
   func body(content: Content) -> some View {
@@ -66,7 +71,8 @@ private struct ReloadCounterModifier: ViewModifier, DynamicProperty {
   }
 }
 
-private struct ReloadForwardedTabRoot: View {
+@MainActor
+private struct ReloadForwardedTabRoot: @MainActor View {
   let probe: ReloadFidelityProbe
   @State private var selection = 0
   var body: some View {
@@ -82,7 +88,8 @@ private struct ReloadForwardedTabRoot: View {
 /// A value that a reload cannot keep: it has no Codable form.
 private struct ReloadTransientValue { var value = 0 }
 
-private struct ReloadLossyRoot: View {
+@MainActor
+private struct ReloadLossyRoot: @MainActor View {
   let probe: ReloadFidelityProbe
   @State private var first = ReloadTransientValue()
   @State private var second = ReloadTransientValue()
@@ -136,16 +143,17 @@ struct HotReloadFidelityTests {
     let probe = ReloadFidelityProbe()
     let harness = try ReloadFidelityHarness { ReloadLossyRoot(probe: probe) }
     defer { harness.loop.lifecycleCoordinator.shutdown() }
-    var issues: [RuntimeIssue] = []
-    harness.loop.runtimeIssueSink = RuntimeIssueSink { issues.append($0) }
+    let issues = Mutex<[RuntimeIssue]>([])
+    harness.loop.runtimeIssueSink = RuntimeIssueSink { issue in issues.withLock { $0.append(issue) }
+    }
     probe.increment?()
     try harness.drain()
-    #expect(issues.isEmpty)
+    #expect(issues.withLock(\.self).isEmpty)
 
     try harness.reload { ReloadLossyRoot(probe: probe) }
     #expect(harness.surface.frames.last?.contains("first=0 second=0 kept=1") == true)
-    let issue = try #require(issues.first)
-    #expect(issues.count == 1 && harness.session.lastReport.count == 2)
+    let issue = try #require(issues.withLock(\.self).first)
+    #expect(issues.withLock(\.self).count == 1 && harness.session.lastReport.count == 2)
     #expect(issue.typedCode == .HotReload.stateNotRestored && issue.origin == .app)
     let detail = try #require(issue.detail)
     #expect(detail.ranges(of: "notCodable").count == 2, "\(detail)")
@@ -154,11 +162,12 @@ struct HotReloadFidelityTests {
     // A frame after the reload loses nothing, so it reports nothing.
     probe.increment?()
     try harness.drain()
-    #expect(issues.count == 1)
+    #expect(issues.withLock(\.self).count == 1)
 
     // The next reload loses the state again, and says so again.
     try harness.reload { ReloadLossyRoot(probe: probe) }
-    #expect(issues.count == 2 && Set(issues.map(\.identity)).count == 2)
+    #expect(
+      issues.withLock(\.self).count == 2 && Set(issues.withLock(\.self).map(\.identity)).count == 2)
   }
 
   @Test("STUI-506: dormant forwarded DynamicProperty state retains canonical slot paths")

@@ -352,7 +352,8 @@ private struct SetBNode: Identifiable, Sendable {
   var children: [SetBNode]?
 }
 
-private struct SetBDisabledRowList: View {
+@MainActor
+private struct SetBDisabledRowList: @MainActor View {
   let probe: SetBActivationProbe
   let indexed: Bool
   @State private var selection: Int? = 1

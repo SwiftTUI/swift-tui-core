@@ -52,7 +52,8 @@ struct ForEachIdentityCollisionTests {
   }
 
   @Test func eachRowReadsTheNewEnvironment() {
-    struct Host<ID: Hashable & Sendable>: View {
+    @MainActor
+    struct Host<ID: Hashable & Sendable>: @MainActor View {
       let theme: String
       let ids: [ID]
       let name: @MainActor (ID) -> String

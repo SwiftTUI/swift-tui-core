@@ -75,7 +75,8 @@ private final class SubmitLog {
   var events: [String] = []
 }
 
-private struct SubmitScreen: View {
+@MainActor
+private struct SubmitScreen: @MainActor View {
   @State private var generation = 0
   let log: SubmitLog
 
@@ -100,7 +101,8 @@ private final class MeterBodyCounts {
   var sibling = 0
 }
 
-private struct MeterScreen: View {
+@MainActor
+private struct MeterScreen: @MainActor View {
   @State private var grown = false
   let counts: MeterBodyCounts
 
@@ -115,7 +117,8 @@ private struct MeterScreen: View {
   }
 }
 
-private struct MeterTrack: View, Animatable {
+@MainActor
+private struct MeterTrack: @MainActor View, Animatable {
   var level: Double
   let counts: MeterBodyCounts
   nonisolated var animatableData: Double {
@@ -135,7 +138,8 @@ private struct MeterTrack: View, Animatable {
 }
 
 // Ordinary authored representation with no custom equality witness.
-private struct MeterRepresentation: View {
+@MainActor
+private struct MeterRepresentation: @MainActor View {
   let counts: MeterBodyCounts
 
   var body: some View {
@@ -144,7 +148,8 @@ private struct MeterRepresentation: View {
   }
 }
 
-private struct MeterSibling: View, Equatable {
+@MainActor
+private struct MeterSibling: @MainActor View, @MainActor Equatable {
   let counts: MeterBodyCounts
 
   nonisolated static func == (lhs: Self, rhs: Self) -> Bool {

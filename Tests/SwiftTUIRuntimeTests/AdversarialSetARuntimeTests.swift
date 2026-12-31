@@ -289,7 +289,7 @@ struct AdversarialSetARuntimeTests {
 }
 
 @MainActor
-private struct SetADisclosure: View {
+private struct SetADisclosure: @MainActor View {
   @State private var outer = true
   @State private var inner = true
   @State private var reversed = false
@@ -362,7 +362,7 @@ private struct SetADisclosure: View {
 }
 
 @MainActor
-private struct SetACollection: View {
+private struct SetACollection: @MainActor View {
   let table: Bool
   @State private var rows = Array(0..<6)
   @State private var selection: Int? = 0
@@ -439,7 +439,8 @@ private struct SetACollection: View {
   }
 }
 
-private struct SetAListStyle: ListStyle, Equatable {
+@MainActor
+private struct SetAListStyle: @MainActor ListStyle, @MainActor Equatable {
   @MainActor
   func resolveStyle(for configuration: ListStyleConfiguration) -> ResolvedListStyle {
     .init(

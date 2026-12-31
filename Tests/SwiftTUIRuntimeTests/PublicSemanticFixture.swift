@@ -23,7 +23,7 @@ private struct PublicSemanticPair: Equatable {
 }
 
 @MainActor
-struct PublicSemanticFixture: View {
+struct PublicSemanticFixture: @MainActor View {
   let name: String
   let recorder: PublicSemanticRecorder
   @State private var revision = 0
@@ -55,7 +55,7 @@ struct PublicSemanticFixture: View {
 }
 
 @MainActor
-private struct PublicSemanticAlternate: View {
+private struct PublicSemanticAlternate: @MainActor View {
   let recorder: PublicSemanticRecorder
   let revision: Int
 
@@ -65,7 +65,7 @@ private struct PublicSemanticAlternate: View {
 }
 
 @MainActor
-private struct PublicSemanticLeaf: View {
+private struct PublicSemanticLeaf: @MainActor View {
   let recorder: PublicSemanticRecorder
   let tag: String
   let revision: Int

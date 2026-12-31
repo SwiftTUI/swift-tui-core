@@ -5184,7 +5184,10 @@ private func interactiveProbeTextNode(
   )
 }
 
-private struct RunLoopInvalidationProbeLeaf: PrimitiveView, IterativeResolvableView {
+@MainActor
+private struct RunLoopInvalidationProbeLeaf: @MainActor PrimitiveView,
+  @MainActor IterativeResolvableView
+{
   let state: Int
   let recorder: RunLoopInvalidationRecorder
 
@@ -5202,7 +5205,10 @@ private struct RunLoopInvalidationProbeLeaf: PrimitiveView, IterativeResolvableV
   }
 }
 
-private struct RunLoopInvalidationProbeRoot: PrimitiveView, IterativeResolvableView {
+@MainActor
+private struct RunLoopInvalidationProbeRoot: @MainActor PrimitiveView,
+  @MainActor IterativeResolvableView
+{
   let state: Int
   let recorder: RunLoopInvalidationRecorder
 
@@ -5266,7 +5272,8 @@ private final class ReusedHandlerRecorder: Sendable {
   }
 }
 
-private struct ReusedHandlerProbe: PrimitiveView, IterativeResolvableView {
+@MainActor
+private struct ReusedHandlerProbe: @MainActor PrimitiveView, @MainActor IterativeResolvableView {
   let recorder: ReusedHandlerRecorder
 
   package func resolveElements(in context: ResolveContext) -> [ResolvedNode] {
@@ -5285,7 +5292,8 @@ private struct ReusedHandlerProbe: PrimitiveView, IterativeResolvableView {
   }
 }
 
-private struct ReusedHandlerRoot: PrimitiveView, IterativeResolvableView {
+@MainActor
+private struct ReusedHandlerRoot: @MainActor PrimitiveView, @MainActor IterativeResolvableView {
   let recorder: ReusedHandlerRecorder
   let dirtyLabel: String
 
@@ -5710,7 +5718,8 @@ private final class RuntimeLifecycleRecorder: Sendable {
   }
 }
 
-private struct LifecycleRuntimeProbe: PrimitiveView, IterativeResolvableView {
+@MainActor
+private struct LifecycleRuntimeProbe: @MainActor PrimitiveView, @MainActor IterativeResolvableView {
   let recorder: RuntimeLifecycleRecorder
   let focusable: Bool
 
@@ -5759,7 +5768,10 @@ private struct LifecycleRuntimeProbe: PrimitiveView, IterativeResolvableView {
   }
 }
 
-private struct ScrollLifecycleRuntimeProbe: PrimitiveView, IterativeResolvableView {
+@MainActor
+private struct ScrollLifecycleRuntimeProbe: @MainActor PrimitiveView,
+  @MainActor IterativeResolvableView
+{
   let label: String
   let text: String
   let recorder: RuntimeLifecycleRecorder
@@ -5804,7 +5816,8 @@ private struct ScrollLifecycleRuntimeProbe: PrimitiveView, IterativeResolvableVi
   }
 }
 
-private struct LifecycleRuntimeRoot: PrimitiveView, IterativeResolvableView {
+@MainActor
+private struct LifecycleRuntimeRoot: @MainActor PrimitiveView, @MainActor IterativeResolvableView {
   let state: LifecycleRuntimeState
   let recorder: RuntimeLifecycleRecorder
   let focusable: Bool
@@ -6168,10 +6181,16 @@ private func runTerminalInputHarness<V: View>(
   var environmentValues = EnvironmentValues()
   environmentValues.terminalAppearance = terminal.appearance
   environmentValues.terminalSize = terminalSize
-  configureEnvironmentValues?(&environmentValues)
+  // The environment names its actions in the session's table, as a scene
+  // session's does; the run can resume on another thread than this one.
+  let liveGraphs = LiveViewGraphRegistry()
+  LiveViewGraphRegistry.withBound(liveGraphs) {
+    configureEnvironmentValues?(&environmentValues)
+  }
 
   let runLoop = RunLoop(
     rootIdentity: rootIdentity,
+    renderer: DefaultRenderer(liveGraphs: liveGraphs),
     host: terminal,
     terminalInputReader: inputReader ?? ScriptedTerminalInputReader(events: events),
     signalReader: EmptySignalReader(),

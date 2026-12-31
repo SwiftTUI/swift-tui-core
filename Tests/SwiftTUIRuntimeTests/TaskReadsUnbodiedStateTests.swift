@@ -133,7 +133,8 @@ private func latestTick(_ frames: [String]) -> Int? {
 /// is false, and a `DragGesture` flips `isDragging` (only inside its closures,
 /// never in the body). `bodyReadsFlag` toggles whether the body *also* reads
 /// `isDragging` during resolve — the only difference between the two probes.
-private struct HeldProbe: View {
+@MainActor
+private struct HeldProbe: @MainActor View {
   let bodyReadsFlag: Bool
   let grabState: ProbeGrabState
   @State private var tick = 0

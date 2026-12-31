@@ -479,7 +479,8 @@ private final class SetCNumericBox {
 @MainActor
 private final class SetCNumericClock { var now = MonotonicInstant.now() }
 
-private struct SetCToastRoot: View {
+@MainActor
+private struct SetCToastRoot: @MainActor View {
   let duration: Double
   let box: SetCNumericBox
 
@@ -493,7 +494,8 @@ private struct SetCToastRoot: View {
   }
 }
 
-private struct SetCScaleTransitionRoot: View {
+@MainActor
+private struct SetCScaleTransitionRoot: @MainActor View {
   @State private var shown = false
   let box: SetCNumericBox
 

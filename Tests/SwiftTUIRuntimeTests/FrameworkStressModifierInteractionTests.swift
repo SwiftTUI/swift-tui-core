@@ -651,7 +651,7 @@ extension FrameworkStressModifierInteractionTests {
 }
 
 @MainActor
-private struct ModifierInteraction019Fixture: View {
+private struct ModifierInteraction019Fixture: @MainActor View {
   let probe: ModifierInteractionProbe
   @State private var generation = 0
   @State private var isVisible = false
@@ -680,7 +680,7 @@ private struct ModifierInteraction019Fixture: View {
 }
 
 @MainActor
-private struct ModifierInteraction020Fixture: View {
+private struct ModifierInteraction020Fixture: @MainActor View {
   let probe: ModifierInteractionProbe
   @State private var generation = 0
   @State private var isVisible = true
@@ -709,7 +709,7 @@ private struct ModifierInteraction020Fixture: View {
 }
 
 @MainActor
-private struct ModifierInteraction021Fixture: View {
+private struct ModifierInteraction021Fixture: @MainActor View {
   let probe: ModifierInteractionProbe
   @State private var generation = 0
   @State private var isVisible = false
@@ -736,7 +736,7 @@ private struct ModifierInteraction021Fixture: View {
 }
 
 @MainActor
-private struct ModifierInteraction022Fixture: View {
+private struct ModifierInteraction022Fixture: @MainActor View {
   let probe: ModifierInteractionProbe
   @State private var generation = 0
   @State private var isVisible = false
@@ -763,7 +763,7 @@ private struct ModifierInteraction022Fixture: View {
 }
 
 @MainActor
-private struct ModifierInteraction023Fixture: View {
+private struct ModifierInteraction023Fixture: @MainActor View {
   let probe: ModifierInteractionProbe
   @State private var generation = 0
 
@@ -785,7 +785,7 @@ private struct ModifierInteraction023Fixture: View {
 }
 
 @MainActor
-private struct ModifierInteraction024Fixture: View {
+private struct ModifierInteraction024Fixture: @MainActor View {
   static let focusIdentity = testIdentity("ModifierInteraction024", "Focus")
 
   let probe: ModifierInteractionProbe
@@ -815,7 +815,7 @@ private struct ModifierInteraction024Fixture: View {
 }
 
 @MainActor
-private struct ModifierInteraction025Fixture: View {
+private struct ModifierInteraction025Fixture: @MainActor View {
   static let focusIdentity = testIdentity("ModifierInteraction025", "Focus")
 
   let probe: ModifierInteractionProbe

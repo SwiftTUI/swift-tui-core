@@ -1,4 +1,5 @@
 @_spi(Testing) import SwiftTUITestSupport
+import Synchronization
 import Testing
 
 @testable import SwiftTUICore
@@ -40,8 +41,8 @@ struct StateMutationDuringViewUpdateTests {
       sceneStateStore: SceneStateStore(initialState: 0, invalidationIdentities: [root]),
       focusTracker: FocusTracker(invalidationIdentities: [root])
     ) { _, _ in BodyWritesCounter(throughBinding: throughBinding) }
-    var issues: [RuntimeIssue] = []
-    loop.runtimeIssueSink = RuntimeIssueSink { issues.append($0) }
+    let issues = Mutex<[RuntimeIssue]>([])
+    loop.runtimeIssueSink = RuntimeIssueSink { issue in issues.withLock { $0.append(issue) } }
 
     loop.scheduler.requestInvalidation(of: [root])
     var frames = 0
@@ -50,7 +51,9 @@ struct StateMutationDuringViewUpdateTests {
     #expect(frames == 1)
     #expect(loop.scheduler.nextWakeInstant(after: .now()) == nil)
     #expect(
-      issues.filter { $0.code == "state.mutationDuringViewUpdate" }.map(\.severity) == [.warning])
+      issues.withLock(\.self).filter { $0.code == "state.mutationDuringViewUpdate" }.map(\.severity)
+        == [.warning]
+    )
   }
 
   @Test func eachStateThatABodyWritesIsItsOwnIssue() throws {
@@ -62,13 +65,13 @@ struct StateMutationDuringViewUpdateTests {
       sceneStateStore: SceneStateStore(initialState: 0, invalidationIdentities: [root]),
       focusTracker: FocusTracker(invalidationIdentities: [root])
     ) { _, _ in BodyWritesTwoStates() }
-    var issues: [RuntimeIssue] = []
-    loop.runtimeIssueSink = RuntimeIssueSink { issues.append($0) }
+    let issues = Mutex<[RuntimeIssue]>([])
+    loop.runtimeIssueSink = RuntimeIssueSink { issue in issues.withLock { $0.append(issue) } }
 
     loop.scheduler.requestInvalidation(of: [root])
     var frames = 0
     try loop.renderPendingFramesSync(acquiredFrames: &frames)
-    let writes = issues.filter { $0.typedCode == .State.mutationDuringViewUpdate }
+    let writes = issues.withLock(\.self).filter { $0.typedCode == .State.mutationDuringViewUpdate }
     #expect(writes.count == 2)
     #expect(Set(writes.map(\.reason)).count == 2)
     #expect(writes.allSatisfy { $0.viewType?.hasSuffix("BodyWritesTwoStates") == true })

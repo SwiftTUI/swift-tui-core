@@ -316,7 +316,8 @@ private final class ProducerLedger {
   var bumps: [Int: () -> Void] = [:]
 }
 
-private struct ProducerReplacementFixture: View {
+@MainActor
+private struct ProducerReplacementFixture: @MainActor View {
   let model: ProducerModel
   let ledger: ProducerLedger
   var body: some View {
@@ -328,7 +329,8 @@ private struct ProducerReplacementFixture: View {
   }
 }
 
-private struct ProducerEqualLeaf: View, Equatable {
+@MainActor
+private struct ProducerEqualLeaf: @MainActor View, Equatable {
   let value: Int
   let ledger: ProducerLedger
   nonisolated static func == (lhs: Self, rhs: Self) -> Bool { lhs.value == rhs.value }
@@ -338,7 +340,8 @@ private struct ProducerEqualLeaf: View, Equatable {
   }
 }
 
-private struct ProducerShapeFixture: View {
+@MainActor
+private struct ProducerShapeFixture: @MainActor View {
   let model: ProducerModel
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
@@ -359,7 +362,8 @@ private struct ProducerShapeFixture: View {
   }
 }
 
-private struct ProducerStateFixture: View {
+@MainActor
+private struct ProducerStateFixture: @MainActor View {
   let model: ProducerModel
   let ledger: ProducerLedger
   var body: some View {
@@ -373,7 +377,8 @@ private struct ProducerStateFixture: View {
   }
 }
 
-private struct ProducerStateRow: View {
+@MainActor
+private struct ProducerStateRow: @MainActor View {
   let row: Int
   let value: Int
   let ledger: ProducerLedger
@@ -391,9 +396,10 @@ private final class ProducerPublicationLedger {
   var activations: [String] = []
 }
 
-private struct ProducerPublicationFixture: PrimitiveView, IterativeResolvableView {
+private struct ProducerPublicationFixture: PrimitiveView, @MainActor IterativeResolvableView {
   let model: ProducerModel
   let ledger: ProducerPublicationLedger
+  @MainActor
   func makeResolveWork(in context: ResolveContext) -> ResolveWork<[ResolvedNode]> {
     ledger.hostResolveCalls += 1
     let generation = ledger.generation
@@ -431,7 +437,8 @@ enum ProducerConsumer: String, CaseIterable, Sendable {
   case lazy, tabs, portal
 }
 
-private struct ProducerConsumerFixture: View {
+@MainActor
+private struct ProducerConsumerFixture: @MainActor View {
   let model: ProducerModel
   let consumer: ProducerConsumer
   @State private var presented = true
@@ -471,7 +478,8 @@ enum ReuseContainer: CaseIterable, Sendable {
   case stack, lazyStack, list
 }
 
-private struct ReuseFixture: View {
+@MainActor
+private struct ReuseFixture: @MainActor View {
   let container: ReuseContainer
   let model: ProducerModel
   let ledger: ProducerLedger
@@ -491,7 +499,8 @@ private struct ReuseFixture: View {
   }
 }
 
-private struct ReuseLeaf: View, Equatable {
+@MainActor
+private struct ReuseLeaf: @MainActor View, @MainActor Equatable {
   let row: Int
   let model: ProducerModel
   let ledger: ProducerLedger

@@ -100,7 +100,8 @@ private final class EvaluationCounter {
   }
 }
 
-private struct ContentEvaluationProbe: View {
+@MainActor
+private struct ContentEvaluationProbe: @MainActor View {
   let counter: EvaluationCounter
 
   var body: some View {
@@ -111,7 +112,8 @@ private struct ContentEvaluationProbe: View {
 
 /// The owner body only *projects* the focus binding to the field; nothing in
 /// the body reads its value. The probe is a sibling of the bound field.
-private struct FocusFlipProjectionOnlyRoot: View {
+@MainActor
+private struct FocusFlipProjectionOnlyRoot: @MainActor View {
   let contentCounter: EvaluationCounter
   @FocusState private var isFieldFocused: Bool
   @State private var text = ""
@@ -128,7 +130,8 @@ private struct FocusFlipProjectionOnlyRoot: View {
 
 /// The owner body genuinely reads the focus-state value, so it is a recorded
 /// reader of the slot and must recompute on every runtime flip.
-private struct FocusFlipReadingRoot: View {
+@MainActor
+private struct FocusFlipReadingRoot: @MainActor View {
   let contentCounter: EvaluationCounter
   @FocusState private var isFieldFocused: Bool
   @State private var text = ""

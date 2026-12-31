@@ -645,7 +645,7 @@ private final class SetACollectionLifecycleProbe {
 }
 
 @MainActor
-private struct SetALazyAppearanceFixture: View {
+private struct SetALazyAppearanceFixture: @MainActor View {
   let probe: SetACollectionLifecycleProbe
   var body: some View {
     ScrollViewReader { proxy in
@@ -664,7 +664,7 @@ private struct SetALazyAppearanceFixture: View {
 }
 
 @MainActor
-private struct SetAHorizontalCollectionFixture: View {
+private struct SetAHorizontalCollectionFixture: @MainActor View {
   let probe: SetACollectionLifecycleProbe
   var body: some View {
     ScrollViewReader { proxy in

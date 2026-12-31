@@ -253,7 +253,8 @@ struct MenuStyleRuntimeTests {
   }
 }
 
-private struct DisablingInlineMenuFixture: View {
+@MainActor
+private struct DisablingInlineMenuFixture: @MainActor View {
   @State private var disabled = false
 
   var body: some View {
@@ -270,7 +271,8 @@ private struct DisablingInlineMenuFixture: View {
 
 @MainActor private final class MenuActionProbe { var activations = 0 }
 
-private struct MenuDisableFixture: View {
+@MainActor
+private struct MenuDisableFixture: @MainActor View {
   let style: AnyMenuStyle
   let probe: MenuActionProbe
   @State private var disabled = false
@@ -314,14 +316,17 @@ private struct InspectMenuStyle: MenuStyle {
     InspectMenuBody(configuration: configuration, probe: probe)
   }
 }
-private struct InspectMenuBody: View {
+/// Records the configuration while it resolves, on the main actor.
+private struct InspectMenuBody: PrimitiveView, @MainActor IterativeResolvableView {
   let configuration: MenuStyleConfiguration
   let probe: MenuConfigurationProbe
-  var body: some View {
+  @MainActor
+  func makeResolveWork(in context: ResolveContext) -> ResolveWork<[ResolvedNode]> {
     probe.configuration = configuration
     return configuration.portal(resolvedStyle: .init()) {
       configuration.trigger { configuration.label }
     }
+    .resolveElementsWork(in: context)
   }
 }
 private struct MissingMenuContentStyle: MenuStyle {

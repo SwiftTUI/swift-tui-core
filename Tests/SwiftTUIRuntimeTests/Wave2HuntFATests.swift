@@ -1030,7 +1030,8 @@ private final class W2FACaptureLog<Value> {
   init(label: String = "") { self.label = label }
 }
 
-private struct W2FACounterLeaf: View {
+@MainActor
+private struct W2FACounterLeaf: @MainActor View {
   @State private var value = 0
   let log: W2FACaptureLog<Int>
   var body: some View {
@@ -1048,7 +1049,8 @@ private struct W2FAComposedStorage: DynamicProperty {
   }
 }
 
-private struct W2FAComposedLeaf: View {
+@MainActor
+private struct W2FAComposedLeaf: @MainActor View {
   private var composed = W2FAComposedStorage()
   let log: W2FACaptureLog<String>
   init(log: W2FACaptureLog<String>) { self.log = log }

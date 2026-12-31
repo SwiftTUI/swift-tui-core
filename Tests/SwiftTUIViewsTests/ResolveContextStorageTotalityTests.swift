@@ -84,7 +84,7 @@ struct ResolveContextStorageTotalityTests {
     "structuralPath": equated(),
     "environment": equated(),
     "environmentValues": equated(),
-    "focusedValues": notEquated(
+    "explicitFocusedValues": notEquated(
       "derived mirror of environmentValues.focusedValues, re-assigned by every "
         + "builder and by the frame-input refresh; environmentValues equality subsumes it"
     ),
@@ -345,7 +345,14 @@ struct ResolveContextStorageTotalityTests {
   /// The source spelling of a direct stored field: private backing storage is
   /// read and carried through its accessor (STUI-1232).
   private static func sourceMember(for storedField: String) -> String {
-    storedField == "storedInvalidatedIdentities" ? "invalidatedIdentities" : storedField
+    switch storedField {
+    case "storedInvalidatedIdentities":
+      "invalidatedIdentities"
+    case "explicitFocusedValues":
+      "focusedValues"
+    default:
+      storedField
+    }
   }
 
   @Test("the graph binding classification covers its forwarding getter")

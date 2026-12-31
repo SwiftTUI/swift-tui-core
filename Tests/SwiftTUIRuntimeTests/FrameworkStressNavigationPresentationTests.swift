@@ -40,7 +40,7 @@ extension FrameworkStressNavigationPresentationTests {
 }
 
 @MainActor
-private struct StressNP001Fixture: View {
+private struct StressNP001Fixture: @MainActor View {
   @State private var isPresented = false
   @State private var generation = 0
 
@@ -58,7 +58,7 @@ private struct StressNP001Fixture: View {
 }
 
 @MainActor
-private struct StressNP001Destination: View {
+private struct StressNP001Destination: @MainActor View {
   let generation: Int
   @Binding var generationBinding: Int
   @State private var local = 0
@@ -104,7 +104,7 @@ private struct StressNP002Item: Identifiable, Sendable {
 }
 
 @MainActor
-private struct StressNP002Fixture: View {
+private struct StressNP002Fixture: @MainActor View {
   @State private var item: StressNP002Item?
 
   var body: some View {
@@ -120,7 +120,7 @@ private struct StressNP002Fixture: View {
 }
 
 @MainActor
-private struct StressNP002Destination: View {
+private struct StressNP002Destination: @MainActor View {
   let item: StressNP002Item
   @Binding var activeItem: StressNP002Item?
   @State private var local = 0
@@ -173,7 +173,7 @@ private struct StressNP003Item: Identifiable, Sendable {
 }
 
 @MainActor
-private struct StressNP003Fixture: View {
+private struct StressNP003Fixture: @MainActor View {
   @State private var item: StressNP003Item?
   @State private var nextVersion = 0
 
@@ -191,7 +191,7 @@ private struct StressNP003Fixture: View {
 }
 
 @MainActor
-private struct StressNP003Destination: View {
+private struct StressNP003Destination: @MainActor View {
   let item: StressNP003Item
   @Binding var activeItem: StressNP003Item?
   @State private var local = 0
@@ -234,7 +234,7 @@ extension FrameworkStressNavigationPresentationTests {
 }
 
 @MainActor
-private struct StressNP004Fixture: View {
+private struct StressNP004Fixture: @MainActor View {
   @State private var isPresented = false
   @State private var generation = 0
 
@@ -253,7 +253,7 @@ private struct StressNP004Fixture: View {
 }
 
 @MainActor
-private struct StressNP004Destination: View {
+private struct StressNP004Destination: @MainActor View {
   let generation: Int
   @Binding var sourceGeneration: Int
   @State private var local = 0
@@ -297,7 +297,7 @@ extension FrameworkStressNavigationPresentationTests {
 }
 
 @MainActor
-private struct StressNP005Fixture: View {
+private struct StressNP005Fixture: @MainActor View {
   @State private var isPresented = false
   @State private var generation = 0
 
@@ -318,7 +318,7 @@ private struct StressNP005Fixture: View {
 }
 
 @MainActor
-private struct StressNP005Destination: View {
+private struct StressNP005Destination: @MainActor View {
   let generation: Int
   @Binding var stackGeneration: Int
   @State private var local = 0
@@ -362,7 +362,7 @@ extension FrameworkStressNavigationPresentationTests {
 }
 
 @MainActor
-private struct StressNP006Fixture: View {
+private struct StressNP006Fixture: @MainActor View {
   @State private var isPresented = false
   @State private var reversed = false
 
@@ -395,7 +395,7 @@ private struct StressNP006Fixture: View {
 }
 
 @MainActor
-private struct StressNP006Destination: View {
+private struct StressNP006Destination: @MainActor View {
   @Binding var reversed: Bool
   @State private var local = 0
 
@@ -443,7 +443,7 @@ extension FrameworkStressNavigationPresentationTests {
 }
 
 @MainActor
-private struct StressNP007Fixture: View {
+private struct StressNP007Fixture: @MainActor View {
   @State private var isPresented = false
   @State private var expanded = false
 
@@ -466,7 +466,7 @@ private struct StressNP007Fixture: View {
 }
 
 @MainActor
-private struct StressNP007Destination: View {
+private struct StressNP007Destination: @MainActor View {
   @Binding var expanded: Bool
   @State private var local = 0
 
@@ -521,7 +521,7 @@ private final class StressNP008Probe {
 }
 
 @MainActor
-private struct StressNP008Fixture: View {
+private struct StressNP008Fixture: @MainActor View {
   let probe: StressNP008Probe
   @State private var usesSecond = false
 
@@ -591,7 +591,7 @@ private struct StressNP009Item: Identifiable, Sendable {
 }
 
 @MainActor
-private struct StressNP009Fixture: View {
+private struct StressNP009Fixture: @MainActor View {
   @State private var outer = false
 
   var body: some View {
@@ -605,7 +605,7 @@ private struct StressNP009Fixture: View {
 }
 
 @MainActor
-private struct StressNP009OuterDestination: View {
+private struct StressNP009OuterDestination: @MainActor View {
   @State private var local = 0
   @State private var middleItem: StressNP009Item?
 
@@ -623,7 +623,7 @@ private struct StressNP009OuterDestination: View {
 }
 
 @MainActor
-private struct StressNP009MiddleDestination: View {
+private struct StressNP009MiddleDestination: @MainActor View {
   let item: StressNP009Item
   @State private var local = 0
   @State private var inner = false
@@ -673,7 +673,7 @@ private struct StressNP010Item: Identifiable, Sendable {
 }
 
 @MainActor
-private struct StressNP010Fixture: View {
+private struct StressNP010Fixture: @MainActor View {
   @State private var item: StressNP010Item?
 
   var body: some View {
@@ -689,7 +689,7 @@ private struct StressNP010Fixture: View {
 }
 
 @MainActor
-private struct StressNP010Intermediate: View {
+private struct StressNP010Intermediate: @MainActor View {
   let item: StressNP010Item
   @Binding var activeItem: StressNP010Item?
   @State private var showsDeep = false
@@ -709,7 +709,7 @@ private struct StressNP010Intermediate: View {
 }
 
 @MainActor
-private struct StressNP010DeepDestination: View {
+private struct StressNP010DeepDestination: @MainActor View {
   let outerVersion: Int
   @Binding var activeItem: StressNP010Item?
   @State private var local = 0
@@ -757,7 +757,7 @@ extension FrameworkStressNavigationPresentationTests {
 }
 
 @MainActor
-private struct StressNP011Fixture: View {
+private struct StressNP011Fixture: @MainActor View {
   @State private var outer = false
 
   var body: some View {
@@ -771,7 +771,7 @@ private struct StressNP011Fixture: View {
 }
 
 @MainActor
-private struct StressNP011OuterDestination: View {
+private struct StressNP011OuterDestination: @MainActor View {
   @State private var inner = false
 
   var body: some View {
@@ -817,7 +817,7 @@ extension FrameworkStressNavigationPresentationTests {
 }
 
 @MainActor
-private struct StressNP012Fixture: View {
+private struct StressNP012Fixture: @MainActor View {
   @State private var left = true
   @State private var right = true
 
@@ -869,7 +869,7 @@ extension FrameworkStressNavigationPresentationTests {
 }
 
 @MainActor
-private struct StressNP013Fixture: View {
+private struct StressNP013Fixture: @MainActor View {
   @State private var showsLeft = true
   @State private var left = true
   @State private var right = true
@@ -930,7 +930,7 @@ extension FrameworkStressNavigationPresentationTests {
 }
 
 @MainActor
-private struct StressNP014Fixture: View {
+private struct StressNP014Fixture: @MainActor View {
   @State private var isPresented = false
 
   var body: some View {
@@ -981,7 +981,7 @@ extension FrameworkStressNavigationPresentationTests {
 }
 
 @MainActor
-private struct StressNP015Fixture: View {
+private struct StressNP015Fixture: @MainActor View {
   @State private var outer = false
 
   var body: some View {
@@ -998,7 +998,7 @@ private struct StressNP015Fixture: View {
 }
 
 @MainActor
-private struct StressNP015OuterDestination: View {
+private struct StressNP015OuterDestination: @MainActor View {
   @State private var inner = false
 
   var body: some View {
@@ -1059,7 +1059,7 @@ extension FrameworkStressNavigationPresentationTests {
 }
 
 @MainActor
-private struct StressNP016Fixture: View {
+private struct StressNP016Fixture: @MainActor View {
   @State private var destination = false
 
   var body: some View {
@@ -1076,7 +1076,7 @@ private struct StressNP016Fixture: View {
 }
 
 @MainActor
-private struct StressNP016Destination: View {
+private struct StressNP016Destination: @MainActor View {
   @State private var sheet = false
 
   var body: some View {
@@ -1127,7 +1127,7 @@ extension FrameworkStressNavigationPresentationTests {
 }
 
 @MainActor
-private struct StressNP017Fixture: View {
+private struct StressNP017Fixture: @MainActor View {
   @State private var destination = false
 
   var body: some View {
@@ -1179,7 +1179,7 @@ private struct StressNP018Item: Identifiable, Sendable {
 }
 
 @MainActor
-private struct StressNP018Fixture: View {
+private struct StressNP018Fixture: @MainActor View {
   @State private var destination = false
 
   var body: some View {
@@ -1193,7 +1193,7 @@ private struct StressNP018Fixture: View {
 }
 
 @MainActor
-private struct StressNP018Destination: View {
+private struct StressNP018Destination: @MainActor View {
   @State private var item: StressNP018Item?
 
   var body: some View {
@@ -1207,7 +1207,7 @@ private struct StressNP018Destination: View {
 }
 
 @MainActor
-private struct StressNP018Popover: View {
+private struct StressNP018Popover: @MainActor View {
   let item: StressNP018Item
   @Binding var activeItem: StressNP018Item?
   @State private var local = 0
@@ -1269,7 +1269,7 @@ private final class StressNP019Probe {
 }
 
 @MainActor
-private struct StressNP019Fixture: View {
+private struct StressNP019Fixture: @MainActor View {
   let probe: StressNP019Probe
   @State private var usesSecond = false
 
@@ -1326,7 +1326,7 @@ extension FrameworkStressNavigationPresentationTests {
 }
 
 @MainActor
-private struct StressNP020Fixture: View {
+private struct StressNP020Fixture: @MainActor View {
   @State private var destination = false
 
   var body: some View {
@@ -1340,7 +1340,7 @@ private struct StressNP020Fixture: View {
 }
 
 @MainActor
-private struct StressNP020Destination: View {
+private struct StressNP020Destination: @MainActor View {
   @State private var sheet = false
   @State private var generation = 0
 
@@ -1396,7 +1396,7 @@ private final class StressNP021Probe {
 }
 
 @MainActor
-private struct StressNP021Fixture: View {
+private struct StressNP021Fixture: @MainActor View {
   let probe: StressNP021Probe
   @State private var destination = false
 
@@ -1411,7 +1411,7 @@ private struct StressNP021Fixture: View {
 }
 
 @MainActor
-private struct StressNP021Destination: View {
+private struct StressNP021Destination: @MainActor View {
   let probe: StressNP021Probe
   @State private var alert = false
   @State private var generation = 0
@@ -1477,7 +1477,7 @@ private final class StressNP022Probe {
 }
 
 @MainActor
-private struct StressNP022Fixture: View {
+private struct StressNP022Fixture: @MainActor View {
   let probe: StressNP022Probe
   @State private var destination = false
 
@@ -1492,7 +1492,7 @@ private struct StressNP022Fixture: View {
 }
 
 @MainActor
-private struct StressNP022Destination: View {
+private struct StressNP022Destination: @MainActor View {
   let probe: StressNP022Probe
   @State private var confirmation = false
   @State private var reversed = false
@@ -1583,7 +1583,7 @@ extension FrameworkStressNavigationPresentationTests {
 }
 
 @MainActor
-private struct StressNP023Fixture: View {
+private struct StressNP023Fixture: @MainActor View {
   @State private var destination = false
 
   var body: some View {
@@ -1597,7 +1597,7 @@ private struct StressNP023Fixture: View {
 }
 
 @MainActor
-private struct StressNP023Destination: View {
+private struct StressNP023Destination: @MainActor View {
   @State private var sheet = false
   @State private var alert = false
 
@@ -1679,7 +1679,7 @@ extension FrameworkStressNavigationPresentationTests {
 }
 
 @MainActor
-private struct StressNP024Fixture: View {
+private struct StressNP024Fixture: @MainActor View {
   @State private var destination = false
 
   var body: some View {
@@ -1693,7 +1693,7 @@ private struct StressNP024Fixture: View {
 }
 
 @MainActor
-private struct StressNP024Destination: View {
+private struct StressNP024Destination: @MainActor View {
   @State private var sheet = false
 
   var body: some View {
@@ -1708,7 +1708,7 @@ private struct StressNP024Destination: View {
 }
 
 @MainActor
-private struct StressNP024Sheet: View {
+private struct StressNP024Sheet: @MainActor View {
   @State private var inner = true
   @State private var generation = 0
 
@@ -1764,7 +1764,7 @@ extension FrameworkStressNavigationPresentationTests {
 }
 
 @MainActor
-private struct StressNP025Fixture: View {
+private struct StressNP025Fixture: @MainActor View {
   @State private var destination = false
 
   var body: some View {
@@ -1778,7 +1778,7 @@ private struct StressNP025Fixture: View {
 }
 
 @MainActor
-private struct StressNP025Destination: View {
+private struct StressNP025Destination: @MainActor View {
   @State private var confirmation = false
   @State private var alert = false
 
@@ -1868,7 +1868,7 @@ extension FrameworkStressNavigationPresentationTests {
 }
 
 @MainActor
-private struct T248SiblingFocusFixture: View {
+private struct T248SiblingFocusFixture: @MainActor View {
   @State private var rightPath: [T248Route] = [.detail(1), .detail(2)]
 
   var body: some View {
@@ -1885,7 +1885,7 @@ private struct T248SiblingFocusFixture: View {
 }
 
 @MainActor
-private struct T248SiblingSiblingStackFixture: View {
+private struct T248SiblingSiblingStackFixture: @MainActor View {
   @State private var leftPath: [T248Route] = []
   @State private var rightPath: [T248Route] = [.detail(1), .detail(2)]
 

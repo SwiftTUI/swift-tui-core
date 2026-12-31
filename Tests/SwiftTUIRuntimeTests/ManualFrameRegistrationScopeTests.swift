@@ -142,7 +142,8 @@ private final class ManualFrameProbeLog {
   var completionCount = 0
 }
 
-private struct ManualFrameFixture: View {
+@MainActor
+private struct ManualFrameFixture: @MainActor View {
   let showsProbe: Bool
 
   var body: some View {
@@ -158,17 +159,17 @@ private struct ManualFrameFixture: View {
 
 /// The counter demo's ripple, reduced: state animated from a `.task` armed at
 /// mount, whose completion is the only thing that reports the animation ended.
-private struct ManualFrameProbeView: View {
+@MainActor
+private struct ManualFrameProbeView: @MainActor View {
   @State private var progress: Double = 0
 
   var body: some View {
     Text("probe")
       .opacity(progress)
       .task {
-        @MainActor in
         let log = ManualFrameProbeLog.current
-        log?.sawCompletionSink = AnimationCompletionStorage.effectiveSink != nil
-        log?.sawRegistrationSink = AnimationRegistrationStorage.effectiveSink != nil
+        log?.sawCompletionSink = SessionSinkLookup.animationCompletion != nil
+        log?.sawRegistrationSink = SessionSinkLookup.animationRegistration != nil
         withAnimation(.linear(duration: .milliseconds(1))) {
           progress = 1
         } completion: {

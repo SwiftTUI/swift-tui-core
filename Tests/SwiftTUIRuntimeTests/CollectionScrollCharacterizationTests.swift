@@ -71,7 +71,7 @@ struct CollectionScrollCharacterizationTests {
 // MARK: - Fixtures
 
 @MainActor
-private struct RatchetCharacterizationTable: View {
+private struct RatchetCharacterizationTable: @MainActor View {
   @State private var selection: Int? = 0
 
   var body: some View {

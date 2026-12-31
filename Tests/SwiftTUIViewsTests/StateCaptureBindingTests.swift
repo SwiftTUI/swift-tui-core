@@ -18,10 +18,9 @@ import Testing
 @MainActor
 @Suite("State capture binding", .serialized)
 struct StateCaptureBindingTests {
-  @MainActor
   private final class ClosureLog {
-    var read: (@MainActor () -> String)?
-    var write: (@MainActor (String) -> Void)?
+    var read: (() -> String)?
+    var write: ((String) -> Void)?
     var bodyObserved: [String] = []
   }
 
@@ -41,7 +40,6 @@ struct StateCaptureBindingTests {
     }
   }
 
-  @MainActor
   private struct ComposedStorage: DynamicProperty {
     @State private var storage = "seed"
 
@@ -120,7 +118,7 @@ struct StateCaptureBindingTests {
       return (try #require(node.stateOwnerHandle), graph.stateGraphScopeID)
     }
     let (owner, scope) = try discardedGraphOwner()
-    #expect(LiveViewGraphRegistry.node(for: owner) == nil)
+    #expect(LiveViewGraphRegistry.mainActor.node(for: owner) == nil)
     return (owner, scope)
   }
 
@@ -130,7 +128,13 @@ struct StateCaptureBindingTests {
     scope: StateGraphScopeID,
     path: StateSlotPath = .root
   ) -> StateCaptureBinding {
-    StateCaptureBinding(owner: owner, identity: identity, graphScope: scope, path: path)
+    StateCaptureBinding(
+      owner: owner,
+      identity: identity,
+      graphScope: scope,
+      path: path,
+      liveGraphs: LiveViewGraphRegistry.mainActor
+    )
   }
 
   // MARK: - Stage 1: capture slot + read-path rungs (hand-injected)
@@ -451,7 +455,6 @@ struct StateCaptureBindingTests {
     }
   }
 
-  @MainActor
   private struct StatefulCaptureButtonStyle: ButtonStyle {
     @State private var value = "seed"
     let log: ClosureLog

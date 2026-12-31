@@ -1,5 +1,6 @@
 import Foundation
 import SwiftTUITestSupport
+import Synchronization
 import Testing
 
 @testable import SwiftTUICore
@@ -155,16 +156,23 @@ private struct SetCDiagnosticModel: Equatable, Sendable {
 
 @MainActor
 private final class SetCDiagnosticLog {
-  var records: [BodyChangeRecord] = []
+  nonisolated let recordStore = Mutex<[BodyChangeRecord]>([])
+  var records: [BodyChangeRecord] {
+    get { recordStore.withLock { $0 } }
+    set { recordStore.withLock { $0 = newValue } }
+  }
   var evaluations = 0
   var model: Binding<SetCDiagnosticModel>?
   var direct: Binding<Int>?
   var unread: Binding<Int>?
   var text: Binding<String>?
-  var sink: BodyChangeSink { .init { [self] record, _ in records.append(record) } }
+  var sink: BodyChangeSink {
+    .init { [self] record, _ in recordStore.withLock { $0.append(record) } }
+  }
 }
 
-private struct SetCDiagnosticRoot: View {
+@MainActor
+private struct SetCDiagnosticRoot: @MainActor View {
   @State private var model = SetCDiagnosticModel()
   @State private var direct = 1
   @State private var unread = 1
@@ -191,7 +199,8 @@ private struct SetCDiagnosticRoot: View {
   }
 }
 
-private struct SetCPairedDiagnosticRoot: View {
+@MainActor
+private struct SetCPairedDiagnosticRoot: @MainActor View {
   @State private var model = SetCDiagnosticModel()
   @State private var other = 1
   let log: SetCDiagnosticLog
@@ -211,7 +220,8 @@ private struct SetCPairedDiagnosticReader: View {
   }
 }
 
-private struct SetCDiagnosticReader<Value: Equatable & Sendable>: View {
+@MainActor
+private struct SetCDiagnosticReader<Value: Equatable & Sendable>: @MainActor View {
   @Binding var value: Value
   let log: SetCDiagnosticLog
   let both: Bool

@@ -412,20 +412,20 @@ extension FocusedValues {
 }
 
 @MainActor
-private struct SetAFocusContextReadout: View {
+private struct SetAFocusContextReadout: @MainActor View {
   @FocusedValue(\.setAFocusContext) private var context
   var body: some View { Text("context=\(context ?? "none")") }
 }
 
 @MainActor
-private struct SetATwoFocusKeysReadout: View {
+private struct SetATwoFocusKeysReadout: @MainActor View {
   @FocusedValue(\.setAFocusContext) private var context
   @FocusedValue(\.setAFocusDetail) private var detail
   var body: some View { Text("keys=\(context ?? "none")/\(detail ?? "none")") }
 }
 
 @MainActor
-private struct SetAOptionalFocusPublisher: View {
+private struct SetAOptionalFocusPublisher: @MainActor View {
   @State private var publishes = true
   var body: some View {
     VStack {
@@ -443,7 +443,7 @@ private struct SetAOptionalFocusPublisher: View {
 }
 
 @MainActor
-private struct SetAFocusedBindingSources: View {
+private struct SetAFocusedBindingSources: @MainActor View {
   let probe: SetAFocusOwnershipProbe
   @State private var first = 0
   @State private var second: Int
@@ -483,7 +483,7 @@ private struct SetAFocusedBindingSources: View {
 }
 
 @MainActor
-private struct SetAChangingFocusPublisher: View {
+private struct SetAChangingFocusPublisher: @MainActor View {
   @State private var value = 0
   var body: some View {
     VStack {
@@ -498,7 +498,7 @@ private struct SetAChangingFocusPublisher: View {
 }
 
 @MainActor
-private struct SetAInsertedFocusTarget: View {
+private struct SetAInsertedFocusTarget: @MainActor View {
   @State private var inserted = false
   @FocusState private var selection: String?
   var body: some View {
@@ -518,7 +518,7 @@ private struct SetAInsertedFocusTarget: View {
 }
 
 @MainActor
-private struct SetABooleanFocusOwners: View {
+private struct SetABooleanFocusOwners: @MainActor View {
   @FocusState private var first: Bool
   @FocusState private var second: Bool
   var body: some View {
@@ -531,7 +531,7 @@ private struct SetABooleanFocusOwners: View {
 }
 
 @MainActor
-private struct SetACompetingFocusRequests: View {
+private struct SetACompetingFocusRequests: @MainActor View {
   @FocusState private var unavailable: Bool
   @FocusState private var available: Bool
   var body: some View {
@@ -550,7 +550,7 @@ private struct SetACompetingFocusRequests: View {
 }
 
 @MainActor
-private struct SetAFocusEffectOwner: View {
+private struct SetAFocusEffectOwner: @MainActor View {
   let probe: SetAFocusOwnershipProbe
   @State private var disabled = false
   var body: some View {
@@ -564,7 +564,7 @@ private struct SetAFocusEffectOwner: View {
 }
 
 @MainActor
-private struct SetAFocusConeRoot: View {
+private struct SetAFocusConeRoot: @MainActor View {
   @Environment(\.isFocused) private var focused
   var body: some View {
     VStack {
@@ -578,7 +578,7 @@ private struct SetAFocusConeRoot: View {
 }
 
 @MainActor
-private struct SetAFocusConeBranch: View {
+private struct SetAFocusConeBranch: @MainActor View {
   let name: String
   @Environment(\.isFocused) private var focused
   var body: some View {
@@ -590,7 +590,7 @@ private struct SetAFocusConeBranch: View {
 }
 
 @MainActor
-private struct SetAResetFocusScope: View {
+private struct SetAResetFocusScope: @MainActor View {
   @Namespace private var namespace
   @Environment(\.resetFocus) private var resetFocus
   @State private var prefersSecond = false
@@ -613,7 +613,7 @@ private struct SetAResetFocusScope: View {
 }
 
 @MainActor
-private struct SetADisabledDefaultScope: View {
+private struct SetADisabledDefaultScope: @MainActor View {
   @Namespace private var namespace
   @Environment(\.resetFocus) private var resetFocus
   var body: some View {
@@ -632,7 +632,7 @@ private struct SetADisabledDefaultScope: View {
 }
 
 @MainActor
-private struct SetASiblingDefaultScopes: View {
+private struct SetASiblingDefaultScopes: @MainActor View {
   @Namespace private var left
   @Namespace private var right
   @Environment(\.resetFocus) private var resetFocus
@@ -659,7 +659,7 @@ private struct SetASiblingDefaultScopes: View {
 }
 
 @MainActor
-private struct SetAOneShotDefaultFocus: View {
+private struct SetAOneShotDefaultFocus: @MainActor View {
   @FocusState private var focused: Bool
   @State private var generation = 0
   var body: some View {
@@ -677,7 +677,7 @@ private struct SetAOneShotDefaultFocus: View {
 }
 
 @MainActor
-private struct SetAAssistiveFocusOwner: View {
+private struct SetAAssistiveFocusOwner: @MainActor View {
   @State private var renamed = false
   @State private var hidden = false
   @AccessibilityFocusState private var review: Bool
@@ -706,7 +706,7 @@ private struct SetAAssistiveFocusOwner: View {
 }
 
 @MainActor
-private struct SetAAssistiveOptionalOwners: View {
+private struct SetAAssistiveOptionalOwners: @MainActor View {
   @AccessibilityFocusState private var selection: String?
   var body: some View {
     VStack {
@@ -719,7 +719,7 @@ private struct SetAAssistiveOptionalOwners: View {
 }
 
 @MainActor
-private struct SetASeparateFocusContexts: View {
+private struct SetASeparateFocusContexts: @MainActor View {
   @AccessibilityFocusState private var review: Bool
   var body: some View {
     VStack {
@@ -733,7 +733,7 @@ private struct SetASeparateFocusContexts: View {
 }
 
 @MainActor
-private struct SetAAssistiveToggleOwner: View {
+private struct SetAAssistiveToggleOwner: @MainActor View {
   @State private var value = false
   @AccessibilityFocusState private var review: Bool
   var body: some View {

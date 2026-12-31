@@ -1519,7 +1519,8 @@ private struct TaskCancellationStressID: Equatable, Sendable {
   var height: Int
 }
 
-private struct LazyTabStateStressFixture: View {
+@MainActor
+private struct LazyTabStateStressFixture: @MainActor View {
   @State private var selectedTab = "alpha"
   @State private var alphaTotal = 0
   @State private var betaTotal = 0
@@ -1551,7 +1552,8 @@ private struct LazyTabStateStressFixture: View {
   }
 }
 
-private struct LazyTabCounterPane: View {
+@MainActor
+private struct LazyTabCounterPane: @MainActor View {
   let label: String
   let increment: @MainActor () -> Void
 
@@ -1595,7 +1597,8 @@ private enum DeferredSourcePruningSurface {
   }
 }
 
-private struct DeferredSourcePruningStressFixture: View {
+@MainActor
+private struct DeferredSourcePruningStressFixture: @MainActor View {
   @State private var sourceVersion = 0
 
   var body: some View {
@@ -1610,7 +1613,8 @@ private struct DeferredSourcePruningStressFixture: View {
   }
 }
 
-private struct DeferredSourcePruningOwner: View {
+@MainActor
+private struct DeferredSourcePruningOwner: @MainActor View {
   let version: Int
   let replaceSource: @MainActor () -> Void
 
@@ -1656,7 +1660,8 @@ private struct DeferredSourcePruningOwner: View {
   }
 }
 
-private struct ModalFocusRestorationStackStressFixture: View {
+@MainActor
+private struct ModalFocusRestorationStackStressFixture: @MainActor View {
   @State private var generation = 0
 
   var body: some View {
@@ -1671,7 +1676,8 @@ private struct ModalFocusRestorationStackStressFixture: View {
   }
 }
 
-private struct ModalFocusRestorationStackOwner: View {
+@MainActor
+private struct ModalFocusRestorationStackOwner: @MainActor View {
   let generation: Int
   let replaceOwner: @MainActor () -> Void
 
@@ -1694,7 +1700,8 @@ private struct ModalFocusRestorationStackOwner: View {
   }
 }
 
-private struct CollectionIdentityChurnStressFixture: View {
+@MainActor
+private struct CollectionIdentityChurnStressFixture: @MainActor View {
   static let rowCount = 6
 
   static func firstRowID(for epoch: Int) -> Int {
@@ -1723,7 +1730,8 @@ private struct CollectionIdentityChurnStressFixture: View {
   }
 }
 
-private struct CollectionIdentityChurnRow: View {
+@MainActor
+private struct CollectionIdentityChurnRow: @MainActor View {
   let id: Int
   let increment: @MainActor () -> Void
 
@@ -1741,7 +1749,8 @@ private struct CollectionIdentityChurnTaskID: Equatable, Sendable {
   var rowID: Int
 }
 
-private struct GestureBranchReplacementStressFixture: View {
+@MainActor
+private struct GestureBranchReplacementStressFixture: @MainActor View {
   @State private var version = 0
   @State private var total = 0
 
@@ -1766,7 +1775,8 @@ private struct GestureBranchReplacementStressFixture: View {
   }
 }
 
-private struct GestureBranchReplacementPad: View {
+@MainActor
+private struct GestureBranchReplacementPad: @MainActor View {
   let label: String
   let version: Int
   let onEnded: @MainActor (DragGesture.Value) -> Void
@@ -1790,7 +1800,8 @@ private struct GestureBranchReplacementPad: View {
   }
 }
 
-private struct PointerHoverHandlerChurnStressFixture: View {
+@MainActor
+private struct PointerHoverHandlerChurnStressFixture: @MainActor View {
   @State private var generation = 0
   @State private var enteredTotal = 0
   @State private var movedTotal = 0
@@ -1819,9 +1830,9 @@ private struct PointerHoverHandlerChurnStressFixture: View {
 
 private struct PointerHoverHandlerChurnOwner: View {
   let generation: Int
-  let onEntered: @MainActor (Int) -> Void
-  let onMoved: @MainActor (Int) -> Void
-  let onExited: @MainActor (Int) -> Void
+  let onEntered: (Int) -> Void
+  let onMoved: (Int) -> Void
+  let onExited: (Int) -> Void
 
   var body: some View {
     Text("Hover Pad \(generation)")
@@ -1842,7 +1853,8 @@ private struct PointerHoverHandlerChurnOwner: View {
   }
 }
 
-private struct CapturedDragChurnStressFixture: View {
+@MainActor
+private struct CapturedDragChurnStressFixture: @MainActor View {
   @State private var generation = 0
   @State private var changes = 0
   @State private var ends = 0
@@ -1866,8 +1878,8 @@ private struct CapturedDragChurnStressFixture: View {
 }
 
 private struct CapturedDragChurnOwner: View {
-  let onChanged: @MainActor () -> Void
-  let onEnded: @MainActor () -> Void
+  let onChanged: () -> Void
+  let onEnded: () -> Void
 
   var body: some View {
     // The AnyView capture seam takes the owner's churned `.id`, so the pad
@@ -1886,7 +1898,8 @@ private struct CapturedDragChurnOwner: View {
   }
 }
 
-private struct HoverContinuityChurnStressFixture: View {
+@MainActor
+private struct HoverContinuityChurnStressFixture: @MainActor View {
   @State private var generation = 0
   @State private var enteredTotal = 0
   @State private var movedTotal = 0
@@ -1919,9 +1932,9 @@ private struct HoverContinuityChurnStressFixture: View {
 }
 
 private struct HoverContinuityChurnOwner: View {
-  let onEntered: @MainActor () -> Void
-  let onMoved: @MainActor () -> Void
-  let onExited: @MainActor () -> Void
+  let onEntered: () -> Void
+  let onMoved: () -> Void
+  let onExited: () -> Void
 
   var body: some View {
     // The AnyView capture seam takes the owner's churned `.id`, so the strip
@@ -2280,7 +2293,8 @@ enum FrameworkStressDiscoveryCase: String, CaseIterable, CustomStringConvertible
   }
 }
 
-private struct FrameworkStressDiscoveryFixture: View {
+@MainActor
+private struct FrameworkStressDiscoveryFixture: @MainActor View {
   static let controlIdentity = testIdentity("FrameworkStressDiscovery", "control")
   static let focusIdentity = testIdentity("FrameworkStressDiscovery", "focus")
   static let scopeIdentity = testIdentity("FrameworkStressDiscovery", "scope")
@@ -2328,7 +2342,8 @@ private struct FrameworkStressDiscoveryFixture: View {
   }
 }
 
-private struct FrameworkStressDiscoveryOwner: View {
+@MainActor
+private struct FrameworkStressDiscoveryOwner: @MainActor View {
   let discoveryCase: FrameworkStressDiscoveryCase
   let generation: Int
   @Binding var total: Int
@@ -3139,7 +3154,8 @@ private struct FrameworkStressExpansionTaskID: Equatable, Sendable {
   var generation: Int
 }
 
-private struct FrameworkStressExpansionFixture: View {
+@MainActor
+private struct FrameworkStressExpansionFixture: @MainActor View {
   static let controlIdentity = testIdentity("FrameworkStressExpansion", "control")
   static let focusIdentity = testIdentity("FrameworkStressExpansion", "focus")
   static let scopeIdentity = testIdentity("FrameworkStressExpansion", "scope")
@@ -3188,7 +3204,8 @@ private struct FrameworkStressExpansionFixture: View {
   }
 }
 
-private struct FrameworkStressExpansionOwner: View {
+@MainActor
+private struct FrameworkStressExpansionOwner: @MainActor View {
   let expansionCase: FrameworkStressExpansionCase
   let generation: Int
   @Binding var total: Int
@@ -4041,7 +4058,8 @@ private struct FrameworkStressAdditionalTaskID: Equatable, Sendable {
   var generation: Int
 }
 
-private struct FrameworkStressAdditionalFixture: View {
+@MainActor
+private struct FrameworkStressAdditionalFixture: @MainActor View {
   static let controlIdentity = testIdentity("FrameworkStressAdditional", "control")
   static let focusIdentity = testIdentity("FrameworkStressAdditional", "focus")
   static let scopeIdentity = testIdentity("FrameworkStressAdditional", "scope")
@@ -4093,7 +4111,8 @@ private struct FrameworkStressAdditionalFixture: View {
   }
 }
 
-private struct FrameworkStressAdditionalOwner: View {
+@MainActor
+private struct FrameworkStressAdditionalOwner: @MainActor View {
   let additionalCase: FrameworkStressAdditionalCase
   let generation: Int
   @Binding var total: Int
@@ -4383,7 +4402,8 @@ private struct FrameworkStressAdditionalOwner: View {
   }
 }
 
-private struct NavigationSourcePruningStressFixture: View {
+@MainActor
+private struct NavigationSourcePruningStressFixture: @MainActor View {
   @State private var sourceVersion = 0
 
   var body: some View {
@@ -4398,7 +4418,8 @@ private struct NavigationSourcePruningStressFixture: View {
   }
 }
 
-private struct NavigationSourcePruningOwner: View {
+@MainActor
+private struct NavigationSourcePruningOwner: @MainActor View {
   let version: Int
   let replaceSource: @MainActor () -> Void
 
@@ -4473,7 +4494,8 @@ private enum PreferenceObserverStressKey: PreferenceKey {
   }
 }
 
-private struct PreferenceObserverChurnStressFixture: View {
+@MainActor
+private struct PreferenceObserverChurnStressFixture: @MainActor View {
   @State private var generation = 0
   @State private var firstTotal = 0
   @State private var secondTotal = 0
@@ -4496,8 +4518,8 @@ private struct PreferenceObserverChurnStressFixture: View {
 
 private struct PreferenceObserverChurnOwner: View {
   let generation: Int
-  let onFirst: @MainActor (Int) -> Void
-  let onSecond: @MainActor (Int) -> Void
+  let onFirst: (Int) -> Void
+  let onSecond: (Int) -> Void
 
   var body: some View {
     Text("Preference Source \(generation)")
@@ -4513,7 +4535,8 @@ private struct PreferenceObserverChurnOwner: View {
   }
 }
 
-private struct TerminationHandlerChurnStressFixture: View {
+@MainActor
+private struct TerminationHandlerChurnStressFixture: @MainActor View {
   @State private var generation = 0
   @State private var firstTotal = 0
   @State private var secondTotal = 0
@@ -4533,7 +4556,8 @@ private struct TerminationHandlerChurnStressFixture: View {
   }
 }
 
-private struct TerminationHandlerChurnOwner: View {
+@MainActor
+private struct TerminationHandlerChurnOwner: @MainActor View {
   let generation: Int
   let onFirst: @MainActor () -> Void
   let onSecond: @MainActor () -> Void
@@ -4553,7 +4577,8 @@ private struct TerminationHandlerChurnOwner: View {
   }
 }
 
-private struct LifecycleHandlerChurnStressFixture: View {
+@MainActor
+private struct LifecycleHandlerChurnStressFixture: @MainActor View {
   @State private var generation = 0
   @State private var firstAppearTotal = 0
   @State private var secondAppearTotal = 0
@@ -4583,7 +4608,8 @@ private struct LifecycleHandlerChurnStressFixture: View {
   }
 }
 
-private struct LifecycleHandlerChurnOwner: View {
+@MainActor
+private struct LifecycleHandlerChurnOwner: @MainActor View {
   let generation: Int
   let onFirstAppear: @MainActor (Int) -> Void
   let onSecondAppear: @MainActor (Int) -> Void
@@ -4599,7 +4625,8 @@ private struct LifecycleHandlerChurnOwner: View {
   }
 }
 
-private struct ChangeHandlerChurnStressFixture: View {
+@MainActor
+private struct ChangeHandlerChurnStressFixture: @MainActor View {
   @State private var generation = 0
   @State private var value = 0
   @State private var firstTotal = 0
@@ -4627,7 +4654,8 @@ private struct ChangeHandlerChurnStressFixture: View {
   }
 }
 
-private struct ChangeHandlerChurnOwner: View {
+@MainActor
+private struct ChangeHandlerChurnOwner: @MainActor View {
   let generation: Int
   let value: Int
   let onFirst: @MainActor (Int) -> Void
@@ -4666,7 +4694,8 @@ private struct ScrollFocusRevealPruningStressFixture: View {
   }
 }
 
-private struct KeyPressHandlerChurnStressFixture: View {
+@MainActor
+private struct KeyPressHandlerChurnStressFixture: @MainActor View {
   @State private var generation = 0
   @State private var kTotal = 0
   @State private var lTotal = 0
@@ -4687,7 +4716,8 @@ private struct KeyPressHandlerChurnStressFixture: View {
   }
 }
 
-private struct KeyPressHandlerChurnOwner: View {
+@MainActor
+private struct KeyPressHandlerChurnOwner: @MainActor View {
   let generation: Int
   let onK: @MainActor () -> Void
   let onL: @MainActor () -> Void
@@ -4803,7 +4833,8 @@ extension FocusedValues {
   }
 }
 
-private struct FocusedBindingChurnStressFixture: View {
+@MainActor
+private struct FocusedBindingChurnStressFixture: @MainActor View {
   @State private var generation = 0
   @State private var first = 0
   @State private var second = 100
@@ -4855,7 +4886,8 @@ private struct FocusedBindingChurnOwner: View {
   }
 }
 
-private struct KeyCommandScopeChurnStressFixture: View {
+@MainActor
+private struct KeyCommandScopeChurnStressFixture: @MainActor View {
   @State private var generation = 0
   @State private var outerTotal = 0
   @State private var innerTotal = 0
@@ -4890,7 +4922,8 @@ private struct KeyCommandScopeChurnStressFixture: View {
   }
 }
 
-private struct DropDestinationScopeChurnStressFixture: View {
+@MainActor
+private struct DropDestinationScopeChurnStressFixture: @MainActor View {
   @State private var generation = 0
   @State private var outerTotal = 0
   @State private var innerTotal = 0

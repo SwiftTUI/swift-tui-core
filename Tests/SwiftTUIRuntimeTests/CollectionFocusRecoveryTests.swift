@@ -262,7 +262,7 @@ private func requireRecoveryFocus<Content: View>(
 }
 
 @MainActor
-private struct SiblingRecoveryLists: View {
+private struct SiblingRecoveryLists: @MainActor View {
   @State private var firstIsTall = false
   @State private var secondIsTall = false
   @State private var firstSelection: Int? = 0
@@ -317,7 +317,7 @@ private struct SiblingRecoveryLists: View {
 }
 
 @MainActor
-private struct ResizingRecoveryList: View {
+private struct ResizingRecoveryList: @MainActor View {
   @State private var isSmall = false
   @State private var selected: Int? = 0
   @State private var activated = -1
@@ -348,7 +348,7 @@ private struct ResizingRecoveryList: View {
 }
 
 @MainActor
-private struct OversizedRecoveryList: View {
+private struct OversizedRecoveryList: @MainActor View {
   @State private var isOversized = false
   @State private var selected: Int? = 0
   @State private var activated = -1
@@ -379,7 +379,7 @@ private struct OversizedRecoveryList: View {
 }
 
 @MainActor
-private struct RedistributedRecoveryList: View {
+private struct RedistributedRecoveryList: @MainActor View {
   @State private var isRedistributed = false
   @State private var selected: Int? = 0
   @State private var activated = -1
@@ -419,7 +419,7 @@ private struct RedistributedRecoveryList: View {
 }
 
 @MainActor
-private struct RecoveryRow: View {
+private struct RecoveryRow: @MainActor View {
   let prefix: String
   let row: Int
   let lines: Int
@@ -433,7 +433,8 @@ private struct RecoveryRow: View {
   }
 }
 
-private struct RecoveryListStyle: ListStyle {
+@MainActor
+private struct RecoveryListStyle: @MainActor ListStyle {
   @MainActor
   func resolveStyle(for configuration: ListStyleConfiguration) -> ResolvedListStyle {
     ResolvedListStyle(
@@ -445,7 +446,7 @@ private struct RecoveryListStyle: ListStyle {
 }
 
 @MainActor
-private struct RemovingRecoveryList: View {
+private struct RemovingRecoveryList: @MainActor View {
   let replacesRemovedRow: Bool
   @State private var rows = [110, 220, 330, 440, 550, 660, 770, 880, 990, 1100, 1210, 1320]
   @State private var hasChanged = false

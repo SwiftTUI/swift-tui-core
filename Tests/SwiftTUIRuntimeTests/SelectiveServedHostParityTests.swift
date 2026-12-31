@@ -482,7 +482,8 @@ private final class ServedHostCounterBox {
 
 /// The drag's first change flips the branch over the same `.id`, dropping
 /// the stacked tap while the drag is still active.
-private struct ServedHostRemovedTapFixture: View {
+@MainActor
+private struct ServedHostRemovedTapFixture: @MainActor View {
   static let identity = testIdentity("ServedHostRemovedTap", "Target")
 
   let taps: ServedHostCounterBox
@@ -505,7 +506,8 @@ private struct ServedHostRemovedTapFixture: View {
 }
 
 /// The mirror: the drag's first change stacks a tap onto the same `.id`.
-private struct ServedHostAddedTapFixture: View {
+@MainActor
+private struct ServedHostAddedTapFixture: @MainActor View {
   static let identity = testIdentity("ServedHostAddedTap", "Gesture")
 
   let taps: ServedHostCounterBox

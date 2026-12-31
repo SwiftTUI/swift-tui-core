@@ -2095,7 +2095,9 @@ struct AnimationControllerPropertyTests {
     let root = testIdentity("IndexedRemoval")
     let child = root.child(.named("RemovedRows"))
     let childID = ViewNodeID(rawValue: 2)
-    let rows = DefaultRenderer().render(LazyVStack { ForEach(0..<1) { Text("row \($0)") } })
+    // The rows belong to the registry that builds them, so both renderers use one.
+    let rows = DefaultRenderer(liveGraphs: renderer.viewGraph.liveGraphs)
+      .render(LazyVStack { ForEach(0..<1) { Text("row \($0)") } })
     let source = try #require(rows.resolvedTree.indexedChildSource)
     #expect(!source.canRunOnWorker)
 

@@ -308,8 +308,8 @@ enum ShapeUse: String, CaseIterable, Sendable, CustomStringConvertible {
 
 /// A rectangle that covers the square of `fraction` of its width, from the
 /// leading edge or from the trailing one. The square makes a sample differ
-/// from a morph of the two end paths. The shape is `@MainActor`, as every
-/// view is, and `Animatable`, which is nonisolated.
+/// from a morph of the two end paths. The shape is nonisolated and
+/// `Animatable`.
 private struct EasedWedge: InsettableShape, Animatable {
   var fraction: Double
   var fromTrailing = false
@@ -321,8 +321,11 @@ private struct EasedWedge: InsettableShape, Animatable {
   }
 
   func path(in rect: Rect) -> Path {
-    log.values.append(fraction)
-    log.secondary.append(fromTrailing ? 1 : 0)
+    // This harness draws paths on the main actor.
+    MainActor.assumeIsolated { [log, fraction, fromTrailing] in
+      log.values.append(fraction)
+      log.secondary.append(fromTrailing ? 1 : 0)
+    }
     let width = rect.size.width * fraction * fraction
     let left = fromTrailing ? rect.origin.x + rect.size.width - width : rect.origin.x
     return wedgePath(left: left, right: left + width, in: rect)
@@ -336,7 +339,8 @@ private struct PlainWedge: Shape {
   let log: AnimatableValueLog
 
   func path(in rect: Rect) -> Path {
-    log.values.append(fraction)
+    // This harness draws paths on the main actor.
+    MainActor.assumeIsolated { [log, fraction] in log.values.append(fraction) }
     return wedgePath(
       left: rect.origin.x, right: rect.origin.x + rect.size.width * fraction, in: rect)
   }

@@ -301,7 +301,7 @@ struct PerTickPresentCadenceTests {
   @MainActor
   private func checkGuardedSession(processDefault: Bool) async throws {
     // A task outside this run must still see the environment setting.
-    let other = await Task.detached { await PresentedProgressGuardConfiguration.isEnabled }.value
+    let other = await Task.detached { PresentedProgressGuardConfiguration.isEnabled }.value
     #expect(other == processDefault)
     let harness = PerTickCadenceHarness(rootName: "PerTickCadenceGuardRoot")
     defer { harness.removeDiagnostics() }
@@ -397,7 +397,7 @@ private final class PerTickCadenceHarness {
     // classify must-commit, so they cannot witness the visual-only drop arm.
     let gate = AsyncFrameTailBlockingGate(blockingEntry: 6)
     let probe = RunLoopProgressProbe()
-    let renderer = DefaultRenderer()
+    let renderer = DefaultRenderer(liveGraphs: .mainActor)
     renderer.setFrameTailRenderHooks(
       .init(beforeRaster: {
         gate.beforeRaster()

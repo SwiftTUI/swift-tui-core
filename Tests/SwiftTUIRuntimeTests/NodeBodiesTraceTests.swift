@@ -1,3 +1,4 @@
+import Synchronization
 import Testing
 
 @testable import SwiftTUICore
@@ -13,9 +14,10 @@ import Testing
   @Suite("Node labels name the body types evaluated on a node")
   struct NodeBodiesTraceTests {
     /// Collects the lines of one renderer's frames.
-    @MainActor
-    private final class Lines {
-      var all: [String] = []
+    private final class Lines: Sendable {
+      private let storage = Mutex<[String]>([])
+      var all: [String] { storage.withLock { $0 } }
+      func append(_ line: String) { storage.withLock { $0.append(line) } }
     }
 
     private struct Leaf: View {
@@ -48,7 +50,7 @@ import Testing
     private func render<Content: View>(
       _ root: Content, in renderer: DefaultRenderer, lines: Lines, first: Bool = false
     ) {
-      NodeBodiesTrace.$sink.withValue({ lines.all.append($0) }) {
+      NodeBodiesTrace.$sink.withValue({ lines.append($0) }) {
         _ = renderer.render(
           root,
           context: .init(

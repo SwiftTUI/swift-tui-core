@@ -172,7 +172,7 @@ struct ViewResolutionTests {
     let source = try #require(content.indexedChildSource)
     #expect(source.count == 5)
     #expect(counter.count == 0)
-    #expect(source.childElements(at: 1).count == 1)
+    #expect(source.realizingChildElements(at: 1, preferring: nil).count == 1)
     #expect(counter.count == 1)
   }
 

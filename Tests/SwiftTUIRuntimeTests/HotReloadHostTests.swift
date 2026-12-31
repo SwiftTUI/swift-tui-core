@@ -11,7 +11,8 @@ private final class ReloadEvents {
   var reload: (() -> Void)?
 }
 
-private struct StaticReloadRoot: View {
+@MainActor
+private struct StaticReloadRoot: @MainActor View {
   let version: String
   let events: ReloadEvents
   @State private var count = 0
@@ -26,7 +27,8 @@ private struct StaticReloadRoot: View {
   }
 }
 
-private struct AsyncReloadRoot: View {
+@MainActor
+private struct AsyncReloadRoot: @MainActor View {
   let version: String
   let events: ReloadEvents
   @State private var count = 0
@@ -145,7 +147,7 @@ struct HotReloadHostTests {
     let events = ReloadEvents()
     let generation = HotReloadGeneration { StaticReloadRoot(version: "same", events: events) }
     let session = HotReloadSession(content: generation)
-    let renderer = DefaultRenderer()
+    let renderer = DefaultRenderer(liveGraphs: .mainActor)
     let identity = Identity(components: ["HotReloadSnapshot"])
     let invalidator = FrameScheduler()
     var context = ResolveContext(identity: identity)

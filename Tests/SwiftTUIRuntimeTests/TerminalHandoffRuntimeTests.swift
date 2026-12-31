@@ -40,6 +40,28 @@ struct TerminalHandoffRuntimeTests {
     #expect(fixture.scheduler.hasPendingFrame(at: .now()))
   }
 
+  @Test("work on another executor hands off through the session's actor")
+  func handoffFromAnotherExecutor() async throws {
+    @concurrent func handOff(_ operation: @escaping @Sendable () async throws -> Void) async throws
+    {
+      try await TerminalHandoffAction.perform(operation)
+    }
+    let recorder = HandoffRecorder()
+    let fixture = makeHandoffRunLoop(recorder: recorder)
+    let action = fixture.runLoop.runtimeTerminalHandoffAction()
+    // The task tree of a session carries its registry to every executor.
+    try await LiveViewGraphRegistry.withSession(
+      fixture.runLoop.renderer.viewGraph.liveGraphs,
+      owner: MainActor.shared
+    ) {
+      try await TerminalHandoffAction.$current.withValue(action) {
+        try await handOff { recorder.append("operation") }
+      }
+    }
+    #expect(recorder.events.contains("operation"))
+    #expect(recorder.events.last == "resume-input")
+  }
+
   @Test("throwing operation still restores terminal and resumes input")
   func throwingOperationRestoresRuntime() async {
     let recorder = HandoffRecorder()
@@ -306,9 +328,8 @@ private final class HandoffInputReader: TerminalInputReading, TerminalInputHando
     return try body()
   }
 
-  @MainActor
   func withInputSuspended<T: Sendable>(
-    _ body: @MainActor @Sendable () async throws -> T
+    _ body: () async throws -> T
   ) async rethrows -> T {
     recorder.append("suspend-input")
     defer {
@@ -399,6 +420,7 @@ private func makeHandoffRunLoop(
     environmentValues: environmentValues,
     viewBuilder: { _, _ in Text("handoff") }
   )
+  runLoop.adoptSession(owner: MainActor.shared)
   runLoop.activateTerminalHandoffSession()
   return (runLoop, scheduler)
 }

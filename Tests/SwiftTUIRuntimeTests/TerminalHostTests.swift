@@ -737,7 +737,7 @@ private final class FilteredPaletteSemanticProbe {
 }
 
 @MainActor
-private struct FilteredPaletteSemanticFixture: View {
+private struct FilteredPaletteSemanticFixture: @MainActor View {
   let probe: FilteredPaletteSemanticProbe
 
   var body: some View {
@@ -755,7 +755,7 @@ private struct FilteredPaletteSemanticFixture: View {
 }
 
 @MainActor
-private struct CurrentStatusSemanticFixture: View {
+private struct CurrentStatusSemanticFixture: @MainActor View {
   @State private var status = "Clipboard: idle"
 
   var body: some View {
@@ -795,7 +795,10 @@ private struct ConditionalAlertPresentationView: View {
   }
 }
 
-private struct RenderTimePresentationMutationProbe: PrimitiveView, IterativeResolvableView {
+@MainActor
+private struct RenderTimePresentationMutationProbe: @MainActor PrimitiveView,
+  @MainActor IterativeResolvableView
+{
   package func makeResolveWork(in context: ResolveContext) -> ResolveWork<[ResolvedNode]> {
     context.environmentValues.alertPresentationCoordinator.present(
       renderTimeAlertItem(title: "Illegal mutation", in: context)
@@ -812,7 +815,10 @@ private final class RenderTimePresentationTrigger {
 
 /// Presents during its first resolve only, so a later frame shows whether the
 /// refused mutation was applied after the update pass.
-private struct OnceRenderTimePresentationProbe: PrimitiveView, IterativeResolvableView {
+@MainActor
+private struct OnceRenderTimePresentationProbe: @MainActor PrimitiveView,
+  @MainActor IterativeResolvableView
+{
   let trigger: RenderTimePresentationTrigger
 
   package func makeResolveWork(in context: ResolveContext) -> ResolveWork<[ResolvedNode]> {
@@ -834,7 +840,10 @@ private final class PresentationHandleCapture {
 
 /// Captures the live alert handle and an item during resolve without
 /// presenting, so the test can present from outside any view update.
-private struct PresentationHandleCapturingProbe: PrimitiveView, IterativeResolvableView {
+@MainActor
+private struct PresentationHandleCapturingProbe: @MainActor PrimitiveView,
+  @MainActor IterativeResolvableView
+{
   let capture: PresentationHandleCapture
 
   package func makeResolveWork(in context: ResolveContext) -> ResolveWork<[ResolvedNode]> {
@@ -1009,7 +1018,7 @@ final class PaletteAppearProbe {
 }
 
 @MainActor
-struct PaletteAppearFixture: View {
+struct PaletteAppearFixture: @MainActor View {
   let model: PaletteAppearModel
   let probe: PaletteAppearProbe?
 
@@ -1030,7 +1039,8 @@ struct PaletteAppearFixture: View {
   }
 }
 
-private struct AppearProbePaletteStyle: PaletteStyle {
+@MainActor
+private struct AppearProbePaletteStyle: @MainActor PaletteStyle {
   let probe: PaletteAppearProbe
 
   @MainActor func makeBody(configuration: PaletteStyleConfiguration) -> some View {
@@ -1039,7 +1049,7 @@ private struct AppearProbePaletteStyle: PaletteStyle {
 }
 
 @MainActor
-private struct AppearProbePaletteBody: View {
+private struct AppearProbePaletteBody: @MainActor View {
   let commandCount: Int
   let probe: PaletteAppearProbe
   @State private var query = "seed"
@@ -1192,7 +1202,8 @@ private final class PromptActionDismissalLog {
   var dismissals = 0
 }
 
-private struct PromptActionBooleanRoot: View {
+@MainActor
+private struct PromptActionBooleanRoot: @MainActor View {
   let dialog: Bool
   let log: PromptActionDismissalLog
   var projected = false
@@ -1245,7 +1256,8 @@ private struct PromptActionModel {
   var item: PromptActionItem?
 }
 
-private struct PromptActionItemRoot: View {
+@MainActor
+private struct PromptActionItemRoot: @MainActor View {
   let dialog: Bool
   let log: PromptActionDismissalLog
   var projected = false
@@ -1293,7 +1305,8 @@ private struct PromptActionItemRoot: View {
   }
 }
 
-private struct PromptActionSheetRoot: View {
+@MainActor
+private struct PromptActionSheetRoot: @MainActor View {
   let log: PromptActionDismissalLog
   @State private var presented = false
 
@@ -1335,7 +1348,9 @@ extension TerminalHostTests {
       rootIdentity: root, host: host, terminalInputReader: InputReader(),
       sceneStateStore: SceneStateStore(initialState: 0, invalidationIdentities: [root]),
       focusTracker: FocusTracker(invalidationIdentities: [root]),
-      viewBuilder: .init { _ in Text("Taskbar") })
+      viewBuilder: .init { _ in Text("Taskbar") }
+    )
+    loop.adoptSession(owner: MainActor.shared)
     defer { loop.endManuallyDrivenSession() }
     func present<V: View>(_ view: V) throws {
       let artifacts = DefaultRenderer().renderArtifacts(view)

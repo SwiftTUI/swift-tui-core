@@ -389,7 +389,7 @@ private final class SetBResultBox {
 }
 
 @MainActor
-private struct SetBShrinkingList: View {
+private struct SetBShrinkingList: @MainActor View {
   let lazy: Bool
   let box: SetBOffsetBox
   let scrollID: Identity

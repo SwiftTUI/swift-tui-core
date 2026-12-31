@@ -152,7 +152,6 @@ private struct OversizedInsetPopoverStyle: PopoverStyle {
   }
 }
 
-@MainActor
 private final class PortalConfigurationProbe {
   var prompts: [PromptStyleConfiguration] = []
   var sheetCalls = 0

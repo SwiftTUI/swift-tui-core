@@ -23,7 +23,7 @@ private final class ObjectEnvironmentCapture {
 }
 
 @MainActor
-private struct ObjectEnvironmentProbe: View {
+private struct ObjectEnvironmentProbe: @MainActor View {
   @Environment(ObjectEnvironmentModel.self) var model: ObjectEnvironmentModel?
   let capture: ObjectEnvironmentCapture
 

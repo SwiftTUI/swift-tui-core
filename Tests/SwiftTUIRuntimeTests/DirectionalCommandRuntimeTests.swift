@@ -58,7 +58,8 @@ struct DirectionalCommandRuntimeTests {
   }
 }
 
-private struct CommandSheetFixture: View {
+@MainActor
+private struct CommandSheetFixture: @MainActor View {
   let log: CommandRouteLog
   @State private var presented = false
   var body: some View {
@@ -81,7 +82,8 @@ private final class CommandRouteLog {
   var exits: [String] = []
 }
 
-private struct CommandRouteFixture: View {
+@MainActor
+private struct CommandRouteFixture: @MainActor View {
   let log: CommandRouteLog
   var body: some View {
     VStack {

@@ -196,7 +196,8 @@ private final class SettingsCaptures {
   }
 }
 
-private struct SettingsProbe: View {
+@MainActor
+private struct SettingsProbe: @MainActor View {
   let log: SettingsCaptures
   @AppStorage("note") private var note: String?
   @SceneStorage("note") private var draft: String?

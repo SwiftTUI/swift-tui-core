@@ -72,7 +72,8 @@ private final class SetDMemoProbe {
   var text: Binding<String>?
 }
 
-private struct SetDMemoControl: View, Equatable {
+@MainActor
+private struct SetDMemoControl: @MainActor View, Equatable {
   let kind: Int
   let probe: SetDMemoProbe
   @State private var number = 0

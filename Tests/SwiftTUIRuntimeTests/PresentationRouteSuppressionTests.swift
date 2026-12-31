@@ -187,7 +187,7 @@ enum ModalRoutingKind: CaseIterable, CustomStringConvertible, Sendable {
 }
 
 @MainActor
-private struct ModalRoutingFixture: View {
+private struct ModalRoutingFixture: @MainActor View {
   let kind: ModalRoutingKind
   /// When true, the routing content lives inside a `TabView(.literalTabs)` —
   /// the gallery "Presentation Lab" composition seam. A modal opened behind that

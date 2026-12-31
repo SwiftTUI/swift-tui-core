@@ -74,7 +74,8 @@ private final class SetCRemovalLog {
   var completions = 0
 }
 
-private struct SetCRemovalRoot: View {
+@MainActor
+private struct SetCRemovalRoot: @MainActor View {
   @State private var shown = true
   @State private var completed = 0
   let mode: Int

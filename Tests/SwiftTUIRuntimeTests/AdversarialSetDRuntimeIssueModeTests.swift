@@ -25,7 +25,8 @@ private final class SetDStaleLog {
   func writeStale(_ value: Int = 9) { retained?.wrappedValue = SetDCountItem(id: 1, value: value) }
 }
 
-private struct SetDStaleRows: View {
+@MainActor
+private struct SetDStaleRows: @MainActor View {
   let log: SetDStaleLog
   @State private var items: [SetDCountItem] = [.init(id: 1, value: 0), .init(id: 2, value: 0)]
   var body: some View {
@@ -46,7 +47,8 @@ private struct SetDStaleRows: View {
 }
 
 /// Pass 1's off-screen paint-only animation (AdversarialSetDElisionControlTests).
-private struct SetDOffscreenAnimation: View {
+@MainActor
+private struct SetDOffscreenAnimation: @MainActor View {
   @State private var phase: Double = 0
   var body: some View {
     ScrollView {
@@ -73,7 +75,7 @@ struct AdversarialSetDRuntimeIssueModeTests {
     let issues = SetDIssueLog()
     _ = RuntimeIssueMailbox.drain()
     let h = try SetDLiveHarness(name, size: .init(width: 30, height: 8)) { SetDStaleRows(log: log) }
-    h.runLoop.runtimeIssueSink = RuntimeIssueSink { issues.issues.append($0) }
+    h.runLoop.runtimeIssueSink = RuntimeIssueSink { issues.append($0) }
     try h.clickText("remove")
     try #require(!h.frame.contains("item1"), "\(h.frame)")
     return (h, log, issues)
@@ -100,12 +102,12 @@ struct AdversarialSetDRuntimeIssueModeTests {
         }
       })
     focus.invalidator = scheduler
-    loop.runtimeIssueSink = RuntimeIssueSink { issues.issues.append($0) }
+    loop.runtimeIssueSink = RuntimeIssueSink { issues.append($0) }
     let frozen = MonotonicInstant.now()
     loop.frameClock = { frozen }
     loop.renderMode = .asyncNoCancel
     defer { loop.lifecycleCoordinator.shutdown() }
-    try await withAnimationSinks(loop.renderer.internalAnimationController) {
+    try await withAnimationSinks(loop.renderer) {
       var rendered = 0
       scheduler.requestInvalidation(of: [root])
       try loop.renderPendingFramesSync(acquiredFrames: &rendered)
@@ -290,7 +292,7 @@ struct AdversarialSetDRuntimeIssueModeTests {
       }
     }
     defer { h.shutdown() }
-    h.runLoop.runtimeIssueSink = RuntimeIssueSink { issues.issues.append($0) }
+    h.runLoop.runtimeIssueSink = RuntimeIssueSink { issues.append($0) }
     try h.renderRoot()
     for size in [CellSize(width: 32, height: 12), CellSize(width: 30, height: 10)] {
       h.surface.surfaceSize = size

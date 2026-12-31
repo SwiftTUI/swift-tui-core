@@ -190,7 +190,8 @@ private final class EvaluationCounter {
   }
 }
 
-private struct ContentEvaluationProbe: View {
+@MainActor
+private struct ContentEvaluationProbe: @MainActor View {
   let counter: EvaluationCounter
 
   var body: some View {
@@ -207,7 +208,8 @@ private struct ContentEvaluationProbe: View {
 /// `FocusSyncSelectiveRerenderTests`; here the focus target is a plain
 /// focusable text so the only recompute pressure on the probe is the
 /// suppression scope.
-private struct InertSlotTabContent: View {
+@MainActor
+private struct InertSlotTabContent: @MainActor View {
   let contentCounter: EvaluationCounter
 
   var body: some View {
@@ -218,7 +220,8 @@ private struct InertSlotTabContent: View {
   }
 }
 
-private struct InertSlotTabRoot: View {
+@MainActor
+private struct InertSlotTabRoot: @MainActor View {
   let contentCounter: EvaluationCounter
   @State private var selection = 0
 
@@ -238,7 +241,8 @@ private struct InertSlotTabRoot: View {
 /// consults `focusedIdentity` for its indicator chrome) so its scope
 /// membership stays full-cone; a metadata-only `.focusable()` wrapper would
 /// be demoted to a chrome-only member and never cascade at all.
-private struct InertSlotWrappedTabRoot: View {
+@MainActor
+private struct InertSlotWrappedTabRoot: @MainActor View {
   let contentCounter: EvaluationCounter
   @State private var selection = 0
 

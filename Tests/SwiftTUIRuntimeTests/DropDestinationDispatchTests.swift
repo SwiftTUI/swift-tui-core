@@ -321,7 +321,8 @@ private final class Box<Value> {
   init(_ initial: Value) { value = initial }
 }
 
-private struct ModalDropProbe: View {
+@MainActor
+private struct ModalDropProbe: @MainActor View {
   let received: Box<[String]>
   @State private var shown = false
   var body: some View {
@@ -369,7 +370,8 @@ private struct StatefulDropProbe: View {
   }
 }
 
-private struct RebindingDropGroups: View {
+@MainActor
+private struct RebindingDropGroups: @MainActor View {
   let received: Box<[String]>
   @State private var version = 0
 

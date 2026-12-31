@@ -128,7 +128,7 @@ struct PasteActivationGuardTests {
 }
 
 @MainActor
-private struct PasteGuardButtonFixture: View {
+private struct PasteGuardButtonFixture: @MainActor View {
   @State private var activations = 0
 
   var body: some View {
@@ -142,7 +142,7 @@ private struct PasteGuardButtonFixture: View {
 }
 
 @MainActor
-private struct PasteGuardKeyLogFixture: View {
+private struct PasteGuardKeyLogFixture: @MainActor View {
   let requiresFocus: Bool
   @State private var log: [String] = []
 

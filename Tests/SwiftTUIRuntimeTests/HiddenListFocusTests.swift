@@ -96,7 +96,7 @@ private func requireHiddenListRow<Content: View>(
 }
 
 @MainActor
-private struct HiddenChangingList: View {
+private struct HiddenChangingList: @MainActor View {
   let form: HiddenListForm
   @State private var version = 0
   @State private var selected: Int? = 0

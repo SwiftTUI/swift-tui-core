@@ -199,14 +199,16 @@ private enum DescriptorEmptyContentProbe {
   }
 }
 
-private struct ContentProbeView: View {
+@MainActor
+private struct ContentProbeView: @MainActor View {
   var body: some View {
     DescriptorEmptyContentProbe.record()
     return Text("content probe")
   }
 }
 
-private struct StoredReferenceContentProbeView: View {
+@MainActor
+private struct StoredReferenceContentProbeView: @MainActor View {
   let counters: StripEvaluationCounters
   let model: StoredReferenceContentModel
 
@@ -227,7 +229,8 @@ private final class StoredReferenceContentModel {
 /// One outside focusable so initial adoption lands off the strip; a probe
 /// style whose per-item views count their evaluations and render a
 /// deterministic focused marker.
-private struct StripProbeRoot: View {
+@MainActor
+private struct StripProbeRoot: @MainActor View {
   let counters: StripEvaluationCounters
   @State private var selection = 0
 
@@ -250,7 +253,8 @@ private struct StripProbeRoot: View {
   }
 }
 
-private struct StoredReferenceStripProbeRoot: View {
+@MainActor
+private struct StoredReferenceStripProbeRoot: @MainActor View {
   let counters: StripEvaluationCounters
   let model: StoredReferenceContentModel
   @State private var selection = 0
@@ -291,7 +295,8 @@ private struct BakeReaderStripRoot: View {
   }
 }
 
-private struct ProbeTabViewStyle: TabViewStyle, Equatable {
+@MainActor
+private struct ProbeTabViewStyle: @MainActor TabViewStyle, @MainActor Equatable {
   let counters: StripEvaluationCounters
 
   nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
@@ -313,7 +318,6 @@ private struct ProbeTabViewStyle: TabViewStyle, Equatable {
     )
   }
 
-  @MainActor
   func makeBody(
     configuration: TabViewStyleBodyConfiguration
   ) -> some View {
@@ -349,12 +353,15 @@ private struct ProbeStripItemView: View, Equatable {
   let item: TabViewStyleItemConfiguration
   let counters: StripEvaluationCounters
 
-  nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
+  static func == (lhs: Self, rhs: Self) -> Bool {
     lhs.item == rhs.item && lhs.counters === rhs.counters
   }
 
   var body: some View {
-    counters.record(index: item.index)
+    // This harness evaluates bodies on the main actor.
+    let _ = MainActor.assumeIsolated { [counters, index = item.index] in
+      counters.record(index: index)
+    }
     return Text(
       item.isFocused
         ? "[\(item.label.displayText)]"
@@ -363,7 +370,8 @@ private struct ProbeStripItemView: View, Equatable {
   }
 }
 
-private struct BakeReaderTabViewStyle: TabViewStyle, Equatable {
+@MainActor
+private struct BakeReaderTabViewStyle: @MainActor TabViewStyle, @MainActor Equatable {
   let counters: StripEvaluationCounters
 
   nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
@@ -385,7 +393,6 @@ private struct BakeReaderTabViewStyle: TabViewStyle, Equatable {
     )
   }
 
-  @MainActor
   func makeBody(
     configuration: TabViewStyleBodyConfiguration
   ) -> some View {
@@ -421,7 +428,7 @@ private struct BakeReaderStripItemView: View, Equatable {
   let item: TabViewStyleItemConfiguration
   let counters: StripEvaluationCounters
 
-  nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
+  static func == (lhs: Self, rhs: Self) -> Bool {
     lhs.item.index == rhs.item.index && lhs.counters === rhs.counters
   }
 
@@ -438,7 +445,8 @@ private struct BakeReadingProbe: View {
   let counters: StripEvaluationCounters
 
   var body: some View {
-    counters.record(index: bakeProbeIndex)
+    // This harness evaluates bodies on the main actor.
+    let _ = MainActor.assumeIsolated { [counters] in counters.record(index: bakeProbeIndex) }
     return Text(isFocused ? "*" : ".")
   }
 }

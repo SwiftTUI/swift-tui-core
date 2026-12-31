@@ -104,7 +104,8 @@ struct ScopedStyleAnimationTests {
     var count = 0
   }
 
-  private struct RuntimeBaseOverride: View {
+  @MainActor
+  private struct RuntimeBaseOverride: @MainActor View {
     var probe: CompletionProbe
     var animated: Bool
     @State private var changed = false

@@ -123,7 +123,7 @@ extension FrameworkStressControlBindingTests {
 }
 
 @MainActor
-private struct ControlStress001Fixture: View {
+private struct ControlStress001Fixture: @MainActor View {
   let probe: ControlStressProbe<[Int]>
   @State private var generation = 0
   @State private var isEnabled = true
@@ -167,7 +167,7 @@ extension FrameworkStressControlBindingTests {
 }
 
 @MainActor
-private struct ControlStress002Fixture: View {
+private struct ControlStress002Fixture: @MainActor View {
   let probe: ControlStressProbe<[Int]>
   @State private var isReversed = false
 
@@ -213,7 +213,7 @@ extension FrameworkStressControlBindingTests {
 }
 
 @MainActor
-private struct ControlStress003Fixture: View {
+private struct ControlStress003Fixture: @MainActor View {
   let probe: ControlStressProbe<Int>
   @State private var isEnabled = true
 
@@ -261,7 +261,7 @@ extension FrameworkStressControlBindingTests {
 }
 
 @MainActor
-private struct ControlStress004Fixture: View {
+private struct ControlStress004Fixture: @MainActor View {
   let probe: ControlStressProbe<[Int]>
   @State private var generation = 0
   @State private var isDestructive = false
@@ -316,7 +316,7 @@ extension FrameworkStressControlBindingTests {
 }
 
 @MainActor
-private struct ControlStress005Fixture: View {
+private struct ControlStress005Fixture: @MainActor View {
   let first: ControlStressProbe<Bool>
   let second: ControlStressProbe<Bool>
   @State private var usesSecond = false
@@ -381,7 +381,7 @@ private final class ControlStress006Probe {
 }
 
 @MainActor
-private struct ControlStress006Fixture: View {
+private struct ControlStress006Fixture: @MainActor View {
   let probe: ControlStress006Probe
   @State private var isReversed = false
 
@@ -426,7 +426,7 @@ extension FrameworkStressControlBindingTests {
 }
 
 @MainActor
-private struct ControlStress007Fixture: View {
+private struct ControlStress007Fixture: @MainActor View {
   let probe: ControlStressProbe<Bool>
   @State private var externalRevision = 0
 
@@ -473,7 +473,7 @@ extension FrameworkStressControlBindingTests {
 }
 
 @MainActor
-private struct ControlStress008Fixture: View {
+private struct ControlStress008Fixture: @MainActor View {
   let selection: ControlStressProbe<String>
   @State private var includesPrefix = false
 
@@ -528,7 +528,7 @@ extension FrameworkStressControlBindingTests {
 }
 
 @MainActor
-private struct ControlStress009Fixture: View {
+private struct ControlStress009Fixture: @MainActor View {
   let first: ControlStressProbe<String>
   let second: ControlStressProbe<String>
   @State private var usesSecond = false
@@ -577,7 +577,7 @@ extension FrameworkStressControlBindingTests {
 }
 
 @MainActor
-private struct ControlStress010Fixture: View {
+private struct ControlStress010Fixture: @MainActor View {
   let selection: ControlStressProbe<String>
   @State private var isEnabled = true
   @State private var isReversed = false
@@ -690,7 +690,7 @@ extension FrameworkStressControlBindingTests {
 }
 
 @MainActor
-private struct ControlStress013Fixture: View {
+private struct ControlStress013Fixture: @MainActor View {
   let first: ControlStressProbe<Int>
   let second: ControlStressProbe<Int>
   @State private var usesSecond = false
@@ -735,7 +735,7 @@ extension FrameworkStressControlBindingTests {
 }
 
 @MainActor
-private struct ControlStress014Fixture: View {
+private struct ControlStress014Fixture: @MainActor View {
   let value: ControlStressProbe<Int>
   @State private var usesReplacementRange = false
 
@@ -783,7 +783,7 @@ extension FrameworkStressControlBindingTests {
 }
 
 @MainActor
-private struct ControlStress015Fixture: View {
+private struct ControlStress015Fixture: @MainActor View {
   let integer: ControlStressProbe<Int>
   let double: ControlStressProbe<Double>
   @State private var usesDouble = false
@@ -832,7 +832,7 @@ extension FrameworkStressControlBindingTests {
 }
 
 @MainActor
-private struct ControlStress016Fixture: View {
+private struct ControlStress016Fixture: @MainActor View {
   let value: ControlStressProbe<Int>
   @State private var externalRevision = 0
 
@@ -876,7 +876,7 @@ extension FrameworkStressControlBindingTests {
 }
 
 @MainActor
-private struct ControlStress017Fixture: View {
+private struct ControlStress017Fixture: @MainActor View {
   let first: ControlStressProbe<Int>
   let second: ControlStressProbe<Int>
   @State private var usesSecond = false
@@ -918,7 +918,7 @@ extension FrameworkStressControlBindingTests {
 }
 
 @MainActor
-private struct ControlStress018Fixture: View {
+private struct ControlStress018Fixture: @MainActor View {
   let value: ControlStressProbe<Int>
   @State private var usesRaisedMinimum = false
 
@@ -962,7 +962,7 @@ extension FrameworkStressControlBindingTests {
 }
 
 @MainActor
-private struct ControlStress019Fixture: View {
+private struct ControlStress019Fixture: @MainActor View {
   let value: ControlStressProbe<Int>
   @State private var usesLargeStep = false
 
@@ -1006,7 +1006,7 @@ extension FrameworkStressControlBindingTests {
 }
 
 @MainActor
-private struct ControlStress020Fixture: View {
+private struct ControlStress020Fixture: @MainActor View {
   let value: ControlStressProbe<Int>
   @State private var isEnabled = true
   @State private var externalRevision = 0
@@ -1070,7 +1070,7 @@ private final class ControlStress021Probe {
 }
 
 @MainActor
-private struct ControlStress021Fixture: View {
+private struct ControlStress021Fixture: @MainActor View {
   let probe: ControlStress021Probe
   @State private var isReversed = false
 
@@ -1121,7 +1121,7 @@ extension FrameworkStressControlBindingTests {
 }
 
 @MainActor
-private struct ControlStress022Fixture: View {
+private struct ControlStress022Fixture: @MainActor View {
   let expansion: ControlStressProbe<Bool>
   @State private var isEnabled = true
   @State private var externalRevision = 0
@@ -1169,7 +1169,7 @@ extension FrameworkStressControlBindingTests {
 }
 
 @MainActor
-private struct ControlStress023Fixture: View {
+private struct ControlStress023Fixture: @MainActor View {
   let probe: ControlStressProbe<[Int]>
   @State private var isReversed = false
 
@@ -1215,7 +1215,7 @@ extension FrameworkStressControlBindingTests {
 }
 
 @MainActor
-private struct ControlStress024Fixture: View {
+private struct ControlStress024Fixture: @MainActor View {
   let opened: ControlStressProbe<[String]>
   @State private var usesReplacement = false
 
@@ -1273,7 +1273,7 @@ extension FrameworkStressControlBindingTests {
 }
 
 @MainActor
-private struct ControlStress025Fixture: View {
+private struct ControlStress025Fixture: @MainActor View {
   static let fieldIdentity = testIdentity("ControlStress025", "Field")
 
   let text: ControlStressProbe<String>

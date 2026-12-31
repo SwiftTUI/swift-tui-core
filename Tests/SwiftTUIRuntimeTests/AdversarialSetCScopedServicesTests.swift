@@ -53,9 +53,7 @@ struct AdversarialSetCScopedServicesTests {
     defer { log.entries.removeAll() }
     let provider = SetCServiceProvider()
     provider.publish("own")
-    LiveFocusedValuesRegistry.register(scope: first.stateGraphScopeID) { [weak provider] in
-      provider?.values
-    }
+    provider.attach(to: first)
     resolve(
       SetCServiceLeaf(log: log).environment(\.imageResourceRoots, ["own"]),
       graph: first, id: 23)
@@ -112,14 +110,10 @@ struct AdversarialSetCScopedServicesTests {
     let graph = ViewGraph()
     let provider = SetCServiceProvider()
     provider.publish("a")
-    LiveFocusedValuesRegistry.register(scope: graph.stateGraphScopeID) { [weak provider] in
-      provider?.values
-    }
+    provider.attach(to: graph)
     let log = SetCServiceLog()
     defer { log.entries.removeAll() }
-    var declaration = EnvironmentValues()
-    declaration.focusedValues.setCTitle = "snapshot"
-    resolve(SetCServiceLeaf(log: log).padding(1), graph: graph, id: id, environment: declaration)
+    resolve(SetCServiceLeaf(log: log).padding(1), graph: graph, id: id)
     let entry = try #require(log.entries.last)
     try #require(entry.title() == "a")
     let oldBinding = try #require(entry.binding())
@@ -181,7 +175,16 @@ extension FocusedValues {
 private final class SetCServiceProvider {
   var a = 1
   var b = 2
-  var values: FocusedValues?
+  /// Stands in for the graph's run loop, publishing `values` as the graph's
+  /// live focused values.
+  private var graph: ViewGraph?
+  var values: FocusedValues? {
+    didSet { graph?.publishFocusedValuesForTesting(values ?? FocusedValues()) }
+  }
+  func attach(to graph: ViewGraph) {
+    self.graph = graph
+    graph.publishFocusedValuesForTesting(values ?? FocusedValues())
+  }
   func publish(_ title: String, second: Bool = false) {
     var next = FocusedValues()
     next.setCTitle = title
@@ -206,7 +209,8 @@ private final class SetCServiceLog {
   var entries: [Entry] = []
 }
 
-private struct SetCServiceLeaf: View {
+@MainActor
+private struct SetCServiceLeaf: @MainActor View {
   @Environment(\.imageResourceRoots) var roots
   @FocusedValue(\.setCTitle) var title
   @FocusedBinding(\.setCNumber) var number

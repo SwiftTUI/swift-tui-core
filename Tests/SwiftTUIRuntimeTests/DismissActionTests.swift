@@ -455,7 +455,8 @@ extension DismissItem? {
 
 /// Reads the two values under `name`. Its button calls the action between two
 /// marks, so the log shows what the call did before it returned.
-private struct DismissReader: View {
+@MainActor
+private struct DismissReader: @MainActor View {
   let name: String
   let log: DismissLog
   @Environment(\.dismiss) private var dismiss
@@ -475,7 +476,8 @@ enum DismissPresentation: String, CaseIterable, Sendable {
   case sheet, fullScreenCover, popover
 }
 
-private struct DismissPresenterFixture: View {
+@MainActor
+private struct DismissPresenterFixture: @MainActor View {
   let log: DismissLog
   let presentation: DismissPresentation
   @State private var isShown = false
@@ -504,12 +506,14 @@ private struct DismissPresenterFixture: View {
   }
 }
 
-private struct DismissAfterSavingFixture: View {
+@MainActor
+private struct DismissAfterSavingFixture: @MainActor View {
   let log: DismissLog
   let saved: AsyncStream<Void>
   @State private var isShown = false
 
-  private struct Editor: View {
+  @MainActor
+  private struct Editor: @MainActor View {
     let log: DismissLog
     let saved: AsyncStream<Void>
     @Environment(\.dismiss) private var dismiss
@@ -531,7 +535,8 @@ private struct DismissAfterSavingFixture: View {
   }
 }
 
-private struct DismissItemFixture: View {
+@MainActor
+private struct DismissItemFixture: @MainActor View {
   let log: DismissLog
   @State private var item: DismissItem?
 
@@ -554,11 +559,13 @@ private struct DismissItemFixture: View {
   }
 }
 
-private struct DismissNestedFixture: View {
+@MainActor
+private struct DismissNestedFixture: @MainActor View {
   let log: DismissLog
   @State private var isOuterShown = false
 
-  private struct Outer: View {
+  @MainActor
+  private struct Outer: @MainActor View {
     let log: DismissLog
     @State private var isInnerShown = false
 
@@ -587,7 +594,8 @@ private struct DismissNestedFixture: View {
   }
 }
 
-private struct DismissToastFixture: View {
+@MainActor
+private struct DismissToastFixture: @MainActor View {
   let log: DismissLog
   @State private var isFirstShown = false
   @State private var isSecondShown = false
@@ -607,7 +615,8 @@ private struct DismissToastFixture: View {
 }
 
 /// The presenter's own properties, used in the closure of its sheet.
-private struct DismissInlineFixture: View {
+@MainActor
+private struct DismissInlineFixture: @MainActor View {
   let log: DismissLog
   @State private var isShown = false
   @Environment(\.dismiss) private var dismiss
@@ -631,13 +640,15 @@ enum DismissPrompt: String, CaseIterable, Sendable {
 }
 
 /// A view that asks before it closes. Alone, or as the content of a sheet.
-private struct DismissPromptFixture: View {
+@MainActor
+private struct DismissPromptFixture: @MainActor View {
   let log: DismissLog
   let prompt: DismissPrompt
   let isInSheet: Bool
   @State private var isSheetShown = false
 
-  private struct Editor: View {
+  @MainActor
+  private struct Editor: @MainActor View {
     let log: DismissLog
     let prompt: DismissPrompt
     @State private var isPromptShown = false
@@ -684,7 +695,8 @@ private struct DismissPromptFixture: View {
   }
 }
 
-private struct DismissMenuFixture: View {
+@MainActor
+private struct DismissMenuFixture: @MainActor View {
   let log: DismissLog
   @State private var isShown = false
 
@@ -698,7 +710,8 @@ private struct DismissMenuFixture: View {
 
 /// A stack with a path, a Boolean destination and an item destination. Alone,
 /// or as the content of a sheet.
-private struct DismissNavigationFixture: View {
+@MainActor
+private struct DismissNavigationFixture: @MainActor View {
   let log: DismissLog
   let isInSheet: Bool
   @State private var isSheetShown = false
@@ -744,7 +757,8 @@ private struct DismissNavigationFixture: View {
   }
 }
 
-private struct DismissRetargetFixture: View {
+@MainActor
+private struct DismissRetargetFixture: @MainActor View {
   let log: DismissLog
   @State private var usesSecond = false
   @State private var isFirstShown = false

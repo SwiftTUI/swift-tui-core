@@ -460,7 +460,7 @@ private final class SetAAnnouncementHarness {
 }
 
 @MainActor
-private struct SetAAnnouncementFixture: View {
+private struct SetAAnnouncementFixture: @MainActor View {
   @State private var refreshes = 0
 
   var body: some View {

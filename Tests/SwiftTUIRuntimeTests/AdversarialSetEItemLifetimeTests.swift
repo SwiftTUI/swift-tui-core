@@ -52,7 +52,8 @@ private struct SetERefreshItem: Identifiable, Sendable {
   let payload: Int
 }
 
-private struct SetERefreshContent: View {
+@MainActor
+private struct SetERefreshContent: @MainActor View {
   let item: SetERefreshItem
   let replace: @MainActor () -> Void
   let keep: @MainActor () -> Void
@@ -71,7 +72,8 @@ private struct SetERefreshContent: View {
   }
 }
 
-private struct SetEItemLifetimeRoot: View {
+@MainActor
+private struct SetEItemLifetimeRoot: @MainActor View {
   let kind: Int
   let probe: SetEItemProbe
   @State private var item: SetERefreshItem?

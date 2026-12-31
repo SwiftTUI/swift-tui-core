@@ -484,7 +484,8 @@ extension CompositeAccessibilityTests {
     #expect(nodes().contains { $0.label == "Dismissals 1" })
   }
 }
-private struct AccessiblePresentationVariant: View {
+@MainActor
+private struct AccessiblePresentationVariant: @MainActor View {
   let variant: Int
   @State private var presented = false
   @State private var dismissals = 0
@@ -560,7 +561,8 @@ private struct ChangingAccessibleTabStyleFixture: View {
   }
 }
 
-private struct AuthoredTabKeyboardFixture: View {
+@MainActor
+private struct AuthoredTabKeyboardFixture: @MainActor View {
   let overflow: Bool
   @State private var selection = "one"
   @State private var authored = 0

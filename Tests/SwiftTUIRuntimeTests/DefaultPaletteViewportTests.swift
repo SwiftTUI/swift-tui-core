@@ -150,7 +150,7 @@ private final class PaletteViewportProbe {
 }
 
 @MainActor
-private struct PaletteViewportFixture: View {
+private struct PaletteViewportFixture: @MainActor View {
   let probe: PaletteViewportProbe
   var commandCount = 20
   @State private var isPresented = true

@@ -128,7 +128,8 @@ private final class EvaluationCounter {
   }
 }
 
-private struct ContentEvaluationProbe: View {
+@MainActor
+private struct ContentEvaluationProbe: @MainActor View {
   let counter: EvaluationCounter
 
   var body: some View {
@@ -140,7 +141,8 @@ private struct ContentEvaluationProbe: View {
 /// Two metadata-only `.focusable()` containers; the probe lives inside the
 /// first. No bindings, handlers, or framework focus readers anywhere on the
 /// containers' root paths.
-private struct ChromeOnlyFocusRoot: View {
+@MainActor
+private struct ChromeOnlyFocusRoot: @MainActor View {
   let contentCounter: EvaluationCounter
 
   var body: some View {
@@ -155,7 +157,8 @@ private struct ChromeOnlyFocusRoot: View {
   }
 }
 
-private struct ChromeOnlyButtonRoot: View {
+@MainActor
+private struct ChromeOnlyButtonRoot: @MainActor View {
   let contentCounter: EvaluationCounter
 
   var body: some View {
@@ -172,7 +175,8 @@ private struct ChromeOnlyButtonRoot: View {
   }
 }
 
-private struct ChromeOnlyListRoot: View {
+@MainActor
+private struct ChromeOnlyListRoot: @MainActor View {
   let contentCounter: EvaluationCounter
   @State private var selection = 0
 

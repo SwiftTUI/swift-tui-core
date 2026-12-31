@@ -448,7 +448,6 @@ private struct OpaqueProgressViewStyle: ProgressViewStyle {
 private struct TintedTestButtonStyle: ButtonStyle, Equatable {
   let tint: Int
 
-  @MainActor
   func makeBody(configuration: ButtonStyleConfiguration) -> some View {
     configuration.label
   }
@@ -457,7 +456,6 @@ private struct TintedTestButtonStyle: ButtonStyle, Equatable {
 private struct OpaqueTestButtonStyle: ButtonStyle {
   let onTap: @Sendable () -> Void
 
-  @MainActor
   func makeBody(configuration: ButtonStyleConfiguration) -> some View {
     configuration.label
   }

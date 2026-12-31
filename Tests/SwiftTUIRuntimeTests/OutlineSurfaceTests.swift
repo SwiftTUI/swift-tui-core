@@ -69,7 +69,8 @@ struct OutlineSurfaceTests {
     var environmentValues = EnvironmentValues()
     environmentValues.focusedIdentity = testIdentity("OutlineList")
 
-    let artifacts = DefaultRenderer().render(
+    let renderer = DefaultRenderer()
+    let artifacts = renderer.render(
       List(
         [
           OutlineNode(
@@ -108,10 +109,16 @@ struct OutlineSurfaceTests {
     #expect(surface.contains("  │ ╰─  Tests"))
     #expect(surface.contains("  Package.swift"))
     #expect(
-      registry.dispatch(identity: testIdentity("OutlineList"), keyPress: KeyPress(.arrowDown)))
+      renderer.withOwnRegistry {
+        registry.dispatch(identity: testIdentity("OutlineList"), keyPress: KeyPress(.arrowDown))
+      }
+    )
     #expect(box.value == "app")
     #expect(
-      registry.dispatch(identity: testIdentity("OutlineList"), keyPress: KeyPress(.arrowDown)))
+      renderer.withOwnRegistry {
+        registry.dispatch(identity: testIdentity("OutlineList"), keyPress: KeyPress(.arrowDown))
+      }
+    )
     #expect(box.value == "tests")
   }
 

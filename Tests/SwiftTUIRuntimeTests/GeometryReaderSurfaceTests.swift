@@ -155,7 +155,7 @@ struct GeometryReaderSurfaceTests {
     var environmentValues = EnvironmentValues()
     environmentValues.terminalSize = CellSize(width: 52, height: 13)
 
-    let artifacts = DefaultRenderer().render(
+    let artifacts = DefaultRenderer(liveGraphs: .mainActor).render(
       GeometryReader { proxy in
         Text("Geometry \(proxy.size.width)x\(proxy.size.height)")
       },
@@ -174,7 +174,7 @@ struct GeometryReaderSurfaceTests {
     var environmentValues = EnvironmentValues()
     environmentValues.terminalSize = CellSize(width: 52, height: 13)
 
-    let artifacts = DefaultRenderer().render(
+    let artifacts = DefaultRenderer(liveGraphs: .mainActor).render(
       GeometryReader { proxy in
         Text("\(proxy.size.width)x\(proxy.size.height)")
       },
@@ -192,7 +192,7 @@ struct GeometryReaderSurfaceTests {
     var environmentValues = EnvironmentValues()
     environmentValues.terminalSize = CellSize(width: 40, height: 10)
 
-    let artifacts = DefaultRenderer().render(
+    let artifacts = DefaultRenderer(liveGraphs: .mainActor).render(
       GeometryReader { proxy in
         Text(proxy.size == CellSize(width: 7, height: 2) ? "Y" : "N")
       }
@@ -213,7 +213,7 @@ struct GeometryReaderSurfaceTests {
     var environmentValues = EnvironmentValues()
     environmentValues.terminalSize = CellSize(width: 40, height: 10)
 
-    let artifacts = DefaultRenderer().render(
+    let artifacts = DefaultRenderer(liveGraphs: .mainActor).render(
       GeometryReader { proxy in
         EnvironmentReader(\.terminalSize) { terminalSize in
           Text(
@@ -238,7 +238,7 @@ struct GeometryReaderSurfaceTests {
     var environmentValues = EnvironmentValues()
     environmentValues.terminalSize = CellSize(width: 10, height: 5)
 
-    let artifacts = DefaultRenderer().render(
+    let artifacts = DefaultRenderer(liveGraphs: .mainActor).render(
       GeometryReader { proxy in
         Text(proxy.size == CellSize(width: 6, height: 3) ? "Y" : "N")
       }
@@ -259,7 +259,7 @@ struct GeometryReaderSurfaceTests {
     var environmentValues = EnvironmentValues()
     environmentValues.terminalSize = CellSize(width: 10, height: 5)
 
-    let artifacts = DefaultRenderer().render(
+    let artifacts = DefaultRenderer(liveGraphs: .mainActor).render(
       GeometryReader { proxy in
         Text(proxy.size == CellSize(width: 8, height: 3) ? "Y" : "N")
       }
@@ -280,7 +280,7 @@ struct GeometryReaderSurfaceTests {
     var environmentValues = EnvironmentValues()
     environmentValues.terminalSize = CellSize(width: 40, height: 10)
 
-    let artifacts = DefaultRenderer().render(
+    let artifacts = DefaultRenderer(liveGraphs: .mainActor).render(
       GeometryReader { proxy in
         Text(proxy.size == CellSize(width: 1, height: 1) ? "Y" : "N")
       }
@@ -308,7 +308,7 @@ struct GeometryReaderSurfaceTests {
     var environmentValues = EnvironmentValues()
     environmentValues.terminalSize = CellSize(width: 40, height: 10)
 
-    let artifacts = DefaultRenderer().render(
+    let artifacts = DefaultRenderer(liveGraphs: .mainActor).render(
       GeometryReader { proxy in
         Text(proxy.size == CellSize(width: 8, height: 10) ? "Y" : "N")
       }
@@ -332,7 +332,7 @@ struct GeometryReaderSurfaceTests {
       width: 10, height: 20, source: .reported
     )
 
-    let artifacts = DefaultRenderer().render(
+    let artifacts = DefaultRenderer(liveGraphs: .mainActor).render(
       GeometryReader { proxy in
         Text("Aspect \(Int(proxy.cellPixelMetrics.aspectRatio * 10))")
       },
@@ -351,7 +351,7 @@ struct GeometryReaderSurfaceTests {
     var environmentValues = EnvironmentValues()
     environmentValues.terminalSize = CellSize(width: 40, height: 10)
 
-    let artifacts = DefaultRenderer().render(
+    let artifacts = DefaultRenderer(liveGraphs: .mainActor).render(
       GeometryReader { proxy in
         Text(proxy.cellPixelMetrics.source == .estimated ? "est" : "rep")
       },
@@ -369,7 +369,7 @@ struct GeometryReaderSurfaceTests {
     var environmentValues = EnvironmentValues()
     environmentValues.terminalSize = CellSize(width: 40, height: 10)
 
-    let artifacts = DefaultRenderer().render(
+    let artifacts = DefaultRenderer(liveGraphs: .mainActor).render(
       DivergentProposalLayout {
         GeometryReader { proxy in
           Text(proxy.size == CellSize(width: 9, height: 3) ? "Y" : "N")
@@ -392,7 +392,7 @@ struct GeometryReaderSurfaceTests {
     environmentValues.terminalSize = CellSize(width: 40, height: 10)
     var realizationCount = 0
 
-    let artifacts = DefaultRenderer().render(
+    let artifacts = DefaultRenderer(liveGraphs: .mainActor).render(
       RepeatedMeasurementLayout {
         GeometryReader { proxy in
           countedGeometryText(
@@ -415,7 +415,7 @@ struct GeometryReaderSurfaceTests {
 
   @Test("state inside geometry reader content persists across resize")
   func stateInsideGeometryReaderContentPersistsAcrossResize() throws {
-    let renderer = DefaultRenderer()
+    let renderer = DefaultRenderer(liveGraphs: .mainActor)
     var environmentValues = EnvironmentValues()
     environmentValues.terminalSize = CellSize(width: 20, height: 6)
     let firstActionRegistry = ActionRegistry()
@@ -595,7 +595,8 @@ private struct GeometryCounterBody: View {
   }
 }
 
-private struct GeometryReaderAutonomousTaskProbe: View {
+@MainActor
+private struct GeometryReaderAutonomousTaskProbe: @MainActor View {
   let taskRecorder: GeometryReaderAutonomousTaskRecorder
   @State private var count = 0
 
@@ -750,7 +751,8 @@ private enum RealizedWidthPreference: PreferenceKey {
   static func reduce(value: inout Int, nextValue: () -> Int) { value = nextValue() }
 }
 
-private struct WidthPreferenceScene: View {
+@MainActor
+private struct WidthPreferenceScene: @MainActor View {
   @State private var measured = 0
   @State private var expanded = false
 
@@ -809,7 +811,8 @@ private final class LatePreferenceModel {
   var extra = 0
 }
 
-private struct LatePreferenceScene: View {
+@MainActor
+private struct LatePreferenceScene: @MainActor View {
   let log: LatePreferenceLog
   let replace: Bool
   var model: LatePreferenceModel?

@@ -497,7 +497,7 @@ private struct SetBDuplicateKeyRecord: Encodable {
 }
 
 @MainActor
-private struct SetBPairRoot: View {
+private struct SetBPairRoot: @MainActor View {
   let probe: SetBReloadProbe
   @State private var a: Int
   @State private var b: Int
@@ -518,7 +518,7 @@ private struct SetBPairRoot: View {
 }
 
 @MainActor
-private struct SetBFocusButtons: View {
+private struct SetBFocusButtons: @MainActor View {
   let version: String
 
   var body: some View {
@@ -532,7 +532,7 @@ private struct SetBFocusButtons: View {
 }
 
 @MainActor
-private struct SetBFocusCounter: View {
+private struct SetBFocusCounter: @MainActor View {
   let version: String
   @State private var count = 0
 
@@ -547,7 +547,7 @@ private struct SetBFocusCounter: View {
 }
 
 @MainActor
-private struct SetBTabCounter: View {
+private struct SetBTabCounter: @MainActor View {
   let label: String
   let probe: SetBReloadProbe
   @State private var count: Int
@@ -565,7 +565,7 @@ private struct SetBTabCounter: View {
 }
 
 @MainActor
-private struct SetBTabRootPlain: View {
+private struct SetBTabRootPlain: @MainActor View {
   let probe: SetBReloadProbe
   @State private var selection: Int
 
@@ -584,7 +584,7 @@ private struct SetBTabRootPlain: View {
 }
 
 @MainActor
-private struct SetBTabRootWrappedB: View {
+private struct SetBTabRootWrappedB: @MainActor View {
   let probe: SetBReloadProbe
   @State private var selection: Int
 
@@ -603,7 +603,7 @@ private struct SetBTabRootWrappedB: View {
 }
 
 @MainActor
-private struct SetBOneSlotRoot: View {
+private struct SetBOneSlotRoot: @MainActor View {
   let probe: SetBReloadProbe
   @State private var count: Int
 
@@ -619,7 +619,7 @@ private struct SetBOneSlotRoot: View {
 }
 
 @MainActor
-private struct SetBTwoSlotRoot: View {
+private struct SetBTwoSlotRoot: @MainActor View {
   let probe: SetBReloadProbe
   @State private var count: Int
   @State private var extra: Int
@@ -637,7 +637,7 @@ private struct SetBTwoSlotRoot: View {
 }
 
 @MainActor
-private struct SetBCostRoot: View {
+private struct SetBCostRoot: @MainActor View {
   let probe: SetBReloadProbe
   @State private var payload = SetBCountingPayload(value: 1)
 
@@ -648,7 +648,7 @@ private struct SetBCostRoot: View {
 }
 
 @MainActor
-private struct SetBStaticRoot: View {
+private struct SetBStaticRoot: @MainActor View {
   let probe: SetBReloadProbe
   let version: String
 

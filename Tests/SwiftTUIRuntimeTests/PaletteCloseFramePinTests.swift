@@ -1,5 +1,6 @@
 import SwiftTUIGraph
 @_spi(Testing) import SwiftTUITestSupport
+import Synchronization
 import Testing
 
 @testable import SwiftTUICore
@@ -150,6 +151,10 @@ private struct PaletteCycleObservation {
   var maxInvalidationConflicts = 0
 }
 
+private final class ConflictCountsByFrame: Sendable {
+  let storage = Mutex<[UInt64: Int]>([:])
+}
+
 @MainActor
 private final class PaletteClosePinHarness {
   private let terminal: FrameRecordingTerminalHost
@@ -157,7 +162,7 @@ private final class PaletteClosePinHarness {
   private let scheduler: FrameScheduler
   private let diagnosticsRecorder: ResolveWorkRecorder
   private var acquiredFrames = 0
-  private var conflictCountsByFrame: [UInt64: Int] = [:]
+  private let conflictCountsByFrame = ConflictCountsByFrame()
   private let previousTraceEnabled: Bool
 
   init(rowCount: Int) throws {
@@ -195,8 +200,10 @@ private final class PaletteClosePinHarness {
     previousTraceEnabled = ReuseDenialTrace.isEnabled
     ReuseDenialTrace.reset()
     ReuseDenialTrace.isEnabled = true
-    ReuseDenialTrace.onFrameSummary = { [weak self] frameID, reasonCounts in
-      self?.conflictCountsByFrame[frameID] = reasonCounts[.invalidationConflict] ?? 0
+    ReuseDenialTrace.onFrameSummary = { [conflictCountsByFrame] frameID, reasonCounts in
+      conflictCountsByFrame.storage.withLock {
+        $0[frameID] = reasonCounts[.invalidationConflict] ?? 0
+      }
     }
 
     scheduler.requestInvalidation(of: [runLoop.rootIdentity])
@@ -257,7 +264,7 @@ private final class PaletteClosePinHarness {
     _ interaction: () async throws -> Void
   ) async throws -> PaletteCycleObservation {
     diagnosticsRecorder.reset()
-    conflictCountsByFrame.removeAll()
+    conflictCountsByFrame.storage.withLock { $0.removeAll() }
     try await interaction()
     // The last frame's trace counters have not been dumped yet -- fold the
     // still-accumulating histogram in as that frame's summary.
@@ -266,7 +273,7 @@ private final class PaletteClosePinHarness {
     observation.maxResolvedNodesComputed =
       diagnosticsRecorder.resolvedNodesComputedPerFrame.max() ?? 0
     observation.maxInvalidationConflicts = max(
-      conflictCountsByFrame.values.max() ?? 0,
+      conflictCountsByFrame.storage.withLock { $0.values.max() } ?? 0,
       residualConflicts
     )
     return observation
@@ -318,30 +325,32 @@ private final class PaletteClosePinHarness {
   }
 }
 
-/// Captures each committed frame's `resolvedNodesComputed`. Main-actor
-/// isolation makes the class implicitly `Sendable` for the sink protocol.
-@MainActor
+/// Captures each committed frame's `resolvedNodesComputed`.
 private final class ResolveWorkRecorder: FrameDiagnosticSink {
-  private(set) var resolvedNodesComputedPerFrame: [Int] = []
+  private let _resolvedNodesComputedPerFrame = Mutex<[Int]>([])
+
+  var resolvedNodesComputedPerFrame: [Int] {
+    _resolvedNodesComputedPerFrame.withLock { $0 }
+  }
 
   func record(_ sample: RuntimeFrameSample) {
     guard case .committed(let committed) = sample else {
       return
     }
-    resolvedNodesComputedPerFrame.append(
-      committed.diagnostics.work.resolvedNodesComputed
-    )
+    let count = committed.diagnostics.work.resolvedNodesComputed
+    _resolvedNodesComputedPerFrame.withLock { $0.append(count) }
   }
 
   func reset() {
-    resolvedNodesComputedPerFrame.removeAll()
+    _resolvedNodesComputedPerFrame.withLock { $0.removeAll() }
   }
 }
 
 /// The perf fixture's shape at test scale: a trigger button above a static
 /// grid presenting a command palette
 /// (`SheetOpenLatencyScenario` is the release-lane twin).
-private struct PaletteClosePinRoot: View {
+@MainActor
+private struct PaletteClosePinRoot: @MainActor View {
   let rowCount: Int
   @State private var paletteShown = false
 

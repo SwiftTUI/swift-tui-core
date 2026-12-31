@@ -226,7 +226,7 @@ private final class LockedBoxLocal<T> {
 }
 
 @MainActor
-private struct GallerySimulator: View {
+private struct GallerySimulator: @MainActor View {
   static func reset() {}
 
   @State private var isPaletteOpen: Bool = false
@@ -253,7 +253,7 @@ private struct GallerySimulator: View {
 }
 
 @MainActor
-private struct WrappedGallerySimulator: View {
+private struct WrappedGallerySimulator: @MainActor View {
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
       GallerySimulator()
@@ -262,7 +262,7 @@ private struct WrappedGallerySimulator: View {
 }
 
 @MainActor
-private struct PaletteDupProbeRoot: View {
+private struct PaletteDupProbeRoot: @MainActor View {
   static let tickSource = LockedBoxLocal<Int>(initial: 0)
 
   @State private var tick: Int = 0
@@ -283,7 +283,7 @@ private struct PaletteDupProbeRoot: View {
 }
 
 @MainActor
-private struct GalleryStyleOuter: View {
+private struct GalleryStyleOuter: @MainActor View {
   @State private var selection: Int = 0
 
   static let selectionSink = LockedBoxLocal<Int>(initial: 0)

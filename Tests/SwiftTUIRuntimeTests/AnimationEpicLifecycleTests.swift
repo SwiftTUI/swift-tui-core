@@ -236,7 +236,8 @@ struct AnimationEpicLifecycleTests {
     #expect(probe.events == ["finished"])
   }
 
-  private struct LiveMotionFixture: View {
+  @MainActor
+  private struct LiveMotionFixture: @MainActor View {
     let probe: Probe
     let family: String
     @State private var moved = false
@@ -295,7 +296,8 @@ struct AnimationEpicLifecycleTests {
     #expect((probe.values.last ?? 0) > (pose ?? 0))
   }
 
-  private struct TimelineMotionFixture: View {
+  @MainActor
+  private struct TimelineMotionFixture: @MainActor View {
     let probe: Probe
     @State private var reduced = false
     var body: some View {
@@ -313,7 +315,8 @@ struct AnimationEpicLifecycleTests {
     }
   }
 
-  private struct KeyframeFixture: View {
+  @MainActor
+  private struct KeyframeFixture: @MainActor View {
     let probe: Probe
     @State private var trigger = 0
     @State private var reduced = false
@@ -332,7 +335,8 @@ struct AnimationEpicLifecycleTests {
     }
   }
 
-  private struct PhaseFixture: View {
+  @MainActor
+  private struct PhaseFixture: @MainActor View {
     let probe: Probe
     @State private var trigger = 0
     @State private var reduced = false

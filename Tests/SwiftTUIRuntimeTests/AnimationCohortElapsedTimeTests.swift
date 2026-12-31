@@ -1,6 +1,7 @@
 import SwiftTUICore
 @_spi(Testing) import SwiftTUITestSupport
 import SwiftTUIViews
+import Synchronization
 import Testing
 
 @_spi(Launch) @_spi(Testing) @testable import SwiftTUIRuntime
@@ -119,7 +120,7 @@ private final class CohortLedger {
 /// `count` members, each member owns its state and starts a finite curve when
 /// it appears, and its completion removes it from the list.
 @MainActor
-private struct CohortFixture: View {
+private struct CohortFixture: @MainActor View {
   let count: Int
   let ledger: CohortLedger
   @State private var members: [Int] = []
@@ -144,7 +145,7 @@ private struct CohortFixture: View {
 }
 
 @MainActor
-private struct CohortMember: View {
+private struct CohortMember: @MainActor View {
   let ledger: CohortLedger
   let onCompletion: @MainActor @Sendable () -> Void
   @State private var wide = false
@@ -220,25 +221,40 @@ private final class CohortHarness {
   }
 }
 
-@MainActor
 private final class CohortSampleSink: FrameDiagnosticSink {
-  private(set) var committed: [CommittedFrameSample] = []
-  var renderCost: Duration = .zero
+  private struct State {
+    var committed: [CommittedFrameSample] = []
+    var renderCost: Duration = .zero
+  }
+
+  private let state = Mutex(State())
   private let clock: VirtualFrameClock
 
-  nonisolated init(clock: VirtualFrameClock) {
+  var committed: [CommittedFrameSample] {
+    state.withLock { $0.committed }
+  }
+
+  var renderCost: Duration {
+    get { state.withLock { $0.renderCost } }
+    set { state.withLock { $0.renderCost = newValue } }
+  }
+
+  init(clock: VirtualFrameClock) {
     self.clock = clock
   }
 
   func record(_ sample: RuntimeFrameSample) {
     guard case .committed(let committedSample) = sample else { return }
-    committed.append(committedSample)
-    if renderCost > .zero {
-      clock.advance(by: renderCost)
+    let cost = state.withLock { state -> Duration in
+      state.committed.append(committedSample)
+      return state.renderCost
+    }
+    if cost > .zero {
+      clock.advance(by: cost)
     }
   }
 
   func reset() {
-    committed.removeAll()
+    state.withLock { $0.committed.removeAll() }
   }
 }

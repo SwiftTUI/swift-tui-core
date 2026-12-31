@@ -12,7 +12,6 @@ import Testing
 // mechanisms is pinned here via update(in:) event logs; the pass's ordering,
 // nesting, and slot-identity contracts stay pinned by
 // `DynamicPropertyUpdatePassTests`.
-@MainActor
 private final class PlanEventLog {
   private(set) var events: [String] = []
 
@@ -22,7 +21,6 @@ private final class PlanEventLog {
 }
 
 @propertyWrapper
-@MainActor
 private struct PlanRecorder: DynamicProperty {
   private let log: PlanEventLog
   private let tag: String

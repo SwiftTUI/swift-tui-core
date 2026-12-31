@@ -264,7 +264,8 @@ private struct SetBCounterPane: View {
   }
 }
 
-private struct SetBQueuedUnderSheetFixture: View {
+@MainActor
+private struct SetBQueuedUnderSheetFixture: @MainActor View {
   let probe: SetBEventProbe
   @State private var a = false
   @State private var b = false
@@ -305,7 +306,8 @@ private struct SetBQueuedUnderSheetFixture: View {
   }
 }
 
-private struct SetBLockedPresenterFixture: View {
+@MainActor
+private struct SetBLockedPresenterFixture: @MainActor View {
   let probe: SetBEventProbe
   @State private var locked = false
   @State private var open = false
@@ -327,7 +329,8 @@ private struct SetBLockedPresenterFixture: View {
   }
 }
 
-private struct SetBChainedSheetsFixture: View {
+@MainActor
+private struct SetBChainedSheetsFixture: @MainActor View {
   let probe: SetBEventProbe
   @State private var a = false
   @State private var b = false
@@ -373,7 +376,8 @@ private struct SetBGateFixture: View {
   }
 }
 
-private struct SetBEmptyDialogFixture: View {
+@MainActor
+private struct SetBEmptyDialogFixture: @MainActor View {
   let probe: SetBEventProbe
   @State private var asking = false
 
@@ -423,7 +427,8 @@ private struct SetBRetitleFixture: View {
   }
 }
 
-private struct SetBTwoAlertsFixture: View {
+@MainActor
+private struct SetBTwoAlertsFixture: @MainActor View {
   let probe: SetBEventProbe
   @State private var a = false
   @State private var b = false

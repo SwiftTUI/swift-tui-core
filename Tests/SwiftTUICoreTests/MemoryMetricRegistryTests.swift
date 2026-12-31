@@ -5,7 +5,7 @@ import Testing
 
 private struct StubProvider: MemoryMetricProvider {
   let value: MemoryMetricSnapshot
-  @MainActor func snapshot() -> MemoryMetricSnapshot { value }
+  func snapshot() -> MemoryMetricSnapshot { value }
 }
 
 @MainActor

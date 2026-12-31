@@ -27,7 +27,7 @@ extension FocusedValues {
   }
 }
 
-@MainActor @KeyCommandsBuilder
+@KeyCommandsBuilder
 func fixtureCommands(_ values: FocusedValues) -> KeyCommandSet {
   for item in values.fixtureCommands ?? [] { item }
   for item in values.secondaryFixtureCommands ?? [] { item }
@@ -416,7 +416,8 @@ private final class KeyCommandRouterModel {
   var showingDetail = true
 }
 
-private struct KeyCommandRouterFixture: View {
+@MainActor
+private struct KeyCommandRouterFixture: @MainActor View {
   let model: KeyCommandRouterModel
 
   var body: some View {
@@ -441,7 +442,8 @@ private struct KeyCommandRouterFixture: View {
   }
 }
 
-private struct KeyCommandListRouteFixture: View {
+@MainActor
+private struct KeyCommandListRouteFixture: @MainActor View {
   @State private var showingDetail = false
   @State private var selection: Int?
 

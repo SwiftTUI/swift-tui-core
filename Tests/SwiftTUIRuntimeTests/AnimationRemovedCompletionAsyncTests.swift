@@ -57,7 +57,7 @@ struct AnimationRemovedCompletionAsyncTests {
 }
 
 @MainActor
-private struct RemovedCompletionFixture: View {
+private struct RemovedCompletionFixture: @MainActor View {
   let hostedInOverlay: Bool
   let animation: Animation?
   @State private var shown = true

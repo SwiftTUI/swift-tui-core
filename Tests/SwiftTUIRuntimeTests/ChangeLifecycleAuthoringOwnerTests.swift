@@ -137,7 +137,8 @@ private final class StackedChangeProbe {
   nonisolated init() {}
 }
 
-private struct StackedChangeApp: App {
+@MainActor
+private struct StackedChangeApp: @MainActor App {
   let scenario: StackedChangeScenario
   let probe: StackedChangeProbe
 
@@ -162,7 +163,7 @@ private struct StackedChangeApp: App {
 }
 
 @MainActor
-private struct StackedChangeForm: View {
+private struct StackedChangeForm: @MainActor View {
   @State private var name = ""
   @State private var interval = ""
   @State private var wasNameExited = false
@@ -213,7 +214,7 @@ private struct StackedChangeForm: View {
 }
 
 @MainActor
-private struct StackedChangeReader: View {
+private struct StackedChangeReader: @MainActor View {
   @Environment(\.terminalSize) private var terminalSize
   @State private var target = 0
   @State private var position = ScrollCellOffset.zero
@@ -256,7 +257,6 @@ private struct StackedChangeReader: View {
   }
 }
 
-@MainActor
 private struct StackedChangeCounter: View {
   @State private var count = 0
 
@@ -295,7 +295,8 @@ private func withStackedChangeSession(
   }
 }
 
-private struct ChangeOwnerApp: App {
+@MainActor
+private struct ChangeOwnerApp: @MainActor App {
   let usesValueArguments: Bool
   let probe: ChangeOwnerProbe
 
@@ -317,7 +318,7 @@ private struct ChangeOwnerApp: App {
 }
 
 @MainActor
-private struct ChangeOwnerView: View {
+private struct ChangeOwnerView: @MainActor View {
   @Environment(\.terminalSize) private var terminalSize
   @State private var revision = 0
   @State private var name = "Name"
@@ -390,7 +391,7 @@ private struct ChangeOwnerView: View {
 }
 
 @MainActor
-private struct AuthoredChangeOwnerField<Content: View>: View {
+private struct AuthoredChangeOwnerField<Content: View>: @MainActor View {
   @Environment(\.terminalSize) private var terminalSize
   let title: String
   let content: Content

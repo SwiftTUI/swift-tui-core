@@ -399,7 +399,8 @@ struct SeveralRowSourcesTests {
 }
 
 /// A button and a growing number of counters, as the rows of a collection.
-private struct GrowingRows: View {
+@MainActor
+private struct GrowingRows: @MainActor View {
   @State private var count = 2
 
   var body: some View {

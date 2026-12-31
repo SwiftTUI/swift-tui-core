@@ -178,7 +178,7 @@ struct RendererOwnershipLifetimeTests {
       focusTracker: FocusTracker(invalidationIdentities: [root])
     ) { _, _ in Text("Content") }
     probe.record(session.renderer)
-    return session.withRuntimeRegistrationScope { session.makeEventPump() }
+    return session.withRuntimeRegistrationScope { session.makeTestEventPump() }
   }
 
   @Test("resetting the view test renderer releases the renderer it replaces")
@@ -323,7 +323,8 @@ private final class OpenKeyboardReader: InputReading {
   func events() -> AsyncStream<KeyPress> { keys.stream }
 }
 
-private struct RendererOwnershipBody: View {
+@MainActor
+private struct RendererOwnershipBody: @MainActor View {
   let probe: RendererOwnershipProbe
 
   var body: some View {

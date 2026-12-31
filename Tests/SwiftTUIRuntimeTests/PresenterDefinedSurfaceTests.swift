@@ -145,7 +145,8 @@ private struct DemoFile: Identifiable, Sendable {
   var dismiss: DismissAction?
 }
 
-private struct EditorScene: View {
+@MainActor
+private struct EditorScene: @MainActor View {
   private struct Model { var file: DemoFile? }
   let probe: EditorProbe
   var source: SelectionSource = .direct
@@ -196,7 +197,8 @@ private struct EditorScene: View {
   }
 }
 
-private struct DraftEditor: View {
+@MainActor
+private struct DraftEditor: @MainActor View {
   let probe: EditorProbe
   let file: DemoFile
   @Binding var expanded: Bool

@@ -538,7 +538,8 @@ struct DormantTabStateTests {
 
   /// An independent inner control in the style stays mounted even while the
   /// outer control changes its selected payload.
-  private struct NestedStyle: TabViewStyle {
+  @MainActor
+  private struct NestedStyle: @MainActor TabViewStyle {
     let model: DormantTabModel
     let probe: DormantTailWriteBindingProbe
 
@@ -575,14 +576,17 @@ struct DormantTabStateTests {
     let innerProbe = DormantTailWriteBindingProbe()
     let renderer = DefaultRenderer()
     let root = testIdentity("NestedDepartures")
-    let fixture = TabView(selection: outer.selectionBinding) {
-      Tab("A", value: "A") {
-        DormantTailWriteContent(label: "outer", bindingProbe: outerProbe)
-      }
-      Tab("B", value: "B") {
-        GeometryReader { proxy in Text("outer B \(proxy.size.width)") }.frame(height: 1)
-      }
-    }.tabViewStyle(NestedStyle(model: inner, probe: innerProbe))
+    // The style is a confined value; the renders resume on any thread.
+    let fixture = renderer.withOwnRegistry {
+      TabView(selection: outer.selectionBinding) {
+        Tab("A", value: "A") {
+          DormantTailWriteContent(label: "outer", bindingProbe: outerProbe)
+        }
+        Tab("B", value: "B") {
+          GeometryReader { proxy in Text("outer B \(proxy.size.width)") }.frame(height: 1)
+        }
+      }.tabViewStyle(NestedStyle(model: inner, probe: innerProbe))
+    }
     func context() -> ResolveContext { dormantContext(root: root, actions: ActionRegistry()) }
     let size = ProposedSize(width: 40, height: 10)
     func render() async -> RenderResult {
@@ -1834,7 +1838,7 @@ private final class DormantTabModel {
   }
 }
 
-@MainActor @Observable
+@Observable
 private final class DormantOwnedModel {
   var count = 0
 }
@@ -1853,7 +1857,7 @@ private final class DormantReferenceInvalidator: Invalidating {
 }
 
 @MainActor
-private struct DormantReferenceTabs: View {
+private struct DormantReferenceTabs: @MainActor View {
   let model: DormantTabModel
   let probe: DormantReferenceProbe
 
@@ -1875,7 +1879,7 @@ private struct DormantReferenceTabs: View {
 }
 
 @MainActor
-private struct DormantReferenceContent: View {
+private struct DormantReferenceContent: @MainActor View {
   let probe: DormantReferenceProbe
   @State private var model = DormantOwnedModel()
 
@@ -2050,7 +2054,6 @@ private final class DormantRecursiveCustomMirror: CustomReflectable {
 }
 
 @propertyWrapper
-@MainActor
 private struct DormantComposedCounter: DynamicProperty {
   @State private var value = 0
   @State private var reference = DormantOwnedModel()
@@ -2072,7 +2075,7 @@ private struct DormantComposedCounter: DynamicProperty {
 }
 
 @MainActor
-private struct DormantTabsFixture: View {
+private struct DormantTabsFixture: @MainActor View {
   let model: DormantTabModel
   let probe: DormantTabProbe
 
@@ -2105,7 +2108,7 @@ private struct DormantTabsFixture: View {
 }
 
 @MainActor
-private struct DormantEditorFixture: View {
+private struct DormantEditorFixture: @MainActor View {
   @State private var selection = "A"
 
   var body: some View {
@@ -2130,7 +2133,7 @@ private struct DormantEditorFixture: View {
 }
 
 @MainActor
-private struct DormantEditorContent: View {
+private struct DormantEditorContent: @MainActor View {
   @Environment(\.clipboardWriteAction) private var clipboardWriteAction
   @State private var pointerCount = 0
   @State private var editorText = "seed"
@@ -2161,7 +2164,7 @@ private struct DormantEditorContent: View {
 }
 
 @MainActor
-private struct DormantPayloadOwnerFixture: View {
+private struct DormantPayloadOwnerFixture: @MainActor View {
   let model: DormantPayloadOwnerModel
 
   var body: some View {
@@ -2177,7 +2180,7 @@ private struct DormantPayloadOwnerFixture: View {
 }
 
 @MainActor
-private struct NestedDormantTabsFixture: View {
+private struct NestedDormantTabsFixture: @MainActor View {
   let outerModel: DormantTabModel
   let innerModel: DormantTabModel
   let probe: DormantTabProbe
@@ -2202,7 +2205,7 @@ private struct NestedDormantTabsFixture: View {
 }
 
 @MainActor
-private struct DormantPayloadOwnerContent: View {
+private struct DormantPayloadOwnerContent: @MainActor View {
   let tag: String
   @State private var value: Int
 
@@ -2217,7 +2220,7 @@ private struct DormantPayloadOwnerContent: View {
 }
 
 @MainActor
-private struct DormantCounterContent: View {
+private struct DormantCounterContent: @MainActor View {
   let tag: String
   let probe: DormantTabProbe
   @DormantComposedCounter private var count: Int
@@ -2240,7 +2243,7 @@ private final class DormantTailWriteBindingProbe {
 }
 
 @MainActor
-private struct DormantTailWriteFixture: View {
+private struct DormantTailWriteFixture: @MainActor View {
   let model: DormantTabModel
   let bindingProbe: DormantTailWriteBindingProbe
   var label = "A"
@@ -2258,7 +2261,7 @@ private struct DormantTailWriteFixture: View {
 }
 
 @MainActor
-private struct DormantTailWriteContent: View {
+private struct DormantTailWriteContent: @MainActor View {
   let label: String
   let bindingProbe: DormantTailWriteBindingProbe
   @State private var value = 0
@@ -2270,7 +2273,7 @@ private struct DormantTailWriteContent: View {
 }
 
 @MainActor
-private struct DormantDualTailWriteFixture: View {
+private struct DormantDualTailWriteFixture: @MainActor View {
   let leftModel: DormantTabModel
   let rightModel: DormantTabModel
   let leftProbe: DormantTailWriteBindingProbe
@@ -2295,7 +2298,7 @@ private struct DormantDualTailWriteFixture: View {
 }
 
 @MainActor
-private struct DormantFocusGestureFixture: View {
+private struct DormantFocusGestureFixture: @MainActor View {
   let model: DormantTabModel
 
   var body: some View {
@@ -2307,7 +2310,7 @@ private struct DormantFocusGestureFixture: View {
 }
 
 @MainActor
-private struct DormantFocusGestureContent: View {
+private struct DormantFocusGestureContent: @MainActor View {
   @FocusState private var focused: Bool
   @GestureState private var gestureValue = 0
 
@@ -2326,7 +2329,7 @@ private struct DormantFocusGestureContent: View {
 }
 
 @MainActor
-private struct DormantNavigationFixture: View {
+private struct DormantNavigationFixture: @MainActor View {
   let model: DormantTabModel
   let lifecycleProbe: DormantLifecycleProbe
 
@@ -2341,7 +2344,7 @@ private struct DormantNavigationFixture: View {
 }
 
 @MainActor
-private struct DormantNavigationContent: View {
+private struct DormantNavigationContent: @MainActor View {
   let lifecycleProbe: DormantLifecycleProbe
   @State private var presentsDetail = true
 
@@ -2414,7 +2417,7 @@ private struct DormantTextEditorFixture: View {
   }
 }
 @MainActor
-private struct DuplicateForEachTabFixture: View {
+private struct DuplicateForEachTabFixture: @MainActor View {
   let model: DormantTabModel
   var body: some View {
     TabView(selection: model.selectionBinding) {
@@ -2425,7 +2428,7 @@ private struct DuplicateForEachTabFixture: View {
 }
 
 @MainActor
-private struct DuplicateForEachContent: View {
+private struct DuplicateForEachContent: @MainActor View {
   var body: some View {
     VStack(alignment: .leading, spacing: 1) {
       ForEach(
@@ -2439,7 +2442,7 @@ private struct DuplicateForEachContent: View {
 }
 
 @MainActor
-private struct DuplicateForEachRow: View {
+private struct DuplicateForEachRow: @MainActor View {
   let index: Int
   @State private var count = 0
   var body: some View {
@@ -2731,7 +2734,7 @@ private struct DormantDestinationItem: Identifiable, Sendable {
 }
 
 @MainActor
-private struct DormantItemDestinationFixture: View {
+private struct DormantItemDestinationFixture: @MainActor View {
   let model: DormantTabModel
   let rowBinding: Bool
 
@@ -2747,7 +2750,7 @@ private struct DormantItemDestinationFixture: View {
 }
 
 @MainActor
-private struct DormantItemDestinationSource: View {
+private struct DormantItemDestinationSource: @MainActor View {
   @State private var item: DormantDestinationItem?
 
   var body: some View {
@@ -2759,7 +2762,7 @@ private struct DormantItemDestinationSource: View {
 }
 
 @MainActor
-private struct DormantRowDestinationSource: View {
+private struct DormantRowDestinationSource: @MainActor View {
   struct Row: Identifiable, Sendable {
     let id = 1
     var open = false
@@ -2779,7 +2782,7 @@ private struct DormantRowDestinationSource: View {
 }
 
 @MainActor
-private struct DormantDestinationCounter: View {
+private struct DormantDestinationCounter: @MainActor View {
   @State private var count = 0
 
   var body: some View {
@@ -2791,7 +2794,7 @@ private struct DormantDestinationCounter: View {
 }
 
 @MainActor
-private struct DormantConditionalChildFixture: View {
+private struct DormantConditionalChildFixture: @MainActor View {
   let model: DormantTabModel
 
   var body: some View {
@@ -2811,7 +2814,7 @@ private struct DormantConditionalChildFixture: View {
 }
 
 @MainActor
-private struct DormantConditionalChild: View {
+private struct DormantConditionalChild: @MainActor View {
   @State private var count = 0
 
   var body: some View {
@@ -2823,7 +2826,7 @@ private struct DormantConditionalChild: View {
 }
 
 @MainActor
-private struct DormantLazyRowsFixture: View {
+private struct DormantLazyRowsFixture: @MainActor View {
   let model: DormantTabModel
   let list: Bool
 
@@ -2847,7 +2850,7 @@ private struct DormantLazyRowsFixture: View {
 }
 
 @MainActor
-private struct DormantLazyRow: View {
+private struct DormantLazyRow: @MainActor View {
   let index: Int
   @State private var count = 0
 
@@ -2871,7 +2874,7 @@ private enum DormantFocusField: Hashable {
 }
 
 @MainActor
-private struct DormantFocusFieldsFixture: View {
+private struct DormantFocusFieldsFixture: @MainActor View {
   let model: DormantTabModel
   let probe: DormantFocusProbe
   let optional: Bool
@@ -2892,7 +2895,7 @@ private struct DormantFocusFieldsFixture: View {
 }
 
 @MainActor
-private struct DormantBoolFocusFields: View {
+private struct DormantBoolFocusFields: @MainActor View {
   let probe: DormantFocusProbe
   @State private var first = "first text"
   @State private var second = "second text"
@@ -2909,7 +2912,7 @@ private struct DormantBoolFocusFields: View {
 }
 
 @MainActor
-private struct DormantOptionalFocusFields: View {
+private struct DormantOptionalFocusFields: @MainActor View {
   let probe: DormantFocusProbe
   @State private var first = "first text"
   @State private var second = "second text"
@@ -2970,7 +2973,7 @@ private final class LayoutRealizationFlag: Sendable {
 }
 
 @MainActor
-private struct DepartingLayoutHopFixture: View {
+private struct DepartingLayoutHopFixture: @MainActor View {
   let model: DormantTabModel
   let probe: DepartingLayoutHopProbe
 
@@ -2992,7 +2995,7 @@ private struct DepartingLayoutHopFixture: View {
 /// The framework's other layout-realized boundary: a `TextEditor` realizes
 /// its content-width probe during layout.
 @MainActor
-private struct DepartingEditorArrivalFixture: View {
+private struct DepartingEditorArrivalFixture: @MainActor View {
   let model: DormantTabModel
   let probe: DepartingLayoutHopProbe
 
@@ -3009,7 +3012,7 @@ private struct DepartingEditorArrivalFixture: View {
 }
 
 @MainActor
-private struct DepartingArrivingEditor: View {
+private struct DepartingArrivingEditor: @MainActor View {
   @State private var text = "B editor"
 
   var body: some View {
@@ -3019,7 +3022,7 @@ private struct DepartingArrivingEditor: View {
 }
 
 @MainActor
-private struct DepartingLayoutHopContent: View {
+private struct DepartingLayoutHopContent: @MainActor View {
   let probe: DepartingLayoutHopProbe
   @State private var value = 0
 
@@ -3104,7 +3107,7 @@ private final class DepartingTaskProbe {
 }
 
 @MainActor
-private struct DepartingTaskFixture: View {
+private struct DepartingTaskFixture: @MainActor View {
   let model: DormantTabModel
   let probe: DepartingTaskProbe
 
@@ -3121,7 +3124,7 @@ private struct DepartingTaskFixture: View {
 }
 
 @MainActor
-private struct DepartingTaskContent: View {
+private struct DepartingTaskContent: @MainActor View {
   let probe: DepartingTaskProbe
   @State private var count = 0
 

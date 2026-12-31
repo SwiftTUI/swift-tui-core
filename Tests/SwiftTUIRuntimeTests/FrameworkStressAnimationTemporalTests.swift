@@ -283,7 +283,7 @@ extension FrameworkStressAnimationTemporalTests {
 }
 
 @MainActor
-private struct AnimationTemporal006View: View {
+private struct AnimationTemporal006View: @MainActor View {
   @State private var opacity = 0.2
   @State private var suppresses = true
 
@@ -1762,7 +1762,7 @@ extension FrameworkStressAnimationTemporalTests {
 }
 
 @MainActor
-private struct AnimationTemporal030Fixture: View {
+private struct AnimationTemporal030Fixture: @MainActor View {
   let probe: AnimationTemporalTimelineProbe
   @State private var token = 0
 
@@ -1806,7 +1806,7 @@ extension FrameworkStressAnimationTemporalTests {
 }
 
 @MainActor
-private struct AnimationTemporal031Fixture: View {
+private struct AnimationTemporal031Fixture: @MainActor View {
   let probe: AnimationTemporalTimelineProbe
   @State private var token = 0
 
@@ -1859,7 +1859,7 @@ extension FrameworkStressAnimationTemporalTests {
 }
 
 @MainActor
-private struct AnimationTemporal032Fixture: View {
+private struct AnimationTemporal032Fixture: @MainActor View {
   let probe: AnimationTemporalTimelineProbe
   @State private var reducedMotion = false
 
@@ -1911,7 +1911,7 @@ extension FrameworkStressAnimationTemporalTests {
 }
 
 @MainActor
-private struct AnimationTemporal033Fixture: View {
+private struct AnimationTemporal033Fixture: @MainActor View {
   let probe: AnimationTemporalTimelineProbe
   @State private var showsSecond = true
 
@@ -1967,7 +1967,7 @@ extension FrameworkStressAnimationTemporalTests {
 }
 
 @MainActor
-private struct AnimationTemporal034Fixture: View {
+private struct AnimationTemporal034Fixture: @MainActor View {
   @State private var reducedMotion = false
 
   var body: some View {

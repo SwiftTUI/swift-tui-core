@@ -160,7 +160,7 @@ enum CollectionSpelling: CaseIterable, Sendable {
 
 /// A row that owns state: a button whose label counts its presses (`c002=1`).
 @MainActor
-struct RealizationCounterRow: View {
+struct RealizationCounterRow: @MainActor View {
   let index: Int
   @State private var count = 0
 

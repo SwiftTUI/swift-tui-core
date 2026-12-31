@@ -55,7 +55,8 @@ private func switchedBranch(_ text: String, marked: Bool) -> some View {
   }
 }
 
-private struct BodyRootSwitch: View {
+@MainActor
+private struct BodyRootSwitch: @MainActor View {
   @State private var isSwitched = false
   let marks: SwitchedBranchMarks
   let log: BranchSwitchLog
@@ -72,7 +73,8 @@ private struct BodyRootSwitch: View {
   private func capture() { log.isSwitched = $isSwitched }
 }
 
-private struct GroupedSwitch: View {
+@MainActor
+private struct GroupedSwitch: @MainActor View {
   @State private var isSwitched = false
   let marks: SwitchedBranchMarks
   let log: BranchSwitchLog
@@ -91,7 +93,8 @@ private struct GroupedSwitch: View {
   private func capture() { log.isSwitched = $isSwitched }
 }
 
-private struct StackedSwitch: View {
+@MainActor
+private struct StackedSwitch: @MainActor View {
   @State private var isSwitched = false
   let marks: SwitchedBranchMarks
   let log: BranchSwitchLog
@@ -111,7 +114,8 @@ private struct StackedSwitch: View {
 }
 
 /// The example of the issue, written out: only the first branch is marked.
-private struct LiteralBodyRootSwitch: View {
+@MainActor
+private struct LiteralBodyRootSwitch: @MainActor View {
   @State private var flag = true
   let log: BranchSwitchLog
 
@@ -132,7 +136,8 @@ private struct LiteralBodyRootSwitch: View {
 
 /// An overlay or a background whose content is the conditional, with both
 /// branches marked: the slot keeps its node across the switch.
-private struct DecorationSwitch: View {
+@MainActor
+private struct DecorationSwitch: @MainActor View {
   @State private var isSwitched = false
   let isBackground: Bool
   let log: BranchSwitchLog
@@ -159,7 +164,8 @@ private struct DecorationSwitch: View {
 
 /// A view with a transition and an explicit identity that changes parents: a
 /// node that moved. It plays no transition.
-private struct ReparentedEntity: View {
+@MainActor
+private struct ReparentedEntity: @MainActor View {
   @State private var isSwitched = false
   let log: BranchSwitchLog
 
@@ -189,7 +195,8 @@ private final class SwitchedBranchTransactions: Sendable {
 
 /// A body-root conditional whose second branch reads its transaction under a
 /// `.transition(_:)`.
-private struct TransformUnderTransitionSwitch: View {
+@MainActor
+private struct TransformUnderTransitionSwitch: @MainActor View {
   @State private var isSwitched = false
   let log: BranchSwitchLog
   let seen: SwitchedBranchTransactions
@@ -210,7 +217,8 @@ private struct TransformUnderTransitionSwitch: View {
 
 /// Hosts the view under test one container down, beside the key target that
 /// switches it. The write is to the hosted view's own state, from the scene.
-private struct BranchSwitchScene<Subject: View>: View {
+@MainActor
+private struct BranchSwitchScene<Subject: View>: @MainActor View {
   let log: BranchSwitchLog
   let subject: Subject
 

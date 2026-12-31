@@ -87,7 +87,7 @@ struct MemoBoundaryRegistrationAdoptionTests {
 
 private struct MemoBoundaryKeyChild: View, Equatable {
   let events: MemoBoundaryEventLog
-  nonisolated static func == (lhs: Self, rhs: Self) -> Bool { lhs.events === rhs.events }
+  static func == (lhs: Self, rhs: Self) -> Bool { lhs.events === rhs.events }
   var body: some View {
     Text("key target").focusable()
       .onKeyPress(.character("x")) { _ in
@@ -97,7 +97,6 @@ private struct MemoBoundaryKeyChild: View, Equatable {
   }
 }
 
-@MainActor
 final class MemoBoundaryEventLog {
   var value: [String] = []
   init() {}

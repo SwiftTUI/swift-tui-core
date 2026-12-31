@@ -127,7 +127,8 @@ private struct SetCMorphShape: Shape {
   }
 }
 
-private struct SetCMorphRoot: View {
+@MainActor
+private struct SetCMorphRoot: @MainActor View {
   @State private var fraction = 0.25
   let trimEnd: Double
   let log: SetCTrimLog

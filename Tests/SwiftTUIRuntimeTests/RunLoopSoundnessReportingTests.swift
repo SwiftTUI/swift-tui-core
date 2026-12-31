@@ -14,7 +14,7 @@ struct RunLoopSoundnessReportingTests {
     let surface = FrameRecordingTerminalHost(surfaceSize: .init(width: 20, height: 2))
     let loop = makeLoop(probe, surface: surface)
     var issues: [RuntimeIssue] = []
-    loop.runtimeIssueSink = RuntimeIssueSink { issues.append($0) }
+    loop.runtimeIssueSink = RuntimeIssueSink.onMainActor { issues.append($0) }
     probe.record("discarded frame")
     let frame = ScheduledFrame(
       causes: [.invalidation], invalidatedIdentities: [], signalNames: [],
@@ -66,7 +66,7 @@ struct RunLoopSoundnessReportingTests {
     let probe = ReportingProbe()
     let loop = makeLoop(probe)
     var issues: [RuntimeIssue] = []
-    loop.runtimeIssueSink = RuntimeIssueSink { issues.append($0) }
+    loop.runtimeIssueSink = RuntimeIssueSink.onMainActor { issues.append($0) }
     probe.record("no pending frame")
     var frames = 0
     if synchronous {
@@ -84,7 +84,7 @@ struct RunLoopSoundnessReportingTests {
     let probe = ReportingProbe()
     let loop = makeLoop(probe)
     var issues: [RuntimeIssue] = []
-    loop.runtimeIssueSink = RuntimeIssueSink { issue in
+    loop.runtimeIssueSink = RuntimeIssueSink.onMainActor { issue in
       issues.append(issue)
       // Without publishing the baseline before delivery this recurses forever.
       loop.reportNewSoundnessProbeViolations()
@@ -117,7 +117,7 @@ struct RunLoopSoundnessReportingTests {
       Text("ready")
     }
     var issues: [RuntimeIssue] = []
-    loop.runtimeIssueSink = RuntimeIssueSink { issues.append($0) }
+    loop.runtimeIssueSink = RuntimeIssueSink.onMainActor { issues.append($0) }
     loop.readSoundnessCounters = { probe.snapshot }
     // Pre-session growth must be baselined away by run().
     probe.record("before session")

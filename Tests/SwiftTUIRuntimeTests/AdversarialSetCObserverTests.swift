@@ -245,7 +245,8 @@ private final class SetCInitialLog {
   var visible = true
 }
 
-private struct SetCInitialLeaf: View {
+@MainActor
+private struct SetCInitialLeaf: @MainActor View {
   @State private var value = 1
   @State private var sibling = 1
   let shape: Int
@@ -289,7 +290,8 @@ private enum SetCIntPreference: PreferenceKey {
   static func reduce(value: inout Int, nextValue: () -> Int) { value += nextValue() }
 }
 
-private struct SetCObserverLeaf: View {
+@MainActor
+private struct SetCObserverLeaf: @MainActor View {
   @State private var value = 1
   @State private var sibling = 1
   @State private var derived = 0

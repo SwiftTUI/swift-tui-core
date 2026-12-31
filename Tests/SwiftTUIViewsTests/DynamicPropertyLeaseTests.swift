@@ -3,7 +3,6 @@ import Testing
 @testable import SwiftTUICore
 @testable import SwiftTUIViews
 
-@MainActor
 private final class LeaseCapture {
   var lease: DynamicPropertyInvalidationLease?
   var ownerIdentity: Identity?
@@ -15,7 +14,6 @@ private final class LeaseCapture {
 }
 
 @propertyWrapper
-@MainActor
 private struct LeaseBackedProperty: DynamicProperty {
   @Environment(\.isEnabled) private var isEnabled
   private let capture: LeaseCapture
@@ -43,7 +41,7 @@ private struct LeaseBackedProperty: DynamicProperty {
 }
 
 @MainActor
-private struct LeaseHost: View {
+private struct LeaseHost: @MainActor View {
   @LeaseBackedProperty private var value: Int
   private let capture: LeaseCapture
   private let result: DynamicPropertyUpdateResult
@@ -71,7 +69,7 @@ extension LeaseHost: @MainActor Equatable {
 }
 
 @MainActor
-private struct LeaseBoundaryRoot<Content: View>: View {
+private struct LeaseBoundaryRoot<Content: View>: @MainActor View {
   let content: Content
 
   var body: some View {
@@ -82,7 +80,6 @@ private struct LeaseBoundaryRoot<Content: View>: View {
   }
 }
 
-@MainActor
 private struct LeaseTransparentMemoModifier: IterativePrimitiveViewModifier,
   ContextEditingPrimitiveViewModifier, Equatable
 {
@@ -101,7 +98,6 @@ private struct LeaseTransparentMemoModifier: IterativePrimitiveViewModifier,
   }
 }
 
-@MainActor
 private struct LeaseStructuralDefaultModifier: IterativePrimitiveViewModifier {
   func makeResolveWork<Base: View>(
     content: ModifierResolveInputs<Base>,
@@ -114,7 +110,7 @@ private struct LeaseStructuralDefaultModifier: IterativePrimitiveViewModifier {
 }
 
 @MainActor
-private struct BuiltinLeaseHost: View {
+private struct BuiltinLeaseHost: @MainActor View {
   @State private var value = 0
 
   var body: some View {
@@ -123,7 +119,7 @@ private struct BuiltinLeaseHost: View {
 }
 
 @MainActor
-private struct LeaseModifier: ViewModifier {
+private struct LeaseModifier: @MainActor ViewModifier {
   @LeaseBackedProperty private var value: Int
 
   init(capture: LeaseCapture) {
@@ -179,12 +175,6 @@ struct DynamicPropertyLeaseTests {
     #expect(node.debugTotalStateSnapshot().dynamicPropertyLeaseTokens.isEmpty)
   }
 
-  private func drainMainActorJobs() async {
-    for _ in 0..<20 {
-      await Task.yield()
-    }
-  }
-
   @Test("a lease can invalidate its exact live owner from another executor")
   func liveLeaseInvalidatesFromAnotherExecutor() async throws {
     let capture = LeaseCapture()
@@ -197,7 +187,7 @@ struct DynamicPropertyLeaseTests {
     try #require(graph.node(at: identity)).invalidator = recorder
     let lease = try #require(capture.lease)
     await Task.detached { lease.invalidate() }.value
-    await drainMainActorJobs()
+    graph.deliverDynamicPropertyLeaseInvalidations()
 
     #expect(recorder.requests.contains([identity]))
   }
@@ -228,11 +218,11 @@ struct DynamicPropertyLeaseTests {
     try #require(graph.node(at: identity)).invalidator = recorder
 
     first.invalidate()
-    await drainMainActorJobs()
+    graph.deliverDynamicPropertyLeaseInvalidations()
     #expect(recorder.requests.isEmpty)
 
     second.invalidate()
-    await drainMainActorJobs()
+    graph.deliverDynamicPropertyLeaseInvalidations()
     #expect(recorder.requests.contains([identity]))
   }
 
@@ -261,7 +251,7 @@ struct DynamicPropertyLeaseTests {
 
     node.invalidator = recorder
     departed.invalidate()
-    await drainMainActorJobs()
+    graph.deliverDynamicPropertyLeaseInvalidations()
     #expect(recorder.requests.isEmpty)
   }
 
@@ -294,7 +284,7 @@ struct DynamicPropertyLeaseTests {
     let recorder = LeaseInvalidationRecorder()
     node.invalidator = recorder
     departed.invalidate()
-    await drainMainActorJobs()
+    graph.deliverDynamicPropertyLeaseInvalidations()
     #expect(recorder.requests.isEmpty)
   }
 
@@ -317,7 +307,7 @@ struct DynamicPropertyLeaseTests {
     let recorder = LeaseInvalidationRecorder()
     try #require(graph.node(at: identity)).invalidator = recorder
     lease.invalidate()
-    await drainMainActorJobs()
+    graph.deliverDynamicPropertyLeaseInvalidations()
     #expect(recorder.requests.contains([identity]))
   }
 
@@ -345,7 +335,7 @@ struct DynamicPropertyLeaseTests {
     let recorder = LeaseInvalidationRecorder()
     baseNode.invalidator = recorder
     try #require(capture.lease).invalidate()
-    await drainMainActorJobs()
+    graph.deliverDynamicPropertyLeaseInvalidations()
     #expect(recorder.requests == [[baseIdentity]])
   }
 
@@ -435,7 +425,7 @@ struct DynamicPropertyLeaseTests {
     let recorder = LeaseInvalidationRecorder()
     node.invalidator = recorder
     try #require(capture.lease).invalidate()
-    await drainMainActorJobs()
+    graph.deliverDynamicPropertyLeaseInvalidations()
     #expect(recorder.requests.contains([ownerIdentity]))
 
     // The frame-2 memo serve leaves its prepared base entry unconsumed. It
@@ -649,7 +639,7 @@ struct DynamicPropertyLeaseTests {
 
     innerLease.invalidate()
     outerLease.invalidate()
-    await drainMainActorJobs()
+    graph.deliverDynamicPropertyLeaseInvalidations()
     #expect(recorder.requests.count == 2)
     #expect(recorder.requests.allSatisfy { $0 == [identity] })
   }
@@ -677,11 +667,11 @@ struct DynamicPropertyLeaseTests {
     graph.restoreCheckpoint(checkpoint)
 
     aborted.invalidate()
-    await drainMainActorJobs()
+    graph.deliverDynamicPropertyLeaseInvalidations()
     #expect(recorder.requests.isEmpty)
 
     committed.invalidate()
-    await drainMainActorJobs()
+    graph.deliverDynamicPropertyLeaseInvalidations()
     #expect(recorder.requests.contains([identity]))
   }
 
@@ -709,7 +699,7 @@ struct DynamicPropertyLeaseTests {
 
     graph = nil
     departed.invalidate()
-    await drainMainActorJobs()
+    graph?.deliverDynamicPropertyLeaseInvalidations()
 
     #expect(recorder.requests.isEmpty)
   }

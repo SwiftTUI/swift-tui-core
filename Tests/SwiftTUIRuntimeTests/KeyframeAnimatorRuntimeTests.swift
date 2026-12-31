@@ -331,7 +331,7 @@ private final class KeyframeValueProbe {
 // MARK: - Fixtures
 
 @MainActor
-private struct KeyframeTriggerFixture: View {
+private struct KeyframeTriggerFixture: @MainActor View {
   let probe: KeyframeValueProbe
   let duration: Duration
   @State private var bumps = 0
@@ -354,7 +354,7 @@ private struct KeyframeTriggerFixture: View {
 /// flight heads back to zero. The turn is what makes a carried-over velocity
 /// observable as an overshoot rather than as a frame-spacing-sensitive step.
 @MainActor
-private struct KeyframeCubicTriggerFixture: View {
+private struct KeyframeCubicTriggerFixture: @MainActor View {
   let probe: KeyframeValueProbe
   @State private var bumps = 0
 
@@ -372,7 +372,7 @@ private struct KeyframeCubicTriggerFixture: View {
 }
 
 @MainActor
-private struct KeyframeRepeatingFixture: View {
+private struct KeyframeRepeatingFixture: @MainActor View {
   let probe: KeyframeValueProbe
 
   var body: some View {
@@ -386,7 +386,7 @@ private struct KeyframeRepeatingFixture: View {
 }
 
 @MainActor
-private struct KeyframeOneShotFixture: View {
+private struct KeyframeOneShotFixture: @MainActor View {
   let probe: KeyframeValueProbe
 
   var body: some View {
@@ -400,7 +400,7 @@ private struct KeyframeOneShotFixture: View {
 }
 
 @MainActor
-private struct KeyframeAncestorAnimationFixture: View {
+private struct KeyframeAncestorAnimationFixture: @MainActor View {
   let probe: KeyframeValueProbe
   @State private var bumps = 0
 
@@ -423,7 +423,7 @@ private struct KeyframeAncestorAnimationFixture: View {
 }
 
 @MainActor
-private struct KeyframeTabFixture: View {
+private struct KeyframeTabFixture: @MainActor View {
   let probe: KeyframeValueProbe
   @State private var selection = 0
 
@@ -456,7 +456,7 @@ private final class KeyframeOuterStateProbe {
 }
 
 @MainActor
-private struct KeyframeOuterStateFixture: View {
+private struct KeyframeOuterStateFixture: @MainActor View {
   let probe: KeyframeOuterStateProbe
   @State private var bumps = 0
   @State private var outerCounter = 0
@@ -479,7 +479,8 @@ private struct KeyframeOuterStateFixture: View {
   }
 }
 
-private struct KeyframeMotionFlipFixture: View {
+@MainActor
+private struct KeyframeMotionFlipFixture: @MainActor View {
   let probe: KeyframeValueProbe
   var repeating = true
   @State private var reduced = false

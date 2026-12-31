@@ -1,4 +1,5 @@
 @_spi(Testing) import SwiftTUITestSupport
+import Synchronization
 import Testing
 
 @_spi(Testing) @testable import SwiftTUICore
@@ -92,7 +93,7 @@ struct AdversarialSetEPresentationRefusalTests {
       }
     }
     defer { h.shutdown() }
-    h.runLoop.runtimeIssueSink = RuntimeIssueSink { issues.entries.append($0) }
+    h.runLoop.runtimeIssueSink = RuntimeIssueSink { issues.append($0) }
     // A changing input re-resolves the probe on each frame instead of a reuse serve.
     capture.mode = .present
     capture.generation += 1
@@ -133,9 +134,10 @@ struct AdversarialSetEPresentationRefusalTests {
   }
 }
 
-@MainActor
-private final class SetEIssueLog {
-  var entries: [RuntimeIssue] = []
+private final class SetEIssueLog: Sendable {
+  private let storage = Mutex<[RuntimeIssue]>([])
+  var entries: [RuntimeIssue] { storage.withLock { $0 } }
+  func append(_ issue: RuntimeIssue) { storage.withLock { $0.append(issue) } }
 }
 
 @MainActor
@@ -158,10 +160,11 @@ private final class SetERefusalCapture {
 
 /// Captures the live alert handle and an item during resolve, and presents
 /// or dismisses it from inside the resolve when its mode says so.
-private struct SetERefusalProbe: PrimitiveView, IterativeResolvableView {
+private struct SetERefusalProbe: PrimitiveView, @MainActor IterativeResolvableView {
   let capture: SetERefusalCapture
   let generation: Int
 
+  @MainActor
   package func makeResolveWork(in context: ResolveContext) -> ResolveWork<[ResolvedNode]> {
     let handle = context.environmentValues.alertPresentationCoordinator
     capture.handle = handle

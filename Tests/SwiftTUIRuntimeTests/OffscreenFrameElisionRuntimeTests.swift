@@ -302,7 +302,7 @@ struct OffscreenFrameElisionRuntimeTests {
     var previous = PlacedNode(identity: dirty, bounds: bounds, drawPayload: .text("before"))
     var current = PlacedNode(identity: dirty, bounds: bounds, drawPayload: .text("after"))
     // Styled composite content can exceed 130 placed wrappers. Exercise a
-    // deeper changed branch on the actual dispatch worker, whose stack is
+    // deeper changed branch on the actual pool worker, whose stack is
     // smaller than the main thread's, while retaining a clean sibling.
     for depth in 0..<256 {
       let identity = testIdentity("DeepRetainedProof", "Wrapper\(depth)")
@@ -320,7 +320,10 @@ struct OffscreenFrameElisionRuntimeTests {
       baselinePlacedTree: baseline,
       proposal: proposal
     )
-    let result = await FrameTailWorkerExecutor().timedAsync(clock: nil) {
+    let result = await FrameTailExecutor().timedRaster(
+      placement: .pool(FrameTailPolicy.sharedPool),
+      clock: nil
+    ) {
       retainedState.input(invalidatedIdentities: [dirty]).phaseExtractionProof(
         for: proposal, placed: changed, animationOverlaySnapshot: .init())
     }
@@ -747,7 +750,7 @@ struct OffscreenFrameElisionRuntimeTests {
     )
     runLoop.frameClock = { frozenNow }
 
-    try await withAnimationSinks(runLoop.renderer.internalAnimationController) {
+    try await withAnimationSinks(runLoop.renderer) {
 
       // Mount the tree (and run the onAppear-triggered follow-up) so the
       // repeatForever animation is in flight and the off-screen border has been
@@ -862,7 +865,7 @@ struct OffscreenFrameElisionRuntimeTests {
     runLoop.frameClock = { [clock] in clock.now }
     runLoop.frameSink = AnimatorFrameDiagnosticSink()
     let controller = runLoop.renderer.internalAnimationController
-    try await withAnimationSinks(controller) {
+    try await withAnimationSinks(runLoop.renderer) {
       scheduler.requestInvalidation(of: [rootIdentity])
       var frames = 0
       try runLoop.renderPendingFramesSync(acquiredFrames: &frames)
@@ -966,7 +969,7 @@ struct OffscreenFrameElisionRuntimeTests {
     )
     runLoop.frameClock = { frozenNow }
 
-    try await withAnimationSinks(runLoop.renderer.internalAnimationController) {
+    try await withAnimationSinks(runLoop.renderer) {
       // Mount synchronously (see the sibling tests: the async driver can drop
       // the onAppear follow-up under parallel load, leaving the repeatForever
       // unregistered).
@@ -1101,7 +1104,7 @@ struct OffscreenFrameElisionRuntimeTests {
     let clock = VirtualFrameClock(MonotonicInstant.now())
     runLoop.frameClock = { [clock] in clock.now }
 
-    try await withAnimationSinks(runLoop.renderer.internalAnimationController) {
+    try await withAnimationSinks(runLoop.renderer) {
 
       // Mount + run the onAppear follow-up so the finite off-screen animation is
       // in flight and the clipped border has committed once (absent from
@@ -1228,7 +1231,7 @@ struct OffscreenFrameElisionRuntimeTests {
     let clock = VirtualFrameClock(MonotonicInstant.now())
     runLoop.frameClock = { [clock] in clock.now }
 
-    try await withAnimationSinks(runLoop.renderer.internalAnimationController) {
+    try await withAnimationSinks(runLoop.renderer) {
 
       scheduler.requestInvalidation(of: [rootIdentity])
       var acquiredFrames = 0
@@ -1318,7 +1321,7 @@ struct OffscreenFrameElisionRuntimeTests {
     let clock = VirtualFrameClock(MonotonicInstant.now())
     runLoop.frameClock = { [clock] in clock.now }
 
-    try await withAnimationSinks(runLoop.renderer.internalAnimationController) {
+    try await withAnimationSinks(runLoop.renderer) {
       // Synchronous setup, as in the sibling tests: the onAppear follow-up
       // frame registers the animation and must not be dropped.
       scheduler.requestInvalidation(of: [rootIdentity])
@@ -1405,7 +1408,7 @@ struct OffscreenFrameElisionRuntimeTests {
     let clock = VirtualFrameClock(MonotonicInstant.now())
     runLoop.frameClock = { [clock] in clock.now }
 
-    try await withAnimationSinks(runLoop.renderer.internalAnimationController) {
+    try await withAnimationSinks(runLoop.renderer) {
 
       // Mount + run the onAppear-triggered follow-up so the frameHeight animation
       // is in flight and the clipped subtree has committed once (absent from
@@ -1538,7 +1541,7 @@ struct OffscreenFrameElisionRuntimeTests {
     let clock = VirtualFrameClock(MonotonicInstant.now())
     runLoop.frameClock = { [clock] in clock.now }
 
-    try await withAnimationSinks(runLoop.renderer.internalAnimationController) {
+    try await withAnimationSinks(runLoop.renderer) {
 
       // Mount + the onAppear-triggered follow-up frames: the panel's removal
       // transition starts. The two animation populations are registered on
@@ -1711,7 +1714,7 @@ struct OffscreenFrameElisionRuntimeTests {
       }
     )
 
-    try await withAnimationSinks(runLoop.renderer.internalAnimationController) {
+    try await withAnimationSinks(runLoop.renderer) {
 
       // Mount + settle the onAppear follow-up (synchronous driver — same
       // rationale as the tests above; see swift-tui-org/docs/swift-tui/KNOWN-TEST-FLAKES.md).
@@ -1821,7 +1824,7 @@ struct OffscreenFrameElisionRuntimeTests {
     let clock = VirtualFrameClock(MonotonicInstant.now())
     runLoop.frameClock = { [clock] in clock.now }
 
-    try await withAnimationSinks(runLoop.renderer.internalAnimationController) {
+    try await withAnimationSinks(runLoop.renderer) {
       // Synchronous mount + onAppear follow-up, for the determinism reasons the
       // sibling tests document.
       scheduler.requestInvalidation(of: [rootIdentity])
@@ -1924,7 +1927,7 @@ struct OffscreenFrameElisionRuntimeTests {
     let clock = VirtualFrameClock(MonotonicInstant.now())
     runLoop.frameClock = { [clock] in clock.now }
 
-    try await withAnimationSinks(runLoop.renderer.internalAnimationController) {
+    try await withAnimationSinks(runLoop.renderer) {
       scheduler.requestInvalidation(of: [rootIdentity])
       var acquiredFrames = 0
       try runLoop.renderPendingFramesSync(acquiredFrames: &acquiredFrames)
@@ -2443,7 +2446,7 @@ extension OffscreenFrameElisionRuntimeTests {
     defer { runLoop.lifecycleCoordinator.shutdown() }
     let clock = VirtualFrameClock(MonotonicInstant.now())
     runLoop.frameClock = { [clock] in clock.now }
-    try await withAnimationSinks(runLoop.renderer.internalAnimationController) {
+    try await withAnimationSinks(runLoop.renderer) {
       scheduler.requestInvalidation(of: [root])
       var frames = 0
       try runLoop.renderPendingFramesSync(acquiredFrames: &frames)

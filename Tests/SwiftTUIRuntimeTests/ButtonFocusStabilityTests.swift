@@ -76,7 +76,8 @@ struct ButtonFocusStabilityTests {
     // setter writes to the wrapper's state slot and the display stays
     // at "A". With the fix the display must flip to "B" after the
     // click and the tap count must reach 1.
-    struct WrapperButton: View {
+    @MainActor
+    struct WrapperButton: @MainActor View {
       let action: @MainActor @Sendable () -> Void
       var body: some View {
         Button(action: action) {
@@ -88,7 +89,8 @@ struct ButtonFocusStabilityTests {
       }
     }
 
-    struct Fixture: View {
+    @MainActor
+    struct Fixture: @MainActor View {
       let tapCount: LockedBox<Int>
       @State private var value: String = "A"
       var body: some View {
@@ -622,7 +624,8 @@ private final class DeepButtonStateOwnerTrace {
   var actionOwner: StateOwnerHandle?
 }
 
-private struct DeepButtonStateOwnerFixture: View {
+@MainActor
+private struct DeepButtonStateOwnerFixture: @MainActor View {
   let trace: DeepButtonStateOwnerTrace
   @State private var count = 0
 
@@ -636,7 +639,8 @@ private struct DeepButtonStateOwnerFixture: View {
   }
 }
 
-private struct DeepButtonLeaf: View {
+@MainActor
+private struct DeepButtonLeaf: @MainActor View {
   let isCounter: Bool
   let counterValue: Int
   let increment: @MainActor @Sendable () -> Void

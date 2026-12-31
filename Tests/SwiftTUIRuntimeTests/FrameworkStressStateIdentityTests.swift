@@ -315,7 +315,8 @@ extension FrameworkStressStateIdentityTests {
     }
   }
 
-  private struct StateIdentity006Root: View {
+  @MainActor
+  private struct StateIdentity006Root: @MainActor View {
     let clock: StateIdentity006Clock
     @State private var generation = 0
 
@@ -329,7 +330,8 @@ extension FrameworkStressStateIdentityTests {
     }
   }
 
-  private struct StateIdentity006Owner: View {
+  @MainActor
+  private struct StateIdentity006Owner: @MainActor View {
     let clock: StateIdentity006Clock
 
     var body: some View {
@@ -338,7 +340,8 @@ extension FrameworkStressStateIdentityTests {
     }
   }
 
-  private struct StateIdentity006Worker: View {
+  @MainActor
+  private struct StateIdentity006Worker: @MainActor View {
     let clock: StateIdentity006Clock
     @State private var taskStarts = 0
 

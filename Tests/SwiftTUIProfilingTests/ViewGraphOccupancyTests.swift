@@ -1,3 +1,4 @@
+import Synchronization
 import Testing
 
 @testable import SwiftTUICore
@@ -14,14 +15,11 @@ struct ViewGraphOccupancyTests {
     #expect(snapshot.detail?["visitedNodeIDs"] == 0)
   }
 
-  @Test("A MainActor-isolated provider is surfaced by the collector")
-  func mainActorProviderCollected() {
-    let graph = ViewGraph()
+  @Test("A synchronized occupancy provider is surfaced by the collector")
+  func synchronizedProviderCollected() {
+    let snapshot = Mutex(ViewGraph().memoryMetricSnapshot)
     let token = MemoryMetricRegistry.shared.register(
-      ClosureMemoryMetricProvider { [weak graph] in
-        graph?.memoryMetricSnapshot
-          ?? MemoryMetricSnapshot(name: "ViewGraph.nodesByNodeID", count: 0)
-      }
+      ClosureMemoryMetricProvider { snapshot.withLock { $0 } }
     )
     withExtendedLifetime(token) {
       let snapshots = MemoryMetricCollector().collect()

@@ -177,7 +177,8 @@ private struct RippleSiblingStacksFixture: View {
   }
 }
 
-private struct RippleNavigationFixture: View {
+@MainActor
+private struct RippleNavigationFixture: @MainActor View {
   @State private var isPresented = false
 
   var body: some View {
@@ -191,7 +192,7 @@ private struct RippleNavigationFixture: View {
 }
 
 @MainActor
-private struct RippleNavigationDestination: View {
+private struct RippleNavigationDestination: @MainActor View {
   @Binding var isPresented: Bool
   @State private var local = 0
 
@@ -224,7 +225,8 @@ private final class PendingSibling {
 
 /// The observation-effects 016 shape: the transform closure reads state the
 /// button writes, and the consumer sits two modifier levels above it.
-private struct RipplePreferenceFixture: View {
+@MainActor
+private struct RipplePreferenceFixture: @MainActor View {
   @State private var generation = 0
   var pending: PendingSibling? = nil
 

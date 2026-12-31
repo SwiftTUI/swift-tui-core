@@ -183,7 +183,7 @@ struct WebHostCompanionTests {
   }
 }
 
-@MainActor private struct SharedCounterView: View {
+@MainActor private struct SharedCounterView: @MainActor View {
   @State var count = 0
   var body: some View {
     VStack {

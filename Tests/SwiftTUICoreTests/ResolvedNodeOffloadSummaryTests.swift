@@ -420,11 +420,10 @@ private func makeBoundary(for identity: Identity) -> LayoutRealizedContentBounda
     cellPixelMetrics: .estimated,
     pointerInputCapabilities: .cellOnly,
     debugName: "OffloadSummaryTestContent",
-    handle: LayoutDependentContentHandle(OffloadSummaryTestRealizer())
+    handle: LayoutDependentContentTable().register(OffloadSummaryTestRealizer())
   )
 }
 
-@MainActor
 private final class OffloadSummaryTestRealizer: LayoutDependentContentRealizer {
   var debugName: String { "OffloadSummaryTestContent" }
 

@@ -366,6 +366,7 @@ struct HostedCollectionScrollTests {
   }
 }
 
+@MainActor
 private struct HostedRowGrowthListApp {
   let multiple: Bool
 
@@ -378,7 +379,7 @@ private struct HostedRowGrowthListApp {
   }
 }
 
-extension HostedRowGrowthListApp: App {
+extension HostedRowGrowthListApp: @MainActor App {
   var body: some Scene {
     WindowGroup(id: WindowIdentifier("row-growth-list")) {
       HostedRowGrowthListView(multiple: multiple)
@@ -405,7 +406,7 @@ private struct HostedRowGrowthListView {
   }
 }
 
-extension HostedRowGrowthListView: View {
+extension HostedRowGrowthListView: @MainActor View {
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
       Group {
@@ -442,13 +443,14 @@ private struct HostedRowGrowthListStyle: ListStyle {
   }
 }
 
+@MainActor
 private struct HostedRowGrowthPriorityApp {}
 
 private enum HostedRowGrowthPriorityIDs {
   static let editor = Identity(components: ["HostedRowGrowthEditor"])
 }
 
-extension HostedRowGrowthPriorityApp: App {
+extension HostedRowGrowthPriorityApp: @MainActor App {
   var body: some Scene {
     WindowGroup(id: WindowIdentifier("row-growth-priority")) { HostedRowGrowthPriorityView() }
       .exitOnKeys([])
@@ -473,7 +475,7 @@ private struct HostedRowGrowthPriorityView {
   }
 }
 
-extension HostedRowGrowthPriorityView: View {
+extension HostedRowGrowthPriorityView: @MainActor View {
   var body: some View {
     ScrollViewReader { proxy in
       VStack(alignment: .leading, spacing: 0) {
@@ -533,9 +535,10 @@ extension HostedRowGrowthPriorityView: View {
   }
 }
 
+@MainActor
 private struct HostedMixedHeightListApp {}
 
-extension HostedMixedHeightListApp: App {
+extension HostedMixedHeightListApp: @MainActor App {
   var body: some Scene {
     WindowGroup(id: WindowIdentifier("mixed-height-list")) {
       HostedMixedHeightListView()
@@ -551,7 +554,7 @@ private struct HostedMixedHeightListView {
   @State private var activationCount = 0
 }
 
-extension HostedMixedHeightListView: View {
+extension HostedMixedHeightListView: @MainActor View {
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
       List(

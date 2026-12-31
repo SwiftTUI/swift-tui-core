@@ -52,7 +52,8 @@ private enum DuplicateFocusContent: CaseIterable, Sendable {
   case repeatedDataID, siblingValueIDs, nestedValueIDs
 }
 
-private struct DuplicateFocusFixture: View {
+@MainActor
+private struct DuplicateFocusFixture: @MainActor View {
   @Namespace private var namespace
   @Environment(\.resetFocus) private var reset
   let content: DuplicateFocusContent

@@ -48,7 +48,7 @@ extension FrameworkStressToastLifecycleTests {
 }
 
 @MainActor
-private struct ToastLifecycle001Root: View {
+private struct ToastLifecycle001Root: @MainActor View {
   @State private var generation = 0
   @State private var isPresented = true
 
@@ -96,7 +96,7 @@ extension FrameworkStressToastLifecycleTests {
 }
 
 @MainActor
-private struct ToastLifecycle002Root: View {
+private struct ToastLifecycle002Root: @MainActor View {
   @State private var generation = 0
   @State private var expanded = false
   @State private var isPresented = true
@@ -149,7 +149,7 @@ extension FrameworkStressToastLifecycleTests {
 }
 
 @MainActor
-private struct ToastLifecycle003Root: View {
+private struct ToastLifecycle003Root: @MainActor View {
   @State private var generation = 0
   @State private var isPresented = true
 
@@ -205,7 +205,7 @@ private struct ToastLifecycle004Style: ToastStyle {
 }
 
 @MainActor
-private struct ToastLifecycle004Root: View {
+private struct ToastLifecycle004Root: @MainActor View {
   @State private var generation = 0
   @State private var isPresented = true
 
@@ -256,7 +256,7 @@ extension EnvironmentValues {
 }
 
 @MainActor
-private struct ToastLifecycle005Reader: View {
+private struct ToastLifecycle005Reader: @MainActor View {
   let prefix: String
   @Environment(\.toastLifecycleValue) private var value
 
@@ -266,7 +266,7 @@ private struct ToastLifecycle005Reader: View {
 }
 
 @MainActor
-private struct ToastLifecycle005Root: View {
+private struct ToastLifecycle005Root: @MainActor View {
   @State private var generation = 0
   @State private var isPresented = true
 
@@ -336,7 +336,7 @@ private final class ToastLifecycleBox<Value> {
 }
 
 @MainActor
-private struct ToastLifecycle006Root: View {
+private struct ToastLifecycle006Root: @MainActor View {
   let first: ToastLifecycleBox<Bool>
   let second: ToastLifecycleBox<Bool>
   @State private var usesSecond = false
@@ -387,7 +387,7 @@ extension FrameworkStressToastLifecycleTests {
 }
 
 @MainActor
-private struct ToastLifecycle007Root: View {
+private struct ToastLifecycle007Root: @MainActor View {
   let first: ToastLifecycleBox<Bool>
   let second: ToastLifecycleBox<Bool>
   @State private var usesReplacement = false
@@ -448,7 +448,7 @@ extension FrameworkStressToastLifecycleTests {
 }
 
 @MainActor
-private struct ToastLifecycle008Root: View {
+private struct ToastLifecycle008Root: @MainActor View {
   let presented: ToastLifecycleBox<Bool>
   @State private var timerArmed = false
 
@@ -494,7 +494,7 @@ extension FrameworkStressToastLifecycleTests {
 }
 
 @MainActor
-private struct ToastLifecycle009Root: View {
+private struct ToastLifecycle009Root: @MainActor View {
   let presented: ToastLifecycleBox<Bool>
   @State private var timerDisabled = false
 
@@ -541,7 +541,7 @@ extension FrameworkStressToastLifecycleTests {
 }
 
 @MainActor
-private struct ToastLifecycle010Root: View {
+private struct ToastLifecycle010Root: @MainActor View {
   let presented: ToastLifecycleBox<Bool>
   @State private var timerShortened = false
 
@@ -587,7 +587,7 @@ extension FrameworkStressToastLifecycleTests {
 }
 
 @MainActor
-private struct ToastLifecycle011Root: View {
+private struct ToastLifecycle011Root: @MainActor View {
   let presented: ToastLifecycleBox<Bool>
   @State private var timerExtended = false
 
@@ -632,7 +632,7 @@ extension FrameworkStressToastLifecycleTests {
 }
 
 @MainActor
-private struct ToastLifecycle012Root: View {
+private struct ToastLifecycle012Root: @MainActor View {
   @State private var isPresented = true
   @State private var usesLongDeadline = false
 
@@ -681,7 +681,7 @@ extension FrameworkStressToastLifecycleTests {
 }
 
 @MainActor
-private struct ToastLifecycle013Root: View {
+private struct ToastLifecycle013Root: @MainActor View {
   let presented: ToastLifecycleBox<Bool>
   @State private var cycle = 0
 
@@ -727,7 +727,7 @@ extension FrameworkStressToastLifecycleTests {
 }
 
 @MainActor
-private struct ToastLifecycle014Root: View {
+private struct ToastLifecycle014Root: @MainActor View {
   @State private var includesSource = true
   @State private var isPresented = true
 
@@ -784,7 +784,7 @@ private func toastLifecycleContainsInOrder(_ tokens: [String], in frame: String)
 }
 
 @MainActor
-private struct ToastLifecycle015Root: View {
+private struct ToastLifecycle015Root: @MainActor View {
   @State private var older = false
   @State private var newer = false
 
@@ -824,7 +824,7 @@ extension FrameworkStressToastLifecycleTests {
 }
 
 @MainActor
-private struct ToastLifecycle016Root: View {
+private struct ToastLifecycle016Root: @MainActor View {
   @State private var older = true
   @State private var newer = true
 
@@ -874,7 +874,7 @@ private struct ToastLifecycle017Item: Identifiable {
 }
 
 @MainActor
-private struct ToastLifecycle017Root: View {
+private struct ToastLifecycle017Root: @MainActor View {
   @State private var reversed = false
 
   private var items: [ToastLifecycle017Item] {
@@ -931,7 +931,7 @@ extension FrameworkStressToastLifecycleTests {
 }
 
 @MainActor
-private struct ToastLifecycle018Root: View {
+private struct ToastLifecycle018Root: @MainActor View {
   @State private var first = false
   @State private var second = false
   @State private var cycle = 0
@@ -981,7 +981,7 @@ extension FrameworkStressToastLifecycleTests {
 }
 
 @MainActor
-private struct ToastLifecycle019Root: View {
+private struct ToastLifecycle019Root: @MainActor View {
   @State private var generation = 0
 
   var body: some View {
@@ -1024,7 +1024,7 @@ extension FrameworkStressToastLifecycleTests {
 }
 
 @MainActor
-private struct ToastLifecycle020Root: View {
+private struct ToastLifecycle020Root: @MainActor View {
   @State private var generation = 0
   @State private var inner = true
   @State private var outer = true
@@ -1071,7 +1071,7 @@ extension FrameworkStressToastLifecycleTests {
 }
 
 @MainActor
-private struct ToastLifecycle021Root: View {
+private struct ToastLifecycle021Root: @MainActor View {
   @State private var count = 0
   @State private var isPresented = true
 
@@ -1121,7 +1121,7 @@ extension FrameworkStressToastLifecycleTests {
 }
 
 @MainActor
-private struct ToastLifecycle022Root: View {
+private struct ToastLifecycle022Root: @MainActor View {
   @State private var isPresented = false
 
   var body: some View {
@@ -1185,7 +1185,7 @@ private final class ToastLifecycleEventProbe {
 }
 
 @MainActor
-private struct ToastLifecycle023Content: View {
+private struct ToastLifecycle023Content: @MainActor View {
   let cycle: Int
   let probe: ToastLifecycleEventProbe
 
@@ -1197,7 +1197,7 @@ private struct ToastLifecycle023Content: View {
 }
 
 @MainActor
-private struct ToastLifecycle023Root: View {
+private struct ToastLifecycle023Root: @MainActor View {
   let probe: ToastLifecycleEventProbe
   @State private var isPresented = false
   @State private var cycle = 0
@@ -1238,6 +1238,12 @@ extension FrameworkStressToastLifecycleTests {
         probe.taskStarts == cycle
       }
       _ = try harness.render()
+      // `ToastPresentation` attaches a `.task(id: item.duration)` whose body
+      // returns immediately for `duration: nil`; its completion record drains
+      // asynchronously on `activeTaskCount`, so wait briefly for it to settle.
+      for _ in 0..<200 where harness.activeTaskCount > 1 {
+        await Task.yield()
+      }
       #expect(harness.activeTaskCount == 1)
 
       _ = try harness.clickText("Close Task Toast 024")
@@ -1252,7 +1258,7 @@ extension FrameworkStressToastLifecycleTests {
 }
 
 @MainActor
-private struct ToastLifecycle024Content: View {
+private struct ToastLifecycle024Content: @MainActor View {
   let cycle: Int
   let probe: ToastLifecycleEventProbe
 
@@ -1267,7 +1273,7 @@ private struct ToastLifecycle024Content: View {
 }
 
 @MainActor
-private struct ToastLifecycle024Root: View {
+private struct ToastLifecycle024Root: @MainActor View {
   let probe: ToastLifecycleEventProbe
   @State private var isPresented = false
   @State private var cycle = 0
@@ -1324,7 +1330,7 @@ extension FrameworkStressToastLifecycleTests {
 }
 
 @MainActor
-private struct ToastLifecycle025Content: View {
+private struct ToastLifecycle025Content: @MainActor View {
   let label: String
 
   var body: some View {
@@ -1335,7 +1341,7 @@ private struct ToastLifecycle025Content: View {
 }
 
 @MainActor
-private struct ToastLifecycle025Root: View {
+private struct ToastLifecycle025Root: @MainActor View {
   @State private var generation = 0
   @State private var primary = true
   @State private var secondary = false
@@ -1379,7 +1385,8 @@ extension FrameworkStressToastLifecycleTests {
   }
 }
 
-private struct ChainedToastEnvironmentRoot: View {
+@MainActor
+private struct ChainedToastEnvironmentRoot: @MainActor View {
   @State private var generation = 0
   var body: some View {
     Button("Change environment") { generation += 1 }

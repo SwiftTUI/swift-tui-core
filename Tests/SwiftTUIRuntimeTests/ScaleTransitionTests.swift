@@ -406,7 +406,8 @@ struct ScaleTransitionTests {
   }
 }
 
-private struct InterruptedScaleView: View {
+@MainActor
+private struct InterruptedScaleView: @MainActor View {
   @State private var shown = false
 
   var body: some View {

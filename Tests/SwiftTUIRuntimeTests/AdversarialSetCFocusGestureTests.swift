@@ -145,7 +145,8 @@ private final class SetCDomainLog {
   var entries: [Entry] = []
 }
 
-private struct SetCDomainHost: View {
+@MainActor
+private struct SetCDomainHost: @MainActor View {
   var first: SetCDomains
   var second: SetCDomains
   let log: SetCDomainLog

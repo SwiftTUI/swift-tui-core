@@ -112,7 +112,8 @@ private final class SetEHopRealization: Sendable {
   func set() { state.withLock { $0 = true } }
 }
 
-private struct SetEHopRoot: View {
+@MainActor
+private struct SetEHopRoot: @MainActor View {
   let model: SetEHopModel
   let probe: SetEHopProbe
   @State private var rootValue = 0
@@ -134,7 +135,8 @@ private struct SetEHopRoot: View {
   }
 }
 
-private struct SetEHopDeparting: View {
+@MainActor
+private struct SetEHopDeparting: @MainActor View {
   let probe: SetEHopProbe
   @State private var value = 0
 

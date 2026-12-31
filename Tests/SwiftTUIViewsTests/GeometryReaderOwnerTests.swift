@@ -22,7 +22,10 @@ struct GeometryReaderOwnerTests {
     for index in 0..<8 {
       _ = graph.prepareDynamicPropertyUpdate(identity: testIdentity("Later", "\(index)"))
     }
-    _ = boundary.handle.realize(in: realization(of: boundary))
+    _ = graph.layoutDependentContentTable.realize(
+      boundary.handle,
+      in: realization(of: boundary)
+    )
 
     #expect(capture.realizations == 1)
     #expect(capture.ownerNodeIDs.isEmpty)
@@ -34,8 +37,12 @@ struct GeometryReaderOwnerTests {
     graph.beginFrame()
     let capture = ReaderOwnerCapture()
     let boundary = try #require(
-      resolveReader(capturing: capture, in: graph).layoutRealizedContent)
-    _ = boundary.handle.realize(in: realization(of: boundary))
+      resolveReader(capturing: capture, in: graph).layoutRealizedContent
+    )
+    _ = graph.layoutDependentContentTable.realize(
+      boundary.handle,
+      in: realization(of: boundary)
+    )
 
     let owner = try #require(capture.ownerNodeIDs.first)
     #expect(graph.nodeForViewNodeID(owner) != nil)
@@ -83,7 +90,8 @@ private final class ReaderOwnerCapture {
   }
 }
 
-private struct ReaderOwnerProbe: View {
+@MainActor
+private struct ReaderOwnerProbe: @MainActor View {
   let capture: ReaderOwnerCapture
 
   var body: some View {

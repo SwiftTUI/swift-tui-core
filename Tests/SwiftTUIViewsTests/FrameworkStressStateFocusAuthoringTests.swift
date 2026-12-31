@@ -342,7 +342,7 @@ extension FocusedValues {
   var boolBindings: [FocusState<Bool>.Binding] = []
 }
 
-@MainActor private struct StateFocusNamespaceView: View {
+@MainActor private struct StateFocusNamespaceView: @MainActor View {
   @Namespace private var namespace
   let capture: StateFocusNamespaceCapture
   var body: some View {
@@ -351,7 +351,7 @@ extension FocusedValues {
   }
 }
 
-@MainActor private struct StateFocusTwoBindingsView: View {
+@MainActor private struct StateFocusTwoBindingsView: @MainActor View {
   @FocusState(line: 13, column: 1) private var first: Bool
   @FocusState(line: 13, column: 2) private var second: Bool
   let capture: StateFocusBindingCapture
@@ -361,7 +361,7 @@ extension FocusedValues {
   }
 }
 
-@MainActor private struct StateFocusProjectionOnlyView: View {
+@MainActor private struct StateFocusProjectionOnlyView: @MainActor View {
   @FocusState(line: 14, column: 14) private var focus: Bool
   var body: some View {
     _ = $focus
@@ -369,12 +369,12 @@ extension FocusedValues {
   }
 }
 
-@MainActor private struct StateFocusWrappedReadView: View {
+@MainActor private struct StateFocusWrappedReadView: @MainActor View {
   @FocusState(line: 15, column: 15) private var focus: Bool
   var body: some View { Text("focus \(focus)") }
 }
 
-@MainActor private struct StateFocusBookkeepingView: View {
+@MainActor private struct StateFocusBookkeepingView: @MainActor View {
   @FocusState(line: 16, column: 16) private var focus: Bool
   var body: some View {
     _ = $focus.requestGeneration
@@ -383,7 +383,7 @@ extension FocusedValues {
   }
 }
 
-@MainActor private struct StateFocusRegisteredView: View {
+@MainActor private struct StateFocusRegisteredView: @MainActor View {
   @FocusState(line: 17, column: 17) private var focus: Bool
   var body: some View { Text("registered").focused($focus) }
 }

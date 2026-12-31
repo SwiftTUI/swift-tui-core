@@ -1453,7 +1453,8 @@ struct CustomAccessibilityActionTests {
   }
 }
 
-private struct CustomAccessibilityRating: View {
+@MainActor
+private struct CustomAccessibilityRating: @MainActor View {
   @State private var value = 2
   @State private var writes = 0
   var body: some View {

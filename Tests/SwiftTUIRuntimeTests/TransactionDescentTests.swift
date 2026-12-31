@@ -217,7 +217,8 @@ private final class BodyRootLog { var value: Binding<Double>? }
 
 /// Hosts `content(value)` as its whole body, so the body root is exactly the
 /// shape under test.
-private struct BodyRootView<Content: View>: View {
+@MainActor
+private struct BodyRootView<Content: View>: @MainActor View {
   @State private var value = 0.25
   let log: BodyRootLog
   @ViewBuilder let content: (Double) -> Content
@@ -670,7 +671,8 @@ private final class BodyRootTypedFlipLog {
   var count: Binding<Int>?
 }
 
-private struct BodyRootTypedFlip: View {
+@MainActor
+private struct BodyRootTypedFlip: @MainActor View {
   @State private var flag = true
   @State private var count = 1
   let log: BodyRootTypedFlipLog
@@ -688,7 +690,8 @@ private struct BodyRootTypedFlip: View {
   }
 }
 
-private struct BodyRootOneShot: View {
+@MainActor
+private struct BodyRootOneShot: @MainActor View {
   let value: Double
   var body: some View {
     if value > -1 { BodyRoot.glyph(value).animation(bodyRootOneSecond, value: value) }

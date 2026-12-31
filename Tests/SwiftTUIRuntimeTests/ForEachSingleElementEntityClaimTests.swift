@@ -500,7 +500,8 @@ private final class ElementLedger {
   var completions = 0
 }
 
-private struct StatelessLoneElementFixture: View {
+@MainActor
+private struct StatelessLoneElementFixture: @MainActor View {
   let ledger: ElementLedger
 
   var body: some View {
@@ -518,7 +519,8 @@ private struct StatelessLoneElementFixture: View {
 
 /// The lone-element container behind a structural `if`, so hiding tears the
 /// container down with the element still spliced up as its value.
-private struct RemovableContainerFixture: View {
+@MainActor
+private struct RemovableContainerFixture: @MainActor View {
   let ledger: ElementLedger
   @State private var shown = true
 
@@ -543,7 +545,8 @@ private struct RemovableContainerFixture: View {
 }
 
 /// Lone-element container whose elements each own a `.task`.
-private struct TaskedElementsFixture: View {
+@MainActor
+private struct TaskedElementsFixture: @MainActor View {
   let ledger: ElementLedger
   @State private var count = 1
 
@@ -563,7 +566,8 @@ private struct TaskedElementsFixture: View {
 
 /// Lone-element container whose elements animate a marker's offset, the
 /// counter ripple's shape reduced to something the text frame can read.
-private struct AnimatedElementsFixture: View {
+@MainActor
+private struct AnimatedElementsFixture: @MainActor View {
   let ledger: ElementLedger
   @State private var count = 1
 
@@ -579,7 +583,8 @@ private struct AnimatedElementsFixture: View {
   }
 }
 
-private struct AnimatedMarker: View {
+@MainActor
+private struct AnimatedMarker: @MainActor View {
   let index: Int
   let ledger: ElementLedger
   @State private var progress: Double = 0
@@ -597,7 +602,8 @@ private struct AnimatedMarker: View {
   }
 }
 
-private struct LoneElementFixture: View {
+@MainActor
+private struct LoneElementFixture: @MainActor View {
   let ledger: ElementLedger
   @State private var count = 1
 
@@ -618,7 +624,8 @@ private struct LoneElementFixture: View {
 
 /// The counter demo's `RippleLayer` shape: element-owned `@State` driven by a
 /// closure the body creates.
-private struct ElementPane: View {
+@MainActor
+private struct ElementPane: @MainActor View {
   let index: Int
   let ledger: ElementLedger
   @State private var progress: Double = 0

@@ -537,7 +537,8 @@ private final class SetAReloadObject: Codable {
 @MainActor
 private final class SetAReloadObjectProbe { var value: SetAReloadObject? }
 
-private struct SetAReloadObjectRoot: View {
+@MainActor
+private struct SetAReloadObjectRoot: @MainActor View {
   let probe: SetAReloadObjectProbe
   @State private var model = SetAReloadObject(count: 0)
   @State private var revision = 0
@@ -592,7 +593,8 @@ private struct SetAReloadUnsupportedRoot: View {
 @MainActor
 private final class SetAReloadAppearProbe { var events: [String] = [] }
 
-private struct SetAReloadBranchRoot: View {
+@MainActor
+private struct SetAReloadBranchRoot: @MainActor View {
   let probe: SetAReloadAppearProbe
   @State private var revealed = false
   var body: some View {
@@ -603,7 +605,8 @@ private struct SetAReloadBranchRoot: View {
   }
 }
 
-private struct SetAReloadBranchChild: View {
+@MainActor
+private struct SetAReloadBranchChild: @MainActor View {
   let probe: SetAReloadAppearProbe
   @State private var count = 0
   var body: some View {
@@ -612,7 +615,8 @@ private struct SetAReloadBranchChild: View {
   }
 }
 
-private struct SetAReloadFocusRoot: View {
+@MainActor
+private struct SetAReloadFocusRoot: @MainActor View {
   let showsSecond: Bool
   let probe: SetAReloadAppearProbe
   var body: some View {

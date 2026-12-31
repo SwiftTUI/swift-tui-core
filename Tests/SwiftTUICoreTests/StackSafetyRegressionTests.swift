@@ -306,18 +306,17 @@ struct StackSafetyRegressionTests {
   func layoutRealizedPlacementMeasuresRealizedChildrenThroughLayoutEngine() {
     let engine = LayoutEngine()
     let child = makeLayoutLeaf("layout-realized-child", size: .init(width: 3, height: 1))
-    let resolved = makeLayoutRealizedNode(children: [child])
+    let table = LayoutDependentContentTable()
+    let resolved = makeLayoutRealizedNode(children: [child], table: table)
 
-    let measured = engine.measure(
-      resolved,
-      proposal: .init(width: 10, height: 3)
-    )
+    // Layout-dependent content is realized on request: the pass that
+    // reaches the boundary asks for it, and the rerun places it.
     let placeContext = LayoutPassContext()
-    let placed = engine.place(
+    let (measured, placed) = engine.measureAndPlaceRealizing(
       resolved,
-      measured: measured,
-      origin: .zero,
-      passContext: placeContext
+      proposal: .init(width: 10, height: 3),
+      passContext: placeContext,
+      contentTable: table
     )
 
     #expect(measured.measuredSize == .init(width: 10, height: 3))
@@ -933,7 +932,10 @@ private func makeDeepBranchingLayoutTree(depth: Int) -> ResolvedNode {
 }
 
 @MainActor
-private func makeLayoutRealizedNode(children: [ResolvedNode]) -> ResolvedNode {
+private func makeLayoutRealizedNode(
+  children: [ResolvedNode],
+  table: LayoutDependentContentTable
+) -> ResolvedNode {
   let identity = testIdentity("layout-realized-root")
   let realizer = TestLayoutDependentContentRealizer(children: children)
   let boundary = LayoutRealizedContentBoundary(
@@ -943,7 +945,7 @@ private func makeLayoutRealizedNode(children: [ResolvedNode]) -> ResolvedNode {
     cellPixelMetrics: .estimated,
     pointerInputCapabilities: .cellOnly,
     debugName: "TestLayoutDependentContent",
-    handle: LayoutDependentContentHandle(realizer)
+    handle: table.register(realizer)
   )
   return ResolvedNode(
     identity: identity,
@@ -952,7 +954,6 @@ private func makeLayoutRealizedNode(children: [ResolvedNode]) -> ResolvedNode {
   )
 }
 
-@MainActor
 private final class TestLayoutDependentContentRealizer: LayoutDependentContentRealizer {
   let children: [ResolvedNode]
 

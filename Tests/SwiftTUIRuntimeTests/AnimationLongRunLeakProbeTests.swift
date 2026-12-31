@@ -20,7 +20,7 @@ struct AnimationLongRunLeakProbeTests {
       surfaceSize: .init(width: 40, height: 8)
     )
     let rootIdentity = testIdentity("PhaseLeakProbeRoot")
-    let renderer = DefaultRenderer()
+    let renderer = DefaultRenderer(liveGraphs: .mainActor)
     let inputReader = InjectedTerminalInputReader()
     let runLoop = RunLoop(
       rootIdentity: rootIdentity,

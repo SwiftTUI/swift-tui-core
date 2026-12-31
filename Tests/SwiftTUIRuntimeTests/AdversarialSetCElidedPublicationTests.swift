@@ -86,7 +86,8 @@ private enum SetCElisionMode {
   case vertical, nested, horizontal, onScreen
 }
 
-private struct SetCElisionRoot: View {
+@MainActor
+private struct SetCElisionRoot: @MainActor View {
   @State private var phase = 0.0
   @State private var label = "A"
   let mode: SetCElisionMode
@@ -177,7 +178,7 @@ private enum SetCElision {
     let clock = SetCElisionClock()
     h.runLoop.frameClock = { clock.now }
     let phase = try #require(log.phase)
-    try await withAnimationSinks(controller) {
+    try await withAnimationSinks(h.runLoop.renderer) {
       withAnimation(.linear(duration: .seconds(3)).repeatForever(autoreverses: false)) {
         phase.wrappedValue = 1
       }

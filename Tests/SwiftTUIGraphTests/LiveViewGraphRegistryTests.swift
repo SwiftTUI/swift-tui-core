@@ -14,7 +14,7 @@ struct LiveViewGraphRegistryTests {
   @Test("a registered graph resolves from its scope identity")
   func registeredGraphResolves() {
     let graph = ViewGraph()
-    #expect(LiveViewGraphRegistry.graph(for: StateGraphScopeID(graph)) === graph)
+    #expect(LiveViewGraphRegistry.mainActor.graph(for: StateGraphScopeID(graph)) === graph)
   }
 
   @Test("distinct live graphs resolve independently")
@@ -25,8 +25,8 @@ struct LiveViewGraphRegistryTests {
     let scopeB = StateGraphScopeID(b)
 
     #expect(scopeA != scopeB)
-    #expect(LiveViewGraphRegistry.graph(for: scopeA) === a)
-    #expect(LiveViewGraphRegistry.graph(for: scopeB) === b)
+    #expect(LiveViewGraphRegistry.mainActor.graph(for: scopeA) === a)
+    #expect(LiveViewGraphRegistry.mainActor.graph(for: scopeB) === b)
   }
 
   @Test("a retired graph's scope resolves to nil, never a different live graph")
@@ -39,14 +39,14 @@ struct LiveViewGraphRegistryTests {
     let scopeA = StateGraphScopeID(a!)
 
     #expect(scopeA != scopeB)
-    #expect(LiveViewGraphRegistry.graph(for: scopeA) === a)
+    #expect(LiveViewGraphRegistry.mainActor.graph(for: scopeA) === a)
 
     a = nil  // retire graph A; the registry holds it weakly
 
     // A's scope now resolves to nil (the imperative read will fall back to the
     // box seed) — and crucially it does NOT resolve to the still-live B.
-    #expect(LiveViewGraphRegistry.graph(for: scopeA) == nil)
-    #expect(LiveViewGraphRegistry.graph(for: scopeB) === b)
+    #expect(LiveViewGraphRegistry.mainActor.graph(for: scopeA) == nil)
+    #expect(LiveViewGraphRegistry.mainActor.graph(for: scopeB) === b)
   }
 
   @Test("graph scope identities are monotonic lifetime tokens, not object addresses")
@@ -54,13 +54,13 @@ struct LiveViewGraphRegistryTests {
     var graph: ViewGraph? = ViewGraph()
     let retiredScope = StateGraphScopeID(graph!)
     graph = nil
-    #expect(LiveViewGraphRegistry.graph(for: retiredScope) == nil)
+    #expect(LiveViewGraphRegistry.mainActor.graph(for: retiredScope) == nil)
 
     // Immediate deallocate/reallocate exercises the allocator's address-reuse
     // path. A scope is a graph lifetime, so the successor may never receive
     // the retired token even when its object address is recycled.
     let successor = ViewGraph()
     #expect(StateGraphScopeID(successor) != retiredScope)
-    #expect(LiveViewGraphRegistry.graph(for: retiredScope) == nil)
+    #expect(LiveViewGraphRegistry.mainActor.graph(for: retiredScope) == nil)
   }
 }

@@ -97,7 +97,7 @@ struct NestedScrollExtentTests {
 }
 
 @MainActor
-private struct NestedScrollExtentFixture: View {
+private struct NestedScrollExtentFixture: @MainActor View {
   var body: some View {
     ScrollView(.vertical) {
       VStack {

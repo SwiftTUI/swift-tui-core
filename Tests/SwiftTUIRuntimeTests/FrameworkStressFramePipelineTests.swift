@@ -70,7 +70,7 @@ extension FrameworkStressFramePipelineTests {
 }
 
 @MainActor
-private struct FramePipelineSiblingView: View {
+private struct FramePipelineSiblingView: @MainActor View {
   let first: String
   let second: String
 
@@ -124,7 +124,7 @@ extension FrameworkStressFramePipelineTests {
 }
 
 @MainActor
-private struct FramePipelineNestedView: View {
+private struct FramePipelineNestedView: @MainActor View {
   let generation: Int
   let dirtyIdentity: Identity
 
@@ -980,7 +980,7 @@ extension FrameworkStressFramePipelineTests {
 }
 
 @MainActor
-private struct FramePipelineCommitEffectsView: View {
+private struct FramePipelineCommitEffectsView: @MainActor View {
   let generation: Int
   let showsExtra: Bool
 
@@ -1190,7 +1190,7 @@ extension FrameworkStressFramePipelineTests {
 }
 
 @MainActor
-private struct FramePipelineVisualOnlyView: View {
+private struct FramePipelineVisualOnlyView: @MainActor View {
   let value: Int
 
   var body: some View {

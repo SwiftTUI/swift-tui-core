@@ -326,7 +326,7 @@ struct StrokeDashPhaseAnimationTests {
 }
 
 @MainActor
-private struct RingTrimFixture: View {
+private struct RingTrimFixture: @MainActor View {
   let start: Double
   let end: Double
   @State private var finished = false

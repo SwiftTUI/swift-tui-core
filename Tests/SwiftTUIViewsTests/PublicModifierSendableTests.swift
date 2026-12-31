@@ -11,7 +11,7 @@ import Testing
 // Modifier groups deliberately excluded (and why): the generic-over-`View`-
 // content modifiers (overlay/background/presentation/sheet, etc.) would need a
 // conditional `where Content: Sendable` the host `View`s do not satisfy; the
-// lifecycle/preference modifiers store non-`@Sendable` closures; the focus
+// lifecycle/preference/pointer-hover modifiers store non-`@Sendable` closures; the focus
 // *binding* modifiers store a `FocusState.Binding` (a reference into mutable
 // focus state). Those are the "reference escape" cases #22 sets aside.
 private func requireSendable<T: Sendable>(_: T.Type) {}
@@ -54,7 +54,6 @@ struct PublicModifierSendableTests {
     requireSendable(TransactionModifier.self)
     requireSendable(PreferredDefaultFocusModifier.self)
     requireSendable(DefaultFocusScopeModifier.self)
-    requireSendable(PointerHoverModifier.self)
     requireSendable(ContentShapeModifier.self)
     requireSendable(NamedCoordinateSpaceModifier.self)
   }

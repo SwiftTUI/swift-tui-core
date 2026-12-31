@@ -229,7 +229,8 @@ struct Wave4FDLifecyclePairingTests {
 }
 
 /// The keep/remove pair for `keptViewLifecycleRunsOnceAcrossFocusRerender`.
-private struct SetEKeptHintRoot: View {
+@MainActor
+private struct SetEKeptHintRoot: @MainActor View {
   let probe: SetECarryProbe
   @State private var opened = false
 
@@ -241,7 +242,8 @@ private struct SetEKeptHintRoot: View {
   }
 }
 
-private struct SetEKeptHintField: View {
+@MainActor
+private struct SetEKeptHintField: @MainActor View {
   let probe: SetECarryProbe
   @State private var text = ""
   @FocusState private var isFieldFocused: Bool
@@ -255,7 +257,8 @@ private struct SetEKeptHintField: View {
   }
 }
 
-private struct SetEKeptHint: View {
+@MainActor
+private struct SetEKeptHint: @MainActor View {
   let probe: SetECarryProbe
   @State private var mark = -1
 
@@ -291,7 +294,8 @@ private final class SetEBranchLog {
   }
 }
 
-private struct SetEBranchRoot: View {
+@MainActor
+private struct SetEBranchRoot: @MainActor View {
   let kind: Int
   let log: SetEBranchLog
   @State private var shown = false
@@ -308,7 +312,8 @@ private struct SetEBranchRoot: View {
 /// Shapes from the STUI-1299 isolation: trailing `onChange`, trailing `task`,
 /// trailing `padding`, the bare branch, `onChange` then `padding`, and a
 /// nested conditional with a trailing `onChange`.
-private struct SetEBranchHint: View {
+@MainActor
+private struct SetEBranchHint: @MainActor View {
   let kind: Int
   let log: SetEBranchLog
 
@@ -361,7 +366,8 @@ private final class SetECarryProbe {
 /// 114–116: the Open button removes itself, focus re-seats into the field and
 /// the field's `@FocusState` flip removes the hint in the eager re-render.
 /// 117: the same hint inside sheet content whose field takes default focus.
-private struct SetEHintRoot: View {
+@MainActor
+private struct SetEHintRoot: @MainActor View {
   let kind: Int
   let model: SetECarryModel
   let probe: SetECarryProbe
@@ -381,7 +387,8 @@ private struct SetEHintRoot: View {
   }
 }
 
-private struct SetEHintToggleRoot: View {
+@MainActor
+private struct SetEHintToggleRoot: @MainActor View {
   let kind: Int
   let probe: SetECarryProbe
   @State private var shown = false
@@ -395,7 +402,8 @@ private struct SetEHintToggleRoot: View {
   }
 }
 
-private struct SetEHintField: View {
+@MainActor
+private struct SetEHintField: @MainActor View {
   let kind: Int
   let probe: SetECarryProbe
   let scoped: Bool
@@ -421,7 +429,8 @@ private struct SetEHintField: View {
   }
 }
 
-private struct SetEHint: View {
+@MainActor
+private struct SetEHint: @MainActor View {
   let kind: Int
   let probe: SetECarryProbe
   @State private var mark = -1
@@ -458,7 +467,8 @@ private struct SetEHint: View {
 
 /// 118–121: a presentation whose filter takes default focus on open, so the
 /// open commits and re-renders for focus; 122: the default command palette.
-private struct SetESupersededRoot: View {
+@MainActor
+private struct SetESupersededRoot: @MainActor View {
   let kind: Int
   let model: SetECarryModel
   let probe: SetECarryProbe
@@ -483,7 +493,8 @@ private struct SetESupersededRoot: View {
   }
 }
 
-private struct SetESupersededBody: View {
+@MainActor
+private struct SetESupersededBody: @MainActor View {
   let kind: Int
   let probe: SetECarryProbe
   @State private var query = "seed"

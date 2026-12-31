@@ -619,7 +619,7 @@ private final class SetAPresentationModel {
 }
 
 @MainActor
-private struct SetAChainedDismissFixture: View {
+private struct SetAChainedDismissFixture: @MainActor View {
   let model: SetAPresentationModel
   @State private var first = true
   @State private var second = false
@@ -641,7 +641,7 @@ private struct SetAChainedDismissFixture: View {
 }
 
 @MainActor
-private struct SetATabNavigationFixture: View {
+private struct SetATabNavigationFixture: @MainActor View {
   @State private var selection = 1
 
   var body: some View {
@@ -653,7 +653,7 @@ private struct SetATabNavigationFixture: View {
 }
 
 @MainActor
-private struct SetANavigationTabBody: View {
+private struct SetANavigationTabBody: @MainActor View {
   @State private var path: [Int] = []
 
   var body: some View {
@@ -665,7 +665,7 @@ private struct SetANavigationTabBody: View {
 }
 
 @MainActor
-private struct SetATabCounter: View {
+private struct SetATabCounter: @MainActor View {
   @State private var count = 0
 
   var body: some View {

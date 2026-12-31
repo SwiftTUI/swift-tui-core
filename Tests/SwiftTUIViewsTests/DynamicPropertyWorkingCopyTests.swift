@@ -15,7 +15,6 @@ import Testing
 // extracted a copy of every field, so a plain stored mutation was dropped and
 // the protocol was nonmutating to say so out loud.
 
-@MainActor
 private final class WorkingCopyLog {
   private(set) var events: [String] = []
   private(set) var deferredReads: [() -> Void] = []
@@ -38,7 +37,6 @@ private final class WorkingCopyLog {
 /// Evaluation-visible state in a plain stored property: the shape the
 /// reference-backed contract used to forbid.
 @propertyWrapper
-@MainActor
 private struct Ticking: DynamicProperty {
   private var tick = 0
 
@@ -58,7 +56,6 @@ private struct Ticking: DynamicProperty {
 /// observable through values rather than through a log: the outer update reads
 /// the inner tick that has already run.
 @propertyWrapper
-@MainActor
 private struct NestedTicking: DynamicProperty {
   private var inner = Ticking()
   private var observedInner = -1
@@ -75,7 +72,8 @@ private struct NestedTicking: DynamicProperty {
   }
 }
 
-private struct TickingBodyHost: View {
+@MainActor
+private struct TickingBodyHost: @MainActor View {
   @Ticking private var tick: Int
   private let log: WorkingCopyLog
 
@@ -92,7 +90,8 @@ private struct TickingBodyHost: View {
   }
 }
 
-private struct NestedTickingHost: View {
+@MainActor
+private struct NestedTickingHost: @MainActor View {
   @NestedTicking private var ticks: (outerSawInner: Int, inner: Int)
   private let log: WorkingCopyLog
 
@@ -120,7 +119,8 @@ private struct TickingResolvableHost: PrimitiveView, ResolvableView {
   }
 }
 
-private struct TickingModifier: ViewModifier {
+@MainActor
+private struct TickingModifier: @MainActor ViewModifier {
   @Ticking private var tick: Int
   private let log: WorkingCopyLog
 
@@ -144,7 +144,8 @@ private enum EnumProbeLog {
 
 /// An enum container: no addressable field slot, so the `Mirror` tier runs the
 /// update on an extracted copy and the write is dropped — loudly.
-private enum EnumTickingHost: View {
+@MainActor
+private enum EnumTickingHost: @MainActor View {
   case ticking(Ticking)
 
   var body: some View {

@@ -157,10 +157,11 @@ private func w2fbPromptItem(
 
 /// Captures the live handles and named items during resolve, and runs the
 /// operations queued for this resolve inside the view update.
-private struct W2FBPresentationProbe: PrimitiveView, IterativeResolvableView {
+private struct W2FBPresentationProbe: PrimitiveView, @MainActor IterativeResolvableView {
   let log: W2FBPresentationLog
   let titles: [(title: String, dialog: Bool)]
 
+  @MainActor
   package func makeResolveWork(in context: ResolveContext) -> ResolveWork<[ResolvedNode]> {
     log.alert = context.environmentValues.alertPresentationCoordinator
     log.dialog = context.environmentValues.confirmationDialogPresentationCoordinator

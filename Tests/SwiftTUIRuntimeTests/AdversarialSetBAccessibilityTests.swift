@@ -528,7 +528,8 @@ private final class SetBValueProbe<Value> {
   }
 }
 
-private struct SetBPickerRemovalFixture: View {
+@MainActor
+private struct SetBPickerRemovalFixture: @MainActor View {
   let selection: SetBValueProbe<Int>
   @State private var showSecond = true
 
@@ -546,7 +547,8 @@ private struct SetBPickerRemovalFixture: View {
   }
 }
 
-private struct SetBDisabledFixture: View {
+@MainActor
+private struct SetBDisabledFixture: @MainActor View {
   let opened: SetBValueProbe<Int>
   let pressed: SetBValueProbe<Int>
 
@@ -629,7 +631,8 @@ private struct SetBRoleSwapFixture: View {
   }
 }
 
-private struct SetBEmptyLinkFixture: View {
+@MainActor
+private struct SetBEmptyLinkFixture: @MainActor View {
   let seen: SetBValueProbe<[String]>
 
   var body: some View {

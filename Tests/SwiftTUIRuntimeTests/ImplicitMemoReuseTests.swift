@@ -43,7 +43,8 @@ struct ImplicitMemoReuseTests {
 
   @Test("a retained dynamic-property boundary adds zero capture passes and keeps its closures")
   func retainedBoundaryDoesNotCaptureAgain() throws {
-    struct Root: View {
+    @MainActor
+    struct Root: @MainActor View {
       let phase: Int
       let log: CaptureLog
       var body: some View {
@@ -87,7 +88,8 @@ struct ImplicitMemoReuseTests {
     "a composed modifier reuses its content only while the hosted value is unchanged",
     arguments: [true, false])
   func composedModifierReusesUnchangedContent(invalidateRoot: Bool) {
-    struct Hosted: View {
+    @MainActor
+    struct Hosted: @MainActor View {
       let title: String
       static var passes = 0
 

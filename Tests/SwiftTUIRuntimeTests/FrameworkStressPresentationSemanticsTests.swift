@@ -115,7 +115,7 @@ extension FrameworkStressPresentationSemanticsTests {
 }
 
 @MainActor
-private struct StressPS003Fixture: View {
+private struct StressPS003Fixture: @MainActor View {
   @State private var showsMenu = true
 
   var body: some View {
@@ -170,7 +170,7 @@ extension FrameworkStressPresentationSemanticsTests {
 }
 
 @MainActor
-private struct StressPS004Fixture: View {
+private struct StressPS004Fixture: @MainActor View {
   @State private var showsMenu = true
 
   var body: some View {
@@ -216,7 +216,7 @@ extension FrameworkStressPresentationSemanticsTests {
 }
 
 @MainActor
-private struct StressPS005Fixture: View {
+private struct StressPS005Fixture: @MainActor View {
   @State private var generation = 0
 
   var body: some View {
@@ -260,7 +260,7 @@ extension FrameworkStressPresentationSemanticsTests {
 }
 
 @MainActor
-private struct StressPS006Fixture: View {
+private struct StressPS006Fixture: @MainActor View {
   let probe: StressPresentationProbe
   @State private var generation = 0
 
@@ -309,7 +309,7 @@ extension FrameworkStressPresentationSemanticsTests {
 }
 
 @MainActor
-private struct StressPS007Fixture: View {
+private struct StressPS007Fixture: @MainActor View {
   let probe: StressPresentationProbe
   @State private var expandedPayload = false
 
@@ -365,7 +365,7 @@ extension FrameworkStressPresentationSemanticsTests {
 }
 
 @MainActor
-private struct StressPS008Fixture: View {
+private struct StressPS008Fixture: @MainActor View {
   let probe: StressPresentationProbe
   @State private var isDisabled = false
 
@@ -415,7 +415,7 @@ extension FrameworkStressPresentationSemanticsTests {
 }
 
 @MainActor
-private struct StressPS009Fixture: View {
+private struct StressPS009Fixture: @MainActor View {
   @State private var generation = 0
 
   var body: some View {
@@ -471,7 +471,7 @@ extension FrameworkStressPresentationSemanticsTests {
 }
 
 @MainActor
-private struct StressPS010Fixture: View {
+private struct StressPS010Fixture: @MainActor View {
   @State private var showsPopover = false
   @State private var showsSheet = false
 
@@ -517,7 +517,7 @@ extension FrameworkStressPresentationSemanticsTests {
 }
 
 @MainActor
-private struct StressPS011Fixture: View {
+private struct StressPS011Fixture: @MainActor View {
   @State private var reversed = false
   @State private var selection = "b"
 
@@ -562,7 +562,7 @@ extension FrameworkStressPresentationSemanticsTests {
 }
 
 @MainActor
-private struct StressPS012Fixture: View {
+private struct StressPS012Fixture: @MainActor View {
   @State private var generation = 0
   @State private var selection = "a"
 
@@ -611,7 +611,7 @@ extension FrameworkStressPresentationSemanticsTests {
 }
 
 @MainActor
-private struct StressPS013Fixture: View {
+private struct StressPS013Fixture: @MainActor View {
   let probe: StressPresentationProbe
   @State private var usesSecond = false
 
@@ -657,7 +657,7 @@ extension FrameworkStressPresentationSemanticsTests {
 }
 
 @MainActor
-private struct StressPS014Fixture: View {
+private struct StressPS014Fixture: @MainActor View {
   @State private var includesSelected = true
   @State private var selection = "b"
 
@@ -701,7 +701,7 @@ extension FrameworkStressPresentationSemanticsTests {
 }
 
 @MainActor
-private struct StressPS015Fixture: View {
+private struct StressPS015Fixture: @MainActor View {
   let probe: StressPresentationProbe
 
   var body: some View {
@@ -738,7 +738,7 @@ extension FrameworkStressPresentationSemanticsTests {
 }
 
 @MainActor
-private struct StressPS016Fixture: View {
+private struct StressPS016Fixture: @MainActor View {
   @State private var usesRadio = false
   @State private var selection = "a"
 
@@ -789,7 +789,7 @@ extension FrameworkStressPresentationSemanticsTests {
 }
 
 @MainActor
-private struct StressPS017Fixture: View {
+private struct StressPS017Fixture: @MainActor View {
   @State private var isDisabled = false
   @State private var selection = "a"
 
@@ -833,7 +833,7 @@ extension FrameworkStressPresentationSemanticsTests {
 }
 
 @MainActor
-private struct StressPS018Fixture: View {
+private struct StressPS018Fixture: @MainActor View {
   let probe: StressPresentationProbe
   @State private var usesSecond = false
 
@@ -874,7 +874,7 @@ extension FrameworkStressPresentationSemanticsTests {
 }
 
 @MainActor
-private struct StressPS019Fixture: View {
+private struct StressPS019Fixture: @MainActor View {
   @State private var isExpanded = true
   @State private var generation = 0
 
@@ -917,7 +917,7 @@ extension FrameworkStressPresentationSemanticsTests {
 }
 
 @MainActor
-private struct StressPS020Fixture: View {
+private struct StressPS020Fixture: @MainActor View {
   let probe: StressPresentationProbe
   @State private var usesSecond = false
 
@@ -961,7 +961,7 @@ extension FrameworkStressPresentationSemanticsTests {
 }
 
 @MainActor
-private struct StressPS021Fixture: View {
+private struct StressPS021Fixture: @MainActor View {
   @State private var isExpanded = true
   @State private var generation = 0
 
@@ -1006,7 +1006,7 @@ extension FrameworkStressPresentationSemanticsTests {
 }
 
 @MainActor
-private struct StressPS022Fixture: View {
+private struct StressPS022Fixture: @MainActor View {
   let probe: StressPresentationProbe
   @State private var usesSecond = false
 
@@ -1049,7 +1049,7 @@ extension FrameworkStressPresentationSemanticsTests {
 }
 
 @MainActor
-private struct StressPS023Fixture: View {
+private struct StressPS023Fixture: @MainActor View {
   @State private var isNarrow = false
   @State private var value = 8
 
@@ -1094,7 +1094,7 @@ extension FrameworkStressPresentationSemanticsTests {
 }
 
 @MainActor
-private struct StressPS024Fixture: View {
+private struct StressPS024Fixture: @MainActor View {
   @State private var usesLargeStep = false
   @State private var value = 0
 
@@ -1143,7 +1143,7 @@ extension FrameworkStressPresentationSemanticsTests {
 }
 
 @MainActor
-private struct StressPS025Fixture: View {
+private struct StressPS025Fixture: @MainActor View {
   let probe: StressPresentationProbe
   @State private var usesSecond = false
 
@@ -1187,7 +1187,7 @@ extension FrameworkStressPresentationSemanticsTests {
 }
 
 @MainActor
-private struct StressPS026Fixture: View {
+private struct StressPS026Fixture: @MainActor View {
   @State private var generation = 0
 
   var body: some View {
@@ -1231,7 +1231,7 @@ extension FrameworkStressPresentationSemanticsTests {
 }
 
 @MainActor
-private struct StressPS027Fixture: View {
+private struct StressPS027Fixture: @MainActor View {
   @State private var isHidden = false
   @State private var generation = 0
 
@@ -1286,7 +1286,7 @@ extension FrameworkStressPresentationSemanticsTests {
 }
 
 @MainActor
-private struct StressPS028Fixture: View {
+private struct StressPS028Fixture: @MainActor View {
   @State private var usesToggle = false
   @State private var isOn = false
 
@@ -1337,7 +1337,7 @@ extension FrameworkStressPresentationSemanticsTests {
 }
 
 @MainActor
-private struct StressPS029Fixture: View {
+private struct StressPS029Fixture: @MainActor View {
   var body: some View {
     Menu("Semantic menu") {
       Button("Semantic menu item") {}
@@ -1370,7 +1370,7 @@ extension FrameworkStressPresentationSemanticsTests {
 }
 
 @MainActor
-private struct StressPS030Fixture: View {
+private struct StressPS030Fixture: @MainActor View {
   let probe: StressPresentationProbe
   @State private var reversed = false
 
@@ -1432,7 +1432,7 @@ extension FrameworkStressPresentationSemanticsTests {
 }
 
 @MainActor
-private struct StressPS031Fixture: View {
+private struct StressPS031Fixture: @MainActor View {
   let probe: StressPresentationProbe
   @State private var itemIsEnabled = true
 
@@ -1485,7 +1485,7 @@ extension FrameworkStressPresentationSemanticsTests {
 }
 
 @MainActor
-private struct StressPS032Fixture: View {
+private struct StressPS032Fixture: @MainActor View {
   let probe: StressPresentationProbe
   @State private var showsPalette = false
 
@@ -1532,7 +1532,7 @@ extension FrameworkStressPresentationSemanticsTests {
 }
 
 @MainActor
-private struct StressPS033Fixture: View {
+private struct StressPS033Fixture: @MainActor View {
   let probe: StressPresentationProbe
   @State private var innerConsumes = false
 
@@ -1555,7 +1555,7 @@ private struct StressPS033Fixture: View {
 }
 
 @MainActor
-private struct StressPS001Fixture: View {
+private struct StressPS001Fixture: @MainActor View {
   @State private var showsSheet = false
 
   var body: some View {

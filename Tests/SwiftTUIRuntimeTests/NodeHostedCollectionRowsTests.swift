@@ -127,11 +127,17 @@ struct NodeHostedCollectionRowsTests {
     )
 
     #expect(
-      registry.dispatch(identity: testIdentity("MetricsTable"), keyPress: KeyPress(.arrowDown))
-        == true)
+      renderer.withOwnRegistry {
+        registry.dispatch(identity: testIdentity("MetricsTable"), keyPress: KeyPress(.arrowDown))
+      }
+        == true
+    )
     #expect(
-      registry.dispatch(identity: testIdentity("MetricsTable"), keyPress: KeyPress(.space))
-        == true)
+      renderer.withOwnRegistry {
+        registry.dispatch(identity: testIdentity("MetricsTable"), keyPress: KeyPress(.space))
+      }
+        == true
+    )
     #expect(box.value == ["alpha", "beta"])
   }
 
@@ -741,7 +747,7 @@ private struct IdentifiedRow: Identifiable {
 }
 
 @MainActor
-private struct HostedCollectionStateFixture: View {
+private struct HostedCollectionStateFixture: @MainActor View {
   @State private var selection: Int? = 2
   @State private var unrelated = 0
 
@@ -764,7 +770,7 @@ private struct HostedCollectionStateFixture: View {
 }
 
 @MainActor
-private struct HostedCollectionStateRow: View {
+private struct HostedCollectionStateRow: @MainActor View {
   @State private var count = 0
 
   var body: some View {
@@ -777,7 +783,7 @@ private struct HostedCollectionDataRow: Identifiable {
 }
 
 @MainActor
-private struct HostedCollectionReorderFixture: View {
+private struct HostedCollectionReorderFixture: @MainActor View {
   @State private var rows = [
     HostedCollectionDataRow(id: "A"),
     HostedCollectionDataRow(id: "B"),
@@ -796,7 +802,7 @@ private struct HostedCollectionReorderFixture: View {
 }
 
 @MainActor
-private struct HostedCollectionDataStateRow: View {
+private struct HostedCollectionDataStateRow: @MainActor View {
   let label: String
   @State private var count = 0
 
@@ -811,7 +817,7 @@ private final class HostedCollectionLifecycleProbe {
 }
 
 @MainActor
-private struct HostedCollectionViewportLifecycleFixture: View {
+private struct HostedCollectionViewportLifecycleFixture: @MainActor View {
   let probe: HostedCollectionLifecycleProbe
   @State private var selection: Int? = 0
 
@@ -832,7 +838,7 @@ private struct HostedCollectionViewportLifecycleFixture: View {
 }
 
 @MainActor
-private struct HostedCollectionSourceShrinkFixture: View {
+private struct HostedCollectionSourceShrinkFixture: @MainActor View {
   let probe: HostedCollectionLifecycleProbe
   @State private var rows = Array(0..<12)
   @State private var selection: Int? = 8
@@ -853,7 +859,7 @@ private struct HostedCollectionSourceShrinkFixture: View {
 }
 
 @MainActor
-private struct HostedTableWidthHighWaterFixture: View {
+private struct HostedTableWidthHighWaterFixture: @MainActor View {
   @State private var selection: Int? = 0
 
   var body: some View {
@@ -894,7 +900,7 @@ private func allResolvedNodes(in root: ResolvedNode) -> [ResolvedNode] {
 }
 
 @MainActor
-private struct MultipleListPaintFixture: View {
+private struct MultipleListPaintFixture: @MainActor View {
   let indexed: Bool
   @State private var selection: Set<Int> = [0, 2]
   var body: some View {

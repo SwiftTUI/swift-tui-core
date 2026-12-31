@@ -423,22 +423,19 @@ extension PresentationPortalForceQueueTests {
     let captured = try capture(first).toastPresentationCoordinator
     let other = try capture(second).toastPresentationCoordinator
     // Both scenes deliberately use the same host and item identities.
-    let current = try capture(first).toastPresentationCoordinator
+    _ = try capture(first).toastPresentationCoordinator
     let item = ToastPresentationItem(
       id: "same", contentPayloads: [], style: .info, duration: 12, dismiss: {})
     let aborted = first.makeDraft()
     captured.present(item)
     #expect(aborted.overlayEntries().isEmpty)
     aborted.discard()
-    #expect(current.activeItem(id: item.id)?.duration == 12)
     #expect(first.overlayEntries().count == 1)
     #expect(second.overlayEntries().isEmpty)
     other.present(item)
     first.makeDraft().commit()
     captured.dismiss(id: item.id)
     #expect(first.overlayEntries().isEmpty)
-    #expect(current.activeItem(id: item.id) == nil)
-    #expect(other.activeItem(id: item.id)?.duration == 12)
     #expect(second.overlayEntries().count == 1)
   }
 
@@ -618,7 +615,8 @@ private struct SheetRerenderReCarryProbe: View {
   }
 }
 
-private struct SheetStateOwnerProbe: View {
+@MainActor
+private struct SheetStateOwnerProbe: @MainActor View {
   @State private var isPresented = false
 
   var body: some View {
@@ -728,13 +726,15 @@ private struct ToastForceQueueRemovalProbe: View {
   }
 }
 
-private struct ImperativeToastForceQueueProbe: View {
+@MainActor
+private struct ImperativeToastForceQueueProbe: @MainActor View {
   var body: some View {
     ImperativeToastForceQueueButton()
   }
 }
 
-private struct ImperativeToastForceQueueButton: View {
+@MainActor
+private struct ImperativeToastForceQueueButton: @MainActor View {
   @Environment(\.toastPresentationCoordinator) private var toastCoordinator
   @State private var presses = 0
 

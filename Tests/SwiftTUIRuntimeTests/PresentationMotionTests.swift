@@ -251,7 +251,8 @@ private final class Dismissals {
   var count = 0
 }
 
-private struct SlidingEditor: View {
+@MainActor
+private struct SlidingEditor: @MainActor View {
   let dismissals: Dismissals
   @State private var visible = false
   @State private var expanded = false
@@ -463,7 +464,8 @@ private final class SurfaceLog {
   var events: [String] = []
 }
 
-private struct RetainedSurfaceScene: View {
+@MainActor
+private struct RetainedSurfaceScene: @MainActor View {
   let surface: RetainedSurface
   let effect: AnyTransition?
   let log: SurfaceLog
@@ -600,7 +602,8 @@ private final class ToastLog {
   }
 }
 
-private struct ToastStackScene: View {
+@MainActor
+private struct ToastStackScene: @MainActor View {
   let log: ToastLog
   let expires: Bool
   let effect: AnyTransition?

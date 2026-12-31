@@ -73,7 +73,8 @@ private final class SetEActiveRouteProbe {
   var hovers = 0
 }
 
-private struct SetEActiveRouteRoot: View {
+@MainActor
+private struct SetEActiveRouteRoot: @MainActor View {
   let kind: Int
   let probe: SetEActiveRouteProbe
   var body: some View {
@@ -85,7 +86,8 @@ private struct SetEActiveRouteRoot: View {
   }
 }
 
-private struct SetEActiveRouteMount: View {
+@MainActor
+private struct SetEActiveRouteMount: @MainActor View {
   let kind: Int
   let probe: SetEActiveRouteProbe
   @State private var mounted = false

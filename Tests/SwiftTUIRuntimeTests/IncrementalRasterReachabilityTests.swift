@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 import Testing
 
 @_spi(Testing) @testable import SwiftTUICore
@@ -274,12 +275,16 @@ private struct RootAdjacentScrollProbeView: View {
   }
 }
 
-@MainActor
 private final class RecordingFrameDiagnosticSink: FrameDiagnosticSink {
-  private(set) var records: [FrameDiagnosticRecord] = []
+  private let _records = Mutex<[FrameDiagnosticRecord]>([])
+
+  var records: [FrameDiagnosticRecord] {
+    _records.withLock { $0 }
+  }
 
   func record(_ sample: RuntimeFrameSample) {
-    records.append(FrameRecordDerivation.record(from: sample))
+    let record = FrameRecordDerivation.record(from: sample)
+    _records.withLock { $0.append(record) }
   }
 }
 

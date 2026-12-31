@@ -38,7 +38,7 @@ struct TabTaskActivationRuntimeTests {
     // button's bounds so the live run can click it.
     var env = EnvironmentValues()
     env.terminalSize = size
-    let initial = DefaultRenderer().render(
+    let initial = DefaultRenderer(liveGraphs: .mainActor).render(
       TabTaskActivationRoot(),
       context: .init(identity: rootIdentity, environmentValues: env),
       proposal: .init(width: size.width, height: size.height)
@@ -119,7 +119,8 @@ extension PlacedNode {
   }
 }
 
-private struct TabTaskActivationRoot: View {
+@MainActor
+private struct TabTaskActivationRoot: @MainActor View {
   var body: some View {
     // A stable root wrapping the selection-owning host. Keeping the `@State`
     // selection *below* the root is what makes the activation a frontier-scoped
@@ -135,7 +136,8 @@ private struct TabTaskActivationRoot: View {
   }
 }
 
-private struct TabTaskSelectionHost: View {
+@MainActor
+private struct TabTaskSelectionHost: @MainActor View {
   @State private var selection = "home"
 
   var body: some View {

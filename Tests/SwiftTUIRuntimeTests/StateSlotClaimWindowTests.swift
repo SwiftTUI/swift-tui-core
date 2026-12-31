@@ -118,13 +118,11 @@ struct StateSlotClaimWindowTests {
 /// Composes `@State` without conforming to `DynamicProperty`, so the update
 /// pass never discovers it: its state binds on first read, by declaration
 /// site, on the owner the ambient scope names.
-@MainActor
 private struct ClaimWindowHelper {
   @State var value = 0
 }
 
 private struct ClaimWindowHelperStyle: ButtonStyle {
-  @MainActor
   func makeBody(configuration: ButtonStyleConfiguration) -> some View {
     let helper = ClaimWindowHelper()
     return Text("Styled \(configuration.isFocused ? "focused" : "idle") \(helper.value)")
@@ -145,7 +143,6 @@ private struct ClaimWindowHelperShell: View {
 /// controls of one view present two live helper instances at once. A helper
 /// built inside `makeBody` is freed when the body returns, and the next one
 /// can take its address and pass for the same claimant.
-@MainActor
 private struct ClaimWindowStoredHelperStyle: ButtonStyle {
   let helper = ClaimWindowHelper()
 
@@ -154,7 +151,8 @@ private struct ClaimWindowStoredHelperStyle: ButtonStyle {
   }
 }
 
-private struct ClaimWindowSharingControls: View {
+@MainActor
+private struct ClaimWindowSharingControls: @MainActor View {
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
       Button("First") {}.buttonStyle(ClaimWindowStoredHelperStyle())

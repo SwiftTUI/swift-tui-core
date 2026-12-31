@@ -222,7 +222,7 @@ private func typedNavigationStack(
 }
 
 @MainActor
-private struct TypedNavigationEscapeFixture: View {
+private struct TypedNavigationEscapeFixture: @MainActor View {
   @State private var path: [TypedNavigationRoute] = [.detail(1), .detail(2)]
 
   var body: some View {
@@ -236,7 +236,7 @@ private struct TypedNavigationEscapeFixture: View {
 }
 
 @MainActor
-private struct TypedNavigationMutationFixture: View {
+private struct TypedNavigationMutationFixture: @MainActor View {
   @State private var path: [TypedNavigationRoute] = []
 
   var body: some View {
@@ -257,7 +257,7 @@ private struct TypedNavigationMutationFixture: View {
 }
 
 @MainActor
-private struct TypedNavigationStateFixture: View {
+private struct TypedNavigationStateFixture: @MainActor View {
   @State private var path: [TypedNavigationRoute] = [.detail(1)]
   @State private var refresh = 0
 
@@ -272,7 +272,7 @@ private struct TypedNavigationStateFixture: View {
 }
 
 @MainActor
-private struct TypedNavigationStateDestination: View {
+private struct TypedNavigationStateDestination: @MainActor View {
   var refresh: Binding<Int>
   @State private var local = 0
 
@@ -300,7 +300,7 @@ private final class BindingDestinationConflictModel {
 }
 
 @MainActor
-private struct ActiveNavigationDepth: View {
+private struct ActiveNavigationDepth: @MainActor View {
   var remaining: Int
 
   var body: some View {

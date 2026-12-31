@@ -177,6 +177,15 @@ struct ViewGraphCheckpointTotalityTests {
           "declaredChildRecompositionOwners",
           "invalidationParents",  // immutable lexical edges only, no graph membership
           "frameSampling",
+          "liveGraphs",  // immutable: the registry of the session, not graph state
+          // immutable: weak bindings to the session's controller and run loop
+          "sessionSinks",
+          // immutable: realizers keyed by token. An entry retires with its
+          // handle, so a discarded draft's registrations clean themselves up.
+          "layoutDependentContentTable",
+          // immutable: the lease fire mailbox. The frame head drains it into
+          // invalidations before the resolve, so a checkpoint never holds it.
+          "dynamicPropertyLeaseInbox",
         ])
     )
     // Diagnostic history is a separately checkpointed DEBUG-only sidecar;

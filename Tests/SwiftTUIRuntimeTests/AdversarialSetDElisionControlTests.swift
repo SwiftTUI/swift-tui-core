@@ -31,7 +31,7 @@ struct AdversarialSetDElisionControlTests {
     loop.frameClock = { frozen }
     loop.renderMode = .asyncNoCancel
     defer { loop.lifecycleCoordinator.shutdown() }
-    try await withAnimationSinks(loop.renderer.internalAnimationController) {
+    try await withAnimationSinks(loop.renderer) {
       var rendered = 0
       scheduler.requestInvalidation(of: [root])
       try loop.renderPendingFramesSync(acquiredFrames: &rendered)
@@ -71,7 +71,8 @@ struct AdversarialSetDElisionControlTests {
   }
 }
 
-private struct SetDElisionNeighbor: View {
+@MainActor
+private struct SetDElisionNeighbor: @MainActor View {
   @State private var phase: Double = 0
   var body: some View {
     ScrollView {

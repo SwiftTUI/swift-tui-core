@@ -84,7 +84,8 @@ struct AdversarialSetCRootEnvironmentTests {
   }
 }
 
-private struct SetCEnvironmentRoot: View {
+@MainActor
+private struct SetCEnvironmentRoot: @MainActor View {
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
       SetCEnvironmentReader().equatable()

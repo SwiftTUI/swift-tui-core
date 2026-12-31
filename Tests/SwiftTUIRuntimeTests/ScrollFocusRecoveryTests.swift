@@ -159,7 +159,7 @@ private final class RecoveryActivationLedger {
 }
 
 @MainActor
-private struct RecoveryScrollFixture: View {
+private struct RecoveryScrollFixture: @MainActor View {
   let container: RecoveryScrollContainer
   let change: RecoveryGeometryChange
   let ledger: RecoveryActivationLedger
@@ -224,14 +224,13 @@ private struct RecoveryScrollFixture: View {
 }
 
 private struct RecoveryLabelButtonStyle: ButtonStyle {
-  @MainActor
   func makeBody(configuration: ButtonStyleConfiguration) -> some View {
     configuration.label
   }
 }
 
 @MainActor
-private struct RecoveryHiddenFocusFixture: View {
+private struct RecoveryHiddenFocusFixture: @MainActor View {
   @State private var expanded = false
   @State private var position = ScrollCellOffset.zero
 
@@ -261,7 +260,7 @@ private struct RecoveryHiddenFocusFixture: View {
 }
 
 @MainActor
-private struct RecoveryClampedOffsetFixture: View {
+private struct RecoveryClampedOffsetFixture: @MainActor View {
   let isHorizontal: Bool
   let ledger: RecoveryActivationLedger
   @State private var expanded = false
@@ -302,7 +301,7 @@ private struct RecoveryClampedOffsetFixture: View {
 }
 
 @MainActor
-private struct RecoveryReturningFocusFixture: View {
+private struct RecoveryReturningFocusFixture: @MainActor View {
   let ledger: RecoveryActivationLedger
   @State private var position = ScrollCellOffset.zero
   @FocusState private var targetFocused: Bool

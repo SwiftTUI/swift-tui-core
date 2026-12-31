@@ -74,7 +74,7 @@ struct LayoutAndRenderingPipelineTests {
       Text("Tap").focusable()
     }
 
-    let artifacts = DefaultRenderer().render(
+    let artifacts = DefaultRenderer(liveGraphs: .mainActor).render(
       root,
       context: .init(identity: testIdentity("Root"))
     )
@@ -103,7 +103,7 @@ struct LayoutAndRenderingPipelineTests {
       Text("Top")
     }
 
-    let artifacts = DefaultRenderer().render(
+    let artifacts = DefaultRenderer(liveGraphs: .mainActor).render(
       root,
       context: .init(identity: testIdentity("Overlay"))
     )
@@ -144,7 +144,7 @@ struct LayoutAndRenderingPipelineTests {
 
   @Test("clipped interaction regions are reduced to the visible clip bounds")
   func clippedInteractionRegionsRespectVisibleBounds() throws {
-    let artifacts = DefaultRenderer().render(
+    let artifacts = DefaultRenderer(liveGraphs: .mainActor).render(
       Text("ABCDEFG")
         .semanticMetadata(.init(isFocusable: true, participatesInPointerHitTesting: true))
         .frame(width: 3, height: 1, alignment: .leading)
@@ -158,7 +158,7 @@ struct LayoutAndRenderingPipelineTests {
 
   @Test("offset moves clipped focus and interaction regions")
   func offsetTranslatesClippedSemanticRegions() throws {
-    let artifacts = DefaultRenderer().render(
+    let artifacts = DefaultRenderer(liveGraphs: .mainActor).render(
       Text("Tap")
         .semanticMetadata(.init(isFocusable: true, participatesInPointerHitTesting: true))
         .frame(width: 3, height: 1, alignment: .leading)
@@ -207,7 +207,7 @@ struct LayoutAndRenderingPipelineTests {
     let lifecycleRegistry = LifecycleRegistry()
     let taskRegistry = TaskRegistry()
 
-    let artifacts = DefaultRenderer().render(
+    let artifacts = DefaultRenderer(liveGraphs: .mainActor).render(
       Text("Load")
         .onAppear { counters.appearCount += 1 }
         .onDisappear { counters.disappearCount += 1 }

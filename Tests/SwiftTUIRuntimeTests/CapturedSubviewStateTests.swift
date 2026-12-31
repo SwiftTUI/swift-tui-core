@@ -148,7 +148,8 @@ struct CapturedSubviewStateTests {
 @MainActor private final class ReferenceStateProbe {
   var binding: Binding<RetainedReference>?
 }
-private struct ReferenceGroup: View {
+@MainActor
+private struct ReferenceGroup: @MainActor View {
   let hidden: Bool
   let probe: ReferenceStateProbe
   var body: some View {
@@ -156,7 +157,8 @@ private struct ReferenceGroup: View {
       .controlGroupStyle(hidden ? AnyControlGroupStyle.compactMenu : .horizontal)
   }
 }
-private struct ReferenceChild: View {
+@MainActor
+private struct ReferenceChild: @MainActor View {
   @State private var value = RetainedReference(0)
   let probe: ReferenceStateProbe
   var body: some View {
@@ -167,7 +169,8 @@ private struct ReferenceChild: View {
 @MainActor private final class IndexedStateProbe {
   var bindings: [Int: Binding<Int>] = [:]
 }
-private struct IndexedGroup: View {
+@MainActor
+private struct IndexedGroup: @MainActor View {
   let hidden: Bool
   let ids: [Int]
   let probe: IndexedStateProbe
@@ -177,7 +180,8 @@ private struct IndexedGroup: View {
     }.controlGroupStyle(hidden ? AnyControlGroupStyle.compactMenu : .vertical)
   }
 }
-private struct IndexedChild: View {
+@MainActor
+private struct IndexedChild: @MainActor View {
   @State private var value = 0
   let id: Int
   let probe: IndexedStateProbe
@@ -186,7 +190,8 @@ private struct IndexedChild: View {
     return Text("Item \(id):\(value)")
   }
 }
-private struct NestedGroup: View {
+@MainActor
+private struct NestedGroup: @MainActor View {
   let outerHidden: Bool
   let innerHidden: Bool
   let probe: IndexedStateProbe

@@ -114,21 +114,21 @@ struct HostedCollectionHintWindowingTests {
       .init(
         axes: [.vertical], contentOffset: .zero, viewportSize: .init(width: 12, height: 0))
     ) {
-      engine.measure(node, proposal: proposal, passContext: pass)
+      engine.measureRealizing(node, proposal: proposal, passContext: pass)
     }
     #expect(first.consumesMeasureViewport)
     let hint = MeasureViewportHint(
       axes: [.vertical], contentOffset: .zero,
       viewportSize: .init(width: 12, height: 5))
     let second = pass.withMeasureViewportHint(hint) {
-      let result = engine.measure(node, proposal: proposal, passContext: pass)
+      let result = engine.measureRealizing(node, proposal: proposal, passContext: pass)
       #expect(pass.claimCurrentMeasureViewportHint(for: testIdentity("Other")) == nil)
       return result
     }
     #expect(second.containsWindowedMeasurement)
     let coldPass = LayoutPassContext(layoutReuse: nil)
     let cold = coldPass.withMeasureViewportHint(hint) {
-      LayoutEngine().measure(node, proposal: proposal, passContext: coldPass)
+      LayoutEngine().measureRealizing(node, proposal: proposal, passContext: coldPass)
     }
     #expect(second == cold)
   }
@@ -379,7 +379,7 @@ private func firstPlacedList(in root: PlacedNode) -> PlacedNode? {
 }
 
 @MainActor
-private struct TallRowScrollFixture: View {
+private struct TallRowScrollFixture: @MainActor View {
   let isTable: Bool
 
   var body: some View {
@@ -402,7 +402,7 @@ private struct TallRowScrollFixture: View {
 /// Row 1 is five lines tall; every other row is one. The frames in
 /// ``TallRowScrollFixture`` are as tall as the rows with their chrome.
 @MainActor
-private struct TallRowFixtureCell: View {
+private struct TallRowFixtureCell: @MainActor View {
   let row: Int
 
   var body: some View {
@@ -440,7 +440,8 @@ private func tallRowFixtureLines(_ surface: String) -> [Int: Int] {
   return lines
 }
 
-private struct HostedTargetTable: View {
+@MainActor
+private struct HostedTargetTable: @MainActor View {
   @State private var rows = setDRows(200)
 
   var body: some View {

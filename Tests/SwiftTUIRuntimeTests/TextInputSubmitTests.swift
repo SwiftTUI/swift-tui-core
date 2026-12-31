@@ -38,6 +38,17 @@ struct TextInputSubmitTests {
     return renderer
   }
 
+  private func dispatch(
+    _ registry: KeyHandlerRegistry,
+    renderer: DefaultRenderer,
+    identity: Identity,
+    keyPress: KeyPress
+  ) -> Bool {
+    LiveViewGraphRegistry.withBound(renderer.viewGraph.liveGraphs) {
+      registry.dispatch(identity: identity, keyPress: keyPress)
+    }
+  }
+
   @Test("Return in a TextField runs the enclosing onSubmit action and is consumed")
   func textFieldReturnRunsOnSubmitAndIsConsumed() {
     let log = SubmitLog()
@@ -51,11 +62,15 @@ struct TextInputSubmitTests {
     }
     defer { withExtendedLifetime(renderer) {} }
 
-    #expect(registry.dispatch(identity: identity, keyPress: KeyPress(.character("a"))))
-    #expect(registry.dispatch(identity: identity, keyPress: KeyPress(.return)))
+    #expect(
+      dispatch(
+        registry, renderer: renderer, identity: identity, keyPress: KeyPress(.character("a"))))
+    #expect(dispatch(registry, renderer: renderer, identity: identity, keyPress: KeyPress(.return)))
     #expect(log.events == ["submit"])
     #expect(log.text == "a")
-    #expect(registry.dispatch(identity: identity, keyPress: KeyPress(.character("b"))))
+    #expect(
+      dispatch(
+        registry, renderer: renderer, identity: identity, keyPress: KeyPress(.character("b"))))
     #expect(log.text == "ab")
   }
 
@@ -75,7 +90,9 @@ struct TextInputSubmitTests {
     }
     defer { withExtendedLifetime(renderer) {} }
 
-    #expect(registry.dispatch(identity: identity, keyPress: KeyPress(.return)))
+    #expect(
+      dispatch(registry, renderer: renderer, identity: identity, keyPress: KeyPress(.return))
+    )
     #expect(log.events == ["outer", "inner"])
   }
 
@@ -96,7 +113,7 @@ struct TextInputSubmitTests {
     }
     defer { withExtendedLifetime(renderer) {} }
 
-    #expect(registry.dispatch(identity: identity, keyPress: KeyPress(.return)))
+    #expect(dispatch(registry, renderer: renderer, identity: identity, keyPress: KeyPress(.return)))
     #expect(log.events == ["inner"])
   }
 
@@ -116,7 +133,7 @@ struct TextInputSubmitTests {
     }
     defer { withExtendedLifetime(renderer) {} }
 
-    #expect(registry.dispatch(identity: identity, keyPress: KeyPress(.return)))
+    #expect(dispatch(registry, renderer: renderer, identity: identity, keyPress: KeyPress(.return)))
     #expect(log.events == ["outer"])
   }
 
@@ -133,7 +150,7 @@ struct TextInputSubmitTests {
     }
     defer { withExtendedLifetime(renderer) {} }
 
-    #expect(registry.dispatch(identity: identity, keyPress: KeyPress(.return)))
+    #expect(dispatch(registry, renderer: renderer, identity: identity, keyPress: KeyPress(.return)))
     #expect(log.events == ["submit"])
   }
 
@@ -150,7 +167,7 @@ struct TextInputSubmitTests {
     }
     defer { withExtendedLifetime(renderer) {} }
 
-    #expect(registry.dispatch(identity: identity, keyPress: KeyPress(.return)))
+    #expect(dispatch(registry, renderer: renderer, identity: identity, keyPress: KeyPress(.return)))
     #expect(log.events.isEmpty)
     #expect(log.text.contains("\n"))
   }
@@ -167,7 +184,8 @@ struct TextInputSubmitTests {
     }
     defer { withExtendedLifetime(renderer) {} }
 
-    #expect(!registry.dispatch(identity: identity, keyPress: KeyPress(.return)))
+    #expect(
+      !dispatch(registry, renderer: renderer, identity: identity, keyPress: KeyPress(.return)))
   }
 
   @Test("modified Return does not submit")
@@ -184,7 +202,9 @@ struct TextInputSubmitTests {
     defer { withExtendedLifetime(renderer) {} }
 
     #expect(
-      !registry.dispatch(
+      !dispatch(
+        registry,
+        renderer: renderer,
         identity: identity,
         keyPress: KeyPress(.return, modifiers: [.shift])
       )

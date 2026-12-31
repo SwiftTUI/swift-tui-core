@@ -678,7 +678,7 @@ private final class DepthModel {
 }
 
 @MainActor
-private struct DepthSubmitTransfer: View {
+private struct DepthSubmitTransfer: @MainActor View {
   let model: DepthModel
   @FocusState private var focused: Int?
   var body: some View {
@@ -695,7 +695,7 @@ private struct DepthSubmitTransfer: View {
 }
 
 @MainActor
-private struct DepthTaskSibling: View {
+private struct DepthTaskSibling: @MainActor View {
   let model: DepthModel
   let gate: AsyncEvent
   @State private var tick = 0

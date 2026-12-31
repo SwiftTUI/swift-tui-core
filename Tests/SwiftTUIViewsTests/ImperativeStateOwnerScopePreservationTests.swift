@@ -27,7 +27,8 @@ struct ImperativeStateOwnerScopePreservationTests {
 
   /// A view whose body never reads `flag`, so the box binds only through the
   /// imperative access paths under test.
-  private struct StateReadingProbe: View {
+  @MainActor
+  private struct StateReadingProbe: @MainActor View {
     static let flagColumn: UInt = 7
 
     @State private var flag: Bool

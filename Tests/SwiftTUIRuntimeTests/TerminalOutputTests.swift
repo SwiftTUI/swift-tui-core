@@ -37,9 +37,13 @@ struct TerminalOutputTests {
     #expect(borderedWidth(narrow) == 5)
     #expect(borderedWidth(wide) == 6)
     #expect(borderedWidth(narrow) == 5)
-    let worker = FrameTailWorkerExecutor()
+    let worker = FrameTailExecutor()
     let measured = await TextWidthPolicy.$current.withValue(wide.textWidthPolicy) {
-      await worker.timedLayoutAsync(clock: nil, cancellationToken: nil) { cellWidth(of: "·") }
+      await worker.timedLayout(
+        placement: .pool(FrameTailPolicy.sharedPool),
+        clock: nil,
+        cancellationToken: nil
+      ) { cellWidth(of: "·") }
     }
     #expect(measured.value == 2)
     #expect(cellWidth(of: "·") == 1)

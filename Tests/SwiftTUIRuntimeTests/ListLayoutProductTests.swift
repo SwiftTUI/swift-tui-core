@@ -149,9 +149,11 @@ struct ListLayoutProductTests {
     )
 
     // Before this stage measure, placement, draw, and semantics each derived
-    // their own product; now the last three consume the measured one.
+    // their own product; now the last three consume the measured one. The
+    // first frame's rows are realized on request: the pass that requests
+    // them plans the window (one derivation) before the complete rerun.
     #expect(
-      ListLayoutDerivationProbe.derivationCount <= 2,
+      ListLayoutDerivationProbe.derivationCount <= 3,
       "derived \(ListLayoutDerivationProbe.derivationCount) times"
     )
     let placed = try #require(firstPlacedList(in: artifacts.placedTree))
@@ -289,7 +291,7 @@ struct ListLayoutProductTests {
 }
 
 @MainActor
-private struct PaddedLayoutList: View {
+private struct PaddedLayoutList: @MainActor View {
   let builder: Bool
 
   var body: some View {
@@ -307,7 +309,8 @@ private struct PaddedLayoutList: View {
   }
 }
 
-private struct MeasuredLayoutListStyle: ListStyle, Equatable {
+@MainActor
+private struct MeasuredLayoutListStyle: @MainActor ListStyle, @MainActor Equatable {
   @MainActor
   func resolveStyle(for configuration: ListStyleConfiguration) -> ResolvedListStyle {
     ResolvedListStyle(

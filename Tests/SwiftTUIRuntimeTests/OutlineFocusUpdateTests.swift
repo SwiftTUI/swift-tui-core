@@ -220,7 +220,7 @@ private struct FocusUpdateOutlineRecord: Identifiable {
 }
 
 @MainActor
-private struct DirectFocusUpdateOutlineList: View {
+private struct DirectFocusUpdateOutlineList: @MainActor View {
   let requiresSelection: Bool
   let hasOptionalChildren: Bool
   let hasExplicitID: Bool
@@ -293,7 +293,7 @@ private struct DirectFocusUpdateOutlineList: View {
 }
 
 @MainActor
-private struct MultipleFocusUpdateOutlineList: View {
+private struct MultipleFocusUpdateOutlineList: @MainActor View {
   @State private var selection: Set<Int> = [10]
 
   var body: some View {
@@ -316,7 +316,7 @@ private struct MultipleFocusUpdateOutlineList: View {
 }
 
 @MainActor
-private struct UpdatingOutlineList: View {
+private struct UpdatingOutlineList: @MainActor View {
   @State private var isUpdated = false
   @State private var selected: Int? = -1
   @State private var activated = "none"
@@ -371,7 +371,7 @@ private struct UpdatingOutlineList: View {
 }
 
 @MainActor
-private struct RetiringOutline: View {
+private struct RetiringOutline: @MainActor View {
   let hosted: Bool
   @State private var isRemoved = false
   @State private var selected: Int? = nil
@@ -425,7 +425,8 @@ private struct RetiringOutline: View {
 
 private struct FocusUpdateOutlineListStyle {}
 
-extension FocusUpdateOutlineListStyle: ListStyle {
+@MainActor
+extension FocusUpdateOutlineListStyle: @MainActor ListStyle {
   @MainActor
   func resolveStyle(for configuration: ListStyleConfiguration) -> ResolvedListStyle {
     ResolvedListStyle(

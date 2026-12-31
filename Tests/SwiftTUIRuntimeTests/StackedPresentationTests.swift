@@ -357,7 +357,7 @@ private final class StackedPresentationProbe {
 }
 
 @MainActor
-private struct StackedSheetContinuityFixture: View {
+private struct StackedSheetContinuityFixture: @MainActor View {
   let probe: StackedPresentationProbe
   @State private var showsSheetA = false
   @State private var showsSheetB = false
@@ -385,7 +385,7 @@ private struct StackedSheetContinuityFixture: View {
 }
 
 @MainActor
-private struct StackedFirstSheetBody: View {
+private struct StackedFirstSheetBody: @MainActor View {
   var showsSheetB: Binding<Bool>
   @State private var localCount = 0
 
@@ -402,7 +402,7 @@ private struct StackedFirstSheetBody: View {
 }
 
 @MainActor
-private struct StackedSheetRemovalFixture: View {
+private struct StackedSheetRemovalFixture: @MainActor View {
   let probe: StackedPresentationProbe
   @State private var showsSheetA = false
   @State private var showsSheetB = false
@@ -433,7 +433,7 @@ private struct StackedSheetRemovalFixture: View {
 }
 
 @MainActor
-private struct StackedAlertQueueFixture: View {
+private struct StackedAlertQueueFixture: @MainActor View {
   let probe: StackedPresentationProbe
   @State private var showsAlertA = false
   @State private var showsAlertB = false
@@ -475,11 +475,10 @@ private struct StackedAlertQueueFixture: View {
   }
 }
 
-@MainActor
 private func stackedPromptItem(
   id: String,
   spec: PromptPresentationSpec,
-  dismiss: @escaping @MainActor @Sendable () -> Void = {}
+  dismiss: @escaping () -> Void = {}
 ) -> PromptPresentationItem {
   PromptPresentationItem(
     id: .imperative(id),
@@ -493,7 +492,6 @@ private func stackedPromptItem(
   )
 }
 
-@MainActor
 private func stackedPopoverItem(
   id: String
 ) -> PopoverPresentationItem {
@@ -511,7 +509,6 @@ private func stackedPopoverItem(
   )
 }
 
-@MainActor
 private func stackedToastItem(
   id: String
 ) -> ToastPresentationItem {

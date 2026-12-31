@@ -320,7 +320,7 @@ private final class TabResolutionProbe {
   var counts: [String: Int] = [:]
 }
 
-private struct ResolutionCountingTabLeaf: PrimitiveView, IterativeResolvableView {
+private struct ResolutionCountingTabLeaf: PrimitiveView, @MainActor IterativeResolvableView {
   let name: String
   let probe: TabResolutionProbe
 

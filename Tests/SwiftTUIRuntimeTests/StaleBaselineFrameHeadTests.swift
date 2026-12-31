@@ -319,7 +319,7 @@ struct StaleBaselineFrameHeadTests {
 private struct StaleBaselineScaffold<Content: View> {
   let rootIdentity = testIdentity("StaleBaselineFrameHeadRoot")
   let terminal = StaleBaselineTerminalHost()
-  let renderer = DefaultRenderer()
+  let renderer = DefaultRenderer(liveGraphs: .mainActor)
   let runLoop: RunLoop<Int, Content>
 
   init(content: @escaping @MainActor (Int) -> Content) throws {
@@ -413,7 +413,8 @@ private struct StaleBaselineEnvironmentProbe: View {
 /// re-entry budget. That keeps the tail on the main actor, where the
 /// non-cancellable layout stage this suite drives runs late-preference
 /// reconciliation; a tree it can offload skips the reconcile on that path.
-private struct StaleBaselineToolbarProbe: View {
+@MainActor
+private struct StaleBaselineToolbarProbe: @MainActor View {
   let value: Int
 
   var body: some View {

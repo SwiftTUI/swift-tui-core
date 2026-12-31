@@ -2,6 +2,7 @@
 // shared terminal and browser sessions, and app termination.
 
 @_spi(Testing) import SwiftTUITestSupport
+import Synchronization
 import Testing
 
 @_spi(Testing) @testable import SwiftTUICore
@@ -225,7 +226,8 @@ private struct SetBCompanionFailure: Error {}
 
 // MARK: - Apps and scenes
 
-private struct SetBEmptyApp: App {
+@MainActor
+private struct SetBEmptyApp: @MainActor App {
   var body: some Scene {
     if SetBSceneFlags.includesHiddenWindow {
       WindowGroup("Hidden", id: "hidden") { Text("hidden") }
@@ -233,14 +235,16 @@ private struct SetBEmptyApp: App {
   }
 }
 
-private struct SetBPairScene: Scene {
+@MainActor
+private struct SetBPairScene: @MainActor Scene {
   @SceneBuilder var body: some Scene {
     WindowGroup("Pair A", id: "pair-a") { Text("a") }
     WindowGroup("Pair B", id: "pair-b") { Text("b") }
   }
 }
 
-private struct SetBNestedApp: App {
+@MainActor
+private struct SetBNestedApp: @MainActor App {
   var body: some Scene {
     for name in ["x", "y"] {
       WindowGroup(name, id: WindowIdentifier(name)) { Text(verbatim: name) }
@@ -254,7 +258,8 @@ private struct SetBNestedApp: App {
   }
 }
 
-private struct SetBCounterApp: App {
+@MainActor
+private struct SetBCounterApp: @MainActor App {
   var body: some Scene {
     WindowGroup("Counter", id: "primary") { SetBCounterView() }.keyCommands(fixtureCommands)
   }
@@ -263,7 +268,7 @@ private struct SetBCounterApp: App {
 // MARK: - Views
 
 @MainActor
-private struct SetBCounterView: View {
+private struct SetBCounterView: @MainActor View {
   @State private var count = 0
 
   var body: some View {
@@ -278,7 +283,8 @@ private struct SetBCounterView: View {
   }
 }
 
-private struct SetBDoubleRequestView: View {
+@MainActor
+private struct SetBDoubleRequestView: @MainActor View {
   let recorder: SetBLifecycleRecorder
   @Environment(\.requestTermination) private var requestTermination
 
@@ -297,7 +303,6 @@ private struct SetBDoubleRequestView: View {
 
 // MARK: - Visitors
 
-@MainActor
 private struct SetBStoppingVisitor: WindowSceneVisitor {
   var visited: [WindowIdentifier] = []
   var defaults: [Bool] = []

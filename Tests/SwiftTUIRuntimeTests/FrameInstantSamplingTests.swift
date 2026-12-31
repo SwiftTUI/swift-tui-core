@@ -1,6 +1,7 @@
 import SwiftTUICore
 @_spi(Testing) import SwiftTUITestSupport
 import SwiftTUIViews
+import Synchronization
 import Testing
 
 @_spi(Launch) @_spi(Testing) @testable import SwiftTUIRuntime
@@ -391,26 +392,41 @@ private final class SampledClockHarness {
 
 /// Records committed samples and charges a fixed render cost to the virtual
 /// clock at each commit, so a "slow frame" is exact rather than measured.
-@MainActor
 private final class CommittedSampleSink: FrameDiagnosticSink {
-  private(set) var committed: [CommittedFrameSample] = []
-  var renderCost: Duration = .zero
+  private struct State {
+    var committed: [CommittedFrameSample] = []
+    var renderCost: Duration = .zero
+  }
+
+  private let state = Mutex(State())
   private let clock: VirtualFrameClock
 
-  nonisolated init(clock: VirtualFrameClock) {
+  var committed: [CommittedFrameSample] {
+    state.withLock { $0.committed }
+  }
+
+  var renderCost: Duration {
+    get { state.withLock { $0.renderCost } }
+    set { state.withLock { $0.renderCost = newValue } }
+  }
+
+  init(clock: VirtualFrameClock) {
     self.clock = clock
   }
 
   func record(_ sample: RuntimeFrameSample) {
     guard case .committed(let committedSample) = sample else { return }
-    committed.append(committedSample)
-    if renderCost > .zero {
-      clock.advance(by: renderCost)
+    let cost = state.withLock { state -> Duration in
+      state.committed.append(committedSample)
+      return state.renderCost
+    }
+    if cost > .zero {
+      clock.advance(by: cost)
     }
   }
 
   func reset() {
-    committed.removeAll()
+    state.withLock { $0.committed.removeAll() }
   }
 }
 
@@ -421,7 +437,7 @@ private final class BarrierLedger {
 }
 
 @MainActor
-private struct LinearBarFixture: View {
+private struct LinearBarFixture: @MainActor View {
   let ledger: BarrierLedger
   @State private var wide = false
   @State private var done = 0
@@ -444,7 +460,7 @@ private struct LinearBarFixture: View {
 }
 
 @MainActor
-private struct SpringBarrierFixture: View {
+private struct SpringBarrierFixture: @MainActor View {
   let ledger: BarrierLedger
   @State private var wide = false
   @State private var logical = 0
@@ -474,10 +490,16 @@ private struct SpringBarrierFixture: View {
   }
 }
 
-@MainActor
 private final class CancelledGenerationSink: FrameDiagnosticSink {
-  var sample: ZeroArtifactFrameSample?
+  private let _sample = Mutex<ZeroArtifactFrameSample?>(nil)
+
+  var sample: ZeroArtifactFrameSample? {
+    _sample.withLock { $0 }
+  }
+
   func record(_ sample: RuntimeFrameSample) {
-    if case .zeroArtifact(let value) = sample { self.sample = value }
+    if case .zeroArtifact(let value) = sample {
+      _sample.withLock { $0 = value }
+    }
   }
 }

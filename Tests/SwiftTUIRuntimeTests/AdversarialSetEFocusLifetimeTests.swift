@@ -60,7 +60,8 @@ extension FocusedValues {
   }
 }
 
-private struct SetEFocusLifetimeRoot: View {
+@MainActor
+private struct SetEFocusLifetimeRoot: @MainActor View {
   let kind: Int
   let probe: SetEFocusProbe
   @State private var shown = false

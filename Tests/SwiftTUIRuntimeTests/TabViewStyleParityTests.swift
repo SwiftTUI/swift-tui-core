@@ -161,7 +161,8 @@ private func overflowParityTabView(
   }
 }
 
-private struct ContentFirstConsumerTabViewStyle: TabViewStyle {
+@MainActor
+private struct ContentFirstConsumerTabViewStyle: @MainActor TabViewStyle {
   var snapshotLabel: String {
     "ContentFirstConsumerTabViewStyle"
   }
@@ -177,7 +178,6 @@ private struct ContentFirstConsumerTabViewStyle: TabViewStyle {
     )
   }
 
-  @MainActor
   func makeBody(
     configuration: TabViewStyleBodyConfiguration
   ) -> some View {
@@ -195,7 +195,8 @@ private struct ContentFirstConsumerTabViewStyle: TabViewStyle {
   }
 }
 
-private struct OverflowConsumerTabViewStyle: TabViewStyle {
+@MainActor
+private struct OverflowConsumerTabViewStyle: @MainActor TabViewStyle {
   var snapshotLabel: String {
     "OverflowConsumerTabViewStyle"
   }
@@ -223,7 +224,6 @@ private struct OverflowConsumerTabViewStyle: TabViewStyle {
     )
   }
 
-  @MainActor
   func makeBody(
     configuration: TabViewStyleBodyConfiguration
   ) -> some View {

@@ -125,12 +125,14 @@ private final class SetCCaptureLog {
 private struct SetCBindProbe: DynamicProperty, CaptureBindableDynamicProperty {
   let log: SetCCaptureLog
   mutating func bindCapture(_ context: DynamicPropertyCaptureContext) {
-    log.bindPasses += 1
+    // This test binds captures on the main actor.
+    MainActor.assumeIsolated { [log] in log.bindPasses += 1 }
   }
   func update(in context: DynamicPropertyContext) -> DynamicPropertyUpdateResult { .unchanged }
 }
 
-private struct SetCCaptureRoot: View {
+@MainActor
+private struct SetCCaptureRoot: @MainActor View {
   @State private var shown = true
   @State private var phase = 0
   @State private var parent = 0
@@ -154,7 +156,8 @@ private struct SetCCaptureRoot: View {
   }
 }
 
-private struct SetCRetainedCounter: View, @MainActor Equatable {
+@MainActor
+private struct SetCRetainedCounter: @MainActor View, @MainActor Equatable {
   @State private var count = 0
   var probe: SetCBindProbe
   let log: SetCCaptureLog
@@ -172,7 +175,8 @@ private struct SetCRetainedCounter: View, @MainActor Equatable {
   }
 }
 
-private struct SetCCaptureLeaf: View {
+@MainActor
+private struct SetCCaptureLeaf: @MainActor View {
   @FocusState private var focused: Bool
   @Namespace private var namespace
   @State private var draft = ""
