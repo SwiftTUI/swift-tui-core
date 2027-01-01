@@ -86,18 +86,21 @@
         .path
       process.executableURL = URL(fileURLWithPath: swiftlyDirectory).appendingPathComponent(
         "swiftly")
-      let plugin =
-        moduleDirectory.lastPathComponent == "Modules"
-        ? moduleDirectory.deletingLastPathComponent().appendingPathComponent("SwiftTUIMacros-tool")
-        : moduleDirectory.appendingPathComponent("SwiftTUIMacros")
       var arguments = [
         "run", "swiftc", "-swift-version", "6", "-D", "DEBUG",
-        "-load-plugin-executable", "\(plugin.path)#SwiftTUIMacros",
         "-emit-library", "-module-name", moduleName,
         "-Xfrontend", "-module-abi-name", "-Xfrontend", "\(moduleName)_SwiftTUIReload_\(sequence)",
         "-I", moduleDirectory.path, source.path,
         "-o", root.appendingPathComponent(HotReloadLoader.imageName(sequence)).path,
       ]
+      #if Macros
+        let plugin =
+          moduleDirectory.lastPathComponent == "Modules"
+          ? moduleDirectory.deletingLastPathComponent().appendingPathComponent(
+            "SwiftTUIMacros-tool")
+          : moduleDirectory.appendingPathComponent("SwiftTUIMacros")
+        arguments += ["-load-plugin-executable", "\(plugin.path)#SwiftTUIMacros"]
+      #endif
       #if os(macOS)
         arguments += ["-Xlinker", "-undefined", "-Xlinker", "dynamic_lookup"]
       #else

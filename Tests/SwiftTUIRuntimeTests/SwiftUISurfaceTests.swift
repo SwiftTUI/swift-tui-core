@@ -27,7 +27,9 @@ private enum SurfaceNameKey: EnvironmentKey {
 }
 
 extension EnvironmentValues {
-  @Entry fileprivate var macroGeneration = 0
+  #if Macros
+    @Entry fileprivate var macroGeneration = 0
+  #endif
 
   fileprivate var sampleTheme: SampleTheme {
     get { self[SampleThemeKey.self] }
@@ -1139,47 +1141,49 @@ struct SwiftUISurfaceTests {
     #expect(artifacts.rasterSurface.lines.joined(separator: "\n").contains("Queue"))
   }
 
-  @Test("rebuilding a child updates its entry and reuses both private state slots")
-  func macroStateAcrossRebuilds() throws {
-    struct Child: View {
-      static var seeds = 0
-      static func seed() -> Int {
-        seeds += 1
-        return 10
-      }
+  #if Macros
+    @Test("rebuilding a child updates its entry and reuses both private state slots")
+    func macroStateAcrossRebuilds() throws {
+      struct Child: View {
+        static var seeds = 0
+        static func seed() -> Int {
+          seeds += 1
+          return 10
+        }
 
-      @Environment(\.macroGeneration) private var generation
-      @State private var count = Child.seed()
-      @State private var other = 3
+        @Environment(\.macroGeneration) private var generation
+        @State private var count = Child.seed()
+        @State private var other = 3
 
-      var body: some View {
-        Button("Child \(generation) \(count) \(other)") {
-          $count.wrappedValue += 1
-          other += 2
+        var body: some View {
+          Button("Child \(generation) \(count) \(other)") {
+            $count.wrappedValue += 1
+            other += 2
+          }
         }
       }
-    }
-    struct Parent: View {
-      @State private var generation = 0
+      struct Parent: View {
+        @State private var generation = 0
 
-      var body: some View {
-        VStack {
-          Button("Rebuild") { generation += 1 }
-          Child().environment(\.macroGeneration, generation)
+        var body: some View {
+          VStack {
+            Button("Rebuild") { generation += 1 }
+            Child().environment(\.macroGeneration, generation)
+          }
         }
       }
-    }
 
-    Child.seeds = 0
-    let harness = try StressRuntimeHarness(
-      rootIdentity: testIdentity("MacroState"), size: .init(width: 36, height: 8)
-    ) { Parent() }
-    defer { harness.shutdown() }
-    _ = try harness.clickText("Child 0 10 3")
-    _ = try harness.clickText("Rebuild")
-    #expect(harness.frame.contains("Child 1 11 5"))
-    #expect(Child.seeds == 1)
-  }
+      Child.seeds = 0
+      let harness = try StressRuntimeHarness(
+        rootIdentity: testIdentity("MacroState"), size: .init(width: 36, height: 8)
+      ) { Parent() }
+      defer { harness.shutdown() }
+      _ = try harness.clickText("Child 0 10 3")
+      _ = try harness.clickText("Rebuild")
+      #expect(harness.frame.contains("Child 1 11 5"))
+      #expect(Child.seeds == 1)
+    }
+  #endif
 
   @Test("@State persists on the same view instance when local button actions fire")
   func statePersistsAcrossRepeatedResolutionOfTheSameViewInstance() throws {

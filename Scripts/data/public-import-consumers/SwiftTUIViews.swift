@@ -15,8 +15,15 @@ public struct ConsumerMeter {
 }
 
 struct ConsumerView: View {
+  static var seeds = 0
+  static func seed() -> Double {
+    seeds += 1
+    return 0
+  }
+
   @Environment(\.consumerTitle) private var title
-  @State private var progress = 0.0
+  @State private var progress = ConsumerView.seed()
+  var binding: Binding<Double> { $progress }
 
   var body: some View {
     Text(title)
@@ -42,7 +49,9 @@ func reuseCanvasCell(_ cell: CanvasCell, in context: inout CanvasContext) -> Til
 enum Consumer {
   @MainActor
   static func main() {
-    _ = ConsumerView()
+    let view = ConsumerView()
+    precondition(ConsumerView.seeds == 0)
+    precondition(view.binding.wrappedValue == 0 && ConsumerView.seeds == 1)
     var meter = ConsumerMeter(progress: 0, label: "status")
     meter.animatableData = 1
     precondition(meter.progress == 1 && meter.label == "status")

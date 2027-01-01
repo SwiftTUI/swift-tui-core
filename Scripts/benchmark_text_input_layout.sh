@@ -38,7 +38,7 @@ else
   done
   plugin="$products/SwiftTUIMacros"
 fi
-if [[ "$target" == SwiftTUITestSupport ]]; then
+if [[ "$target" == SwiftTUITestSupport && -x "$plugin" ]]; then
   flags+=(-load-plugin-executable "$plugin#SwiftTUIMacros")
 fi
 if [[ "$(uname -s)" == Darwin ]]; then

@@ -282,8 +282,9 @@ the owning module remains unchanged.
   with Core's measured-product checks and identity/metadata restamping work.
   `LayoutPassContext` owns the optional accumulator; runtime diagnostics and
   profiling consume its snapshot without a dependency from Graph to Core.
-- **`SwiftTUIMacros`** runs on the build host. SwiftPM builds the compiler
-  plug-in with SwiftSyntax. The declarations live in `SwiftTUIViews`, so
+- **`SwiftTUIMacros`** runs on the build host. The opt-in `Macros` trait
+  enables both the dependency from Views and the plug-in's SwiftSyntax
+  dependencies. The declarations live in `SwiftTUIViews`, so
   generated code uses the existing keys, state wrapper and animation
   protocol. SwiftSyntax stays out of the application binary, including WASI.
 - **`SwiftTUIViews`** — the authoring surface. The `View` protocol, view

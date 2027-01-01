@@ -76,3 +76,17 @@ test("a resolved CLI dependency fails even if the consumer builds", () => {
     rmSync(f.root, { recursive: true, force: true });
   }
 });
+
+test("only the opt-in consumer may resolve SwiftSyntax", () => {
+  const f = fixture(["swift-collections", "swift-syntax"]);
+  try {
+    const result = f.run();
+    expect(result.exitCode).not.toBe(0);
+    expect(result.stderr.toString()).toContain("Default consumer unexpectedly resolved swift-syntax");
+    const [views, runtime] = readFileSync(f.calls, "utf8").trim().split("\n");
+    expect(readFileSync(join(views, "Package.swift"), "utf8")).toContain('traits: ["Macros"]');
+    expect(readFileSync(join(runtime, "Package.swift"), "utf8")).not.toContain("traits:");
+  } finally {
+    rmSync(f.root, { recursive: true, force: true });
+  }
+});

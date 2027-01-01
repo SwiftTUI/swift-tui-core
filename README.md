@@ -18,7 +18,7 @@ The 1.0.0 alpha requires Swift 6.4. Pin this version exactly. Package boundaries
 and APIs can change between alphas.
 
 ```swift
-.package(url: "https://github.com/SwiftTUI/swift-tui-core.git", exact: "1.0.0-alpha.12")
+.package(url: "https://github.com/SwiftTUI/swift-tui-core.git", exact: "1.0.0-alpha.13")
 ```
 
 Add the appropriate product to the target.
@@ -39,10 +39,15 @@ Add the appropriate product to the target.
 | `SwiftTUITestSupport` | Drive rendering and virtual time in tests |
 
 `SwiftTUITerminalHost` connects the launcher to terminal sessions. Its Launch SPI
-is for the launcher. For application startup, launcher `1.0.0-alpha.11`
-selects Core `1.0.0-alpha.12` automatically.
+is for the launcher. For application startup, launcher `1.0.0-alpha.12`
+selects Core `1.0.0-alpha.13` automatically.
 The runtime depends on Swift Collections 1.7.5. The library graph has no dependency on
 Swift Argument Parser.
+
+The [authoring macros](docs/PUBLIC-API.md#authoring-macros) are optional.
+The default build uses the `State` property wrapper and skips SwiftSyntax.
+Enable the `Macros` package trait for `@Entry`, `@Animatable`,
+`@AnimatableIgnored` and deferred private `@State` initializers.
 
 Use `.terminalPlacement(.inline(rows: 3))` on the primary `WindowGroup` for a
 prompt at the shell cursor, or `.bottom(rows: 6)` for the physical bottom.

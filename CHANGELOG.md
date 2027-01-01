@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+## [1.0.0-alpha.13] - 2027-01-01
+
+- Enable the [`Macros` trait](docs/PUBLIC-API.md#authoring-macros) for
+  `@Entry`, `@Animatable`, `@AnimatableIgnored` and deferred private
+  `@State` defaults. Default clients keep the eager `State` property
+  wrapper and skip SwiftSyntax. With macros enabled, a custom style
+  can isolate its state property or the entire style with `@MainActor`.
+- Use launcher and companion packages `1.0.0-alpha.12` with this Core version.
+
 ## [1.0.0-alpha.12] - 2026-12-31
 
 - Bottom and inline prompts wait for 200 ms of quiet before repainting

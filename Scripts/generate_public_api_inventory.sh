@@ -53,17 +53,27 @@ done
 # isolated from the repo's normal `.build` tree so stale test products cannot
 # leak into CI policy checks.
 echo "[generate_public_api_inventory] Running swift package dump-symbol-graph..." >&2
-SYMBOLGRAPH_SCRATCH_DIR=".build/public-api-symbolgraph"
+SYMBOLGRAPH_SCRATCH_DIR="${REPO_ROOT}/.build/public-api-symbolgraph"
 DUMP_LOG="$(mktemp -t swift-tui-symbolgraph.XXXXXX)"
 trap 'rm -f "${DUMP_LOG}"' EXIT
 rm -rf "${SYMBOLGRAPH_SCRATCH_DIR}"
 mkdir -p "${SYMBOLGRAPH_SCRATCH_DIR}"
+# Inventory the optional API too. SwiftPM writes trait-specific pins beside
+# Package.swift even with --scratch-path. Give it a separate lockfile while
+# reading the actual sources, so a default checkout never inherits SwiftSyntax.
+API_PACKAGE="${SYMBOLGRAPH_SCRATCH_DIR}/swift-tui-core"
+mkdir -p "${API_PACKAGE}"
+cp Package.swift Package.resolved "${API_PACKAGE}/"
+for dir in Sources Tests Platforms Vendor; do
+  ln -s "${REPO_ROOT}/${dir}" "${API_PACKAGE}/${dir}"
+done
 # SwiftPM evaluates computed/multiline product declarations and resolves each
 # target's actual source list (including custom paths and exclusions).
 MANIFEST_JSON="${SYMBOLGRAPH_SCRATCH_DIR}/package-description.json"
-swiftly run swift package describe --type json >"${MANIFEST_JSON}"
 
 SWIFT_PACKAGE_ARGS=(
+  --package-path "${API_PACKAGE}"
+  --traits Macros
   --build-system native
   --scratch-path "${SYMBOLGRAPH_SCRATCH_DIR}"
 )
@@ -74,6 +84,7 @@ fi
 if [[ -n "${PUBLIC_API_SWIFT_JOBS}" ]]; then
   SWIFT_PACKAGE_ARGS+=(--jobs "${PUBLIC_API_SWIFT_JOBS}")
 fi
+swiftly run swift package "${SWIFT_PACKAGE_ARGS[@]}" describe --type json >"${MANIFEST_JSON}"
 
 run_symbol_graph_dump() {
   if ! swiftly run swift package \

@@ -26,14 +26,16 @@ for product in SwiftTUIViews SwiftTUIRuntime; do
   consumer="${scratch}/${product}"
   mkdir -p "${consumer}/Sources/Consumer"
   # JSON string quoting also handles spaces/backslashes in the local package path.
+  # Exercise the opt-in API through Views and the full default graph through Runtime.
   bun -e '
     const [root, product, consumer] = process.argv.slice(1);
+    const traits = product === "SwiftTUIViews" ? ", traits: [\"Macros\"]" : "";
     await Bun.write(`${consumer}/Package.swift`, `// swift-tools-version: 6.4
 import PackageDescription
 let package = Package(
   name: "ImportConsumer",
   platforms: [.macOS(.v15), .iOS(.v18)],
-  dependencies: [.package(name: "swift-tui-core", path: ${JSON.stringify(root)})],
+  dependencies: [.package(name: "swift-tui-core", path: ${JSON.stringify(root)}${traits})],
   targets: [.executableTarget(
     name: "Consumer",
     dependencies: [.product(name: ${JSON.stringify(product)}, package: "swift-tui-core")],
@@ -57,6 +59,9 @@ let package = Package(
     if (lock.pins.some(pin => ["swift-async-algorithms", "swift-argument-parser", "swift-tui"].includes(pin.identity))) {
       throw new Error("Unexpected launcher, parser or async algorithms dependency in " + process.argv[1]);
     }
-  ' "${consumer}/Package.resolved"
+    if (process.argv[2] === "SwiftTUIRuntime" && lock.pins.some(pin => pin.identity === "swift-syntax")) {
+      throw new Error("Default consumer unexpectedly resolved swift-syntax");
+    }
+  ' "${consumer}/Package.resolved" "${product}"
 done
 echo "[check_public_import_consumers] ok"

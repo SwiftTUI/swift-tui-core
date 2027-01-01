@@ -89,7 +89,7 @@ The canonical public surface is the API ordinary app code uses first:
   an `AnimationStateKey` with a `Sendable` default value for each independent
   slot. Keys with the same value type keep separate state. An optional key
   can store an explicit `nil` even when its initial value is non-nil.
-- [Authoring macros](#authoring-macros) include `@Entry`, `@State`, `@Animatable`
+- Optional [authoring macros](#authoring-macros) include `@Entry`, `@State`, `@Animatable`
   and `@AnimatableIgnored`.
 - Property wrappers and environment plumbing include `State`, `@Binding`,
   [`@AppStorage` and `@SceneStorage`](#app-and-scene-storage),
@@ -105,8 +105,8 @@ The canonical public surface is the API ordinary app code uses first:
   `accessibilityFocused` bindings and `accessibilityNavigationCategory(_:)`. These are canonical
   `View` APIs; representation controls bind to ordinary application state.
 - A custom `Layout` reads `LayoutSubview.containerValues` for each child.
-  Declare an `@Entry` on `ContainerValues` or supply a `ContainerValueKey`
-  and a writable property by hand. Set the property on a child with
+  Supply a `ContainerValueKey` and a writable property, or use `@Entry` on
+  `ContainerValues` with the `Macros` trait. Set the property on a child with
   `containerValue(_:_:)`. The value stops at the nearest container.
 - The modifier algebra: `ViewModifier`, `View.modifier(_:)`, `ModifiedContent`,
   and the canonical identity/layout/styling/presentation modifiers.
@@ -138,8 +138,27 @@ Document a feature on this surface first when the surface can express it.
 
 ### Authoring macros
 
-Import `SwiftTUIViews` or a product that re-exports it. SwiftPM builds the
-compiler plug-in on the host. The app needs no extra import.
+By default, `@State` uses the existing property wrapper and evaluates its
+initializer eagerly. Handwritten keys, `Binding` and the `Animatable` protocol
+remain available. A fresh default build skips SwiftSyntax.
+
+To opt in, add `traits: ["Macros"]` to the `swift-tui-core` dependency in
+your SwiftPM manifest. For example, a client using a local checkout can write
+
+```swift
+.package(path: "../swift-tui-core", traits: ["Macros"])
+```
+
+If the app already depends on the `swift-tui` launcher, add this Core
+dependency alongside it, using the same Core version the launcher selects.
+Keep the existing `SwiftTUI` target product and import. SwiftPM combines
+trait requests across the dependency graph. If any dependency enables
+`Macros`, the macro expands `@State` throughout that build.
+
+SwiftPM builds SwiftSyntax and the compiler plug-in on the host. In the Core
+checkout, `swiftly run swift test --traits Macros` runs the macro tests and
+can add SwiftSyntax to `Package.resolved`. The checked-in lockfile describes
+the default build.
 
 ```swift
 extension EnvironmentValues { @Entry var indent = 0 }

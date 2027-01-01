@@ -24,22 +24,24 @@ struct AnimatableValueAnimationTests {
 
   // MARK: - Recorded values
 
-  @Test("synthesized data interpolates both fields while the label changes immediately")
-  func synthesizedData() throws {
-    let probe = try AnimatableValueProbe(named: "synthesized-data") { progress, log in
-      SynthesizedGauge(
-        level: progress, width: 2 * progress, label: progress == 0 ? "start" : "end", log: log)
-    }
-    defer { probe.shutdown() }
-    try probe.run { _ in
-      let frames = try probe.animate(to: 1, Self.linear)
-      try Self.expectLinearRun(frames, in: probe)
-      for frame in frames {
-        #expect(frame.secondary == frame.values.map { 2 * $0 })
-        #expect(frame.frame.contains("end"))
+  #if Macros
+    @Test("synthesized data interpolates both fields while the label changes immediately")
+    func synthesizedData() throws {
+      let probe = try AnimatableValueProbe(named: "synthesized-data") { progress, log in
+        SynthesizedGauge(
+          level: progress, width: 2 * progress, label: progress == 0 ? "start" : "end", log: log)
+      }
+      defer { probe.shutdown() }
+      try probe.run { _ in
+        let frames = try probe.animate(to: 1, Self.linear)
+        try Self.expectLinearRun(frames, in: probe)
+        for frame in frames {
+          #expect(frame.secondary == frame.values.map { 2 * $0 })
+          #expect(frame.frame.contains("end"))
+        }
       }
     }
-  }
+  #endif
 
   @Test("a plain child write under an animating parent snaps on its own frame")
   func plainChildWriteDuringAnimation() throws {
@@ -768,19 +770,21 @@ private struct PlainProgressFade: ViewModifier {
   }
 }
 
-@Animatable
-private struct SynthesizedGauge: View {
-  var level: Double
-  var width: Double
-  @AnimatableIgnored var label: String
-  let log: AnimatableValueLog
+#if Macros
+  @Animatable
+  private struct SynthesizedGauge: View {
+    var level: Double
+    var width: Double
+    @AnimatableIgnored var label: String
+    let log: AnimatableValueLog
 
-  var body: some View {
-    let _ = log.values.append(level)
-    let _ = log.secondary.append(width)
-    Text(label)
+    var body: some View {
+      let _ = log.values.append(level)
+      let _ = log.secondary.append(width)
+      Text(label)
+    }
   }
-}
+#endif
 
 private struct LevelGauge: View, Animatable {
   var level: Double

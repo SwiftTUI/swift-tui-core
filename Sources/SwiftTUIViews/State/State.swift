@@ -147,22 +147,26 @@ private struct StateBindingDeclaration: Hashable, Sendable {
 @MainActor
 private enum StateSeed<Value> {
   case ready(Value)
-  case deferred(@MainActor () -> Value)
+  #if Macros
+    case deferred(@MainActor () -> Value)
 
-  static func once(_ makeValue: @escaping @MainActor () -> Value) -> Self {
-    var cached: Value?
-    return .deferred {
-      if let cached { return cached }
-      let value = makeValue()
-      cached = .some(value)
-      return value
+    static func once(_ makeValue: @escaping @MainActor () -> Value) -> Self {
+      var cached: Value?
+      return .deferred {
+        if let cached { return cached }
+        let value = makeValue()
+        cached = .some(value)
+        return value
+      }
     }
-  }
+  #endif
 
   var value: Value {
     switch self {
     case .ready(let value): value
-    case .deferred(let load): load()
+    #if Macros
+      case .deferred(let load): load()
+    #endif
     }
   }
 }
@@ -351,18 +355,20 @@ public struct State<Value> {
     )
   }
 
-  /// Defers a private state initializer until a read needs its seed.
-  @_documentation(visibility: internal)
-  public init(
-    _deferredValue: @escaping @MainActor () -> Value,
-    fileID: String, line: UInt, column: UInt
-  ) {
-    box = StateBox(
-      seedValue: .once(_deferredValue),
-      slotOrdinal: StateSlotOrdinals.authored(line: line, column: column),
-      declarationFileID: fileID
-    )
-  }
+  #if Macros
+    /// Defers a private state initializer until a read needs its seed.
+    @_documentation(visibility: internal)
+    public init(
+      _deferredValue: @escaping @MainActor () -> Value,
+      fileID: String, line: UInt, column: UInt
+    ) {
+      box = StateBox(
+        seedValue: .once(_deferredValue),
+        slotOrdinal: StateSlotOrdinals.authored(line: line, column: column),
+        declarationFileID: fileID
+      )
+    }
+  #endif
 
   /// Framework-internal state with an explicit dormancy policy. `.transient`
   /// keeps the slot out of a lazy container's dormant archive: the archive

@@ -153,16 +153,22 @@ let package = Package(
   name: "swift-tui-core",
   platforms: packagePlatforms,
   products: packageProducts,
+  traits: [
+    .trait(
+      name: "Macros",
+      description: "Enable the SwiftSyntax plug-in for @Entry, @State and @Animatable."
+    )
+  ],
   dependencies: packageDependencies,
   targets: [
     .macro(
       name: "SwiftTUIMacros",
+      // SwiftPM also builds this target directly when building the whole package.
+      // Condition every product edge so default builds can skip resolution too.
       dependencies: [
-        .product(name: "SwiftCompilerPlugin", package: "swift-syntax"),
-        .product(name: "SwiftSyntax", package: "swift-syntax"),
-        .product(name: "SwiftSyntaxBuilder", package: "swift-syntax"),
-        .product(name: "SwiftSyntaxMacros", package: "swift-syntax"),
-      ],
+        "SwiftCompilerPlugin", "SwiftSyntax", "SwiftSyntaxBuilder", "SwiftSyntaxMacros",
+      ]
+      .map { .product(name: $0, package: "swift-syntax", condition: .when(traits: ["Macros"])) },
       swiftSettings: swiftSettings()
     ),
     .target(
@@ -194,7 +200,7 @@ let package = Package(
       name: "SwiftTUIViews",
       dependencies: [
         "SwiftTUICore",
-        "SwiftTUIMacros",
+        .target(name: "SwiftTUIMacros", condition: .when(traits: ["Macros"])),
       ],
       swiftSettings: swiftSettings()
     ),
