@@ -151,6 +151,8 @@ const EXCLUDED_PRODUCTS: readonly string[] = [];
 // well as the configured public/test-support modules. Every blind spot is
 // named, rather than hidden behind a prefix rule.
 export const KNOWN_UNSCANNED_MODULES = [
+  // Build-host compiler plug-in. Its public macro declarations live in SwiftTUIViews.
+  "SwiftTUIMacros",
   // Executable entry-point support; it is not a library product or API surface.
   "CEntryPointImageLocator",
   // Internal C callbacks restore the console when a terminal host exits.
@@ -243,6 +245,7 @@ const KIND_LABELS: Record<string, string> = {
   "swift.typealias": "typealias",
   "swift.actor": "actor",
   "swift.func": "func",
+  "swift.macro": "macro",
   "swift.func.op": "operator",
   "swift.method": "method",
   "swift.init": "init",

@@ -489,7 +489,7 @@ private struct StyleBoundarySecondLabel: LabelStyle {
 }
 private struct StyleBoundaryCountingLabel: LabelStyle {
   var prefix: String
-  @State private var count = 0
+  @MainActor @State private var count = 0
   @MainActor init(prefix: String) { self.prefix = prefix }
   func makeBody(configuration: LabelStyleConfiguration) -> some View {
     VStack(alignment: .leading, spacing: 0) {

@@ -1,14 +1,28 @@
-import SwiftTUIViews
+public import SwiftTUIViews
 
 #if canImport(SwiftTUICLI) || canImport(SwiftTUITerminalCLI) || canImport(SwiftTUIArguments)
   #error("SwiftTUIViews must build without CLI modules")
 #endif
 
+extension EnvironmentValues {
+  @Entry var consumerTitle = "Views-only consumer"
+}
+
+@Animatable
+public struct ConsumerMeter {
+  var progress: Double
+  @AnimatableIgnored var label: String
+}
+
 struct ConsumerView: View {
+  @Environment(\.consumerTitle) private var title
+  @State private var progress = 0.0
+
   var body: some View {
-    Text("Views-only consumer")
+    Text(title)
       .foregroundStyle(Color.red)
       .frame(width: 24, height: 3)
+      .onAppear { $progress.wrappedValue = 1 }
   }
 }
 
@@ -29,6 +43,9 @@ enum Consumer {
   @MainActor
   static func main() {
     _ = ConsumerView()
+    var meter = ConsumerMeter(progress: 0, label: "status")
+    meter.animatableData = 1
+    precondition(meter.progress == 1 && meter.label == "status")
     _ = vocabulary
   }
 }

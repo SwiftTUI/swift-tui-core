@@ -3322,6 +3322,10 @@
       "category": "view-authoring",
       "reason": "Authored views, modifiers, styles and recognizers resolved against Core without a runtime host."
     },
+    "Tests/SwiftTUIViewsTests/AuthoringMacroTests.swift": {
+      "category": "target-contract",
+      "reason": "Compiles the public authoring macros and checks their generated keys, state and animation witnesses."
+    },
     "Tests/SwiftTUIViewsTests/BindingCollectionTests.swift": {
       "category": "view-authoring",
       "reason": "Authored views, modifiers, styles and recognizers resolved against Core without a runtime host."

@@ -156,6 +156,12 @@ classifications:
     - SwiftTUIViews.SceneStorage
     - SwiftTUIViews.SettingsStore
     - SwiftTUIViews.State
+    - "SwiftTUIViews.State(fileID:line:column:)"
+    - "SwiftTUIViews.State(initialValue:fileID:line:column:)"
+    - "SwiftTUIViews.State(wrappedValue:fileID:line:column:)"
+    - "SwiftTUIViews.Animatable()"
+    - "SwiftTUIViews.AnimatableIgnored()"
+    - "SwiftTUIViews.Entry()"
     - SwiftTUIViews.Stepper
     - SwiftTUIViews.Tab
     - SwiftTUIViews.Table

@@ -25,10 +25,21 @@ shopt -s nullglob
 if [[ -d "$products/Modules" ]]; then
   # SwiftPM's native driver puts the objects in target-specific directories.
   modules="$products/Modules"
-  objects=("$products"/*.build/*.o)
+  plugin="$products/SwiftTUIMacros-tool"
+  for object in "$products"/*.build/*.o; do
+    if [[ "$object" != *-tool.build/* ]]; then objects+=("$object"); fi
+  done
 else
-  # Swift Build combines the compiled sources into a single object per target.
-  objects=("$products"/*.o)
+  # Swift Build puts host plug-in dependencies beside the app objects.
+  # Link only the framework and its swift-collections dependencies.
+  objects=("$products"/SwiftTUI*.o)
+  for module in DequeModule InternalCollectionsUtilities SpanPreview; do
+    if [[ -f "$products/$module.o" ]]; then objects+=("$products/$module.o"); fi
+  done
+  plugin="$products/SwiftTUIMacros"
+fi
+if [[ "$target" == SwiftTUITestSupport ]]; then
+  flags+=(-load-plugin-executable "$plugin#SwiftTUIMacros")
 fi
 if [[ "$(uname -s)" == Darwin ]]; then
   flags+=(-target "$(uname -m)-apple-macosx15.0")

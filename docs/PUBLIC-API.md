@@ -89,7 +89,9 @@ The canonical public surface is the API ordinary app code uses first:
   an `AnimationStateKey` with a `Sendable` default value for each independent
   slot. Keys with the same value type keep separate state. An optional key
   can store an explicit `nil` even when its initial value is non-nil.
-- Property wrappers and environment plumbing: `@State`, `@Binding`,
+- [Authoring macros](#authoring-macros) include `@Entry`, `@State`, `@Animatable`
+  and `@AnimatableIgnored`.
+- Property wrappers and environment plumbing include `State`, `@Binding`,
   [`@AppStorage` and `@SceneStorage`](#app-and-scene-storage),
   `@Environment`, `@FocusState`, `@AccessibilityFocusState`, `@FocusedValue`, `@FocusedBinding`, and the
   repo-owned `@Bindable`. Custom wrappers conform to `DynamicProperty`
@@ -103,9 +105,8 @@ The canonical public surface is the API ordinary app code uses first:
   `accessibilityFocused` bindings and `accessibilityNavigationCategory(_:)`. These are canonical
   `View` APIs; representation controls bind to ordinary application state.
 - A custom `Layout` reads `LayoutSubview.containerValues` for each child.
-  Declare a `ContainerValueKey` with a `Sendable` value and a default, then
-  expose a writable property on `ContainerValues` with `self[MyKey.self]`
-  in its getter and setter. Set the property on a child with
+  Declare an `@Entry` on `ContainerValues` or supply a `ContainerValueKey`
+  and a writable property by hand. Set the property on a child with
   `containerValue(_:_:)`. The value stops at the nearest container.
 - The modifier algebra: `ViewModifier`, `View.modifier(_:)`, `ModifiedContent`,
   and the canonical identity/layout/styling/presentation modifiers.
@@ -134,6 +135,68 @@ The canonical public surface is the API ordinary app code uses first:
   [`swift-tui-charts`](https://github.com/SwiftTUI/swift-tui-charts).
 
 Document a feature on this surface first when the surface can express it.
+
+### Authoring macros
+
+Import `SwiftTUIViews` or a product that re-exports it. SwiftPM builds the
+compiler plug-in on the host. The app needs no extra import.
+
+```swift
+extension EnvironmentValues { @Entry var indent = 0 }
+extension FocusedValues { @Entry var selectedRow: Int? }
+extension Transaction { @Entry var source: String = "program" }
+extension ContainerValues { @Entry var spansColumns = false }
+```
+
+Each `@Entry` declares a private key and a computed property that reads and
+writes the container's typed subscript. The name of the property gives you
+a writable key path such as `\.indent`. Values must be `Sendable`. Transactions
+also require `Hashable`. A focused entry uses the wrapped type as the key's
+value and starts absent. Writing `nil` removes it. For the other containers,
+the initializer supplies the key's shared default. An optional can omit it
+for a default of `nil`.
+
+```swift
+struct Counter: View {
+  @State private var count = 0
+
+  var body: some View {
+    Button("Count \(count)") { count += 1 }
+  }
+}
+```
+
+`@State` generates private `_count: State<Int>` storage, a getter and
+nonmutating setter for `count`, and a computed `$count: Binding<Int>`.
+The wrapper keeps the declaration's source location, graph identity and
+capture behavior. A private default runs when a read first needs its seed.
+Rebuilding a view over a populated slot skips the initializer. A write before
+the first read can also skip it. Nonprivate defaults and direct calls to
+`State(initialValue:)` or `State(wrappedValue:)` remain eager. A declaration
+without a default can be initialized through `self.count` or `_count`.
+State access requires the main actor. `View` supplies that isolation. For a
+custom style with only a main-actor `makeBody`, annotate the state property
+or the style itself with `@MainActor`.
+
+```swift
+@Animatable
+struct Meter {
+  var progress: Double
+  var width: Int
+  @AnimatableIgnored var label: String
+}
+```
+
+`@Animatable` adds the protocol conformance when needed and synthesizes a
+writable, nonisolated `animatableData`. Here it returns an
+`AnimatablePair<Double, Int>`. Assigning the pair updates both fields and
+leaves `label` alone. Mutable stored instance properties contribute their
+`Animatable` data or their own `VectorArithmetic` value. Mark other fields
+with `@AnimatableIgnored`. Constants, static, lazy and computed properties
+are skipped. The macro uses declaration order and nests additional pairs
+in `second`. A single field supplies its data directly. With no fields the
+protocol supplies `EmptyAnimatableData`. An explicit `animatableData`
+implementation takes precedence.
 
 ### The value-type conformance guard
 

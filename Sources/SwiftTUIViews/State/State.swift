@@ -142,6 +142,31 @@ private struct StateBindingDeclaration: Hashable, Sendable {
   var slot: StateSlotIdentifier
 }
 
+// A location can outlive its box. Capture the seed by value so an old binding
+// retains its own fallback without retaining the box and all its locations.
+@MainActor
+private enum StateSeed<Value> {
+  case ready(Value)
+  case deferred(@MainActor () -> Value)
+
+  static func once(_ makeValue: @escaping @MainActor () -> Value) -> Self {
+    var cached: Value?
+    return .deferred {
+      if let cached { return cached }
+      let value = makeValue()
+      cached = .some(value)
+      return value
+    }
+  }
+
+  var value: Value {
+    switch self {
+    case .ready(let value): value
+    case .deferred(let load): load()
+    }
+  }
+}
+
 @MainActor
 private final class StateBox<Value> {
   private let slotOrdinal: Int
@@ -154,7 +179,7 @@ private final class StateBox<Value> {
   /// identity stays line/column-keyed (`slotOrdinal`), so the file never
   /// participates in matching a box to its graph slot.
   let declarationFileID: String
-  private var seedValue: Value
+  private var seedValue: StateSeed<Value>
   private let graphSeedFactory: (@MainActor () -> Value)?
   private(set) var seedValueIdentity = StateValueIdentity()
   /// The last write a snapshot owner (an owner in a no-invalidator
@@ -172,7 +197,7 @@ private final class StateBox<Value> {
   private(set) var hasEverBeenGraphBound = false
 
   init(
-    seedValue: Value,
+    seedValue: StateSeed<Value>,
     slotOrdinal: Int,
     declarationFileID: String,
     dormantPolicy: DormantStateSlotPolicy = .owned,
@@ -187,18 +212,19 @@ private final class StateBox<Value> {
   }
 
   func currentSeedValue() -> Value {
-    seedValue
+    seedValue.value
   }
 
   /// The value a snapshot owner's capture-miss read observes.
   func currentSnapshotSeedValue() -> Value {
-    snapshotSeed?.value ?? seedValue
+    snapshotSeed?.value ?? seedValue.value
   }
 
   /// The value a fresh graph slot starts from: the authored (or pre-mount)
   /// seed, never a snapshot's write.
-  func initialGraphValue() -> Value {
-    graphSeedFactory?() ?? seedValue
+  func initialGraphValue() -> StateSeed<Value> {
+    if let graphSeedFactory { return .ready(graphSeedFactory()) }
+    return seedValue
   }
 
   /// The value a snapshot owner's fresh slot starts from instead, when a
@@ -211,7 +237,7 @@ private final class StateBox<Value> {
   /// A seed write (pre-mount, or capture-less) supersedes any snapshot write,
   /// so the last writer still wins for a later snapshot.
   func updateSeedValue(_ newValue: Value) {
-    seedValue = newValue
+    seedValue = .ready(newValue)
     seedValueIdentity = StateValueIdentity()
     snapshotSeed = nil
   }
@@ -300,7 +326,7 @@ public struct State<Value> {
     column: UInt = #column
   ) {
     box = StateBox(
-      seedValue: wrappedValue,
+      seedValue: .ready(wrappedValue),
       slotOrdinal: StateSlotOrdinals.authored(
         line: line,
         column: column
@@ -316,11 +342,24 @@ public struct State<Value> {
     column: UInt = #column
   ) {
     box = StateBox(
-      seedValue: initialValue,
+      seedValue: .ready(initialValue),
       slotOrdinal: StateSlotOrdinals.authored(
         line: line,
         column: column
       ),
+      declarationFileID: fileID
+    )
+  }
+
+  /// Defers a private state initializer until a read needs its seed.
+  @_documentation(visibility: internal)
+  public init(
+    _deferredValue: @escaping @MainActor () -> Value,
+    fileID: String, line: UInt, column: UInt
+  ) {
+    box = StateBox(
+      seedValue: .once(_deferredValue),
+      slotOrdinal: StateSlotOrdinals.authored(line: line, column: column),
       declarationFileID: fileID
     )
   }
@@ -340,7 +379,7 @@ public struct State<Value> {
     column: UInt = #column
   ) {
     box = StateBox(
-      seedValue: wrappedValue,
+      seedValue: .ready(wrappedValue),
       slotOrdinal: StateSlotOrdinals.authored(
         line: line,
         column: column
@@ -360,7 +399,7 @@ public struct State<Value> {
     column: UInt = #column
   ) {
     box = StateBox(
-      seedValue: initialValueFactory(),
+      seedValue: .ready(initialValueFactory()),
       slotOrdinal: StateSlotOrdinals.authored(line: line, column: column),
       declarationFileID: fileID,
       dormantPolicy: dormantPolicy,
@@ -722,7 +761,7 @@ public struct State<Value> {
               reason: "the state's owning node is no longer live and holds no retained value"
             )
           }
-          return authoredSeed
+          return authoredSeed.value
         }
         // Invalid composed helpers can claim the same slot with different
         // types. The claim diagnostic identifies the authoring error; preserve
@@ -731,13 +770,13 @@ public struct State<Value> {
         if let slot = liveViewNode.stateSlotStorage(slotIdentifier),
           slot.isInitialized, !slot.stores(Value.self)
         {
-          return authoredSeed
+          return authoredSeed.value
         }
         let isSnapshotOwner = fallback.observe(liveViewNode)
         return withDormantStateSlotPolicy(dormantPolicy) {
           liveViewNode.stateSlot(
             slotIdentifier,
-            seed: (isSnapshotOwner ? box?.snapshotGraphValue() : nil) ?? authoredSeed
+            seed: (isSnapshotOwner ? box?.snapshotGraphValue() : nil) ?? authoredSeed.value
           )
         }
       },

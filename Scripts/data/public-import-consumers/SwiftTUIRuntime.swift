@@ -6,9 +6,13 @@ import SwiftTUIRuntime
 
 // Runtime owns scenes and rendering; the view and vocabulary types arrive via
 // its re-exports. No umbrella, CLI, Core, Graph, or Primitives import is needed.
+extension EnvironmentValues {
+  @Entry var runtimeTitle = "Runtime-only consumer"
+}
+
 @MainActor
 func scene() -> some Scene {
-  WindowGroup("Runtime-only consumer") {
+  WindowGroup(EnvironmentValues().runtimeTitle) {
     Text("Runtime-only consumer").foregroundStyle(Color.blue)
   }
 }

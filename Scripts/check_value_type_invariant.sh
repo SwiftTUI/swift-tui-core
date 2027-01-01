@@ -90,8 +90,13 @@ done
 # Both are needed from a single compile — running the fixture twice would
 # double the lane's cost for nothing.
 typecheck() {
+  # The accepted fixture uses @State. A direct swiftc invocation doesn't
+  # inherit SwiftPM's compiler plug-in arguments.
+  plugin="$modules_dir/../SwiftTUIMacros-tool"
+  if [ ! -x "$plugin" ]; then plugin="$modules_dir/SwiftTUIMacros"; fi
   set +e
-  typecheck_output=$(swiftly run swiftc -typecheck -swift-version 6 -I "$modules_dir" "$1" 2>&1)
+  typecheck_output=$(swiftly run swiftc -typecheck -swift-version 6 -I "$modules_dir" \
+    -load-plugin-executable "$plugin#SwiftTUIMacros" "$1" 2>&1)
   typecheck_status=$?
   set -e
 }

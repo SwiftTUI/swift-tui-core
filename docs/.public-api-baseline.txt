@@ -3558,6 +3558,8 @@ SwiftTUIViews.AccessoryCircularGaugeStyle.init()
 SwiftTUIViews.AccessoryCircularGaugeStyle.makeBody(configuration:)
 SwiftTUIViews.AnchorPreferenceTransformModifier
 SwiftTUIViews.AnchorPreferenceWritingModifier
+SwiftTUIViews.Animatable()
+SwiftTUIViews.AnimatableIgnored()
 SwiftTUIViews.Animation
 SwiftTUIViews.Animation.bouncy
 SwiftTUIViews.Animation.bouncy(duration:extraBounce:)
@@ -4307,6 +4309,7 @@ SwiftTUIViews.Ellipse.geometry
 SwiftTUIViews.Ellipse.init()
 SwiftTUIViews.EmptyView
 SwiftTUIViews.EmptyView.init()
+SwiftTUIViews.Entry()
 SwiftTUIViews.Environment
 SwiftTUIViews.Environment.init(_:)
 SwiftTUIViews.Environment.init(_:)
@@ -5674,6 +5677,9 @@ SwiftTUIViews.Standard.Out.dump(file:line:_:)
 SwiftTUIViews.Standard.Out.init()
 SwiftTUIViews.Standard.Out.write(_:)
 SwiftTUIViews.State
+SwiftTUIViews.State(fileID:line:column:)
+SwiftTUIViews.State(initialValue:fileID:line:column:)
+SwiftTUIViews.State(wrappedValue:fileID:line:column:)
 SwiftTUIViews.State.init(initialValue:fileID:line:column:)
 SwiftTUIViews.State.init(wrappedValue:fileID:line:column:)
 SwiftTUIViews.State.projectedValue

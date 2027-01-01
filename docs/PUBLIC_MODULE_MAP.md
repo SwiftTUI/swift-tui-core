@@ -39,7 +39,7 @@ implementation/vendor targets are named below; they have no symbol count here.
 |---|---|---:|---:|
 | [`SwiftTUIRuntime`](PUBLIC_API_BASELINE.md#swifttuiruntime) | `SwiftTUIRuntime` | 58 | 546 |
 | [`SwiftTUIProfiling`](PUBLIC_API_BASELINE.md#swifttuiprofiling) | `SwiftTUIProfiling` | 9 | 52 |
-| [`SwiftTUIViews`](PUBLIC_API_BASELINE.md#swifttuiviews) | `SwiftTUIViews` | 486 | 3120 |
+| [`SwiftTUIViews`](PUBLIC_API_BASELINE.md#swifttuiviews) | `SwiftTUIViews` | 492 | 3126 |
 | [`SwiftTUIAnimatedImage`](PUBLIC_API_BASELINE.md#swifttuianimatedimage) | `SwiftTUIAnimatedImage` | 6 | 46 |
 | [`SwiftTUIPTYPrimitives`](PUBLIC_API_BASELINE.md#swifttuiptyprimitives) | `SwiftTUIPTYPrimitives` | 7 | 41 |
 | [`SwiftTUICLIAttach`](PUBLIC_API_BASELINE.md#swifttuicliattach) | None (non-product support target) | 1 | 6 |
@@ -53,7 +53,7 @@ implementation/vendor targets are named below; they have no symbol count here.
 | [`SwiftTUITestSupport`](PUBLIC_API_BASELINE.md#swifttuitestsupport) | `SwiftTUITestSupport` | 0 | 0 |
 | [`SwiftTUITerminalHost`](PUBLIC_API_BASELINE.md#swifttuiterminalhost) | `SwiftTUITerminalHost` | 3 | 10 |
 
-Explicitly unscanned: `CEntryPointImageLocator`, `SwiftTUITerminalCrashSupport`, `SwiftTUIVendorFiglet`, `SwiftTUIVendorFigletEmbeddedFonts`, `SwiftTUIVendorGIF`, `SwiftTUIVendorJPEG`, `SwiftTUIVendorPNG`, `SwiftTUIVendorUnixSignals`, `SwiftTUIWASIHostWireBridge`, `SwiftTUIWebHostBundle`, `SwiftTUIWebHostEmbedded`.
+Explicitly unscanned: `CEntryPointImageLocator`, `SwiftTUIMacros`, `SwiftTUITerminalCrashSupport`, `SwiftTUIVendorFiglet`, `SwiftTUIVendorFigletEmbeddedFonts`, `SwiftTUIVendorGIF`, `SwiftTUIVendorJPEG`, `SwiftTUIVendorPNG`, `SwiftTUIVendorUnixSignals`, `SwiftTUIWASIHostWireBridge`, `SwiftTUIWebHostBundle`, `SwiftTUIWebHostEmbedded`.
 
 ## Re-export edges
 

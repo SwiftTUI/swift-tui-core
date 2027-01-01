@@ -1,6 +1,7 @@
 // swift-tools-version: 6.4
 // The swift-tools-version declares the minimum version of Swift required to build this package.
 
+import CompilerPluginSupport
 import Foundation
 import PackageDescription
 
@@ -85,6 +86,7 @@ let packagePlatforms: [SupportedPlatform]? = {
 }()
 
 let packageDependencies: [Package.Dependency] = [
+  .package(url: "https://github.com/swiftlang/swift-syntax.git", from: "604.0.0"),
   .package(
     url: "https://github.com/swiftlang/swift-docc-plugin.git",
     from: "1.5.0"
@@ -153,6 +155,16 @@ let package = Package(
   products: packageProducts,
   dependencies: packageDependencies,
   targets: [
+    .macro(
+      name: "SwiftTUIMacros",
+      dependencies: [
+        .product(name: "SwiftCompilerPlugin", package: "swift-syntax"),
+        .product(name: "SwiftSyntax", package: "swift-syntax"),
+        .product(name: "SwiftSyntaxBuilder", package: "swift-syntax"),
+        .product(name: "SwiftSyntaxMacros", package: "swift-syntax"),
+      ],
+      swiftSettings: swiftSettings()
+    ),
     .target(
       name: "SwiftTUIPrimitives",
       dependencies: [
@@ -181,7 +193,8 @@ let package = Package(
     .target(
       name: "SwiftTUIViews",
       dependencies: [
-        "SwiftTUICore"
+        "SwiftTUICore",
+        "SwiftTUIMacros",
       ],
       swiftSettings: swiftSettings()
     ),

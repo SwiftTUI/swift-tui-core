@@ -12,9 +12,7 @@ import Testing
 ///
 /// Every test drives the real run loop on an injected frame clock, one
 /// scheduler wake at a time, and reads the values the bodies were evaluated
-/// with. Nothing waits. The file uses only API that existed before the
-/// change, so it compiles against the earlier engine, where a conformer's
-/// body ran once, at its end value.
+/// with. Nothing waits.
 @MainActor
 @Suite("Animatable value animation", .serialized)
 struct AnimatableValueAnimationTests {
@@ -25,6 +23,23 @@ struct AnimatableValueAnimationTests {
   private static let spring = Animation.spring(duration: .milliseconds(600), bounce: 0.5)
 
   // MARK: - Recorded values
+
+  @Test("synthesized data interpolates both fields while the label changes immediately")
+  func synthesizedData() throws {
+    let probe = try AnimatableValueProbe(named: "synthesized-data") { progress, log in
+      SynthesizedGauge(
+        level: progress, width: 2 * progress, label: progress == 0 ? "start" : "end", log: log)
+    }
+    defer { probe.shutdown() }
+    try probe.run { _ in
+      let frames = try probe.animate(to: 1, Self.linear)
+      try Self.expectLinearRun(frames, in: probe)
+      for frame in frames {
+        #expect(frame.secondary == frame.values.map { 2 * $0 })
+        #expect(frame.frame.contains("end"))
+      }
+    }
+  }
 
   @Test("a plain child write under an animating parent snaps on its own frame")
   func plainChildWriteDuringAnimation() throws {
@@ -750,6 +765,20 @@ private struct PlainProgressFade: ViewModifier {
     let _ = log.values.append(progress)
     // Never fully transparent, so the content can be read and clicked.
     content.opacity(0.25 + 0.75 * max(0, min(1, progress)))
+  }
+}
+
+@Animatable
+private struct SynthesizedGauge: View {
+  var level: Double
+  var width: Double
+  @AnimatableIgnored var label: String
+  let log: AnimatableValueLog
+
+  var body: some View {
+    let _ = log.values.append(level)
+    let _ = log.secondary.append(width)
+    Text(label)
   }
 }
 

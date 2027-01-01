@@ -51,7 +51,7 @@ private struct StyleTick: DynamicProperty {
 
 private struct UpdatingLabelStyle: LabelStyle {
   @StyleTick private var tick: Int
-  @State private var count = 0
+  @MainActor @State private var count = 0
 
   @MainActor init() {}
 
